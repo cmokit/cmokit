@@ -50,6 +50,8 @@ export interface AccountOptions {
    * invite to it (HST-21). Absent when invites cannot be accepted here.
    */
   joinBrand?(person: string, slug: string, name: string | null): Promise<void>;
+  /** Takes a brand off a person's list once another user removed them from it (HST-21). */
+  dropBrand?(person: string, slug: string): Promise<void>;
   /** Names, or renames, one of the person's brands, as they see it. Absent when brands cannot be named here. */
   renameBrand?(person: string, slug: string, name: string): Promise<void>;
   /** The slug of the brand whose waitlist lets people use CMOKit itself, as CMOKit's own (ADR-0043). */
@@ -86,7 +88,7 @@ const BRAND_SECONDS = 365 * 86_400;
 /** An invite the person opened, kept while they sign in to accept it. */
 const INVITE = '__Host-cmokit-invite';
 const INVITE_SECONDS = 3600;
-const PATHS = new Set(['/portal.js', '/', '/waitlist', '/account', '/client.json', '/signin', '/callback', '/signout', '/export', '/brands', '/brands/name', '/brands/switch', '/brands/invite', '/invite', '/waitlist/activate', '/waitlist/sites', '/instagram/connect', '/instagram/count', '/instagram/disconnect', '/account/delete', '/ways']);
+const PATHS = new Set(['/portal.js', '/', '/waitlist', '/account', '/client.json', '/signin', '/callback', '/signout', '/export', '/brands', '/brands/name', '/brands/switch', '/brands/invite', '/brands/invite/cancel', '/brands/remove', '/invite', '/waitlist/activate', '/waitlist/sites', '/instagram/connect', '/instagram/count', '/instagram/disconnect', '/account/delete', '/ways']);
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const TOKEN = /^[A-Za-z0-9_-]{32}$/;
 const BRAND_NAME = /^[\p{L}\p{N}][\p{L}\p{N} .&'-]{0,59}$/u;
@@ -163,7 +165,7 @@ export async function handleAccount(request: Request, url: URL, account: Account
     return redirect('/invite', cookie(INVITE, invited(value) ? value : '', invited(value) ? INVITE_SECONDS : 0));
   }
 
-  const changes = ['POST /brands', 'POST /brands/name', 'POST /brands/switch', 'POST /brands/invite', 'POST /invite', 'POST /waitlist/activate', 'POST /waitlist/sites', 'POST /instagram/connect', 'POST /instagram/count', 'POST /instagram/disconnect', 'POST /account/delete', 'POST /ways'].includes(route);
+  const changes = ['POST /brands', 'POST /brands/name', 'POST /brands/switch', 'POST /brands/invite', 'POST /brands/invite/cancel', 'POST /brands/remove', 'POST /invite', 'POST /waitlist/activate', 'POST /waitlist/sites', 'POST /instagram/connect', 'POST /instagram/count', 'POST /instagram/disconnect', 'POST /account/delete', 'POST /ways'].includes(route);
   const tab = ({ 'GET /': 'home', 'GET /waitlist': 'waitlist', 'GET /account': 'account' } as Record<string, AccountTab>)[route];
   if (!tab && route !== 'GET /export' && route !== 'GET /invite' && !changes) return new Response('Not found', { status: 404 });
   // A change comes only from the account page's own forms; the session cookie is SameSite=Lax too. The
@@ -237,6 +239,24 @@ export async function handleAccount(request: Request, url: URL, account: Account
     const name = mine?.find((b) => b.slug === slug)?.name ?? null;
     const token = await customer.inviteCreate(checked.person, name);
     return invitePage({ kind: 'link', name, link: `${account.origin}/invite?b=${slug}&t=${token}` });
+  }
+
+  // Any user of a brand cancels an invite to it, or removes another user from it (HST-21).
+  if (route === 'POST /brands/invite/cancel') {
+    if (!customer || !account.joinBrand) return new Response('Not found', { status: 404 });
+    const id = String((await request.formData()).get('invite') ?? '');
+    return seeOther(await customer.inviteCancel(checked.person, id) ? '/account?invite=cancelled' : '/account?invite=gone');
+  }
+  if (route === 'POST /brands/remove') {
+    if (!customer || slug === undefined || !account.joinBrand) return new Response('Not found', { status: 404 });
+    const person = String((await request.formData()).get('person') ?? '');
+    const removed = await customer.userRemove(checked.person, person).catch((error) => {
+      if (error instanceof Refusal || (error as Error).name === 'Refusal') return undefined;
+      throw error;
+    });
+    if (removed === undefined) return seeOther('/account?people=refused');
+    if (removed) await account.dropBrand?.(person, slug);
+    return seeOther('/account?people=removed');
   }
 
   if (route === 'POST /brands') {
@@ -349,6 +369,20 @@ export async function handleAccount(request: Request, url: URL, account: Account
       rename: account.renameBrand !== undefined,
       invite: account.joinBrand !== undefined,
     };
+    if (account.joinBrand) {
+      const label = async (person: string): Promise<string> => {
+        const email = await account.email(person);
+        if (email) return email;
+        const instagram = account.handle ? await account.handle(person) : null;
+        return instagram ? `@${instagram}` : 'Someone with no email or Instagram on file';
+      };
+      const labels = new Map<string, string>();
+      for (const person of await customer.users()) labels.set(person, await label(person));
+      customerView.people = {
+        users: [...labels].map(([person, shown]) => ({ person, label: shown, you: person === checked.person })),
+        invites: (await customer.invites()).map((i) => ({ id: i.id, by: labels.get(i.invitedBy) ?? 'Someone no longer here', expires: i.expires })),
+      };
+    }
     view.customer = customerView;
     customerView.waitlist = {
       people: await customer.waitlistList(),
@@ -390,6 +424,11 @@ function notice(url: URL): AccountView['notice'] {
   const invite = url.searchParams.get('invite');
   if (invite === 'joined') return info('You joined this brand, and this page now shows it.');
   if (invite === 'already') return info('You are already a user of this brand, so this page now shows it.');
+  if (invite === 'cancelled') return info('Invite cancelled. Its link no longer works.');
+  if (invite === 'gone') return error('That invite was already used, expired or cancelled.');
+  const people = url.searchParams.get('people');
+  if (people === 'removed') return info('Removed. They no longer have this brand, here or in Claude.');
+  if (people === 'refused') return error('You can only remove someone else from a brand of yours.');
   if (brand === 'invalid') return error('A brand name is 1 to 60 letters, numbers, spaces and . & \' -.');
   const activated = url.searchParams.get('activated');
   if (activated === 'done') return info('Activated. CMOKit sends no email yet, so tell them yourself.');

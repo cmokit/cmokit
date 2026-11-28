@@ -55,7 +55,10 @@ its own billing, so pricing by brand needs no new billing model, and a one-brand
 > it signed in. Any user of a brand invites another person to it with a link the page makes, which
 > they send themselves while CMOKit sends no email. The link works once, for a week, and the brand
 > keeps only its hash; whoever opens it signs in with their own account, sees which brand it is,
-> and joins it with a button, becoming its user as the inviter is (`HST-21`).
+> and joins it with a button, becoming its user as the inviter is (`HST-21`). The page lists the
+> brand's users and the invites still waiting; any user cancels an invite or removes another user,
+> who then loses the brand here and in Claude at once, while the brand keeps what it holds. A user
+> does not remove themselves; deleting their account is how they leave.
 >
 > The brand that the content server's `WAITLIST_CUSTOMER` names, CMOKit's own, activates people
 > into CMOKit from its waitlist on its account page. Where that waitlist is kept is ADR-0043.
@@ -68,8 +71,10 @@ its own billing, so pricing by brand needs no new billing model, and a one-brand
   again and choosing one, until a connection per brand is worth building. The account page switches
   in one step.
 * Bad, because anyone holding an invite link can accept it, so it is sent only to the person
-  invited; it works once and for a week, and an invite tied to an email address would leave out
-  creators who sign in with Instagram alone.
+  invited; it works once, for a week, until a user cancels it, and an invite tied to an email
+  address would leave out creators who sign in with Instagram alone.
+* Bad, because every user of a brand can do everything another can, removing users included; roles
+  wait until a brand's users ask for them.
 * Neutral, because each brand's own waitlist, and where it is kept, is ADR-0043.
 
 ### Confirmation
@@ -77,7 +82,8 @@ its own billing, so pricing by brand needs no new billing model, and a one-brand
 The account page tests show that any user of a brand adds another from the page's own form, and
 that the page lists every brand of the person by name, with a way to name it and to switch to
 another in one step, only to a brand of theirs; that an invite link works once, keeps the invite
-through signing in, and makes the invitee a user only when they press Join; the issuer's tests show the sign-in's brand choice by name. The
+through signing in, and makes the invitee a user only when they press Join; that any user cancels
+an invite or removes another user, never themselves; the issuer's tests show the sign-in's brand choice by name. The
 waitlist's tests are ADR-0043's.
 
 ## Pros and Cons of the Options

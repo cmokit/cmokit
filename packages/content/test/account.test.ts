@@ -22,6 +22,7 @@ async function server(options: { terms?: boolean; brands?: boolean; cmokit?: str
   const acme = await readyCustomer();
   const other = newCustomer().customer;
   const joined: [string, string, string | null][] = [];
+  const dropped: [string, string][] = [];
   const exchanged: URLSearchParams[] = [];
   const added: [string, string][] = [];
   const renamed: [string, string, string][] = [];
@@ -48,6 +49,7 @@ async function server(options: { terms?: boolean; brands?: boolean; cmokit?: str
           joined.push([person, slug, name]);
           if (options.brandsOf) options.brandsOf[person] = [...(options.brandsOf[person] ?? []), slug];
         },
+        dropBrand: async (person: string, slug: string) => { dropped.push([person, slug]); },
       } : {}),
       ...(options.cmokit ? { cmokitWaitlist: options.cmokit } : {}),
       ...(options.ways ? {
@@ -67,7 +69,7 @@ async function server(options: { terms?: boolean; brands?: boolean; cmokit?: str
   const post = (path: string, form: Record<string, string>, cookie: string, origin = APP) => handle(new Request(`${APP}${path}`, {
     method: 'POST', body: new URLSearchParams(form), headers: { cookie, origin, 'content-type': 'application/x-www-form-urlencoded' },
   }));
-  return { handle, get, post, exchanged, added, renamed, deleted, links, joined, acme: acme.customer, other };
+  return { handle, get, post, exchanged, added, renamed, deleted, links, joined, dropped, acme: acme.customer, other };
 }
 
 const session = (token: string) => `__Host-cmokit-session=${token}`;
@@ -457,6 +459,28 @@ test('a brand\'s user invites someone by a one-time link, and the invitee joins 
   // The link works once.
   assert.equal((await post('/invite', {}, `${session('ada-token')}; ${kept}`)).status, 410);
   assert.equal((await get('/invite', `${session('ada-token')}; ${kept}`)).status, 410);
+});
+
+test('the account page lists a brand\'s people and pending invites, and any user removes another or cancels an invite', async () => {
+  const { get, post, dropped, acme } = await server({ brands: true, brandsOf: { ada: ['acme'], bob: ['acme'] } });
+  await acme.addUser('bob');
+  await post('/brands/invite', {}, session('ada-token'));
+  const page = words(await (await get('/account', session('ada-token'))).text());
+  assert.match(page, /People on Unnamed brand ada@example\.com \(you\) Someone with no email or Instagram on file Remove Invites not yet accepted: Made by ada@example\.com, works until \d{4}-\d{2}-\d{2} Cancel/);
+
+  const [pending] = await acme.invites();
+  assert.equal((await post('/brands/invite/cancel', { invite: pending.id }, session('ada-token'), 'https://evil.example')).status, 403);
+  assert.equal((await post('/brands/invite/cancel', { invite: pending.id }, session('bob-token'))).headers.get('location'), '/account?invite=cancelled');
+  assert.equal((await post('/brands/invite/cancel', { invite: pending.id }, session('ada-token'))).headers.get('location'), '/account?invite=gone');
+  assert.deepEqual(await acme.invites(), []);
+
+  assert.equal((await post('/brands/remove', { person: 'ada' }, session('ada-token'))).headers.get('location'), '/account?people=refused');
+  assert.equal((await post('/brands/remove', { person: 'bob' }, session('ada-token'), 'https://evil.example')).status, 403);
+  const removed = await post('/brands/remove', { person: 'bob' }, session('ada-token'));
+  assert.equal(removed.headers.get('location'), '/account?people=removed');
+  assert.equal(await acme.isUser('bob'), false);
+  assert.deepEqual(dropped, [['bob', 'acme']]);
+  assert.equal((await get('/account', session('bob-token'))).status, 403, 'the removed person no longer has the brand');
 });
 
 test('the callback goes back to an invite the person opened before signing in', async () => {

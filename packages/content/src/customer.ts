@@ -270,6 +270,37 @@ export class Customer {
     return found;
   }
 
+  /** The brand's users, earliest first. */
+  async users(): Promise<string[]> {
+    return this.#sql.all('SELECT person FROM users ORDER BY added_at, person').map((row) => row.person as string);
+  }
+
+  /**
+   * Takes another user off this brand (HST-21): what is theirs alone goes, as when they delete their
+   * account, and the brand keeps the rest. Any user may do it, but not to themselves. False when the
+   * person was not a user.
+   */
+  async userRemove(by: string, person: string): Promise<boolean> {
+    if (!(await this.isUser(by))) throw new Refusal('Only a user of this brand can remove someone from it.');
+    if (by === person) throw new Refusal('You cannot remove yourself from a brand.');
+    if (!(await this.isUser(person))) return false;
+    await this.leave(person);
+    this.#sql.all('DELETE FROM invites WHERE invited_by = ?', person);
+    return true;
+  }
+
+  /** The invites still waiting to be accepted, each by the id that cancels it, who made it and until when it works. */
+  async invites(): Promise<{ id: string; invitedBy: string; expires: string }[]> {
+    return this.#sql.all('SELECT hash, invited_by, expires_at FROM invites WHERE expires_at > ? ORDER BY expires_at', this.#now())
+      .map((row) => ({ id: row.hash as string, invitedBy: row.invited_by as string, expires: iso(row.expires_at as number) }));
+  }
+
+  /** Cancels an invite before anyone accepts it; any user may. False when it was already used, expired or cancelled. */
+  async inviteCancel(person: string, id: string): Promise<boolean> {
+    if (!(await this.isUser(person))) throw new Refusal('Only a user of this brand can cancel its invites.');
+    return this.#sql.all('DELETE FROM invites WHERE hash = ? AND expires_at > ? RETURNING 1', id, this.#now()).length > 0;
+  }
+
   /** Notes the first time the person's Claude connected to this brand, which the account page's setup shows. */
   async claudeSeen(person: string): Promise<void> {
     this.#sql.all('INSERT OR IGNORE INTO claude (person, first_at) VALUES (?, ?)', person, this.#now());

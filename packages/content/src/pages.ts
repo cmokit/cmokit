@@ -90,6 +90,15 @@ export interface AccountView {
     rename: boolean;
     /** Whether the person can invite someone to this brand here (HST-21). */
     invite?: boolean;
+    /**
+     * The brand's users, each by the address or handle they sign in with, and the invites still
+     * waiting, with who made each and until when it works (HST-21). Any user removes another or
+     * cancels an invite.
+     */
+    people?: {
+      users: { person: string; label: string; you: boolean }[];
+      invites: { id: string; by: string; expires: string }[];
+    };
     /** The brand's waitlist, ranked by referrals, and how a site joins it (ADR-0043). */
     waitlist?: {
       people: WaitlistEntry[];

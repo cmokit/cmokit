@@ -61,6 +61,10 @@ export interface CustomerPages {
   inviteCreate(person: string, name: string | null): Promise<string>;
   inviteFor(token: string): Promise<{ name: string | null } | undefined>;
   inviteAccept(token: string, person: string): Promise<{ name: string | null } | undefined>;
+  users(): Promise<string[]>;
+  userRemove(by: string, person: string): Promise<boolean>;
+  invites(): Promise<{ id: string; invitedBy: string; expires: string }[]>;
+  inviteCancel(person: string, id: string): Promise<boolean>;
   /** The brand's waitlist and the site addresses allowed to join it (ADR-0043). */
   waitlistSites(): Promise<string[]>;
   waitlistSetSites(sites: string[]): Promise<string[]>;

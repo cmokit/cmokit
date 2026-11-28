@@ -476,6 +476,28 @@ function AccountTabView({ c, name, view }: { c: Customer; name: string; view: Ac
           )}
         </Section>
       )}
+      {c.people && (
+        <Section title={`People on ${name}`}>
+          {c.people.users.map((u) => u.you
+            ? <p key={u.person}>{u.label} (you)</p>
+            : (
+              <Post key={u.person} action="/brands/remove" className="flex items-center justify-between gap-3 space-y-0">
+                <input type="hidden" name="person" value={u.person} />
+                <span className="min-w-0 break-words">{u.label}</span>
+                <Button type="submit" variant="outline" size="md">Remove</Button>
+              </Post>
+            ))}
+          {c.people.invites.length > 0 && <p>Invites not yet accepted:</p>}
+          {c.people.invites.map((i) => (
+            <Post key={i.id} action="/brands/invite/cancel" className="flex items-center justify-between gap-3 space-y-0">
+              <input type="hidden" name="invite" value={i.id} />
+              <span className="min-w-0 break-words">Made by {i.by}, works until {day(i.expires)}</span>
+              <Button type="submit" variant="outline" size="md">Cancel</Button>
+            </Post>
+          ))}
+          <Note>Removing someone takes this brand away from them here and in Claude at once. What the brand holds stays.</Note>
+        </Section>
+      )}
       <Section title="Your data">
         <p><Link href="/export">Download everything CMOKit holds for this brand</Link></p>
         <SignOut />
