@@ -1,7 +1,8 @@
 // The one-time pages: on one a person enters a key for a vendor that only issues keys (ADR-0019), and
 // the key travels from the person's browser to the content server, never through a conversation; on
 // another a user accepts the server's terms (ADR-0039). The account page shows a signed-in person their
-// account (ADR-0041), where they add a brand (ADR-0042) and run the brand's waitlist (ADR-0043); it is
+// account (ADR-0041), where they add a brand (ADR-0042), switch between their brands and invite
+// someone to one (HST-10, HST-21), and run the brand's waitlist (ADR-0043); it is
 // React, made by the package's build (ADR-0051), and this module wraps it in its page. Every page
 // wears CMOKit's own look, shared with the sign-in pages (ADR-0046).
 
@@ -87,6 +88,17 @@ export interface AccountView {
     brands: { slug: string; name: string | null }[];
     /** Whether the person can name this brand here. */
     rename: boolean;
+    /** Whether the person can invite someone to this brand here (HST-21). */
+    invite?: boolean;
+    /**
+     * The brand's users, each by the address or handle they sign in with, and the invites still
+     * waiting, with who made each and until when it works (HST-21). Any user removes another or
+     * cancels an invite.
+     */
+    people?: {
+      users: { person: string; label: string; you: boolean }[];
+      invites: { id: string; by: string; expires: string }[];
+    };
     /** The brand's waitlist, ranked by referrals, and how a site joins it (ADR-0043). */
     waitlist?: {
       people: WaitlistEntry[];
@@ -162,6 +174,34 @@ export function portalPage(portal: Portal, view: AccountView, tab: AccountTab): 
       'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; form-action 'self' https://www.facebook.com; frame-ancestors 'none'; base-uri 'none'",
     },
   });
+}
+
+/**
+ * Inviting someone to a brand (HST-21): the link a user sends, once made; the question an invitee
+ * answers, signed in to their own account; or the word that an invite is used or expired.
+ */
+export function invitePage(page: { kind: 'link'; name: string | null; link: string } | { kind: 'ask'; name: string | null } | { kind: 'gone' }, setCookie?: string): Response {
+  const brand = (name: string | null) => (name ? escape(name) : 'this brand');
+  let response: Response;
+  if (page.kind === 'link') {
+    response = html(`<h1>Invite someone to ${brand(page.name)}</h1>
+<p>Send this link to the person you are inviting. CMOKit sends no email yet, so send it yourself. It works once, for a week.</p>
+<label for="invite-link">Invite link</label>
+<input id="invite-link" type="text" readonly value="${escape(page.link)}">
+<p>They sign in with their own CMOKit account, or make one, and then become a user of this brand, as you are. Anyone with the link can accept it, so send it only to them.</p>
+<p><a href="/account">Back to your account</a></p>`, 200);
+  } else if (page.kind === 'ask') {
+    response = html(`<h1>Join ${brand(page.name)} on CMOKit?</h1>
+<p>A user of this brand invited you. Joining makes you a user of it too, with your own account: you see and change its brand context, content and waitlist, as its other users do.</p>
+<form method="post" action="/invite">
+  <button type="submit" class="primary">Join ${brand(page.name)}</button>
+</form>
+<p><a href="/">Not now</a></p>`, 200);
+  } else {
+    response = html('<h1>This invite has expired</h1><p>It was already used, or is more than a week old. Ask whoever invited you for a new one.</p><p><a href="/">Go to your account</a></p>', 410);
+  }
+  if (setCookie) response.headers.append('set-cookie', setCookie);
+  return response;
 }
 
 export function signedOutPage(): Response {

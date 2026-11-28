@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CALENDAR_KEY, guest, newCustomer, readyCustomer } from './fixtures.ts';
+import { INVITE_MS } from '../src/customer.ts';
 
 const BASE = 'https://content.example/customers/acme';
 
@@ -195,4 +196,42 @@ test('the waitlist forgets a person by address and by the Instagram account they
   assert.deepEqual(sql.all('SELECT email FROM waitlist').map((row) => row.email), ['dee@example.com']);
   await customer.waitlistForget(null, null);
   assert.equal(sql.all('SELECT email FROM waitlist').length, 1);
+});
+
+test('an invite is made only by a user, works once, and expires after a week', async () => {
+  const { customer, later } = await readyCustomer();
+  await assert.rejects(customer.inviteCreate('stranger', null), /Only a user/);
+  const token = await customer.inviteCreate('ada', 'Acme');
+  assert.deepEqual(await customer.inviteFor(token), { name: 'Acme' });
+  assert.deepEqual(await customer.inviteAccept(token, 'bob'), { name: 'Acme' });
+  assert.equal(await customer.isUser('bob'), true);
+  assert.equal(await customer.inviteAccept(token, 'cy'), undefined, 'used up');
+  assert.equal(await customer.isUser('cy'), false);
+  const late = await customer.inviteCreate('ada', null);
+  later(INVITE_MS);
+  assert.equal(await customer.inviteFor(late), undefined);
+  assert.equal(await customer.inviteAccept(late, 'cy'), undefined);
+  assert.equal(await customer.isUser('cy'), false);
+});
+
+test('any user cancels an invite or removes another user, but not themselves, and the brand keeps its records', async () => {
+  const { customer } = await readyCustomer();
+  await customer.addUser('bob');
+  const token = await customer.inviteCreate('bob', 'Acme');
+  const [pending] = await customer.invites();
+  assert.equal(pending.invitedBy, 'bob');
+  await assert.rejects(customer.inviteCancel('stranger', pending.id), /Only a user/);
+  assert.equal(await customer.inviteCancel('ada', pending.id), true);
+  assert.equal(await customer.inviteCancel('ada', pending.id), false, 'already cancelled');
+  assert.equal(await customer.inviteAccept(token, 'cy'), undefined, 'a cancelled link no longer works');
+
+  const kept = await customer.inviteCreate('bob', null);
+  const before = (await customer.brandRead()).version;
+  await assert.rejects(customer.userRemove('stranger', 'bob'), /Only a user/);
+  await assert.rejects(customer.userRemove('ada', 'ada'), /cannot remove yourself/);
+  assert.equal(await customer.userRemove('ada', 'bob'), true);
+  assert.deepEqual(await customer.users(), ['ada']);
+  assert.equal(await customer.userRemove('ada', 'bob'), false, 'no longer a user');
+  assert.equal(await customer.inviteFor(kept), undefined, 'their invites go with them');
+  assert.equal((await customer.brandRead()).version, before, 'the brand keeps its context');
 });

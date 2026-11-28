@@ -451,6 +451,9 @@ test('a person with two customers chooses which one this connection serves', asy
     assert.equal(await worker.nameCustomer(person, 'acme', 'Acme'), true);
     assert.equal(await worker.nameCustomer(person, 'initech', 'Initech'), false);
     assert.deepEqual(await worker.brands(person), [{ slug: 'acme', name: 'Acme' }, { slug: 'globex', name: 'Globex' }]);
+    await worker.removeCustomer(person, 'globex');
+    await worker.removeCustomer(person, 'globex');
+    assert.deepEqual(await worker.brands(person), [{ slug: 'acme', name: 'Acme' }]);
   } finally {
     net.restore();
   }

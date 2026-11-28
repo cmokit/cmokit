@@ -9,12 +9,12 @@
 // and the old OAuth library's namespace OAUTH_KV hold the records people were kept in before Better
 // Auth; the issuer only reads them, to copy people across once, and erases them when a person deletes
 // their account. `Issuer` serves the sign-in pages and the OAuth endpoints, and gives the content
-// server's Worker `validateToken`, `customers`, `brands`, `addCustomer` and `nameCustomer` over a
-// service binding (ADR-0029, ADR-0017), `email` and `instagram` for activation without a checkout
-// (CUS-03, ADR-0048), `waysIn` and `startLink` for the ways in a person has and adds on the account
-// page (ADR-0018), and `deletePerson` when a person deletes their account (ADR-0053). Every variable
-// and secret it reads is in the deployment reference. The only host-specific code in the issuer lives
-// here.
+// server's Worker `validateToken`, `customers`, `brands`, `addCustomer`, `nameCustomer` and
+// `removeCustomer` over a service binding (ADR-0029, ADR-0017), `email` and `instagram` for
+// activation without a checkout (CUS-03, ADR-0048), `waysIn` and `startLink` for the ways in a person
+// has and adds on the account page (ADR-0018), and `deletePerson` when a person deletes their account
+// (ADR-0053). Every variable and secret it reads is in the deployment reference. The only
+// host-specific code in the issuer lives here.
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { Identity as IdentityLogic, Person as PersonLogic } from './accounts.ts';
@@ -95,6 +95,7 @@ export interface IssuerEntrypoint {
     brands(person: string): Promise<Brand[]>;
     addCustomer(person: string, customer: string, name?: string): Promise<void>;
     nameCustomer(person: string, customer: string, name: string): Promise<boolean>;
+    removeCustomer(person: string, customer: string): Promise<void>;
     email(person: string): Promise<string | null>;
     instagram(person: string): Promise<InstagramAccount | null>;
     waysIn(person: string): Promise<string[]>;
@@ -265,6 +266,11 @@ export function createIssuerWorker(options: { fonts?: Fonts } = {}): { Issuer: I
     /** Names, or renames, one of a person's customers, as they see it; false when it is not theirs. */
     async nameCustomer(person: string, customer: string, name: string): Promise<boolean> {
       return (await issuerFor(this.env)).nameCustomer(person, customer, name);
+    }
+
+    /** Takes a customer off a person's list once they are no longer its user (HST-21). */
+    async removeCustomer(person: string, customer: string): Promise<void> {
+      return (await issuerFor(this.env)).removeCustomer(person, customer);
     }
 
     /** The email address a person proved when signing in, for activation without a checkout (CUS-03). */

@@ -80,6 +80,8 @@ export interface IssuerBinding {
   /** The customers a person is a user of, each with the name the person gave it, if any. */
   brands(person: string): Promise<{ slug: string; name: string | null }[]>;
   addCustomer(person: string, customer: string, name?: string): Promise<void>;
+  /** Takes a customer off a person's list once they are no longer its user (HST-21). */
+  removeCustomer?(person: string, customer: string): Promise<void>;
   /** Names, or renames, one of a person's customers, as they see it; false when it is not theirs. */
   nameCustomer(person: string, customer: string, name: string): Promise<boolean>;
   /** The email address a person proved when signing in, if any. */
@@ -178,7 +180,7 @@ export interface CustomerClass {
 /** The calls the Worker may make on a customer's object. */
 const CALLS = ['status', 'brandRead', 'brandHistory', 'brandChange', 'offersList', 'pieceSave', 'piecesList', 'resultsRead', 'isUser',
   'access', 'billing', 'linkFor', 'connect', 'termsAccepted', 'termsRecord', 'termsLink', 'termsFor', 'acceptTerms', 'provision', 'setAccess', 'addUser', 'exportAll',
-  'claudeSeen', 'claudeConnected',
+  'claudeSeen', 'claudeConnected', 'inviteCreate', 'inviteFor', 'inviteAccept', 'users', 'userRemove', 'invites', 'inviteCancel',
   'waitlistSites', 'waitlistSetSites', 'waitlistJoin', 'waitlistList', 'waitlistActivate', 'waitlistDecline', 'waitlistActivated', 'waitlistActivatedInstagram',
   'funnelVisit', 'funnelRead',
   'instagramStart', 'instagramTake', 'instagramSave', 'instagramAccount', 'instagramCount', 'instagramDisconnect',
@@ -292,7 +294,7 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
     };
   };
 
-  /** Any user of a brand adds another, with no cap during the closed beta (ADR-0042). */
+  /** Any user of a brand adds another, with no cap during the closed beta (ADR-0042), and invites someone to it or removes them (HST-21). */
   const accountWith = (env: ContentEnv): AccountOptions | undefined => {
     const account = accountFor(env);
     const issuer = env.ISSUER;
@@ -306,6 +308,12 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
         return slug;
       },
       brands: (person) => issuer.brands(person),
+      async joinBrand(person, slug, name) {
+        await issuer.addCustomer(person, slug, name ?? undefined);
+      },
+      async dropBrand(person, slug) {
+        await issuer.removeCustomer?.(person, slug);
+      },
       async renameBrand(person, slug, name) {
         await issuer.nameCustomer(person, slug, name);
       },

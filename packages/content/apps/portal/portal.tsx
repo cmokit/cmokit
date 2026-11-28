@@ -443,14 +443,23 @@ function AccountTabView({ c, name, view }: { c: Customer; name: string; view: Ac
         </Section>
       )}
       <p>Brand: {name}.</p>
-      {(c.addBrand || c.rename || others.length > 0) && (
+      {(c.addBrand || c.rename || c.invite || others.length > 0) && (
         <Section title="Brands">
           <p>Each brand has its own brand context, connections and content, and after the beta its own subscription.</p>
-          <ul className="list-disc space-y-2 pl-5">
-            <li>{name} (shown on this page)</li>
-            {others.map((b) => <li key={b.slug}>{brandName(b.name)}</li>)}
-          </ul>
-          {others.length > 0 && <p><Link href="/signin">Switch brand</Link>: sign in again and choose the brand to show.</p>}
+          <p>{name} (shown on this page)</p>
+          {others.map((b) => (
+            <Post key={b.slug} action="/brands/switch" className="flex items-center justify-between gap-3 space-y-0">
+              <input type="hidden" name="brand" value={b.slug} />
+              <span>{brandName(b.name)}</span>
+              <Button type="submit" variant="outline" size="md">Switch</Button>
+            </Post>
+          ))}
+          {c.invite && (
+            <Post action="/brands/invite">
+              <Note>Invite someone who helps run {name}. They sign in with their own account.</Note>
+              <Wide>Invite someone to {name}</Wide>
+            </Post>
+          )}
           {c.rename && (
             <Post action="/brands/name">
               <Label htmlFor="brand-rename">Name of the brand shown on this page</Label>
@@ -465,6 +474,28 @@ function AccountTabView({ c, name, view }: { c: Customer; name: string; view: Ac
               <Wide>Add a brand</Wide>
             </Post>
           )}
+        </Section>
+      )}
+      {c.people && (
+        <Section title={`People on ${name}`}>
+          {c.people.users.map((u) => u.you
+            ? <p key={u.person}>{u.label} (you)</p>
+            : (
+              <Post key={u.person} action="/brands/remove" className="flex items-center justify-between gap-3 space-y-0">
+                <input type="hidden" name="person" value={u.person} />
+                <span className="min-w-0 break-words">{u.label}</span>
+                <Button type="submit" variant="outline" size="md">Remove</Button>
+              </Post>
+            ))}
+          {c.people.invites.length > 0 && <p>Invites not yet accepted:</p>}
+          {c.people.invites.map((i) => (
+            <Post key={i.id} action="/brands/invite/cancel" className="flex items-center justify-between gap-3 space-y-0">
+              <input type="hidden" name="invite" value={i.id} />
+              <span className="min-w-0 break-words">Made by {i.by}, works until {day(i.expires)}</span>
+              <Button type="submit" variant="outline" size="md">Cancel</Button>
+            </Post>
+          ))}
+          <Note>Removing someone takes this brand away from them here and in Claude at once. What the brand holds stays.</Note>
         </Section>
       )}
       <Section title="Your data">

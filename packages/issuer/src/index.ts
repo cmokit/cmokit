@@ -490,6 +490,12 @@ export function createIssuer(options: IssuerOptions) {
       await db.create({ model: 'brand', data: { person, slug: customer, name: name ?? null, addedAt: now() } });
     },
 
+    /** Takes a customer off a person's list once they are no longer its user (HST-21); safe to repeat. */
+    async removeCustomer(person: string, customer: string): Promise<void> {
+      const db = await adapter();
+      await db.deleteMany({ model: 'brand', where: [{ field: 'person', value: person }, { field: 'slug', value: customer }] });
+    },
+
     /** Names, or renames, one of a person's customers, as they see it; false when it is not theirs. */
     async nameCustomer(person: string, customer: string, name: string): Promise<boolean> {
       const db = await adapter();

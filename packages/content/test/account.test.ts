@@ -20,6 +20,9 @@ const tokens: Tokens = {
 
 async function server(options: { terms?: boolean; brands?: boolean; cmokit?: string; brandsOf?: Record<string, string[]>; deletable?: boolean; ways?: boolean } = {}) {
   const acme = await readyCustomer();
+  const other = newCustomer().customer;
+  const joined: [string, string, string | null][] = [];
+  const dropped: [string, string][] = [];
   const exchanged: URLSearchParams[] = [];
   const added: [string, string][] = [];
   const renamed: [string, string, string][] = [];
@@ -28,7 +31,7 @@ async function server(options: { terms?: boolean; brands?: boolean; cmokit?: str
   const names: Record<string, string> = { 'cfo-kit-0a1b2c': 'CFO Kit' };
   const handle = createContentServer({
     issuer: ISSUER, audience: ORIGIN, tokens, portal,
-    customer: (slug) => (slug === 'acme' ? acme.customer : newCustomer().customer),
+    customer: (slug) => (slug === 'acme' ? acme.customer : slug === 'cfo-kit-0a1b2c' ? other : newCustomer().customer),
     customersOf: async (person) => options.brandsOf?.[person] ?? [],
     ...(options.terms ? { terms: { url: 'https://example.com/terms', version: '2026-11-08' } } : {}),
     account: {
@@ -42,6 +45,11 @@ async function server(options: { terms?: boolean; brands?: boolean; cmokit?: str
         addBrand: async (person: string, name: string) => { added.push([person, name]); return 'cfo-kit-0a1b2c'; },
         brands: async (person: string) => (options.brandsOf?.[person] ?? ['acme']).map((slug) => ({ slug, name: names[slug] ?? null })),
         renameBrand: async (person: string, slug: string, name: string) => { renamed.push([person, slug, name]); names[slug] = name; },
+        joinBrand: async (person: string, slug: string, name: string | null) => {
+          joined.push([person, slug, name]);
+          if (options.brandsOf) options.brandsOf[person] = [...(options.brandsOf[person] ?? []), slug];
+        },
+        dropBrand: async (person: string, slug: string) => { dropped.push([person, slug]); },
       } : {}),
       ...(options.cmokit ? { cmokitWaitlist: options.cmokit } : {}),
       ...(options.ways ? {
@@ -61,7 +69,7 @@ async function server(options: { terms?: boolean; brands?: boolean; cmokit?: str
   const post = (path: string, form: Record<string, string>, cookie: string, origin = APP) => handle(new Request(`${APP}${path}`, {
     method: 'POST', body: new URLSearchParams(form), headers: { cookie, origin, 'content-type': 'application/x-www-form-urlencoded' },
   }));
-  return { handle, get, post, exchanged, added, renamed, deleted, links, acme: acme.customer };
+  return { handle, get, post, exchanged, added, renamed, deleted, links, joined, dropped, acme: acme.customer, other };
 }
 
 const session = (token: string) => `__Host-cmokit-session=${token}`;
@@ -237,7 +245,8 @@ test('any user of a brand adds another, from the account page\'s own form only',
   assert.match(page, /<meta name="referrer" content="same-origin">/);
   const made = await post('/brands', { name: 'CFO Kit' }, session('ada-token'));
   assert.equal(made.status, 303);
-  assert.equal(made.headers.get('location'), '/account?brand=added');
+  assert.equal(made.headers.get('location'), '/?brand=added', 'the page shows the new brand at once');
+  assert.ok(made.headers.getSetCookie().some((c) => c.startsWith('__Host-cmokit-brand=cfo-kit-0a1b2c;')));
   assert.deepEqual(added, [['ada', 'CFO Kit']]);
   assert.match(await (await get('/account?brand=added', session('ada-token'))).text(), /Your new brand is ready/);
   const refused = await post('/brands', { name: 'CFO Kit' }, session('ada-token'), 'https://evil.example');
@@ -301,10 +310,9 @@ test('the account page lists every brand of the person by name, and a sign-in th
   const { get, post, renamed } = await server({ brands: true, brandsOf: { ada: ['acme', 'cfo-kit-0a1b2c'], new: ['acme', 'cfo-kit-0a1b2c'] } });
   const page = await (await get('/account?brand=added', session('ada-token'))).text();
   assert.match(words(page), /Brand: Unnamed brand\./, 'a brand never named, such as the first one made at activation');
-  assert.match(page, /<li>Unnamed brand<!-- --> \(shown on this page\)<\/li><li>CFO Kit<\/li>/);
-  assert.doesNotMatch(words(page), /cfo-kit-0a1b2c/, 'brands are shown by name, not by code');
-  assert.match(page, /<a href="\/signin"[^>]*>Switch brand<\/a>/);
-  assert.match(page, /listed under Brands/);
+  assert.match(words(page), /Unnamed brand \(shown on this page\) CFO Kit Switch/);
+  assert.match(page, /<form[^>]* action="\/brands\/switch" method="post">/);
+  assert.match(page, /now shows it/);
   // Naming the brand the page shows.
   assert.match(page, /<form[^>]* action="\/brands\/name" method="post">/);
   const named = await post('/brands/name', { name: 'CMOKit' }, session('ada-token'));
@@ -386,4 +394,107 @@ test('there are no ways in to add where the account page is not given them', asy
   const { get, post } = await server();
   assert.doesNotMatch(words(await (await get('/account', session('ada-token'))).text()), /Ways in/);
   assert.equal((await post('/ways', {}, session('ada-token'))).status, 404);
+});
+
+test('a brand the issuer lists for a person is not switched to while its own records do not name them a user', async () => {
+  const { get, post } = await server({ brands: true, brandsOf: { ada: ['acme', 'cfo-kit-0a1b2c'], new: ['acme', 'cfo-kit-0a1b2c'], bob: ['acme'] } });
+  await (await get('/', session('ada-token'))).text();
+  const switched = await post('/brands/switch', { brand: 'cfo-kit-0a1b2c' }, session('ada-token'));
+  assert.equal(switched.status, 303, 'a user of the brand in the issuer\'s list but not in its records is refused below');
+  assert.equal(switched.headers.get('location'), '/account?brand=unknown', 'ada is not yet among the new brand\'s users');
+});
+
+test('the brand switched to is shown from then on, while it stays the person\'s', async () => {
+  const { get, post, other } = await server({ brands: true, brandsOf: { ada: ['acme', 'cfo-kit-0a1b2c'], new: ['acme', 'cfo-kit-0a1b2c'] } });
+  await other.addUser('ada');
+  await other.addUser('new');
+  const switched = await post('/brands/switch', { brand: 'cfo-kit-0a1b2c' }, session('ada-token'));
+  assert.equal(switched.headers.get('location'), '/?brand=switched');
+  const brand = switched.headers.getSetCookie().find((c) => c.startsWith('__Host-cmokit-brand='))!;
+  assert.match(brand, /^__Host-cmokit-brand=cfo-kit-0a1b2c;.*HttpOnly/);
+  const shown = words(await (await get('/account?brand=switched', `${session('ada-token')}; __Host-cmokit-brand=cfo-kit-0a1b2c`)).text());
+  assert.match(shown, /Brand: CFO Kit\./);
+  assert.match(shown, /This page now shows this brand/);
+  // A sign-in that named no brand, as from before the second brand, needs no new sign-in once one is chosen here.
+  assert.equal((await post('/brands/switch', { brand: 'cfo-kit-0a1b2c' }, session('new-token'))).headers.get('location'), '/?brand=switched');
+  assert.equal((await get('/', `${session('new-token')}; __Host-cmokit-brand=cfo-kit-0a1b2c`)).status, 200);
+  // A brand that is not theirs is never shown, whatever the cookie says.
+  assert.equal((await post('/brands/switch', { brand: 'someone-else' }, session('ada-token'))).headers.get('location'), '/account?brand=unknown');
+  assert.match(words(await (await get('/account', `${session('ada-token')}; __Host-cmokit-brand=someone-else`)).text()), /Brand: Unnamed brand\./);
+  assert.equal((await post('/brands/switch', { brand: 'cfo-kit-0a1b2c' }, session('ada-token'), 'https://evil.example')).status, 403);
+});
+
+test('a brand\'s user invites someone by a one-time link, and the invitee joins it with their own account after signing in', async () => {
+  const { get, post, joined, acme } = await server({ brands: true, brandsOf: { ada: ['acme'], bob: [] } });
+  const page = await (await get('/account', session('ada-token'))).text();
+  assert.match(page, /<form[^>]* action="\/brands\/invite" method="post">/);
+  const made = await post('/brands/invite', {}, session('ada-token'));
+  assert.equal(made.status, 200);
+  const shown = await made.text();
+  assert.match(shown, /CMOKit sends no email yet/);
+  const link = new URL(shown.match(/value="(https:\/\/app\.example\/invite\?[^"]+)"/)![1].replace(/&#38;/g, '&'));
+  assert.equal(link.searchParams.get('b'), 'acme');
+  assert.equal((await post('/brands/invite', {}, session('ada-token'), 'https://evil.example')).status, 403);
+
+  // The invitee opens the link before signing in: it is kept while they sign in, then shown.
+  const opened = await get(`${link.pathname}${link.search}`);
+  assert.equal(opened.headers.get('location'), '/invite');
+  const kept = opened.headers.get('set-cookie')!.split(';')[0];
+  assert.equal(kept, `__Host-cmokit-invite=acme.${link.searchParams.get('t')}`);
+  assert.equal((await get('/invite', kept)).headers.get('location'), '/signin', 'signing in comes first');
+  const asked = await get('/invite', `${session('bob-token')}; ${kept}`);
+  assert.equal(asked.status, 200);
+  assert.match(words(await asked.text()), /Join this brand on CMOKit\?/);
+  assert.equal(await acme.isUser('bob'), false, 'opening the link changes nothing');
+
+  assert.equal((await post('/invite', {}, `${session('bob-token')}; ${kept}`, 'https://evil.example')).status, 403);
+  const accepted = await post('/invite', {}, `${session('bob-token')}; ${kept}`);
+  assert.equal(accepted.status, 303);
+  assert.equal(accepted.headers.get('location'), '/?invite=joined');
+  assert.ok(accepted.headers.getSetCookie().some((c) => c.startsWith('__Host-cmokit-brand=acme;')));
+  assert.ok(accepted.headers.getSetCookie().some((c) => c.startsWith('__Host-cmokit-invite=;')));
+  assert.equal(await acme.isUser('bob'), true);
+  assert.deepEqual(joined, [['bob', 'acme', null]]);
+
+  // The link works once.
+  assert.equal((await post('/invite', {}, `${session('ada-token')}; ${kept}`)).status, 410);
+  assert.equal((await get('/invite', `${session('ada-token')}; ${kept}`)).status, 410);
+});
+
+test('the account page lists a brand\'s people and pending invites, and any user removes another or cancels an invite', async () => {
+  const { get, post, dropped, acme } = await server({ brands: true, brandsOf: { ada: ['acme'], bob: ['acme'] } });
+  await acme.addUser('bob');
+  await post('/brands/invite', {}, session('ada-token'));
+  const page = words(await (await get('/account', session('ada-token'))).text());
+  assert.match(page, /People on Unnamed brand ada@example\.com \(you\) Someone with no email or Instagram on file Remove Invites not yet accepted: Made by ada@example\.com, works until \d{4}-\d{2}-\d{2} Cancel/);
+
+  const [pending] = await acme.invites();
+  assert.equal((await post('/brands/invite/cancel', { invite: pending.id }, session('ada-token'), 'https://evil.example')).status, 403);
+  assert.equal((await post('/brands/invite/cancel', { invite: pending.id }, session('bob-token'))).headers.get('location'), '/account?invite=cancelled');
+  assert.equal((await post('/brands/invite/cancel', { invite: pending.id }, session('ada-token'))).headers.get('location'), '/account?invite=gone');
+  assert.deepEqual(await acme.invites(), []);
+
+  assert.equal((await post('/brands/remove', { person: 'ada' }, session('ada-token'))).headers.get('location'), '/account?people=refused');
+  assert.equal((await post('/brands/remove', { person: 'bob' }, session('ada-token'), 'https://evil.example')).status, 403);
+  const removed = await post('/brands/remove', { person: 'bob' }, session('ada-token'));
+  assert.equal(removed.headers.get('location'), '/account?people=removed');
+  assert.equal(await acme.isUser('bob'), false);
+  assert.deepEqual(dropped, [['bob', 'acme']]);
+  assert.equal((await get('/account', session('bob-token'))).status, 403, 'the removed person no longer has the brand');
+});
+
+test('the callback goes back to an invite the person opened before signing in', async () => {
+  const { get } = await server();
+  const start = await get('/signin');
+  const state = new URL(start.headers.get('location')!).searchParams.get('state');
+  const signin = start.headers.get('set-cookie')!.split(';')[0];
+  const back = await get(`/callback?code=good-code&state=${state}`, `${signin}; __Host-cmokit-invite=acme.${'a'.repeat(32)}`);
+  assert.equal(back.headers.get('location'), '/invite');
+});
+
+test('a malformed invite link is never kept, and an invite page without one says it expired', async () => {
+  const { get } = await server({ brands: true });
+  const opened = await get('/invite?b=acme&t=short');
+  assert.match(opened.headers.get('set-cookie')!, /^__Host-cmokit-invite=;/);
+  assert.equal((await get('/invite', session('ada-token'))).status, 410);
 });
