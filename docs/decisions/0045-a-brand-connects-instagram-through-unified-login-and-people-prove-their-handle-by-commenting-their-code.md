@@ -7,7 +7,7 @@ decision-makers: [Geoff]
 
 # ADR-0045: A brand connects Instagram through Unified Login, and people prove their handle by commenting their code on its Reels
 
-**Requirements served:** `LEAD-04`, `HST-01`, `HST-10`.
+**Requirements served:** `LEAD-04`, `HST-01`, `HST-10`, `HST-19`, `HST-20`.
 
 ## Context and Problem Statement
 
@@ -32,6 +32,8 @@ commenter's username and the comment's text.
   and no login to CMOKit's Meta app.
 * The brand sets it up with no terminal or developer step (`HST-01`), and one brand's Instagram is
   never read for another (`HST-10`).
+* Each brand has its own connection, and connecting it never makes that Instagram account anyone's
+  way in (`HST-19`, `HST-20`).
 
 ## Considered Options
 
@@ -51,7 +53,11 @@ without asking each person for a business portfolio.
 > API setup with Unified login, whose redirect address is the account page's `/instagram/callback`.
 > A user of the brand connects the brand's account from the account page; CMOKit keeps the first
 > Instagram account the portfolio shares, by its ID and username, with the portfolio's token sealed
-> with the brand's other credentials. Once the brand is connected, joining the waitlist answers with
+> with the brand's other credentials. The connection is that brand's alone: each brand connects its own
+> account, and a brand with none still has its brand context, content and landing page. It lets
+> CMOKit read that account for that brand and nothing more. It is never a way in: signing in with
+> Instagram is a person's own Meta login, from which the issuer keeps no token (ADR-0048), and
+> connecting a brand's account adds no way in to anyone's CMOKit account. Once the brand is connected, joining the waitlist answers with
 > the brand's account and the person's referral code, and the form's third step asks them to comment
 > the code on one of the brand's Reels. Counting reads the comments on the brand's 25 most recent
 > Reels. A comment that carries a person's code ties its commenter's handle to that person, unless

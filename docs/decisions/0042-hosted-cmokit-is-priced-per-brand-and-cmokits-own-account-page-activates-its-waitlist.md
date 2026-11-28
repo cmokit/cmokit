@@ -112,6 +112,13 @@ waitlist's tests are ADR-0043's.
 Geoff decided pricing per brand, with no brand cap during the beta and "Any customer" able to add
 brands, on 2026-11-10.
 
+Invites are CMOKit's own, not Better Auth's organization plugin. That plugin addresses each
+invitation to an email address and gives each member a role (owner, admin or member), while a
+brand's users are kept in the brand's own records (ADR-0030), signing in with Instagram proves no
+email address (ADR-0048), and a brand has no roles yet. Sources: Better Auth's
+[organization plugin](https://www.better-auth.com/docs/plugins/organization) documentation, read
+on 2026-11-28.
+
 **Reversal cost.** Low while the beta is unpaid: brands are customers either way, and only the price
 would change.
 
