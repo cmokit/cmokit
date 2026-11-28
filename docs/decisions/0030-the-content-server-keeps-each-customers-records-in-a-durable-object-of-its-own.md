@@ -119,5 +119,3 @@ adapter and a move of each customer's records.
 * Questions across customers are asked every week.
 * One customer's object nears a Durable Object's storage limit.
 * A customer asks for its drafts to be deleted after a period.
-* A customer asks for a second user, which needs invitations: who may invite, and how an invitee
-  proves the address invited.

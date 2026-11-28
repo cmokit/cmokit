@@ -7,7 +7,7 @@ decision-makers: [Geoff]
 
 # ADR-0042: Hosted CMOKit is priced per brand, and CMOKit's own account page activates its waitlist
 
-**Requirements served:** `CUS-01`, `CUS-02`, `CUS-03`, `HST-01`, `HST-12`, `HST-14`, `HST-17`, `SUB-05`.
+**Requirements served:** `CUS-01`, `CUS-02`, `CUS-03`, `HST-01`, `HST-10`, `HST-12`, `HST-14`, `HST-17`, `HST-21`, `SUB-05`.
 
 ## Context and Problem Statement
 
@@ -49,6 +49,14 @@ its own billing, so pricing by brand needs no new billing model, and a one-brand
 > first brand made at activation has none until they name it on the account page. Marketing's starting guess for the price is $29 a month per brand,
 > to be set as configuration when paid plans start (`SUB-05`).
 >
+> On the account page a person switches the brand shown in one step, without signing in again: a
+> cookie of the page's keeps the brand they switched to, checked against their brands on every
+> request, and a brand just added is shown at once. A Claude connection keeps the brand chosen when
+> it signed in. Any user of a brand invites another person to it with a link the page makes, which
+> they send themselves while CMOKit sends no email. The link works once, for a week, and the brand
+> keeps only its hash; whoever opens it signs in with their own account, sees which brand it is,
+> and joins it with a button, becoming its user as the inviter is (`HST-21`).
+>
 > The brand that the content server's `WAITLIST_CUSTOMER` names, CMOKit's own, activates people
 > into CMOKit from its waitlist on its account page. Where that waitlist is kept is ADR-0043.
 
@@ -56,15 +64,20 @@ its own billing, so pricing by brand needs no new billing model, and a one-brand
 
 * Good, because a one-brand creator sees one price, and adding a brand needs no new billing code.
 * Good, because CMOKit's operator activates people in the browser, with no key or terminal.
-* Bad, because one Claude connection serves one brand at a time; switching brands means signing in
-  again and choosing one, until a connection per brand is worth building.
+* Bad, because one Claude connection serves one brand at a time; switching it means signing in
+  again and choosing one, until a connection per brand is worth building. The account page switches
+  in one step.
+* Bad, because anyone holding an invite link can accept it, so it is sent only to the person
+  invited; it works once and for a week, and an invite tied to an email address would leave out
+  creators who sign in with Instagram alone.
 * Neutral, because each brand's own waitlist, and where it is kept, is ADR-0043.
 
 ### Confirmation
 
 The account page tests show that any user of a brand adds another from the page's own form, and
 that the page lists every brand of the person by name, with a way to name it and to switch to
-another; the issuer's tests show the sign-in's brand choice by name. The
+another in one step, only to a brand of theirs; that an invite link works once, keeps the invite
+through signing in, and makes the invitee a user only when they press Join; the issuer's tests show the sign-in's brand choice by name. The
 waitlist's tests are ADR-0043's.
 
 ## Pros and Cons of the Options

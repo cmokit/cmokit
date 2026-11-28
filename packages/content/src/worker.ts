@@ -178,7 +178,7 @@ export interface CustomerClass {
 /** The calls the Worker may make on a customer's object. */
 const CALLS = ['status', 'brandRead', 'brandHistory', 'brandChange', 'offersList', 'pieceSave', 'piecesList', 'resultsRead', 'isUser',
   'access', 'billing', 'linkFor', 'connect', 'termsAccepted', 'termsRecord', 'termsLink', 'termsFor', 'acceptTerms', 'provision', 'setAccess', 'addUser', 'exportAll',
-  'claudeSeen', 'claudeConnected',
+  'claudeSeen', 'claudeConnected', 'inviteCreate', 'inviteFor', 'inviteAccept',
   'waitlistSites', 'waitlistSetSites', 'waitlistJoin', 'waitlistList', 'waitlistActivate', 'waitlistDecline', 'waitlistActivated', 'waitlistActivatedInstagram',
   'funnelVisit', 'funnelRead',
   'instagramStart', 'instagramTake', 'instagramSave', 'instagramAccount', 'instagramCount', 'instagramDisconnect',
@@ -292,7 +292,7 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
     };
   };
 
-  /** Any user of a brand adds another, with no cap during the closed beta (ADR-0042). */
+  /** Any user of a brand adds another, with no cap during the closed beta (ADR-0042), and invites someone to it (HST-21). */
   const accountWith = (env: ContentEnv): AccountOptions | undefined => {
     const account = accountFor(env);
     const issuer = env.ISSUER;
@@ -306,6 +306,9 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
         return slug;
       },
       brands: (person) => issuer.brands(person),
+      async joinBrand(person, slug, name) {
+        await issuer.addCustomer(person, slug, name ?? undefined);
+      },
       async renameBrand(person, slug, name) {
         await issuer.nameCustomer(person, slug, name);
       },

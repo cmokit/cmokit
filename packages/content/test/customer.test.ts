@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CALENDAR_KEY, guest, newCustomer, readyCustomer } from './fixtures.ts';
+import { INVITE_MS } from '../src/customer.ts';
 
 const BASE = 'https://content.example/customers/acme';
 
@@ -195,4 +196,20 @@ test('the waitlist forgets a person by address and by the Instagram account they
   assert.deepEqual(sql.all('SELECT email FROM waitlist').map((row) => row.email), ['dee@example.com']);
   await customer.waitlistForget(null, null);
   assert.equal(sql.all('SELECT email FROM waitlist').length, 1);
+});
+
+test('an invite is made only by a user, works once, and expires after a week', async () => {
+  const { customer, later } = await readyCustomer();
+  await assert.rejects(customer.inviteCreate('stranger', null), /Only a user/);
+  const token = await customer.inviteCreate('ada', 'Acme');
+  assert.deepEqual(await customer.inviteFor(token), { name: 'Acme' });
+  assert.deepEqual(await customer.inviteAccept(token, 'bob'), { name: 'Acme' });
+  assert.equal(await customer.isUser('bob'), true);
+  assert.equal(await customer.inviteAccept(token, 'cy'), undefined, 'used up');
+  assert.equal(await customer.isUser('cy'), false);
+  const late = await customer.inviteCreate('ada', null);
+  later(INVITE_MS);
+  assert.equal(await customer.inviteFor(late), undefined);
+  assert.equal(await customer.inviteAccept(late, 'cy'), undefined);
+  assert.equal(await customer.isUser('cy'), false);
 });

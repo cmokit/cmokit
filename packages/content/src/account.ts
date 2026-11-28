@@ -10,12 +10,15 @@
 // Waitlist and Account, each at a path of its own, and a change returns to the tab it was made on.
 // Until a new creator's setup is done, Home leads them through it: naming the brand here, then the
 // steps in Claude Desktop, each marked done from what the server holds. A person nobody activated is
-// told so, with the way to CMOKit's waitlist.
+// told so, with the way to CMOKit's waitlist. A person with several brands switches the one shown
+// in one step, which a cookie of the page's keeps, and a brand's user invites someone else to it by a
+// link they send, which makes whoever accepts it, signed in to their own account, a user too (HST-10,
+// HST-21).
 
 import { Refusal, SECTIONS } from './customer.ts';
 import { InstagramError, type InstagramApp } from './instagram.ts';
 import { joinSnippet } from './join.ts';
-import { deletedPage, portalPage, portalScript, signedOutPage, type AccountTab, type AccountView, type Portal } from './pages.ts';
+import { deletedPage, invitePage, portalPage, portalScript, signedOutPage, type AccountTab, type AccountView, type Portal } from './pages.ts';
 import { accepted, type Billing, type CustomerPages, type Terms, type Tokens } from './index.ts';
 import type { CustomerCalls } from './tools.ts';
 
@@ -42,6 +45,11 @@ export interface AccountOptions {
   addBrand?(person: string, name: string): Promise<string>;
   /** Every brand the person is a user of, each with the name the person gave it, if any. */
   brands?(person: string): Promise<{ slug: string; name: string | null }[]>;
+  /**
+   * Lists a brand among the person's brands, with the name the invite carried, once they accepted an
+   * invite to it (HST-21). Absent when invites cannot be accepted here.
+   */
+  joinBrand?(person: string, slug: string, name: string | null): Promise<void>;
   /** Names, or renames, one of the person's brands, as they see it. Absent when brands cannot be named here. */
   renameBrand?(person: string, slug: string, name: string): Promise<void>;
   /** The slug of the brand whose waitlist lets people use CMOKit itself, as CMOKit's own (ADR-0043). */
@@ -72,7 +80,15 @@ export interface AccountContext {
 const SESSION = '__Host-cmokit-session';
 const SIGNIN = '__Host-cmokit-signin';
 const SIGNIN_SECONDS = 600;
-const PATHS = new Set(['/portal.js', '/', '/waitlist', '/account', '/client.json', '/signin', '/callback', '/signout', '/export', '/brands', '/brands/name', '/waitlist/activate', '/waitlist/sites', '/instagram/connect', '/instagram/count', '/instagram/disconnect', '/account/delete', '/ways']);
+/** The brand the page shows, as the person last switched to it; checked against their brands each time. */
+const BRAND = '__Host-cmokit-brand';
+const BRAND_SECONDS = 365 * 86_400;
+/** An invite the person opened, kept while they sign in to accept it. */
+const INVITE = '__Host-cmokit-invite';
+const INVITE_SECONDS = 3600;
+const PATHS = new Set(['/portal.js', '/', '/waitlist', '/account', '/client.json', '/signin', '/callback', '/signout', '/export', '/brands', '/brands/name', '/brands/switch', '/brands/invite', '/invite', '/waitlist/activate', '/waitlist/sites', '/instagram/connect', '/instagram/count', '/instagram/disconnect', '/account/delete', '/ways']);
+const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const TOKEN = /^[A-Za-z0-9_-]{32}$/;
 const BRAND_NAME = /^[\p{L}\p{N}][\p{L}\p{N} .&'-]{0,59}$/u;
 
 /** Whether a path is the account page's; every other path falls through to the content server. */
@@ -128,7 +144,8 @@ export async function handleAccount(request: Request, url: URL, account: Account
       grant_type: 'authorization_code', code, redirect_uri: redirectUri, client_id: clientId, code_verifier: verifier, resource: context.audience,
     }));
     if (!token) return redirect('/signin', cookie(SIGNIN, '', 0));
-    const headers = new Headers({ location: '/' });
+    // A person who opened an invite before signing in goes back to it.
+    const headers = new Headers({ location: readCookie(request, INVITE) ? '/invite' : '/' });
     headers.append('set-cookie', cookie(SIGNIN, '', 0));
     headers.append('set-cookie', cookie(SESSION, token.access_token, token.expires_in ?? 3600));
     return new Response(null, { status: 302, headers });
@@ -140,9 +157,15 @@ export async function handleAccount(request: Request, url: URL, account: Account
     return response;
   }
 
-  const changes = ['POST /brands', 'POST /brands/name', 'POST /waitlist/activate', 'POST /waitlist/sites', 'POST /instagram/connect', 'POST /instagram/count', 'POST /instagram/disconnect', 'POST /account/delete', 'POST /ways'].includes(route);
+  // An invite link: kept in a cookie, so that it survives signing in, then shown to accept (HST-21).
+  if (route === 'GET /invite' && url.searchParams.has('t')) {
+    const value = `${url.searchParams.get('b') ?? ''}.${url.searchParams.get('t') ?? ''}`;
+    return redirect('/invite', cookie(INVITE, invited(value) ? value : '', invited(value) ? INVITE_SECONDS : 0));
+  }
+
+  const changes = ['POST /brands', 'POST /brands/name', 'POST /brands/switch', 'POST /brands/invite', 'POST /invite', 'POST /waitlist/activate', 'POST /waitlist/sites', 'POST /instagram/connect', 'POST /instagram/count', 'POST /instagram/disconnect', 'POST /account/delete', 'POST /ways'].includes(route);
   const tab = ({ 'GET /': 'home', 'GET /waitlist': 'waitlist', 'GET /account': 'account' } as Record<string, AccountTab>)[route];
-  if (!tab && route !== 'GET /export' && !changes) return new Response('Not found', { status: 404 });
+  if (!tab && route !== 'GET /export' && route !== 'GET /invite' && !changes) return new Response('Not found', { status: 404 });
   // A change comes only from the account page's own forms; the session cookie is SameSite=Lax too. The
   // pages' referrer policy is same-origin, because under no-referrer Safari sends a form's Origin as
   // "null", which refused every change made from an iPhone.
@@ -178,16 +201,50 @@ export async function handleAccount(request: Request, url: URL, account: Account
     return response;
   }
 
-  const slug = await context.served(checked);
+  // Accepting an invite: the person sees which brand first, and joins it with a button (HST-21).
+  if (route === 'GET /invite' || route === 'POST /invite') {
+    const value = readCookie(request, INVITE) ?? '';
+    if (!account.joinBrand || !invited(value)) return invitePage({ kind: 'gone' });
+    const [slug, token] = value.split('.');
+    const invitedTo = context.customer(slug);
+    if (route === 'GET /invite') {
+      const found = await invitedTo.inviteFor(token);
+      if (!found) return invitePage({ kind: 'gone' }, cookie(INVITE, '', 0));
+      if (await invitedTo.isUser(checked.person)) return switchTo(slug, '/?invite=already', cookie(INVITE, '', 0));
+      return invitePage({ kind: 'ask', name: found.name });
+    }
+    const joined = await invitedTo.inviteAccept(token, checked.person);
+    if (!joined) return invitePage({ kind: 'gone' }, cookie(INVITE, '', 0));
+    await account.joinBrand(checked.person, slug, joined.name);
+    return switchTo(slug, '/?invite=joined', cookie(INVITE, '', 0));
+  }
+
+  // The brand the page shows: the one the person switched to, while it is still theirs, or the one
+  // their sign-in serves.
+  const mine = account.brands ? await account.brands(checked.person) : undefined;
+  if (route === 'POST /brands/switch') {
+    const to = String((await request.formData()).get('brand') ?? '');
+    if (!mine?.some((b) => b.slug === to) || !(await context.customer(to).isUser(checked.person))) return seeOther('/account?brand=unknown');
+    return switchTo(to, '/?brand=switched');
+  }
+  const picked = readCookie(request, BRAND);
+  const slug = picked && mine?.some((b) => b.slug === picked) ? picked : await context.served(checked);
   const customer = slug === undefined ? undefined : context.customer(slug);
   if (customer && !(await customer.isUser(checked.person))) return new Response('This account is not a user of this customer.', { status: 403 });
+
+  if (route === 'POST /brands/invite') {
+    if (!customer || slug === undefined || !account.joinBrand) return new Response('Not found', { status: 404 });
+    const name = mine?.find((b) => b.slug === slug)?.name ?? null;
+    const token = await customer.inviteCreate(checked.person, name);
+    return invitePage({ kind: 'link', name, link: `${account.origin}/invite?b=${slug}&t=${token}` });
+  }
 
   if (route === 'POST /brands') {
     if (!customer || !account.addBrand) return new Response('Not found', { status: 404 });
     const name = String((await request.formData()).get('name') ?? '').trim();
     if (!BRAND_NAME.test(name)) return seeOther('/account?brand=invalid');
-    await account.addBrand(checked.person, name);
-    return seeOther('/account?brand=added');
+    // The page shows the new brand at once, where its setup starts.
+    return switchTo(await account.addBrand(checked.person, name), '/?brand=added');
   }
 
   if (route === 'POST /brands/name') {
@@ -290,6 +347,7 @@ export async function handleAccount(request: Request, url: URL, account: Account
       addBrand: account.addBrand !== undefined,
       brands: account.brands ? await account.brands(checked.person) : [{ slug, name: null }],
       rename: account.renameBrand !== undefined,
+      invite: account.joinBrand !== undefined,
     };
     view.customer = customerView;
     customerView.waitlist = {
@@ -326,7 +384,12 @@ function notice(url: URL): AccountView['notice'] {
   const brand = url.searchParams.get('brand');
   if (brand === 'renamed') return info('Brand renamed.');
   if (brand === 'named') return info('Brand named.');
-  if (brand === 'added') return info('Your new brand is ready, and it is listed under Brands. To use it, switch to it here, or reconnect CMOKit in Claude and choose it.');
+  if (brand === 'added') return info('Your new brand is ready, and this page now shows it. To work on it in Claude, reconnect CMOKit there and choose it.');
+  if (brand === 'switched') return info('This page now shows this brand. Claude keeps the brand you chose when you connected it.');
+  if (brand === 'unknown') return error('That brand is not one of yours.');
+  const invite = url.searchParams.get('invite');
+  if (invite === 'joined') return info('You joined this brand, and this page now shows it.');
+  if (invite === 'already') return info('You are already a user of this brand, so this page now shows it.');
   if (brand === 'invalid') return error('A brand name is 1 to 60 letters, numbers, spaces and . & \' -.');
   const activated = url.searchParams.get('activated');
   if (activated === 'done') return info('Activated. CMOKit sends no email yet, so tell them yourself.');
@@ -343,6 +406,20 @@ function notice(url: URL): AccountView['notice'] {
   if (sites === 'saved') return info('Site addresses saved.');
   if (sites === 'invalid') return error('Each site address must be an https address, such as https://example.com, and there can be at most 10.');
   return undefined;
+}
+
+/** Whether a value names a brand and an invite's token, as an invite link carries them. */
+function invited(value: string): boolean {
+  const [slug, token, more] = value.split('.');
+  return more === undefined && SLUG.test(slug ?? '') && TOKEN.test(token ?? '');
+}
+
+/** Shows the brand from now on, and goes on to the page. */
+function switchTo(slug: string, location: string, also?: string): Response {
+  const headers = new Headers({ location });
+  headers.append('set-cookie', cookie(BRAND, slug, BRAND_SECONDS));
+  if (also) headers.append('set-cookie', also);
+  return new Response(null, { status: 303, headers });
 }
 
 function random(bytes: number): string {

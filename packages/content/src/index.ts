@@ -57,6 +57,10 @@ export interface CustomerPages {
   /** The first time each user's Claude connected, for the account page's setup. */
   claudeSeen(person: string): Promise<void>;
   claudeConnected(person: string): Promise<boolean>;
+  /** Inviting another person to the brand, by a link its user sends them (HST-21). */
+  inviteCreate(person: string, name: string | null): Promise<string>;
+  inviteFor(token: string): Promise<{ name: string | null } | undefined>;
+  inviteAccept(token: string, person: string): Promise<{ name: string | null } | undefined>;
   /** The brand's waitlist and the site addresses allowed to join it (ADR-0043). */
   waitlistSites(): Promise<string[]>;
   waitlistSetSites(sites: string[]): Promise<string[]>;

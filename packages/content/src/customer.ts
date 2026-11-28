@@ -105,6 +105,8 @@ export interface CustomerDeps {
 
 /** How long a one-time link to connect something works, and how far ahead upcoming events are read. */
 const LINK_MS = 15 * 60_000;
+/** How long an invite to a brand can be accepted (HST-21). */
+export const INVITE_MS = 7 * 86_400_000;
 const AHEAD_DAYS = 120;
 const DAY = 86_400_000;
 /** How long a start of connecting the brand's Instagram can be finished. */
@@ -129,10 +131,11 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS instagram_starts (hash TEXT PRIMARY KEY, kind TEXT NOT NULL, subject TEXT NOT NULL,
     back TEXT, expires_at INTEGER NOT NULL)`,
   'CREATE TABLE IF NOT EXISTS claude (person TEXT PRIMARY KEY, first_at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS invites (hash TEXT PRIMARY KEY, invited_by TEXT NOT NULL, name TEXT, expires_at INTEGER NOT NULL)',
 ];
 /** Columns added to the waitlist after it was first made; each is added to an older brand's records. */
 const WAITLIST_ADDED = ['instagram TEXT', 'source TEXT', 'instagram_id TEXT', 'engaged INTEGER', 'instagram_user TEXT', 'declined_at INTEGER', 'page TEXT'];
-const TABLES = ['users', 'settings', 'connections', 'links', 'brand', 'pieces', 'signals', 'terms', 'waitlist', 'instagram_starts', 'claude', 'visits'];
+const TABLES = ['users', 'settings', 'connections', 'links', 'brand', 'pieces', 'signals', 'terms', 'waitlist', 'instagram_starts', 'claude', 'visits', 'invites'];
 /** The most site addresses a brand's waitlist accepts joins from. */
 const MAX_SITES = 10;
 
@@ -236,6 +239,35 @@ export class Customer {
 
   async isUser(person: string): Promise<boolean> {
     return this.#sql.all('SELECT 1 FROM users WHERE person = ?', person).length > 0;
+  }
+
+  /**
+   * A link value that makes whoever accepts it, signed in to their own account, a user of this brand
+   * (HST-21). One use, for a week; only its hash is kept, with the user who made it and the brand's
+   * name as they know it.
+   */
+  async inviteCreate(person: string, name: string | null): Promise<string> {
+    if (!(await this.isUser(person))) throw new Refusal('Only a user of this brand can invite someone to it.');
+    const token = randomToken();
+    this.#sql.all('DELETE FROM invites WHERE expires_at <= ?', this.#now());
+    this.#sql.all('INSERT INTO invites (hash, invited_by, name, expires_at) VALUES (?, ?, ?, ?)', await hash(token), person, name, this.#now() + INVITE_MS);
+    return token;
+  }
+
+  /** The brand's name an unused, unexpired invite carries, as its inviter knows it, or undefined. */
+  async inviteFor(token: string): Promise<{ name: string | null } | undefined> {
+    const row = this.#sql.all('SELECT name FROM invites WHERE hash = ? AND expires_at > ?', await hash(token), this.#now())[0];
+    return row ? { name: (row.name as string | null) ?? null } : undefined;
+  }
+
+  /** Makes the person a user of this brand and uses the invite up; undefined when it is used or expired. */
+  async inviteAccept(token: string, person: string): Promise<{ name: string | null } | undefined> {
+    const tokenHash = await hash(token);
+    const found = await this.inviteFor(token);
+    if (!found) return undefined;
+    this.#sql.all('DELETE FROM invites WHERE hash = ?', tokenHash);
+    await this.addUser(person);
+    return found;
   }
 
   /** Notes the first time the person's Claude connected to this brand, which the account page's setup shows. */
