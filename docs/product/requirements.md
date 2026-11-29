@@ -10,7 +10,7 @@ requirements cite no decision record.
 | Hosting a site | CMOKit sits in front of a site its owner builds and hosts. The self-hosted engine runs no service for anyone. Hosted CMOKit serves a customer's landing page, waitlist, referral links and messages, and builds or hosts nothing else of the customer's site. |
 | A page builder or CMS | Pages are made with whatever builds the site: a static site generator, a CMS or anything else. |
 | A warehouse or BI layer | Conversion and revenue are read in the analytics tool they already land in. |
-| Ad budgets and ad accounts | Paid acquisition is part of the loop: CMOKit traffics ads in the person's own ad account, after their approval and within the budget they set, analyzes how they perform and plans the next round, and automates more of that as the person allows. The ad account, the budget and the money stay the person's; CMOKit holds no ad account of its own and never sets or raises a budget. |
+| Ad budgets and ad accounts | Paid acquisition is part of the loop. Ads run on the ad platforms, such as Meta and LinkedIn, in the person's own ad account, where CMOKit traffics them after their approval and within the budget they set, analyzes how they perform and plans the next round, and automates more of that as the person allows. The ad account, the budget and the money stay the person's; CMOKit holds no ad account of its own and never sets or raises a budget. |
 | Editing and posting video | Footage is edited, and posts are published and scheduled, in the person's own tools. CMOKit posts nothing for anyone and automates no direct messages. |
 | Compliance review | The content check flags claims a person may want to look at twice. It blocks nothing, gives no legal advice and is not a compliance engine. |
 | Payment records | The payment processor is the system of record for subscriptions, invoices and charges. CMOKit counts credits, in the product's units, and keeps nothing about money. |
@@ -162,7 +162,7 @@ and works in claude.ai, the Claude desktop app and the Claude mobile app.
 |---|---|---|---|
 | **CNT-01** | A brand context holds the brand's positioning and what it sells; its audiences; its values, and what it will and will not say or claim; its voice and tone, with vocabulary to use and avoid, signature phrases and rhythm; approved and rejected examples; and a list of AI tells to avoid. | Must | Proposed |
 | **CNT-02** | A brand has one primary audience and at most one secondary. Each records the situation its people are in, what they want, what stops them from buying, where they spend time and what they say in their own words, drawn from real customers, comments and messages, never from an invented demographic persona. | Must | Proposed |
-| **CNT-03** | An audience may carry a few platform facts, so that content and any ads the person runs elsewhere aim at the same people: location and radius, a minimum age, language, and for LinkedIn only, job titles or industries. | Should | Proposed |
+| **CNT-03** | An audience may carry a few platform facts, so that content and the brand's ads on the ad platforms aim at the same people: location and radius, a minimum age, language, and for LinkedIn only, job titles or industries. | Should | Proposed |
 | **CNT-04** | The brand context is bootstrapped at setup by a short, guided brand strategy exercise held in conversation, which one person working alone completes in one or two sittings. It drafts from what the person already has, such as a brand book, their site and past posts, and the person confirms it before anything is written from it. | Must | Proposed |
 | **CNT-05** | Nothing in the brand context is invented. What the person has neither supplied nor confirmed is left empty and asked about, not guessed. | Must | Proposed |
 | **CNT-06** | The brand context is read before anything is written, and every draft is checked against the brand's voice and its list of AI tells before the person sees it. | Must | Proposed |
@@ -190,6 +190,22 @@ and works in claude.ai, the Claude desktop app and the Claude mobile app.
 | **CNT-28** | Each week's plan is shaped by the results so far: it leans towards the formats, audiences and hooks whose pieces converted, keeps a share of pieces for trying something new, and acts on a difference only when enough pieces stand behind it. | Must | Proposed |
 | **CNT-29** | Before a piece is drafted or handed off for posting, how its images, video and voice were made is known, and checked against each target platform's current rules on content made with AI, kept in one shared file that gives each rule's source, quoted evidence and the date it was last verified. A use a platform prohibits stops the piece from being handed off for posting until it is revised, and a rule not recently verified is never presented as settled. | Must | Proposed |
 | **CNT-30** | The shared rules on content made with AI are checked against their sources every month by an automated process, which proposes any change for a person to review before it takes effect. | Must | Proposed |
+
+## Paid promotion (`PAID-`)
+
+A brand pays to promote what it has already posted. The ads run on the ad platforms, Meta for
+Instagram and Facebook, and LinkedIn, in the brand's own ad accounts. Most creators run a personal account beside a business one they barely use, and few have
+the accounts, links and roles that promoting a post needs.
+
+| Id | Requirement | Priority | Status |
+|---|---|---|---|
+| **PAID-01** | A brand promotes its posts with paid ads, which run on the ad platforms: Meta, for Instagram and Facebook, and LinkedIn. They run in the brand's own ad accounts there, and are set up and run from the person's own Claude. | Must | Proposed |
+| **PAID-02** | Promotion works from what the brand has: personal and business accounts alike. CMOKit knows which account types, Pages, ad accounts, links and roles each platform needs before a post can be promoted, and takes the brand from what it has to what it needs, saying what each change does before it is made. | Must | Proposed |
+| **PAID-03** | Setting up and running promotion is guided in the conversation and done for the person. They do two things themselves: sign in to the platform, and enter payment card details, each on the platform's own page, opened for them with exact instructions. | Must | Proposed |
+| **PAID-04** | A setup check finds what is missing or wrong in a brand's paid setup, such as an account type, a link, a role, a payment method or a post that cannot be promoted, and gives each problem with its fix, step by step. It runs before every spend and whenever the person says something is not working, and fixes what it can. | Must | Proposed |
+| **PAID-05** | Nothing is spent without the person's approval of that spend: the post, budget, dates, audience and spend limit. A spend limit is suggested before the first campaign. | Must | Proposed |
+| **PAID-06** | A promotion's results are read with the brand's content results, per piece, in the weekly review. | Must | Proposed |
+| **PAID-07** | A brand and a creator promote a post together as a partnership ad, from either one's post. | Should | Proposed |
 
 ## Non-functional — `NFR-`
 

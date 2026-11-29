@@ -80,6 +80,10 @@ a package exists. (ADR-0002)
   credential: a key is entered on a one-time page and kept sealed in the customer's Durable Object, and
   events and guests are read from the event platform, never stored. (ADR-0016, ADR-0019, ADR-0029,
   ADR-0030, ADR-0032)
+- **Paid promotion uses the platforms' APIs and the agent's own browser.** CMOKit's tools call only
+  a platform's published API, with the brand's token. A step with no API is done in the browser of the
+  agent the person runs CMOKit in, from the paid skill's guides, and confirmed by an API read. CMOKit
+  runs no browser automation of its own, and no tool takes a card detail. (ADR-0054)
 - **Name things for the job, not the vendor.** A bought tool sits behind an interface named for what
   it does: experiments, analytics, messaging, payments. No handler names a tool; only the adapters and
   the Worker that wires them do. (`NFR-03`, ADR-0010, ADR-0012)
