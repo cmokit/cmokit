@@ -12,10 +12,11 @@ decision-makers: [Geoff]
 
 ## Context and Problem Statement
 
-A brand promotes what it has posted, on Meta and on LinkedIn, in its own ad accounts (`PAID-01`),
-starting from whatever mix of personal and business accounts it has (`PAID-02`). Everything is done
-for the person except signing in and entering card details (`PAID-03`), a setup check finds and
-fixes what is wrong (`PAID-04`), and nothing is spent without their approval (`PAID-05`).
+A brand promotes what it has posted with ads that run on the ad platforms, Meta and LinkedIn, in its
+own ad accounts there (`PAID-01`), starting from whatever mix of personal and business accounts it
+has (`PAID-02`). Everything is done for the person except signing in and entering card details
+(`PAID-03`), a setup check finds and fixes what is wrong (`PAID-04`), and nothing is spent without
+their approval (`PAID-05`).
 
 Promoting a post needs a chain of accounts the platforms only partly expose to an API. On Meta, only
 a professional Instagram account (Creator or Business) reaches the API at all, and an ad needs a
@@ -61,16 +62,18 @@ step by step by the skill, wherever it has none", because it leaves the person o
 that are theirs, confirms every step by the platform's own API, and builds nothing the agent already
 does.
 
-> A paid skill, in the content plugin, guides every step in the conversation. Each step runs on one
-> of three surfaces. CMOKit's tools do every step a platform's API offers: reading the brand's
-> accounts, roles and setup, creating and assigning a Meta ad account, setting a spend limit the
-> person names, checking and boosting a post, and reading results. A card shows what the person looks
-> at or decides: the setup, with each piece ready or missing; a spend to approve; and results. The
-> agent's own browser does every step with no API, such as switching Instagram to a professional
-> account, creating a business portfolio or a Page, linking Instagram to the Page, and granting a
-> role in the admin's own session. CMOKit builds no browser automation. For each such step the
-> skill's references give the exact page, what to click or fill, what the page shows when it is
-> done, and the API read that confirms it, and the skill checks that read before it moves on.
+> The ads run on Meta and LinkedIn, in the brand's own ad accounts. CMOKit sets them up and runs the
+> campaigns there, and runs no ads of its own. A paid skill, in the content plugin, guides every
+> step in the conversation. Each step runs on one of three surfaces. CMOKit's tools do every step a
+> platform's API offers: reading the brand's accounts, roles and setup, creating and assigning a
+> Meta ad account, setting a spend limit the person names, checking and boosting a post, and reading
+> results. A card shows what the person looks at or decides: the setup, with each piece ready or
+> missing; a spend to approve; and results. The agent's own browser does every step with no API,
+> such as switching Instagram to a professional account, creating a business portfolio or a Page,
+> linking Instagram to the Page, and granting a role in the admin's own session. CMOKit builds no
+> browser automation. For each such step the skill's references give the exact page, what to click
+> or fill, what the page shows when it is done, and the API read that confirms it, and the skill
+> checks that read before it moves on.
 >
 > Signing in is ADR-0019's one-time link, opened by a Connect button on the setup card, which takes
 > the person to Meta's or LinkedIn's own authorization; the token goes from the platform to CMOKit,
