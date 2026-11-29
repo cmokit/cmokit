@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  compare, entryResults, entrySources, hashText, mainText, needsModel, pendingEntries, stamp, updated, type Source,
+  compare, entryResults, entrySources, hashText, mainText, needsModel, pendingEntries, referenceSets, stamp, updated, type Source,
 } from '../policy-refresh.ts';
 
 const body = 'Creators must label realistic AI-generated content. '.repeat(20);
@@ -105,4 +107,20 @@ test('a run moves as_of, and verifies only the current entries whose sources wer
   assert.equal(verified('TT-3'), '2026-11-06');
   assert.equal(verified('LI-3'), 'none');
   assert.equal(stamp(rules, new Map(), '2026-11-06'), rules);
+});
+
+test('every paid reference entry rests only on monitored sources, with a status and a date', () => {
+  const paid = referenceSets.find((set) => set.references.endsWith(join('paid', 'references')));
+  assert.ok(paid);
+  const monitored = new Set((JSON.parse(readFileSync(join(paid.references, 'policy-sources.json'), 'utf8')) as Source[]).map((s) => s.url));
+  for (const file of paid.rules) {
+    const text = readFileSync(join(paid.references, file), 'utf8');
+    for (const [id, urls] of entrySources(text)) {
+      assert.ok(urls.length > 0, `${file} ${id} names no source`);
+      for (const url of urls) assert.ok(monitored.has(url), `${file} ${id}: ${url} is not in policy-sources.json`);
+      const entry = text.split(`### ${id}\n`)[1].split(/^### /m)[0];
+      assert.match(entry, /^- status: (current|needs_verification|unfetchable)$/m, `${file} ${id} status`);
+      assert.match(entry, /^- verified_on: \d{4}-\d{2}-\d{2}$/m, `${file} ${id} verified_on`);
+    }
+  }
 });

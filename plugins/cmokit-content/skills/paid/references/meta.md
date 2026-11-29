@@ -1,0 +1,225 @@
+---
+schema_version: 1
+as_of: 2026-11-29
+last_full_review: 2026-11-29
+---
+
+# Meta: Instagram and Facebook ads
+
+What a brand needs on Meta to promote a post, what each change does, how to find what is wrong, and
+a browser guide for each step with no API. Kept current by the monthly refresh, like the content
+skill's AI content rules: see that skill's `references/REFRESH.md`. Each entry has its source,
+evidence, `verified_on` and `status` (`current`, `needs_verification` or `unfetchable`). A guide's
+`current` means a Meta help article supports it as written; the live page may still differ, so
+follow the guide and say so when it does.
+
+API notes are for Graph API v27.0. Tool names are CMOKit's paid tools, used only when they are in
+your tool list.
+
+## Changed
+
+* 2026-11-29: First version. Developer pages read on 2026-11-28; Help Center articles read in a
+  browser on 2026-11-29.
+
+## The setup chain
+
+Check in this order, and fix the first missing piece first.
+
+| Piece | Ready when | Read it by |
+|---|---|---|
+| 1. Instagram is a professional account | Creator or Business | The account appears in `/me/accounts` Pages' `instagram_business_account`, or the profile shows the professional dashboard |
+| 2. A Facebook Page | The person has full control of a Page | `/me/accounts` |
+| 3. A business portfolio | It holds the Page and the Instagram account | Meta Business Suite settings, "Accounts" |
+| 4. Instagram linked to the Page | The Page has an `instagram_business_account` | `/{page-id}?fields=instagram_business_account` |
+| 5. An ad account | Active, in the portfolio | `account_status` 1 |
+| 6. The ad account can run Instagram ads | Assigned to the Instagram account, and the person has a task on it | No error 1815199; `user_tasks` includes `ADVERTISE` or `MANAGE` |
+| 7. A payment method | Added | `funding_source` set |
+| 8. A spend limit | The one the person named | `spend_cap` |
+
+### M-1
+- rule: Only professional Instagram accounts (Creator or Business) reach Meta's API; a personal account is invisible to it. Publishing Stories by API needs a Business account. No API switches an account's type.
+- source_url: https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-facebook-login
+- source_type: primary
+- evidence: none quoted; read 2026-11-28.
+- verified_on: 2026-11-28
+- status: current
+
+### M-2
+- rule: An ad needs a Facebook Page even when it runs only on Instagram. The creative carries the Page's ID (`object_id`) and the Instagram account's ID (`instagram_user_id`, formerly `instagram_actor_id`); the Page is not shown on the ad.
+- source_url: https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/instagramads/get-started
+- source_type: primary
+- evidence: none quoted; read 2026-11-28.
+- verified_on: 2026-11-28
+- status: current
+
+### M-3
+- rule: A posted Instagram post is boosted by API with a creative of `object_id`, `instagram_user_id` and `source_instagram_media_id`. Before boosting, read the media's `boost_eligibility_info` and `copyright_check_information`: copyrighted music, some filters, tappable elements and GIF stickers block a boost.
+- source_url: https://developers.facebook.com/documentation/ads-commerce/instagram/ads-api/guides/use-posts-as-ads ; https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/v21.0/
+- source_type: primary
+- evidence: none quoted; read 2026-11-28.
+- verified_on: 2026-11-28
+- status: current
+
+### M-4
+- rule: An ad account can be created by API for a business portfolio whose admin the person is, up to Meta's limit per portfolio. No API adds a payment method: `funding_source` is read-only. `spend_cap` can be set by API, at most 10 changes a day.
+- source_url: https://developers.facebook.com/docs/business-management-apis/business-asset-management/guides/ad-accounts/ ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account
+- source_type: primary
+- evidence: none quoted; read 2026-11-28.
+- verified_on: 2026-11-28
+- status: current
+
+### M-5
+- rule: Partnership ads run a creator's post as the brand's ad, from an ad code the creator shares or from permission they give the brand. The old discovery endpoint, `branded_content_advertisable_medias`, is removed on 2026-12-01; use its replacement, the Advertisable Content Discovery API. The brand's permission is `instagram_branded_content_ads_brand`. A creator's code can be used by up to 2 partners; turning it off stops new ads, but running ones continue.
+- source_url: https://developers.facebook.com/blog/post/2025/03/25/instagram-partnership-ads/ ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/ad-creative/partnership-ads/ads-creation/boost-existing-post.md ; https://help.instagram.com/797201308253238
+- source_type: primary
+- evidence: "Branded content ads are now called partnership ads."
+- verified_on: 2026-11-29
+- status: current
+
+### M-6
+- rule: Every campaign declares its special ad categories (housing, employment, credit or financial products, and social issues, elections or politics), or none. A declared category limits targeting.
+- source_url: https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/special-ad-category
+- source_type: primary
+- evidence: none quoted; read 2026-11-28.
+- verified_on: 2026-11-28
+- status: current
+
+## What each change does
+
+Say this in one line before the change.
+
+| Change | What it changes | What it doesn't |
+|---|---|---|
+| Personal to professional Instagram | A private account becomes public, and pending follow requests are accepted; insights and ads open up | Followers, posts and the username stay. Switching back to personal removes ads access and disconnects the Page |
+| A new Facebook Page | A public Page in the brand's name | Not shown on Instagram ads; posts nothing unless the person does |
+| A business portfolio | Holds the brand's Page, Instagram account and ad accounts, with who can use each | A person can create up to 2 |
+| Linking Instagram to the Page | Ads, shopping and shared inbox across both | An Instagram account can be in one portfolio at a time |
+| An ad account | Where ads run and are billed | Spends nothing until an ad is approved and published |
+| A spend limit | The ad account stops delivering once it has spent that much | Not a daily budget |
+
+## Troubleshooting
+
+| Problem | How it shows | Fix |
+|---|---|---|
+| Instagram is a personal account | Missing from every Page's `instagram_business_account` and from the person's accounts | MG-1 |
+| Instagram not linked to a Page | No `instagram_business_account` on any Page | MG-4 |
+| Ad account not assigned to Instagram | Error 1815199 | MG-6, or the ads tool assigns it |
+| The person has no task on the ad account | `user_tasks` lacks `ADVERTISE` or `MANAGE`; errors 2654, 1713092 | MG-6, by a portfolio admin |
+| Ad account disabled or restricted | `account_status` 2, 3, 7 or 101, with `disable_reason` | MG-7 |
+| No payment method | `funding_source` empty: ads save but don't deliver | MG-5 |
+| Post can't be boosted | `boost_eligibility_info`, `copyright_check_information` | Swap the music for licensed audio, remove stickers or filters, or pick another post |
+| No partnership permission | Error 3867105, or the post isn't returned | MG-8: the creator shares a code |
+| Token missing a permission or expired | `/me/permissions`, `debug_token`; errors 200, 10, 294 | Connect again with the setup card's button |
+| Wrong Page on the ad | Error 1885029 | Use the Page linked to the Instagram account |
+| Too many calls | Error 17 or 613 | Wait, then try once |
+
+### M-7
+- rule: The codes in the troubleshooting table and their meanings.
+- source_url: https://developers.facebook.com/docs/marketing-api/error-reference/ ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account
+- source_type: primary
+- evidence: none quoted; read 2026-11-28.
+- verified_on: 2026-11-28
+- status: current
+
+## Browser guides
+
+For each step with no API: the page, what to click or fill, what the page shows when done, and how
+to confirm it. Labels are Meta's, in quotes. Do the desktop web flow in your browser. Steps marked
+app-only are given to the person to do in the Instagram app, one at a time.
+
+### MG-1
+- step: Switch Instagram to a professional account (Creator or Business).
+- page: https://www.instagram.com/, signed in as the brand's account.
+- do: "More", then "Settings". Under "For professionals", "Account type and tools", then "Switch to professional account". Choose "Creator" or "Business" (Business for a company or shop, Creator for a person), "Next", pick a category, "Done", then "Continue". Add contact details and "Save", or "Don't use my contact info", then "Done".
+- done_when: The account shows the professional dashboard.
+- confirm: The account appears as an Instagram business account once linked to a Page (MG-4).
+- app: Profile, then the menu, "Account type and tools", "Switch to professional account".
+- source_url: https://help.instagram.com/502981923235522
+- source_type: primary
+- evidence: "If your personal account is private, switching to a professional account will make it public."
+- verified_on: 2026-11-29
+- status: current
+
+### MG-2
+- step: Create a business portfolio.
+- page: https://business.facebook.com/
+- do: The menu below "Home" at the top left, then "Create a business portfolio". Enter the brand's name, with no special characters, and the person's name and business email if asked, then "Create".
+- done_when: The portfolio opens, and Meta emails the business address to confirm.
+- confirm: The portfolio is listed in the person's `/me/businesses`.
+- source_url: https://www.facebook.com/business/help/1710077379203657
+- source_type: primary
+- evidence: "The name of your business portfolio cannot contain special characters."
+- verified_on: 2026-11-29
+- status: current
+
+### MG-3
+- step: Create a Facebook Page.
+- page: https://www.facebook.com/, signed in as the person.
+- do: "Pages" in the left menu, "Create page", "Public page", "Next", "Get started". Enter the brand's name and a category, optionally a bio, then "Create Page". Fill what the person has given (contact, location, hours), "Next"; add the brand's profile photo, "Next"; "Skip" WhatsApp; "Next" past inviting friends; "Done".
+- done_when: The new Page opens.
+- confirm: The Page appears in `/me/accounts`.
+- source_url: https://www.facebook.com/help/104002523024878
+- source_type: primary
+- evidence: "Select Public page, then click Next."
+- verified_on: 2026-11-29
+- status: current
+
+### MG-4
+- step: Add the Instagram account to the portfolio, and link it to the Page.
+- page: https://business.facebook.com/latest/settings
+- do: Under "Accounts", "Instagram accounts", then "Add", "Add Instagram account". A window opens for Instagram's sign-in: the person signs in there themselves, and enters any two-factor code. Then "Confirm". The Page and the Instagram account must be in the same portfolio, and the person needs full control of the Page.
+- done_when: A confirmation message, and the account listed under "Instagram accounts".
+- confirm: `/{page-id}?fields=instagram_business_account` returns the account.
+- app: Profile, "Edit profile", "Public business information" (Business) or "Profile information" (Creator), "Page", "Connect or create", "Continue", "Login to Facebook", choose the Page, "Connect".
+- source_url: https://www.facebook.com/business/help/620548115562686 ; https://www.facebook.com/business/help/898752960195806
+- source_type: primary
+- evidence: "Your professional account is now connected to a Facebook Page."
+- verified_on: 2026-11-29
+- status: current
+
+### MG-5
+- step: Add a payment method to the ad account. The person types the card.
+- page: https://business.facebook.com/latest/billing_hub
+- do: Open the brand's ad account, "Payment settings" in the left menu, then "Add payment method". Tell the person to choose the method and type the card on that page; never type it yourself. An account set up for prepaid funds adds money instead.
+- done_when: The method is listed under "Payment settings".
+- confirm: The ad account's `funding_source` is set.
+- source_url: https://www.facebook.com/business/help/132073386867900
+- source_type: primary
+- evidence: "You need to add a payment method to your Meta ad account before you can publish an ad in Meta Ads Manager or Meta Business Suite."
+- verified_on: 2026-11-29
+- status: current
+
+### MG-6
+- step: Give a person a task on the ad account or the Page, where the API refuses.
+- page: https://business.facebook.com/latest/settings
+- do: "People", the person's name, "Assign assets", pick the ad account or Page, turn on only the tasks they need, then "Assign assets". If "People" isn't shown, the signed-in person doesn't have full control of the portfolio: say who does.
+- done_when: The asset is listed under that person.
+- confirm: The ad account's `assigned_users` includes them, with the task.
+- source_url: https://www.facebook.com/business/help/325571851329683
+- source_type: primary
+- evidence: "Assign only the level of access that people need to complete their work."
+- verified_on: 2026-11-29
+- status: current
+
+### MG-7
+- step: A disabled or restricted ad account.
+- page: https://www.facebook.com/business-support-home
+- do: "Account Overview", then the restricted account. Read the "What you can do" section and tell the person what Meta asks, such as confirming their identity or requesting a review. Only an admin can request a review. Never work round a restriction.
+- done_when: The account shows the review requested.
+- confirm: `account_status` returns 1.
+- source_url: https://www.facebook.com/business/help/422289316306981
+- source_type: primary
+- evidence: "To request a review, you must be an admin on the account."
+- verified_on: 2026-11-29
+- status: current
+
+### MG-8
+- step: A creator shares a partnership ad code for their post. App-only: give these to the creator.
+- do: On a new post, "Partnership label & ads", turn on "Get partnership ad code", "Share", then copy the code. On a posted one: the post's three dots, "Partnership label & ads", the toggle, "Copy". They send the code to the brand.
+- done_when: The brand has the code.
+- confirm: The ads tool finds the post by its code.
+- source_url: https://help.instagram.com/797201308253238 ; https://help.instagram.com/1168446653551639
+- source_type: primary
+- evidence: "Branded content ads are now called partnership ads."
+- verified_on: 2026-11-29
+- status: current
