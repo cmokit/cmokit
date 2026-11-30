@@ -42,8 +42,6 @@ export function signInPage(options: {
   query: string;
   ways: { name: string; label: string }[];
   email: boolean;
-  /** The beta terms to accept before signing in, when the deployment asks for them (ADR-0047). */
-  terms?: { url: string; version: string };
   problem?: string;
   /** Set when a person signed in to the account page is adding a way in to their account (ADR-0018). */
   link?: boolean;
@@ -58,8 +56,6 @@ export function signInPage(options: {
     : options.own
     ? '<p>Sign in to see your CMOKit account.</p>'
     : `<p>Sign in to connect ${who} to your CMOKit account. Access goes to <strong>${escape(client.redirectHost)}</strong>.</p>`;
-  // A required box: no way in goes on without it, though Cancel still does.
-  const terms = options.terms ? `<label><input type="checkbox" name="terms" value="yes" required> I accept the <a href="${escape(options.terms.url)}" target="_blank" rel="noopener noreferrer">CMOKit beta terms</a> (version ${escape(options.terms.version)}).</label>\n` : '';
   // Instagram, creators' own way in, is the one primary button (ADR-0048).
   const ways = options.ways.map((w) => `<button name="way" value="${escape(w.name)}"${w.name === 'instagram' ? ' class="primary"' : ''}>Continue with ${escape(w.label)}</button>`).join('\n');
   const email = options.email ? `<label for="address">Or get a code by email</label>
@@ -70,11 +66,11 @@ ${intro}
 ${client.redirectIsLoopback ? '<p><strong>This sends access to an app on your computer.</strong> Continue only if you just started connecting from it.</p>' : ''}
 <form method="post" action="/sign-in">
 <input type="hidden" name="oauth_query" value="${escape(options.query)}">
-${terms}${ways}
+${ways}
 ${email}
 <button name="way" value="cancel" formnovalidate>Cancel</button>
 </form>
-<p class="note">CMOKit keeps only who you are${options.terms ? ' and that you accepted the beta terms' : ''}. It keeps no password.</p>`, options.problem ? 400 : 200, options.headers);
+<p class="note">CMOKit keeps only who you are. It keeps no password.</p>`, options.problem ? 400 : 200, options.headers);
 }
 
 export function codePage(options: { address: string; query: string; problem?: string; headers?: Headers }): Response {
@@ -86,6 +82,22 @@ export function codePage(options: { address: string; query: string; problem?: st
 <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus>
 <button class="primary">Sign in</button>
 </form>`, options.problem ? 400 : 200, options.headers);
+}
+
+/**
+ * Asked once a person is signed in, only when their account has not accepted this version of the
+ * beta terms (ADR-0047). The box is required.
+ */
+export function termsPage(options: { terms: { url: string; version: string }; query: string; problem?: string; headers?: Headers }): Response {
+  return page('Accept the beta terms', `${options.problem ? `<p class="problem">${escape(options.problem)}</p>` : ''}
+<p>Before you use CMOKit, read <a href="${escape(options.terms.url)}" target="_blank" rel="noopener noreferrer">the beta terms</a> (version ${escape(options.terms.version)}).</p>
+<form method="post" action="/terms">
+<input type="hidden" name="oauth_query" value="${escape(options.query)}">
+<input type="hidden" name="version" value="${escape(options.terms.version)}">
+<label><input type="checkbox" name="terms" value="yes" required> I accept the CMOKit beta terms.</label>
+<button class="primary">Continue</button>
+</form>
+<p class="note">CMOKit keeps that you accepted them, and which version. You are asked again only when they change.</p>`, options.problem ? 400 : 200, options.headers);
 }
 
 /** What a person sees for a brand they never named, such as the first one made when they were activated. */

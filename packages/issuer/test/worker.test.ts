@@ -507,50 +507,84 @@ test("the account page's callback is allowed only where the deployment names it"
 const TERMS = { TERMS_URL: 'https://cmokit.example/beta-terms/' };
 const TERMS_PAGE = { 'https://cmokit.example/beta-terms/': '<main><h1>Beta terms</h1><p>Version 2026-11-11</p></main>' };
 
-test('while terms are asked for, no way in goes on until the box is ticked, and the token carries the version ticked', async () => {
+test('the terms are asked for once signed in, only until the account accepts the current version, and the token carries it', async () => {
   const { worker, personBy } = setup(TERMS);
   const net = outside(TERMS_PAGE);
   try {
-    const { html: signIn, go, clientId, verifier } = await open(worker);
-    assert.match(signIn, /<input type="checkbox" name="terms" value="yes" required>/);
-    assert.match(signIn, /href="https:\/\/cmokit\.example\/beta-terms\/"/);
-    assert.match(signIn, /version 2026-11-11/);
-    assert.match(signIn, /value="cancel" formnovalidate/, 'Cancel needs no tick');
+    // The sign-in screen has no box: who is signing in is known only once they are back.
+    const first = await emailSignIn(worker, 'ada@example.com', net.mail);
+    assert.doesNotMatch(first.html, /name="terms"/);
+    assert.equal(first.done.status, 200);
+    const asked = await first.done.text();
+    assert.match(asked, /<input type="checkbox" name="terms" value="yes" required>/);
+    assert.match(asked, /href="https:\/\/cmokit\.example\/beta-terms\/"/);
+    assert.match(asked, /version 2026-11-11/);
 
-    // Without the tick, nothing is sent and the screen asks again.
-    const refused = await go('/sign-in', { form: { oauth_query: hidden(signIn, 'oauth_query'), way: 'email', address: 'ada@example.com' } });
+    // Without the tick the page asks again, and nothing reaches Claude.
+    const refused = await first.go('/terms', { form: { oauth_query: hidden(asked, 'oauth_query'), version: hidden(asked, 'version') } });
     assert.equal(refused.status, 400);
-    const again = await refused.text();
-    assert.match(again, /Tick the box to accept the beta terms/);
-    assert.equal(net.mail.length, 0);
+    assert.match(await refused.text(), /Tick the box to accept the beta terms/);
 
-    const codePage = await (await go('/sign-in', { form: { oauth_query: hidden(again, 'oauth_query'), way: 'email', address: 'ada@example.com', terms: 'yes' } })).text();
-    const done = await go('/code', { form: { oauth_query: hidden(codePage, 'oauth_query'), address: 'ada@example.com', code: net.mail.at(-1).subject.slice(0, 6) } });
-    const token = await tokenFor(worker, done.headers.get('location')!, clientId, verifier);
-    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, { person: personBy('ada@example.com'), customer: null, terms: '2026-11-11' });
+    // A version other than the current one is not kept.
+    const stale = await first.go('/terms', { form: { oauth_query: hidden(asked, 'oauth_query'), version: '2026-01-01', terms: 'yes' } });
+    assert.match(await stale.text(), /changed while this page was open/);
+
+    const accepted = await first.go('/terms', { form: { oauth_query: hidden(asked, 'oauth_query'), version: hidden(asked, 'version'), terms: 'yes' } });
+    const token = await tokenFor(worker, accepted.headers.get('location')!, first.clientId, first.verifier);
+    const person = personBy('ada@example.com');
+    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, { person, customer: null, terms: '2026-11-11' });
+
+    // Signing in again goes straight through, with the version still on the token.
+    const again = await emailSignIn(worker, 'ada@example.com', net.mail);
+    const second = await tokenFor(worker, again.done.headers.get('location')!, again.clientId, again.verifier);
+    assert.deepEqual((await worker.validateToken(AUDIENCE, second))!.props, { person, customer: null, terms: '2026-11-11' });
   } finally {
     net.restore();
   }
 });
 
-test('without terms, the sign-in screen has no box and the token names no version', async () => {
-  const { worker } = setup();
-  const { html: signIn } = await open(worker);
-  assert.doesNotMatch(signIn, /name="terms"/);
-  assert.match(signIn, /keeps only who you are\. It keeps no password/);
+test('an account that accepted an older version is asked once more', async () => {
+  const { worker, db } = setup(TERMS);
+  const net = outside(TERMS_PAGE);
+  try {
+    const first = await emailSignIn(worker, 'ada@example.com', net.mail);
+    const asked = await first.done.text();
+    await first.go('/terms', { form: { oauth_query: hidden(asked, 'oauth_query'), version: hidden(asked, 'version'), terms: 'yes' } });
+    // As if the account had accepted the terms before the current version was published.
+    db.prepare('UPDATE "user" SET terms = ? WHERE email = ?').run('2026-01-01', 'ada@example.com');
+    const again = await emailSignIn(worker, 'ada@example.com', net.mail);
+    assert.equal(again.done.status, 200);
+    assert.match(await again.done.text(), /name="terms" value="yes" required/);
+  } finally {
+    net.restore();
+  }
 });
 
-test('a person with two brands who ticked the terms keeps the version through choosing a brand', async () => {
+test('without terms, nothing asks for them and the token names no version', async () => {
+  const { worker } = setup();
+  const net = outside();
+  try {
+    const { html: signIn, done } = await emailSignIn(worker, 'ada@example.com', net.mail);
+    assert.doesNotMatch(signIn, /name="terms"/);
+    assert.match(signIn, /keeps only who you are\. It keeps no password/);
+    assert.equal(done.status, 302);
+  } finally {
+    net.restore();
+  }
+});
+
+test('a person with two brands accepts the terms, then chooses a brand, and keeps the version', async () => {
   const { worker, personBy } = setup(TERMS);
   const net = outside(TERMS_PAGE);
   try {
-    await emailSignIn(worker, 'ada@example.com', net.mail, { terms: 'yes' });
+    const first = await emailSignIn(worker, 'ada@example.com', net.mail);
     const person = personBy('ada@example.com')!;
     await worker.addCustomer(person, 'acme');
     await worker.addCustomer(person, 'globex');
-    const again = await emailSignIn(worker, 'ada@example.com', net.mail, { terms: 'yes' });
-    const chosen = await again.go('/choose', { form: { oauth_query: hidden(await again.done.text(), 'oauth_query'), customer: 'globex' } });
-    const token = await tokenFor(worker, chosen.headers.get('location')!, again.clientId, again.verifier);
+    const asked = await first.done.text();
+    const choose = await first.go('/terms', { form: { oauth_query: hidden(asked, 'oauth_query'), version: hidden(asked, 'version'), terms: 'yes' } });
+    const chosen = await first.go('/choose', { form: { oauth_query: hidden(await choose.text(), 'oauth_query'), customer: 'globex' } });
+    const token = await tokenFor(worker, chosen.headers.get('location')!, first.clientId, first.verifier);
     assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, { person, customer: 'globex', terms: '2026-11-11' });
   } finally {
     net.restore();

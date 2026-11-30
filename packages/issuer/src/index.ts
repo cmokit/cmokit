@@ -4,21 +4,22 @@
 // customer the connection serves, chosen here: the content plugin declares one hosted address, and
 // signing in routes the person to their customer's records (ADR-0029). A person who is no customer's
 // user yet is still signed in, with tokens that name no customer, so they can start a subscription
-// (ADR-0017). While a deployment asks for beta terms, the sign-in screen has a box to tick before any
-// way in, and the version ticked is kept with the person, which the content server keeps with the
+// (ADR-0017). While a deployment asks for beta terms, a person whose account has not accepted the
+// current version accepts it once signed in, and the version is kept with the person, which the content server keeps with the
 // customer (ADR-0047). The protocol itself (client registration, PKCE, codes, tokens, their storage)
 // and the providers are Better Auth's, set up in auth.ts (ADR-0035); this module owns only the
 // sign-in pages and the records CMOKit keeps beside Better Auth's, and uses the web-standard Request
 // and Response alone (ADR-0003).
 //
 // A sign-in goes: Better Auth's authorize sends the browser to /sign-in with the request signed; the
-// person ticks the terms and picks a way in; Better Auth signs them in and sends them to /choose,
-// where they pick the brand this connection serves when they have more than one; /consent finishes
+// person picks a way in; Better Auth signs them in and sends them to /choose, which asks for the beta
+// terms when their account has not accepted the current version, then has them pick the brand this
+// connection serves when they have more than one; /consent finishes
 // the authorization and ends the sign-in's session, so the next connection starts at /sign-in again.
 
 import { oauthProviderAuthServerMetadata } from '@better-auth/oauth-provider';
 import { createAuth, sha256, type Adapter, type AuthOptions } from './auth.ts';
-import { choosePage, codePage, problemPage, signInPage, type ClientFacts } from './pages.ts';
+import { choosePage, codePage, problemPage, signInPage, termsPage, type ClientFacts } from './pages.ts';
 import { NO_EMAIL, WAYS, type InstagramAccount, type Way } from './providers.ts';
 import { SCHEMA } from './schema.ts';
 
@@ -93,9 +94,8 @@ export function inAppBrowser(request: Request): boolean {
 
 const ADDRESS = /^[^\s@<>()",;:\\[\]]+@[^\s@<>()",;:\\[\]]+\.[^\s@<>()",;:\\[\]]+$/;
 
-/** The issuer's own cookies: the way in under way, for the one callback, and the terms ticked. */
+/** The issuer's own cookie: the way in under way, for the one callback. */
 const WAY_COOKIE = '__Host-cmokit-way';
-const TERMS_COOKIE = '__Host-cmokit-terms';
 
 function cookie(name: string, value: string, seconds: number): string {
   return `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${seconds}`;
@@ -236,7 +236,7 @@ export function createIssuer(options: IssuerOptions) {
     return signInPage({
       client: client.facts, own, query: query.toString(),
       ways: ways.filter((w) => !(w.name === 'google' && inAppBrowser(from))),
-      email: Boolean(options.mail), terms: await terms(), problem,
+      email: Boolean(options.mail), problem,
       ...(own && query.get('link') ? { link: true } : {}),
       headers,
     });
@@ -257,11 +257,7 @@ export function createIssuer(options: IssuerOptions) {
       return redirect(back.toString());
     }
 
-    // While terms are asked for, no way in goes on until the box is ticked (ADR-0047).
-    const asked = await terms();
-    if (asked && form.get('terms') !== 'yes') return signIn(request, query, 'Tick the box to accept the beta terms, then sign in.');
     const headers = new Headers();
-    if (asked) headers.append('set-cookie', cookie(TERMS_COOKIE, asked.version, 3600));
     const signed = query.toString();
 
     const provider = ways.find((w) => w.name === way);
@@ -335,20 +331,39 @@ export function createIssuer(options: IssuerOptions) {
     return headers;
   }
 
-  /** After signing in: keeps the terms ticked, then picks the brand, or asks for it when there are several. */
+  /**
+   * After signing in: asks for the beta terms when the account has not accepted the current version
+   * (ADR-0047), then picks the brand, or asks for it when there are several. Adding a way in asks for
+   * no terms: the account it joins already accepted them.
+   */
   async function chooseBrand(request: Request): Promise<Response> {
     const signedIn = await session(request);
     if (!signedIn) return problemPage('This page expired.');
     const query = new URL(request.url).searchParams;
-    const asked = await terms();
-    if (asked && readCookie(request, TERMS_COOKIE) === asked.version && signedIn.user.terms !== asked.version) {
-      await (await adapter()).update({ model: 'user', where: [{ field: 'id', value: signedIn.user.id }], update: { terms: asked.version } });
-    }
     const link = query.get('link');
     if (link && redirects.includes(query.get('redirect_uri') ?? '')) return addWay(request, signedIn.user, link);
+    const asked = await terms();
+    if (asked && signedIn.user.terms !== asked.version) return termsPage({ terms: asked, query: query.toString() });
     const choices = await brands(signedIn.user.id);
     if (choices.length > 1) return choosePage({ brands: choices, query: query.toString() });
     return proceed(request, signedIn.session, choices[0]?.slug ?? '', query.toString());
+  }
+
+  /** Keeps the version the person accepted with their account, then goes on to the brand. */
+  async function acceptTerms(request: Request): Promise<Response> {
+    const signedIn = await session(request);
+    if (!signedIn) return problemPage('This page expired.');
+    const form = await request.formData();
+    const query = String(form.get('oauth_query') ?? '');
+    const asked = await terms();
+    if (asked) {
+      // The box is required, and the version is the one the page showed, which may since have changed.
+      if (form.get('terms') !== 'yes' || form.get('version') !== asked.version) {
+        return termsPage({ terms: asked, query, problem: form.get('terms') === 'yes' ? 'The beta terms changed while this page was open. Read them again.' : 'Tick the box to accept the beta terms.' });
+      }
+      await (await adapter()).update({ model: 'user', where: [{ field: 'id', value: signedIn.user.id }], update: { terms: asked.version } });
+    }
+    return redirect(`${issuer}/choose?${query}`);
   }
 
   async function choseBrand(request: Request): Promise<Response> {
@@ -371,13 +386,14 @@ export function createIssuer(options: IssuerOptions) {
 
   /**
    * The person agreed by picking a way in on a screen that named the client, so consent is given
-   * here, once the terms are accepted; the browser then forgets the sign-in.
+   * here, once the terms are accepted; the browser then forgets the sign-in. /choose asks for the
+   * terms, so this only stops a sign-in that went around it.
    */
   async function consent(request: Request): Promise<Response> {
     const signedIn = await session(request);
     if (!signedIn) return problemPage('This page expired.');
     const asked = await terms();
-    if (asked && signedIn.user.terms !== asked.version) return problemPage('Tick the box to accept the beta terms, then sign in.', 400, await signOut(request));
+    if (asked && signedIn.user.terms !== asked.version) return problemPage('The beta terms were not accepted.', 400, await signOut(request));
     const response = await call('/oauth2/consent', { accept: true, oauth_query: new URL(request.url).search.slice(1) }, request);
     const body = (await response.json().catch(() => ({}))) as { url?: string };
     if (!body.url) return problemPage('This page expired.', 400, await signOut(request));
@@ -421,6 +437,7 @@ export function createIssuer(options: IssuerOptions) {
     'GET /problem': problem,
     'GET /choose': chooseBrand,
     'POST /choose': choseBrand,
+    'POST /terms': acceptTerms,
     'GET /consent': consent,
     'GET /oauth2/authorize': async (request) => {
       const url = new URL(request.url);
