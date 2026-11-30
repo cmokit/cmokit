@@ -10,7 +10,9 @@ function page(title: string, body: string, status = 200, headers = new Headers()
   headers.set('cache-control', 'no-store');
   headers.set('content-security-policy', "font-src 'self'; frame-ancestors 'none'");
   headers.set('x-frame-options', 'DENY');
-  headers.set('referrer-policy', 'no-referrer');
+  // same-origin, not no-referrer: under no-referrer Safari and every iPhone browser send a form's Origin
+  // as "null", and the sign-in refuses a form whose Origin is not its own.
+  headers.set('referrer-policy', 'same-origin');
   return new Response(`<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
