@@ -89,6 +89,12 @@ jobs:
       # The billing lifecycle is CMOKit's own site's lifecycle Worker, which binds back to the content
       # server, so neither can be deployed first with the other's binding. Until it exists, the content
       # server is deployed without it; once it does, running this workflow again adds it.
+      #
+      # The content server's Worker is cmokit. Every brand's records were the Durable Object class
+      # Customer on the Worker cmokit-content, which hands the class over to cmokit: the step saves a
+      # snapshot of the class's objects, deploys cmokit-content with Customer transferred to cmokit and
+      # no domains, waits for cmokit to own the class and checks that every object kept its data, then
+      # deploys cmokit with its binding and both domains and checks again. Either check failing stops it.
       - name: Deploy the content server
         run: |
           secrets="$RUNNER_TEMP/content-secrets.json"
@@ -105,26 +111,28 @@ jobs:
             ' "$config"
             echo "::notice::The billing lifecycle (cmokit-site-lifecycle) is not deployed yet, so subscriptions are off. Run this workflow again once it is."
           fi
+          handover=hosted/content/wrangler.handover.json
+          node -e '
+            const fs = require("fs");
+            const config = JSON.parse(fs.readFileSync(process.argv[1], "utf8").replace(/^\s*\/\/.*$/gm, ""));
+            config.name = "cmokit-content";
+            delete config.routes;
+            config.durable_objects = { bindings: [{ name: "CUSTOMERS", class_name: "Customer", script_name: "cmokit" }] };
+            config.exports.Customer = { type: "durable-object", state: "transferred", transferred_to: "cmokit" };
+            fs.writeFileSync(process.argv[2], JSON.stringify(config, null, 2));
+          ' "$config" "$handover"
           vars=()
           [ -n "$ACTIVATED_EMAILS" ] && vars+=(--var "ACTIVATED_EMAILS:$ACTIVATED_EMAILS")
           [ -n "$WAITLIST_CUSTOMER" ] && vars+=(--var "WAITLIST_CUSTOMER:$WAITLIST_CUSTOMER")
           instagram() { [ -n "$INSTAGRAM_APP_ID" ] && [ -n "$INSTAGRAM_APP_SECRET" ] && [ -n "$INSTAGRAM_CONFIG_ID" ]; }
           instagram && vars+=(--var "INSTAGRAM_APP_ID:$INSTAGRAM_APP_ID" --var "INSTAGRAM_CONFIG_ID:$INSTAGRAM_CONFIG_ID")
           instagram && [ -n "$META_ADS_CONFIG_ID" ] && vars+=(--var "META_ADS_CONFIG_ID:$META_ADS_CONFIG_ID")
+          snapshot="$RUNNER_TEMP/customers.json"
+          node scripts/customers-snapshot.ts save "$snapshot"
+          npx wrangler deploy --config "$handover" --secrets-file "$secrets" "${vars[@]}"
+          node scripts/customers-snapshot.ts check "$snapshot" cmokit
           npx wrangler deploy --config "$config" --secrets-file "$secrets" "${vars[@]}"
-          # The Worker cmokit, which takes the brand data over from cmokit-content. Until the handover it
-          # waits for the Customer class with no binding and no domains, so nothing reaches it.
-          target=hosted/content/wrangler.cmokit.json
-          node -e '
-            const fs = require("fs");
-            const config = JSON.parse(fs.readFileSync(process.argv[1], "utf8").replace(/^\s*\/\/.*$/gm, ""));
-            config.name = "cmokit";
-            delete config.routes;
-            delete config.durable_objects;
-            config.exports.Customer = { type: "durable-object", state: "expecting-transfer", storage: "sqlite", transfer_from: "cmokit-content" };
-            fs.writeFileSync(process.argv[2], JSON.stringify(config, null, 2));
-          ' "$config" "$target"
-          npx wrangler deploy --config "$target" --secrets-file "$secrets" "${vars[@]}"
+          node scripts/customers-snapshot.ts check "$snapshot" cmokit
           rm "$secrets"
           [ -n "$ACTIVATED_EMAILS" ] || echo "::notice::Nobody is activated without a checkout; set the variable ACTIVATED_EMAILS."
           instagram || echo "::notice::Connect Instagram is off; set INSTAGRAM_APP_ID, INSTAGRAM_CONFIG_ID and INSTAGRAM_APP_SECRET."

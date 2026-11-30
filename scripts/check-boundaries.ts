@@ -6,7 +6,7 @@
 // to copy people across and to erase a person, and writes nothing to it (ADR-0035); and the edge
 // reaches nothing of
 // the command line's but its configuration, so it never holds the experiments tool's administrative
-// key. Also ADR-0022's: the content plugin declares no local MCP server, so everything in it works in
+// key. Also ADR-0022's: the cmokit plugin declares no local MCP server, so everything in it works in
 // chat. Run with `npm run check:boundaries`.
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -82,14 +82,14 @@ for (const file of readdirSync(edgeSource).filter((f) => f.endsWith('.ts'))) {
 const cliEntry = readFileSync(join(packages, 'cli', 'src', 'index.ts'), 'utf8');
 if (/from '\.\//.test(cliEntry)) errors.push('packages/cli/src/index.ts imports a module of its own, which the edge would bundle');
 
-// The content plugin declares no local MCP server, in its manifest or in a .mcp.json of its own.
-const plugin = join(root, 'plugins', 'cmokit-content');
+// The cmokit plugin declares no local MCP server, in its manifest or in a .mcp.json of its own.
+const plugin = join(root, 'plugins', 'cmokit');
 for (const file of [join('.claude-plugin', 'plugin.json'), '.mcp.json']) {
   const path = join(plugin, file);
   if (!existsSync(path)) continue;
   const json = JSON.parse(readFileSync(path, 'utf8'));
   for (const [name, server] of Object.entries<{ command?: string }>(json.mcpServers ?? {})) {
-    if (server.command) errors.push(`plugins/cmokit-content/${file} declares ${name}, a local MCP server`);
+    if (server.command) errors.push(`plugins/cmokit/${file} declares ${name}, a local MCP server`);
   }
 }
 

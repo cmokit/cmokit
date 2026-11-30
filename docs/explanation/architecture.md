@@ -67,10 +67,10 @@ flowchart TB
   person["Person"]
 
   subgraph claude["The person's own Claude, where all model work runs"]
-    content["Content skill<br/>cmokit-content plugin"]
+    content["Content skill<br/>cmokit plugin"]
     task["Weekly scheduled task<br/>drafts, never approves"]
     design["Claude Design system<br/>the brand's look"]
-    paid["Paid skill<br/>cmokit-content plugin"]
+    paid["Paid skill<br/>cmokit plugin"]
     future["Future skills<br/>email, affiliate"]
   end
 

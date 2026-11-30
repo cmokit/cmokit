@@ -60,7 +60,7 @@ The parts of the content service, and what each calls:
 ```mermaid
 flowchart LR
   subgraph claude["The person's own Claude"]
-    skill["cmokit-content plugin<br/>content skill: plan, write, light check,<br/>AI-content check, weekly review<br/>ADR-0021, ADR-0022, ADR-0033, ADR-0037"]
+    skill["cmokit plugin<br/>content skill: plan, write, light check,<br/>AI-content check, weekly review<br/>ADR-0021, ADR-0022, ADR-0033, ADR-0037"]
     rules["AI-content rules file<br/>in the skill<br/>ADR-0037"]
     task["Weekly scheduled task<br/>drafts, never approves<br/>ADR-0021"]
     design["Claude Design system<br/>visual identity<br/>ADR-0027"]

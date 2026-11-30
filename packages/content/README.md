@@ -1,6 +1,6 @@
 # @cmokit/content
 
-The content server, as a Cloudflare Worker. It is the remote MCP server behind the `cmokit-content`
+The content server, as a Cloudflare Worker. It is the remote MCP server behind the `cmokit`
 plugin: it serves the plugin's one hosted address at `/mcp`, as the customer chosen at sign-in, and
 each customer's own path, `/customers/<slug>/mcp`; each customer has a Durable Object of its own
 that keeps the brand context's versions, the promotable things, the pieces with their tracked links

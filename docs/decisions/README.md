@@ -26,7 +26,7 @@ from [adr-template.md](adr-template.md).
 | [0019](0019-setup-is-a-conversation-that-hands-every-credential-to-a-page.md) | Setup is a conversation in Claude, and every credential is given on a page, never in the conversation | Proposed |
 | [0020](0020-the-hosted-content-service-publishes-to-no-site.md) | The hosted content service publishes to no site, and a piece's destination is any URL | Proposed |
 | [0021](0021-the-content-workflow-is-an-agent-skill-run-in-the-persons-own-claude.md) | The content workflow and its opinions are an agent skill, run in the person's own Claude | Proposed |
-| [0022](0022-the-content-plugin-is-a-second-plugin-beside-the-coding-agent-plugin.md) | The content plugin is a second plugin, beside the coding-agent plugin, in the same marketplace | Proposed |
+| [0022](0022-cmokits-chat-skills-are-one-plugin-cmokit-in-this-repositorys-marketplace.md) | CMOKit's chat skills are one plugin, cmokit, in this repository's marketplace | Proposed |
 | [0023](0023-the-brand-context-is-kept-by-cmokits-server-and-read-through-its-connector.md) | The brand context is kept by CMOKit's server, versioned, and read through its connector before every draft | Proposed |
 | [0024](0024-onboarding-picks-one-of-three-paths-by-what-the-brand-already-has.md) | Onboarding picks one of three paths by what the brand already has, and every path ends in the same closing steps | Proposed |
 | [0025](0025-the-weekly-review-steers-the-next-plan-and-proposes-brand-context-changes.md) | The weekly review learns from each piece's signals and results, steering the next plan and proposing brand context changes, under one rule of evidence | Proposed |

@@ -33,7 +33,7 @@ export const SETUP = ['Sign in', 'Name your brand', 'Add CMOKit to Claude Deskto
 
 export const CLAUDE_STEPS = [
   'Open Claude Desktop and go to Customize, then Plugins. It needs Claude Pro or higher.',
-  'Add CMOKit\'s marketplace, cmokit/cmokit on GitHub, then add the cmokit-content plugin.',
+  'Add CMOKit\'s marketplace, cmokit/cmokit on GitHub, then add the cmokit plugin.',
   'Turn on "Code execution and file creation" in Claude\'s settings.',
   'Ask Claude to set up your brand with CMOKit. Sign in when it asks, the same way you signed in here.',
 ];

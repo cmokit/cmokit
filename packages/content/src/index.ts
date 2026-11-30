@@ -310,7 +310,7 @@ function initialized(id: string | number | null, params: Record<string, any>, ap
   return success(id, {
     protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
     capabilities: apps ? { tools: {}, resources: {} } : { tools: {} },
-    serverInfo: { name: 'cmokit-content', title: 'CMOKit', version: '0.1.0' },
+    serverInfo: { name: 'cmokit', title: 'CMOKit', version: '0.1.0' },
     instructions: INSTRUCTIONS,
   });
 }

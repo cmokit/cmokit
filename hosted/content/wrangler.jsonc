@@ -1,6 +1,6 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "cmokit-content",
+  "name": "cmokit",
   "main": "worker.ts",
   "compatibility_date": "2026-10-01",
   // The fonts of CMOKit's own look, bundled as bytes (ADR-0046).
@@ -22,8 +22,7 @@
     "TERMS_URL": "https://cmokit.ai/beta-terms/"
   },
   "durable_objects": { "bindings": [{ "name": "CUSTOMERS", "class_name": "Customer" }] },
-  // Each brand's records, one SQLite-backed object per customer. Declared with `exports`, which needs no
-  // migration tags; the deploy workflow also deploys the Worker `cmokit`, waiting to take this class over.
+  // Each brand's records, one SQLite-backed object per customer, declared with `exports`.
   "exports": { "Customer": { "type": "durable-object", "storage": "sqlite" } },
   // The issuer, deployed first. The billing lifecycle is CMOKit's own site's lifecycle Worker, which
   // binds back to `Access`; until it exists, the workflow deploys without it.

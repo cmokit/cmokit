@@ -141,10 +141,13 @@ entrypoint as `PRODUCT`. Neither can be deployed first with the other's binding,
 exists, the workflow deploys the content server without `LIFECYCLE`, and running it again once the
 site is deployed adds it.
 
-The content server's Worker is `cmokit-content`, and every customer's records are its Durable Object
-class `Customer`. After deploying it, the workflow also deploys the same code as the Worker `cmokit`,
-which declares `Customer` as expecting a transfer from `cmokit-content` and has no binding and no
-domain, so nothing reaches it until the class is handed over.
+The content server's Worker is `cmokit`, and every customer's records are its Durable Object class
+`Customer`. They were the class of the Worker `cmokit-content`, which hands it over: on each deploy the
+workflow saves a snapshot of the class's namespace and objects from Cloudflare's API, deploys
+`cmokit-content` with `Customer` transferred to `cmokit`, its binding pointed at `cmokit` and no
+domain, waits for `cmokit` to own the class, then deploys `cmokit` with both domains. After each of
+the two deploys it checks that the namespace is the same one and that every object is still there
+with its data, and stops if not. The API token's Workers permission covers reading them.
 
 A site that sells a subscription also sets the secrets `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`
 for its own deploy, which deploys them as the lifecycle Worker's secrets of the same names.

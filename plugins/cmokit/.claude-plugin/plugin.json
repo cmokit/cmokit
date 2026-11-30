@@ -1,11 +1,11 @@
 {
-  "name": "cmokit-content",
+  "name": "cmokit",
   "version": "0.1.0",
   "description": "Plans, writes and checks a brand's Reels, carousels and Stories from its brand context and event calendar, through CMOKit's connector, reviews what worked each week, and sets up and fixes the brand's Meta and LinkedIn accounts for promoting its posts.",
   "author": {
     "name": "Growth Science LLC"
   },
-  "homepage": "https://github.com/cmokit/cmokit/tree/main/plugins/cmokit-content#readme",
+  "homepage": "https://github.com/cmokit/cmokit/tree/main/plugins/cmokit#readme",
   "repository": "https://github.com/cmokit/cmokit",
   "license": "Apache-2.0",
   "mcpServers": {

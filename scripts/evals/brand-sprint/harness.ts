@@ -12,7 +12,7 @@ import { BEFORE, LINES, REPLIES, line, type Reply } from './fixtures.ts';
 import { OPENING, type Scenario } from './scenarios.ts';
 
 const root = join(import.meta.dirname, '..', '..', '..');
-export const SKILL = readFileSync(join(root, 'plugins/cmokit-content/skills/brand-sprint/SKILL.md'), 'utf8');
+export const SKILL = readFileSync(join(root, 'plugins/cmokit/skills/brand-sprint/SKILL.md'), 'utf8');
 
 /** The part of the SDK client the harness uses, so a test can stand in for it. */
 export interface Client {
@@ -103,7 +103,7 @@ const tools = (): { defs: Anthropic.Tool[]; byName: Map<string, Tool> } => {
   };
 };
 
-const skillSystem = `You are Claude, talking with a person in the Claude app. The cmokit-content plugin is installed and CMOKit's connector is connected, so its tools are available. The person asked to run a brand sprint, and you loaded this skill:
+const skillSystem = `You are Claude, talking with a person in the Claude app. The cmokit plugin is installed and CMOKit's connector is connected, so its tools are available. The person asked to run a brand sprint, and you loaded this skill:
 
 <skill name="brand-sprint">
 ${SKILL}

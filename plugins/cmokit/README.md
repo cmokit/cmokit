@@ -1,4 +1,4 @@
-# cmokit-content
+# cmokit
 
 A plugin for Claude's chat, on the web, desktop and mobile, that plans, writes and checks one brand's
 Reels, carousels, photo posts and Stories, reviews what worked each week, and reviews how the
