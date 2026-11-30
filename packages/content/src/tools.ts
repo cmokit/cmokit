@@ -4,13 +4,13 @@
 // passes through the conversation. No tool's input takes a credential.
 
 import {
-  AUDIENCES, FORMATS, KINDS, NUMBERS, PATTERNS, REJECTIONS, Refusal, SECTIONS, SIGNALS, type Customer,
+  AUDIENCES, FORMATS, KINDS, NUMBERS, PATTERNS, REJECTIONS, Refusal, SECTIONS, SIGNALS, SPECIAL_AD_CATEGORIES, type BoostInput, type Customer,
 } from './customer.ts';
 import { PLATFORMS } from './links.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
-  [K in 'status' | 'disconnect' | 'setupCheck' | 'brandRead' | 'brandHistory' | 'brandChange' | 'offersList' | 'pieceSave' | 'piecesList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
+  [K in 'status' | 'disconnect' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'offersList' | 'pieceSave' | 'piecesList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
 export interface Context {
@@ -36,7 +36,7 @@ export interface Tool {
   inputSchema: Record<string, unknown>;
   annotations: { title: string; readOnlyHint: boolean; destructiveHint: boolean; idempotentHint?: boolean; openWorldHint: boolean };
   /** The card Claude shows with the tool's result, when the server has it built (ADR-0049). */
-  card?: 'waitlist' | 'setup';
+  card?: 'waitlist' | 'setup' | 'boost';
   /** Called only by its card, never by the model, so listed only where cards are (ADR-0049). */
   cardOnly?: true;
   call(args: Record<string, any>, context: Context): Promise<unknown>;
@@ -110,6 +110,58 @@ export const TOOLS: Tool[] = [
     inputSchema: object({}),
     annotations: { ...readOnly('Check the paid setup'), openWorldHint: true },
     call: (_args, { customer, meta }) => customer.setupCheck(meta),
+  },
+  {
+    name: 'boost_propose',
+    title: 'Propose a boost',
+    description: 'Proposes running one of the brand\'s Instagram posts as an ad on Instagram, in the brand\'s own Meta ad '
+      + 'account: the post, the budget, the dates, the audience and the ad account\'s spend limit. It checks the setup '
+      + 'and that Meta can boost the post, and changes nothing at Meta. Where Claude shows cards, the person sees the '
+      + 'proposal on the boost card, with the most it can spend, and only their tap on Approve there runs it; otherwise '
+      + 'it cannot run. Ask the person for each value first, and propose again whenever one changes. Before the brand\'s '
+      + 'first boost, suggest a spend limit and give the one the person names. Ask whether the post is about housing, '
+      + 'employment, credit or financial products, or social issues, elections or politics, and declare it.',
+    inputSchema: object({
+      post: string('The post\'s Instagram link, as Instagram shows it, or its media ID.'),
+      piece: string('The piece it promotes, so its results are read with the piece\'s.'),
+      budget: { type: 'number', exclusiveMinimum: 0, description: 'In the ad account\'s currency, such as 10 for $10.' },
+      per: choice(['day', 'total'], 'Whether the budget is a day\'s or the whole boost\'s.'),
+      start: string('When it starts, as an ISO date or time; now when absent.'),
+      end: string('When it ends, as an ISO date or time.'),
+      countries: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'Where the people it reaches are, as two-letter country codes, such as US.' },
+      age_min: { type: 'integer', minimum: 18, maximum: 65, description: '18 when absent.' },
+      age_max: { type: 'integer', minimum: 18, maximum: 65, description: '65, meaning 65 and over, when absent.' },
+      special_ad_categories: { type: 'array', items: { type: 'string', enum: [...SPECIAL_AD_CATEGORIES] }, description: 'Each that the post is about; empty for none.' },
+      spend_limit: { type: 'number', exclusiveMinimum: 0, description: 'The ad account\'s spend limit to set, in its currency. Needed when it has none; its current limit when absent.' },
+    }, ['post', 'budget', 'per', 'end', 'countries']),
+    annotations: { title: 'Propose a boost', readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    card: 'boost',
+    call: (args, { customer, person, meta }) => customer.boostPropose(person, args as BoostInput, meta),
+  },
+  {
+    name: 'boost_approve',
+    title: 'Approve a boost',
+    description: 'Runs a proposed boost on Meta, exactly as proposed, by its id. Only the boost card calls it, when the '
+      + 'person taps Approve there: it sets the ad account\'s spend limit and starts spending.',
+    inputSchema: object({ id: string('The boost, as boost_propose gave it.') }, ['id']),
+    annotations: { title: 'Approve a boost', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    card: 'boost',
+    cardOnly: true,
+    call: (args, { customer, person }) => {
+      if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the boost\'s id, as boost_propose gave it.');
+      return customer.boostApprove(person, args.id);
+    },
+  },
+  {
+    name: 'boost_results',
+    title: 'Read boost results',
+    description: 'The brand\'s boosts, newest first, or one piece\'s, each with its proposal and, once running, its '
+      + 'delivery, spend, reach, impressions and clicks read again from Meta. The results are kept with the piece, '
+      + 'so results_read shows them beside its organic numbers. Where Claude shows cards, the person sees them on the boost card.',
+    inputSchema: object({ piece: string('Only this piece\'s boosts.') }),
+    annotations: { ...readOnly('Read boost results'), openWorldHint: true },
+    card: 'boost',
+    call: (args, { customer }) => customer.boostResults({ ...(typeof args.piece === 'string' ? { piece: args.piece } : {}) }),
   },
   {
     name: 'brand_read',

@@ -25,8 +25,8 @@ import { INSTRUCTIONS, TOOLS, type Context, type CustomerCalls, type Tool } from
 
 export type { AccountOptions } from './account.ts';
 export type { AccountTab, AccountView, Portal } from './pages.ts';
-export { Customer, Refusal, SECTIONS, type BrandContext, type CustomerDeps, type Offer, type Piece, type InstagramAccount, type InstagramStart, type MetaAds, type SetupPiece, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
-export { AD_ACCOUNT_STATUS, instagramApp, InstagramError, type AdAccount, type MetaAdAccount, type MetaAssets, type MetaPage, type InstagramApp, type InstagramOptions, type ReelComment } from './instagram.ts';
+export { Customer, Refusal, SECTIONS, SPECIAL_AD_CATEGORIES, type Boost, type BoostInput, type BrandContext, type CustomerDeps, type Offer, type Piece, type InstagramAccount, type InstagramStart, type MetaAds, type SetupPiece, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
+export { AD_ACCOUNT_STATUS, instagramApp, InstagramError, type AdAccount, type BoostNumbers, type BoostPlan, type InstagramPost, type MetaAdAccount, type MetaAssets, type MetaPage, type InstagramApp, type InstagramOptions, type ReelComment } from './instagram.ts';
 export { joinSnippet, type JoinOptions } from './join.ts';
 export { tally, type EventSummary, type Events, type GuestFacts, type Tally } from './events.ts';
 export { PLATFORMS, trackedLink, type Platform } from './links.ts';
@@ -142,6 +142,7 @@ export interface ContentServerOptions {
 export interface Apps {
   waitlist: string;
   setup: string;
+  boost: string;
 }
 
 const LAPSED = "This customer's subscription has lapsed, so its records are closed until it is paid. "
@@ -315,10 +316,11 @@ function initialized(id: string | number | null, params: Record<string, any>, ap
 }
 
 /** The cards a tool's result can show, by the MCP Apps extension's ui:// addresses (ADR-0049). */
-export const CARDS = { waitlist: 'ui://cmokit/waitlist.html', setup: 'ui://cmokit/setup.html' } as const;
+export const CARDS = { waitlist: 'ui://cmokit/waitlist.html', setup: 'ui://cmokit/setup.html', boost: 'ui://cmokit/boost.html' } as const;
 const CARD_LIST = [
   { card: 'waitlist', title: 'Waitlist', description: 'The brand\'s waitlist, to sort, filter, activate and decline.' },
   { card: 'setup', title: 'Setup', description: 'Each of the brand\'s connections, ready or missing, to connect or disconnect.' },
+  { card: 'boost', title: 'Boost', description: 'A boost of one of the brand\'s posts to approve, then its results.' },
 ] as const;
 /** Where Claude serves the font its style variables name (Anthropic Sans), which a card loads. */
 const HOST_FONTS = 'https://assets.claude.ai';

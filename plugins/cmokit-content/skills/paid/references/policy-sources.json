@@ -180,6 +180,60 @@
     "fetch_status": "not_checked"
   },
   {
+    "id": "meta-ad-campaign-group",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/docs/graph-api/reference/adcampaigngroup/",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-ad-campaign",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-marketing-api-v24",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/marketing-api-changelog/version24.0",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-advantage-audience",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/reference/targeting-expansion/advantage-audience",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-ad-insights",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/docs/graph-api/reference/adgroup/insights/",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-instagram-media-current",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
     "id": "linkedin-api-create-and-manage-accounts",
     "platform": "linkedin",
     "url": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-accounts?view=li-lms-2026-03",

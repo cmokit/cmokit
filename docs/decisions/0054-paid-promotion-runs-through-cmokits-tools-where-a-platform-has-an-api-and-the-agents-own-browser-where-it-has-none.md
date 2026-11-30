@@ -153,7 +153,7 @@ every person, whatever agent they use.
 ## More Information
 
 **Follow-on obligations.** The paid skill and its references, with a browser guide for each step
-that has no API. A setup card, a spend approval card and a results card (ADR-0049). A Meta ads
+that has no API. A setup card, and a boost card that holds a spend to approve and then its results (ADR-0049). A Meta ads
 configuration for the Meta app's sign-in, and a LinkedIn connection. A setup check tool.
 Meta App Review, Business Verification and Tech Provider approval, and LinkedIn's Standard tier,
 before a brand other than CMOKit's own can use it.

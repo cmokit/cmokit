@@ -95,7 +95,7 @@ flowchart TB
   ads["Meta and LinkedIn<br/>the brand's own ad accounts"]
 
   person -- "signs in" --> issuer
-  content -- "account_status, connection_disconnect, check_setup, brand_read, brand_change, brand_history, offers_list, piece_save, pieces_list, results_read, funnel_read, waitlist_list, waitlist_activate, waitlist_decline" --> server
+  content -- "account_status, connection_disconnect, check_setup, boost_propose, boost_approve, boost_results, brand_read, brand_change, brand_history, offers_list, piece_save, pieces_list, results_read, funnel_read, waitlist_list, waitlist_activate, waitlist_decline" --> server
   task -- "results_read, pieces_list, piece_save" --> server
   lp -. "brand_read" .-> server
   future -. "the same tools and context" .-> server

@@ -39,8 +39,8 @@ codes or spend state to check against.
 3. CMOKit's paid tools arrive one by one. Use each only when it is in your tool list:
    * Without `check_setup`, check the setup by reading each piece's state from the setup chain in
      the references, in your browser.
-   * Without a boost or campaign tool, set up and fix everything, then stop before any spend and
-     say that CMOKit can't run the ad from here yet. Never spend from a browser page.
+   * Without `boost_propose`, set up and fix everything, then stop before any spend and say that
+     CMOKit can't run the ad from here yet. Never spend from a browser page.
 4. Say whether you have a browser. Without one, give each browser step to the person one at a time,
    exactly as its guide says, and check the result before the next.
 
@@ -92,14 +92,26 @@ it, and on the person's yes send the request from their own account in your brow
 
 ## 4. Spend
 
-1. Check that the post can be promoted (the references list what blocks it, and the fix).
-2. Ask about special ad categories when the post is about housing, employment, credit, financial
+Every spend goes through `boost_propose` and the boost card. You can't approve a spend: only the
+person's tap on the card's **Approve and run** does, and it runs exactly what the card shows.
+
+1. Ask about special ad categories when the post is about housing, employment, credit, financial
    products, social issues, elections or politics: they are declared on every such ad and limit its
    targeting.
-3. Before the brand's first campaign on a platform, suggest a spend limit on the ad account, and set
-   the one the person names.
-4. Show the post, budget, dates, audience and spend limit, and run the ad only on the person's
-   approval of exactly those. Anything changed needs a new approval.
+2. Ask the person for the budget (a day or in all), the end date and the countries, and the ages if
+   they want fewer than 18 to 65 and over. Suggest nothing they haven't named. A daily budget needs
+   more than a day to run.
+3. If `check_setup` shows no spend limit on the ad account, suggest one and give the amount the
+   person names as `spend_limit`. Give `spend_limit` too when they want the account's limit changed.
+4. Call `boost_propose` with the post's Instagram link and, where the post is a saved piece, its
+   `piece`. It reads the setup and the post again, and refuses with the reason when a piece is
+   missing, the post can't be boosted (copyrighted music, filters and IGTV can't be), or there is no
+   spend limit. Fix what it names and propose again.
+5. The card shows the post, budget, the most it can spend, dates, audience and spend limit. Tell the
+   person to check them and tap **Approve and run**. A proposal lasts an hour; anything changed needs
+   a new proposal.
+6. On approval, CMOKit sets the spend limit where it changes and runs the boost on Meta, which
+   reviews the ad before it delivers. If Meta refuses partway, the card says why and nothing spends.
 
 **Partnership ads** run a creator's post as an ad, or the brand's post with a creator: the post's
 owner gives the other an ad code or permission in their own account (see the references). The brand
@@ -107,9 +119,9 @@ pays.
 
 ## 5. Results
 
-Read results with the platform's results tool, and save them with the piece they promoted, so the
-content skill's weekly review compares paid and organic for each piece. Until that tool exists, ask
-the person for the numbers the platform shows and save them as the piece's `reported` results.
+Call `boost_results` (with `piece` for one piece's boosts) to read each running boost's spend, reach,
+impressions and clicks again from Meta. They are kept with the piece, so `results_read` shows them
+under `paid` beside the piece's organic results, for the content skill's weekly review.
 
 ## When something isn't working
 

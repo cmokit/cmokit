@@ -18,6 +18,10 @@ your tool list.
 
 ## Changed
 
+* 2026-11-30: How a boost runs (M-8), as `boost_propose`, `boost_results` and the boost card run it,
+  and troubleshooting rows for a post that can't be promoted and a budget below Meta's minimum.
+  Campaign, Ad Set, Ad Creative, Ad Account, IG Media, Insights and changelog pages read on
+  2026-11-30.
 * 2026-11-30: The setup chain reads Pages from the system user's `assigned_pages` and an ad account's
   Instagram accounts from `connected_instagram_accounts`, as `check_setup` does. Ad Account and System
   User reference pages read on 2026-11-30.
@@ -115,6 +119,9 @@ Say this in one line before the change.
 | Token missing a permission or expired | `/me/permissions`, `debug_token`; errors 200, 10, 294 | Connect again with the setup card's button |
 | Wrong Page on the ad | Error 1885029 | Use the Page linked to the Instagram account |
 | Too many calls | Error 17 or 613 | Wait, then try once |
+| Post can't be promoted, or is unavailable | Error 1487472 or 1885557 | Pick another post, or check it is still public |
+| Budget below Meta's minimum | Error 100 on the ad set, naming the budget | Raise the budget the person names; the US minimum is about $1 a day |
+| Ads aimed at the EU refused | Error naming `dsa_payor` or `dsa_beneficiary` | Aim at countries outside the EU for now; CMOKit doesn't send those fields yet |
 
 ### M-7
 - rule: The codes in the troubleshooting table and their meanings.
@@ -122,6 +129,20 @@ Say this in one line before the change.
 - source_type: primary
 - evidence: none quoted; read 2026-11-28.
 - verified_on: 2026-11-28
+- status: current
+
+## How a boost runs
+
+`boost_propose` reads the setup, the post and its `boost_eligibility_info` again, and keeps a
+proposal for an hour; nothing at Meta changes. Only the boost card's **Approve and run** calls
+`boost_approve`, which does M-8's steps in order. `boost_results` reads each running ad's insights.
+
+### M-8
+- rule: A boost is a campaign (`OUTCOME_ENGAGEMENT`, made `PAUSED`, `special_ad_categories` sent even when empty, `is_adset_budget_sharing_enabled` sent since v24 when the budget is the ad set's), an ad set (`daily_budget` or `lifetime_budget` in the currency's smallest unit, `start_time`, `end_time`, `billing_event` `IMPRESSIONS`, `optimization_goal` `POST_ENGAGEMENT`, `destination_type` `ON_POST`, targeting with countries, ages, `publisher_platforms` `instagram` and `targeting_automation.advantage_audience` set explicitly, since v23), a creative of `object_id`, `instagram_user_id` and `source_instagram_media_id`, and an ad, after which the campaign is set `ACTIVE`. A daily budget needs more than 24 hours between start and end. `advantage_audience` 1 fixes the top age at 65, so CMOKit sends 0 to keep the audience the person approved. The ad account's `spend_cap` reads in the currency's smallest unit and is written in the currency itself; 0 means none. Insights give `spend`, `impressions`, `reach` and `clicks` as numeric strings, `spend` in the currency itself; `date_preset` `maximum` covers the ad's whole life. `boost_eligibility_info` needs Facebook Login (graph.facebook.com); Meta doesn't document its shape.
+- source_url: https://developers.facebook.com/docs/graph-api/reference/adcampaigngroup/ ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/marketing-api-changelog/version24.0 ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/reference/targeting-expansion/advantage-audience ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account ; https://developers.facebook.com/docs/graph-api/reference/adgroup/insights/ ; https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media
+- source_type: primary
+- evidence: none quoted; read 2026-11-30. The Ad Account page gives `spend_cap` in cents when read and in dollars when updated; CMOKit follows both.
+- verified_on: 2026-11-30
 - status: current
 
 ## Browser guides
