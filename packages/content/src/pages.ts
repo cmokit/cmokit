@@ -7,7 +7,7 @@
 // wears CMOKit's own look, shared with the sign-in pages (ADR-0046).
 
 import { HEADER, LOOK } from '@cmokit/issuer/look';
-import type { InstagramAccount, WaitlistEntry } from './customer.ts';
+import type { InstagramAccount, MetaAds, WaitlistEntry } from './customer.ts';
 
 export type { WaitlistEntry } from './customer.ts';
 
@@ -111,6 +111,8 @@ export interface AccountView {
       /** The brand's own Instagram account, when an Instagram app is set up (ADR-0045); null until connected. */
       instagram?: InstagramAccount | null;
     };
+    /** The brand's Meta ad accounts, when the Meta app has its ads configuration (ADR-0054); null until connected. */
+    meta?: MetaAds | null;
     access: string;
     connections: { vendor: string; name: string }[];
     missing: { label: string; link: string; optional: boolean }[];

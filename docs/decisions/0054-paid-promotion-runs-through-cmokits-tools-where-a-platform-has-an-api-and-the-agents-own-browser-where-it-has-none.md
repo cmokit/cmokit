@@ -75,9 +75,13 @@ does.
 > or fill, what the page shows when it is done, and the API read that confirms it, and the skill
 > checks that read before it moves on.
 >
-> Signing in is ADR-0019's one-time link, opened by a Connect button on the setup card, which takes
-> the person to Meta's or LinkedIn's own authorization; the token goes from the platform to CMOKit,
-> sealed with the brand's connections. Card details are typed by the person on the platform's own
+> Signing in starts from a Connect button on the setup card, which opens the account page, where the
+> signed-in person is sent to Meta's or LinkedIn's own authorization; the token goes from the
+> platform to CMOKit, sealed with the brand's connections. On Meta it is Facebook Login for Business
+> with the Meta app's own ads configuration, kept apart from the Instagram connection's (ADR-0045) so
+> that connection keeps working while the ads permissions wait for App Review. It asks for a
+> system-user token that does not expire and the portfolio's ad accounts, Pages and Instagram
+> accounts, and CMOKit keeps the ad accounts it was given, which may be none yet. Card details are typed by the person on the platform's own
 > billing page, which the agent opens for them, and the card waits until the API reports a payment
 > method. Every spend waits for the person's approval on a card showing the post, budget, dates,
 > audience and spend limit (`PAID-05`), and runs by API once they approve.
@@ -149,8 +153,8 @@ every person, whatever agent they use.
 ## More Information
 
 **Follow-on obligations.** The paid skill and its references, with a browser guide for each step
-that has no API. A setup card, a spend approval card and a results card (ADR-0049). The ads
-permissions added to Meta's sign-in configuration, and a LinkedIn connection. A setup check tool.
+that has no API. A setup card, a spend approval card and a results card (ADR-0049). A Meta ads
+configuration for the Meta app's sign-in, and a LinkedIn connection. A setup check tool.
 Meta App Review, Business Verification and Tech Provider approval, and LinkedIn's Standard tier,
 before a brand other than CMOKit's own can use it.
 

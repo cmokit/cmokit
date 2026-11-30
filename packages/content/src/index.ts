@@ -17,16 +17,16 @@
 // wires the customer's Durable Object, the vault and the event platform's adapter is worker.ts.
 
 import { handleAccount, isAccountPath, type AccountOptions } from './account.ts';
-import { Refusal, type InstagramAccount, type InstagramStart, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
-import type { InstagramApp } from './instagram.ts';
+import { Refusal, type InstagramAccount, type InstagramStart, type MetaAds, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
+import type { AdAccount, InstagramApp } from './instagram.ts';
 import { handleJoin, type JoinOptions } from './join.ts';
 import { acceptedPage, donePage, gonePage, keyPage, subscriptionPage, termsPage, type Portal } from './pages.ts';
 import { INSTRUCTIONS, TOOLS, type Context, type CustomerCalls, type Tool } from './tools.ts';
 
 export type { AccountOptions } from './account.ts';
 export type { AccountTab, AccountView, Portal } from './pages.ts';
-export { Customer, Refusal, SECTIONS, type BrandContext, type CustomerDeps, type Offer, type Piece, type InstagramAccount, type InstagramStart, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
-export { instagramApp, InstagramError, type InstagramApp, type InstagramOptions, type ReelComment } from './instagram.ts';
+export { Customer, Refusal, SECTIONS, type BrandContext, type CustomerDeps, type Offer, type Piece, type InstagramAccount, type InstagramStart, type MetaAds, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
+export { AD_ACCOUNT_STATUS, instagramApp, InstagramError, type AdAccount, type InstagramApp, type InstagramOptions, type ReelComment } from './instagram.ts';
 export { joinSnippet, type JoinOptions } from './join.ts';
 export { tally, type EventSummary, type Events, type GuestFacts, type Tally } from './events.ts';
 export { PLATFORMS, trackedLink, type Platform } from './links.ts';
@@ -75,12 +75,16 @@ export interface CustomerPages {
   /** Counting a visit to one of the brand's pages for its funnel (ADR-0050). */
   funnelVisit(page: string, source?: Record<string, string>): Promise<void>;
   /** Connecting the brand's Instagram, and counting comments on its Reels (ADR-0045). */
-  instagramStart(person: string): Promise<string>;
+  instagramStart(person: string, kind?: InstagramStart['kind']): Promise<string>;
   instagramTake(token: string): Promise<InstagramStart | undefined>;
   instagramSave(person: string, id: string, username: string, token: string): Promise<void>;
   instagramAccount(): Promise<InstagramAccount | null>;
   instagramCount(): Promise<{ reels: number; people: number }>;
   instagramDisconnect(): Promise<void>;
+  /** Connecting the brand's Meta ad accounts for paid promotion (ADR-0054). */
+  metaSave(person: string, id: string, token: string, adAccounts: AdAccount[]): Promise<void>;
+  metaAds(): Promise<MetaAds | null>;
+  metaDisconnect(): Promise<void>;
 }
 
 /** Terms every user accepts before using the server, as a closed beta's (ADR-0047). */
@@ -273,8 +277,9 @@ export function createContentServer(options: ContentServerOptions) {
         const { token, expires } = await customer.termsLink(checked.person);
         return { what: 'terms', label: 'CMOKit beta terms', terms: terms.url, link: `${base}/terms?t=${token}`, expires };
       } : undefined;
-      // Instagram is connected on the account page, where its Meta app's redirect goes (ADR-0045).
-      const connect = instagram ? { instagram: `${account!.origin}/waitlist` } : {};
+      // Instagram and the ad accounts are connected on the account page, where the Meta app's redirect
+      // goes (ADR-0045, ADR-0054).
+      const connect = instagram ? { instagram: `${account!.origin}/waitlist`, ...(instagram.ads ? { meta: `${account!.origin}/` } : {}) } : {};
       const answer = await respond(message, { person: checked.person, base, customer, ...connect }, manage, unaccepted, options.apps);
       return Response.json(answer);
     }
@@ -426,12 +431,20 @@ async function instagramCallback(url: URL, instagram: InstagramApp, customerOf: 
   const customer = customerOf(state[1]);
   const start = await customer.instagramTake(state[2]);
   if (!start) return gonePage();
-  const back = (outcome: string) => new Response(null, { status: 303, headers: { location: `${origin}/waitlist?instagram=${outcome}` } });
+  // Instagram is connected from the waitlist tab, and the ad accounts from the home tab.
+  const ads = start.kind === 'ads' ? instagram.ads : undefined;
+  const page = ads ? '/?meta' : '/waitlist?instagram';
+  const back = (outcome: string) => new Response(null, { status: 303, headers: { location: `${origin}${page}=${outcome}` } });
   const code = url.searchParams.get('code');
-  if (!code) return back('failed');
+  if (!code || (start.kind === 'ads' && !ads)) return back('failed');
   try {
-    const connected = await instagram.connect(code);
-    await customer.instagramSave(start.person, connected.id, connected.username, connected.token);
+    if (ads) {
+      const connected = await ads.connect(code);
+      await customer.metaSave(start.person, connected.id, connected.token, connected.adAccounts);
+    } else {
+      const connected = await instagram.connect(code);
+      await customer.instagramSave(start.person, connected.id, connected.username, connected.token);
+    }
   } catch (error) {
     if ((error as Error).name === 'InstagramError') return back('failed');
     throw error;

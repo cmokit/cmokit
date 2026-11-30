@@ -17,7 +17,9 @@
 // user (CUS-03, ADR-0043). On the account page they add more brands (ADR-0042), and each brand runs a
 // waitlist of its own that any page on its sites joins (ADR-0043); the JOINS rate limit, when bound,
 // slows joins from one address. With INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET and INSTAGRAM_CONFIG_ID, a
-// brand connects its Instagram, and people on its waitlist comment their code on its Reels (ADR-0045). The only host-specific code in the content server lives here.
+// brand connects its Instagram, and people on its waitlist comment their code on its Reels (ADR-0045).
+// With META_ADS_CONFIG_ID too, it connects its Meta ad accounts for paid promotion (ADR-0054). The only
+// host-specific code in the content server lives here.
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { publishedTerms } from '@cmokit/issuer';
@@ -66,6 +68,8 @@ export interface ContentEnv {
   INSTAGRAM_APP_SECRET?: string;
   /** The Facebook Login for Business configuration under API setup with Unified login. A variable. */
   INSTAGRAM_CONFIG_ID?: string;
+  /** The same app's Facebook Login for Business configuration for ads (ADR-0054). A variable. */
+  META_ADS_CONFIG_ID?: string;
   /** A Workers rate limit, keyed by the joining visitor's address, that slows joins to waitlists. */
   JOINS?: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
@@ -129,7 +133,8 @@ export function instagramFor(env: ContentEnv): InstagramApp | undefined {
   const appSecret = env.INSTAGRAM_APP_SECRET?.trim();
   const configId = env.INSTAGRAM_CONFIG_ID?.trim();
   if (!appId || !appSecret || !configId || !env.APP_URL) return undefined;
-  return instagramApp({ appId, appSecret, configId, redirectUri: `${new URL(env.APP_URL).origin}/instagram/callback` });
+  const adsConfigId = env.META_ADS_CONFIG_ID?.trim();
+  return instagramApp({ appId, appSecret, configId, redirectUri: `${new URL(env.APP_URL).origin}/instagram/callback`, ...(adsConfigId ? { adsConfigId } : {}) });
 }
 
 /** The addresses in ACTIVATED_EMAILS, in lower case. */
@@ -178,12 +183,13 @@ export interface CustomerClass {
 }
 
 /** The calls the Worker may make on a customer's object. */
-const CALLS = ['status', 'brandRead', 'brandHistory', 'brandChange', 'offersList', 'pieceSave', 'piecesList', 'resultsRead', 'isUser',
+const CALLS = ['status', 'disconnect', 'brandRead', 'brandHistory', 'brandChange', 'offersList', 'pieceSave', 'piecesList', 'resultsRead', 'isUser',
   'access', 'billing', 'linkFor', 'connect', 'termsAccepted', 'termsRecord', 'termsLink', 'termsFor', 'acceptTerms', 'provision', 'setAccess', 'addUser', 'exportAll',
   'claudeSeen', 'claudeConnected', 'inviteCreate', 'inviteFor', 'inviteAccept', 'users', 'userRemove', 'invites', 'inviteCancel',
   'waitlistSites', 'waitlistSetSites', 'waitlistJoin', 'waitlistList', 'waitlistActivate', 'waitlistDecline', 'waitlistActivated', 'waitlistActivatedInstagram',
   'funnelVisit', 'funnelRead',
   'instagramStart', 'instagramTake', 'instagramSave', 'instagramAccount', 'instagramCount', 'instagramDisconnect',
+  'metaSave', 'metaAds', 'metaDisconnect',
   'leave', 'waitlistForget'] as const;
 type Call = (typeof CALLS)[number];
 
@@ -242,6 +248,9 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
   }
 
   type CustomerAdmin = Pick<CustomerLogic, 'provision' | 'setAccess' | 'addUser' | 'waitlistActivated' | 'waitlistActivatedInstagram' | 'leave' | 'waitlistForget'>;
+  // Every call the tools, the pages and the admin make must be one the object answers.
+  const covered: Exclude<keyof CustomerCalls | keyof CustomerPages | keyof CustomerAdmin, Call> extends never ? true : never = true;
+  void covered;
   const customerFor = (env: ContentEnv, slug: string): CustomerCalls & CustomerPages & CustomerAdmin => {
     const stub = env.CUSTOMERS.get(env.CUSTOMERS.idFromName(slug));
     const call = async (name: Call, ...args: unknown[]) => {

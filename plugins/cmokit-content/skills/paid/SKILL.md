@@ -31,7 +31,10 @@ codes or spend state to check against.
 
 1. Call `account_status`. If CMOKit's tools are missing, the connector is not connected: say so and
    how to add it, and stop. If `missing` lists a connection you need, give its one-time link and say
-   what it is for.
+   what it is for. For Meta that is **Meta ads**: its link opens the account page's Home tab, where
+   the person taps **Connect Meta ads** and signs in with Meta, picking the business portfolio and
+   its ad accounts, Pages and Instagram accounts. Signing in is theirs; the token goes from Meta to
+   CMOKit.
 2. Call `brand_read` for the brand's audiences: an ad aims at the same people as its content.
 3. CMOKit's paid tools arrive one by one. Use each only when it is in your tool list:
    * Without `check_setup`, check the setup by reading each piece's state from the setup chain in

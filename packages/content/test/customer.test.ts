@@ -32,12 +32,12 @@ test('a missing calendar gets a one-time link, and the key given on its page is 
 test('Instagram is offered where the account page connects it, and each connection disconnects on its own', async () => {
   const { customer, sql } = await readyCustomer();
   assert.deepEqual((await customer.status('ada', BASE)).missing, [], 'without the account page\'s address, no Instagram');
-  const offered = await customer.status('ada', BASE, 'https://app.example/waitlist');
+  const offered = await customer.status('ada', BASE, { instagram: 'https://app.example/waitlist' });
   assert.deepEqual(offered.missing, [{ what: 'instagram', vendor: 'instagram', label: 'Instagram', optional: true, link: 'https://app.example/waitlist' }]);
   assert.deepEqual(offered.connections.map((c) => [c.vendor, c.label]), [['stand-in', 'Stand-in Events']]);
 
   await customer.instagramSave('ada', '999', 'acmebrand', 'token');
-  const both = await customer.status('ada', BASE, 'https://app.example/waitlist');
+  const both = await customer.status('ada', BASE, { instagram: 'https://app.example/waitlist' });
   assert.deepEqual(both.missing, []);
   assert.deepEqual(both.connections.map((c) => c.label).sort(), ['Instagram', 'Stand-in Events']);
 
@@ -46,6 +46,28 @@ test('Instagram is offered where the account page connects it, and each connecti
   await customer.disconnect('instagram');
   assert.deepEqual(sql.all('SELECT vendor FROM connections'), []);
   await assert.rejects(customer.disconnect('myspace'), /no connection called myspace/);
+});
+
+test('Meta ads are offered where the account page connects them, kept with their ad accounts, and disconnect on their own', async () => {
+  const { customer, sql } = await readyCustomer();
+  const offered = await customer.status('ada', BASE, { meta: 'https://app.example/' });
+  assert.deepEqual(offered.missing, [{ what: 'meta ads', vendor: 'meta', label: 'Meta ads', optional: true, link: 'https://app.example/' }]);
+  assert.equal(await customer.metaAds(), null);
+
+  await customer.metaSave('ada', 'su-1', 'system-token', []);
+  assert.deepEqual(await customer.metaAds(), { adAccounts: [] }, 'connected with no ad account yet');
+  const adAccounts = [{ id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active' }];
+  await customer.metaSave('ada', 'su-1', 'system-token', adAccounts);
+  assert.deepEqual(await customer.metaAds(), { adAccounts });
+  const connected = await customer.status('ada', BASE, { meta: 'https://app.example/' });
+  assert.deepEqual(connected.missing, []);
+  assert.deepEqual(connected.connections.find((c) => c.vendor === 'meta'), { vendor: 'meta', label: 'Meta ads', calendar: 'Acme ads', connected_at: connected.connections.find((c) => c.vendor === 'meta')!.connected_at });
+  const row = sql.all('SELECT sealed FROM connections WHERE vendor = ?', 'meta')[0];
+  assert.doesNotMatch(String(row.sealed), /system-token/, 'the token is sealed');
+
+  await customer.disconnect('meta');
+  assert.equal(await customer.metaAds(), null);
+  assert.deepEqual(sql.all(`SELECT name FROM settings WHERE name = 'meta_ad_accounts'`), []);
 });
 
 test('a one-time link expires within minutes', async () => {

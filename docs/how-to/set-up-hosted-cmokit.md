@@ -208,6 +208,30 @@ Activate creators from your waitlist as before. A creator is let in when they si
 Instagram account whose handle they proved by commenting their code, and that account keeps their
 place even if they change their handle.
 
+### Meta ads
+
+A brand connects its Meta ad accounts on its account page to promote its posts, through the same Meta
+app with a configuration of its own for ads (ADR-0054). The Instagram connection keeps its own
+configuration, so it works while the ads permissions wait for App Review.
+
+1. Under **Use cases**, choose **Customize** on a use case, or add the use case **Create & manage ads
+   with Marketing API**. It adds `ads_management`, `ads_read`, `business_management` and
+   `pages_show_list`, which it cannot remove. Choose **Add** beside `pages_read_engagement`,
+   `instagram_basic` and `instagram_branded_content_ads_brand` too.
+2. Under **Facebook Login for Business > Configurations**, choose **Create configuration**. Name it
+   (for example "CMOKit ads"), choose a **System-user access token** that never expires, and pick
+   **Ad accounts**, **Pages** and **Instagram accounts** as its assets. Choose the permissions
+   `ads_management`, `ads_read`, `business_management`, `pages_show_list`, `pages_read_engagement`,
+   `instagram_basic` and `instagram_branded_content_ads_brand`, then **Create**. It comes back to the
+   same `https://app.cmokit.ai/instagram/callback` already in **Valid OAuth Redirect URIs**.
+3. Save its **Configuration ID** as the variable `META_ADS_CONFIG_ID`, and deploy again. The Home tab
+   of the account page then shows **Meta ads**, with **Connect Meta ads**: log in, pick the business
+   portfolio, and its ad accounts, Pages and Instagram accounts. The tab lists each ad account with its
+   status, and **Disconnect Meta ads** forgets the token and the list; nothing changes at Meta.
+
+Your own brand needs no App Review, since you have a role on the app. Before another brand connects,
+Meta grants Advanced Access to these permissions through App Review.
+
 ## 8. Deploy
 
 Every merge to `main` deploys: GitHub runs **deploy-hosted**, which deploys the issuer, then the
