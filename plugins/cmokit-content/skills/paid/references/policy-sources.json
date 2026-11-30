@@ -1,0 +1,299 @@
+[
+  {
+    "id": "meta-instagram-api-with-facebook-login",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-facebook-login",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-instagram-ads-get-started",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/instagramads/get-started",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-use-posts-as-ads",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/documentation/ads-commerce/instagram/ads-api/guides/use-posts-as-ads",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-instagram-media",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/v21.0/",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-create-ad-accounts",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/docs/business-management-apis/business-asset-management/guides/ad-accounts/",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-ad-account-reference",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-instagram-partnership-ads",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/blog/post/2025/03/25/instagram-partnership-ads/",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-boost-existing-post",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/ad-creative/partnership-ads/ads-creation/boost-existing-post.md",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "instagram-help-797201308253238",
+    "platform": "meta",
+    "url": "https://help.instagram.com/797201308253238",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-special-ad-category",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/special-ad-category",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-error-reference",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/docs/marketing-api/error-reference/",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "instagram-help-502981923235522",
+    "platform": "meta",
+    "url": "https://help.instagram.com/502981923235522",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-help-1710077379203657",
+    "platform": "meta",
+    "url": "https://www.facebook.com/business/help/1710077379203657",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-help-104002523024878",
+    "platform": "meta",
+    "url": "https://www.facebook.com/help/104002523024878",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-help-620548115562686",
+    "platform": "meta",
+    "url": "https://www.facebook.com/business/help/620548115562686",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-help-898752960195806",
+    "platform": "meta",
+    "url": "https://www.facebook.com/business/help/898752960195806",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-help-132073386867900",
+    "platform": "meta",
+    "url": "https://www.facebook.com/business/help/132073386867900",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-help-325571851329683",
+    "platform": "meta",
+    "url": "https://www.facebook.com/business/help/325571851329683",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-help-422289316306981",
+    "platform": "meta",
+    "url": "https://www.facebook.com/business/help/422289316306981",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "instagram-help-1168446653551639",
+    "platform": "meta",
+    "url": "https://help.instagram.com/1168446653551639",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "linkedin-api-create-and-manage-accounts",
+    "platform": "linkedin",
+    "url": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-accounts?view=li-lms-2026-03",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "linkedin-api-account-access-controls",
+    "platform": "linkedin",
+    "url": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/account-access-controls",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "linkedin-api-organization-access-control-by-role",
+    "platform": "linkedin",
+    "url": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-access-control-by-role",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "linkedin-api-boost-overview",
+    "platform": "linkedin",
+    "url": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/boost/boost-overview?view=li-lms-2026-11",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "linkedin-api-member-post-boost",
+    "platform": "linkedin",
+    "url": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/boost/member-post-boost?view=li-lms-2026-11",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "linkedin-boosting-guide",
+    "platform": "linkedin",
+    "url": "https://business.linkedin.com/content/dam/lem/business/en/advertise/ads/boosting/lms-boosting-getting-started-guide.pdf",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "linkedin-thought-leader-ads",
+    "platform": "linkedin",
+    "url": "https://business.linkedin.com/advertise/ads/sponsored-content/thought-leader-ads",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "linkedin-thought-leader-ads-specs",
+    "platform": "linkedin",
+    "url": "https://business.linkedin.com/advertise/ads/sponsored-content/thought-leader-ads/specs",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "linkedin-api-authorization-code-flow",
+    "platform": "linkedin",
+    "url": "https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "linkedin-api-programmatic-refresh-tokens",
+    "platform": "linkedin",
+    "url": "https://learn.microsoft.com/en-us/linkedin/shared/authentication/programmatic-refresh-tokens",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "linkedin-api-statuses",
+    "platform": "linkedin",
+    "url": "https://learn.microsoft.com/en-us/linkedin/marketing/usecases/foundations/statuses?view=li-lms-2026-07",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "linkedin-create-a-page",
+    "platform": "linkedin",
+    "url": "https://nonprofit.linkedin.com/resource-hub/getting-started/create-a-page",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "linkedin-grant-page-admin-access",
+    "platform": "linkedin",
+    "url": "https://nonprofit.linkedin.com/blog/2022/05/how-to-grant-admin-access-to-your-nonprofits-linkedin-page",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  }
+]

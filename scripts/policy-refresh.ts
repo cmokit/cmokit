@@ -1,7 +1,8 @@
-// Checks the sources behind the content skill's platform AI content rules for changes (ADR-0037).
-// Fetches each URL in policy-sources.json, hashes the page's main text, and compares the hash with
-// the stored one. It sets the rules file's `as_of` to today, and the `verified_on` of each current
-// entry whose sources were all read and unchanged. Run with `node scripts/policy-refresh.ts`;
+// Checks the sources behind the skills' platform references for changes (ADR-0037): the content
+// skill's AI content rules, and the paid skill's Meta and LinkedIn setup notes and browser guides.
+// For each references folder, fetches each URL in its policy-sources.json, hashes the page's main
+// text, and compares the hash with the stored one. It sets each rules file's `as_of` to today, and
+// the `verified_on` of each current entry whose sources were all read and unchanged. Run with `node scripts/policy-refresh.ts`;
 // `--dry-run` changes nothing, and `--report <file>` writes what the model step must re-read. In
 // GitHub Actions it also sets the output `needs_model`, true only when a source's main text changed,
 // has no stored hash yet, or could not be fetched where it could last time. Entries still marked
@@ -13,9 +14,13 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const references = join(import.meta.dirname, '../plugins/cmokit-content/skills/content/references');
-const sourcesPath = join(references, 'policy-sources.json');
-const policiesPath = join(references, 'ai-content-policies.md');
+const skills = join(import.meta.dirname, '../plugins/cmokit-content/skills');
+
+/** Each references folder the refresh keeps current: its sources file, and the rules files resting on them. */
+export const referenceSets = [
+  { references: join(skills, 'content/references'), rules: ['ai-content-policies.md'] },
+  { references: join(skills, 'paid/references'), rules: ['meta.md', 'linkedin.md'] },
+];
 
 /** Below this many characters of main text, a page is taken to be metadata or a bot wall. */
 const MIN_TEXT = 500;
@@ -131,11 +136,11 @@ export function updated(source: Source, outcome: Outcome, today: string): Source
   };
 }
 
-export function report(outcomes: Outcome[], pending: string[]): string {
+export function report(outcomes: Outcome[], pending: string[], files = 'ai-content-policies.md'): string {
   const list = (result: Outcome['result']) =>
     outcomes.filter((o) => o.result === result).map((o) => `* ${o.id}: ${o.url}`);
   const lines = [
-    '# Policy refresh: what to re-read',
+    `# Policy refresh: what to re-read for ${files}`,
     '',
     '## Sources whose main text changed, or that have no stored hash yet',
     ...(list('changed').length ? list('changed') : ['* none']),
@@ -168,23 +173,29 @@ async function fetchText(url: string): Promise<string | null> {
 async function main(args: string[]): Promise<void> {
   const dryRun = args.includes('--dry-run');
   const reportAt = args.includes('--report') ? args[args.indexOf('--report') + 1] : undefined;
-  const sources = JSON.parse(readFileSync(sourcesPath, 'utf8')) as Source[];
-  const policies = readFileSync(policiesPath, 'utf8');
-  const outcomes: Outcome[] = [];
-  for (const source of sources) outcomes.push(compare(source, await fetchText(source.url)));
-
-  const results = entryResults(policies, sources, outcomes);
-  const unread = [...results].filter(([, result]) => result === 'unread').map(([id]) => id);
-  const text = report(outcomes, [...new Set([...pendingEntries(policies), ...unread])]);
-  const model = needsModel(sources, outcomes);
+  const today = new Date().toISOString().slice(0, 10);
+  const texts: string[] = [];
+  let model = false;
+  for (const set of referenceSets) {
+    const sourcesPath = join(set.references, 'policy-sources.json');
+    const sources = JSON.parse(readFileSync(sourcesPath, 'utf8')) as Source[];
+    const outcomes: Outcome[] = [];
+    for (const source of sources) outcomes.push(compare(source, await fetchText(source.url)));
+    const rules = set.rules.map((file) => ({ path: join(set.references, file), text: readFileSync(join(set.references, file), 'utf8') }));
+    const pending = rules.flatMap(({ text }) => {
+      const unread = [...entryResults(text, sources, outcomes)].filter(([, r]) => r === 'unread').map(([id]) => id);
+      return [...pendingEntries(text), ...unread];
+    });
+    texts.push(report(outcomes, [...new Set(pending)], set.rules.join(', ')));
+    model ||= needsModel(sources, outcomes);
+    if (dryRun) continue;
+    writeFileSync(sourcesPath, `${JSON.stringify(sources.map((source, i) => updated(source, outcomes[i], today)), null, 2)}\n`);
+    for (const { path, text } of rules) writeFileSync(path, stamp(text, entryResults(text, sources, outcomes), today));
+  }
+  const text = texts.join('\n');
   console.log(text);
   console.log(model ? 'The model step is needed.' : 'Nothing changed: no model step.');
   if (dryRun) return;
-
-  const today = new Date().toISOString().slice(0, 10);
-  const next = sources.map((source, i) => updated(source, outcomes[i], today));
-  writeFileSync(sourcesPath, `${JSON.stringify(next, null, 2)}\n`);
-  writeFileSync(policiesPath, stamp(policies, results, today));
   if (reportAt) writeFileSync(reportAt, text);
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `needs_model=${model}\n`);
 }

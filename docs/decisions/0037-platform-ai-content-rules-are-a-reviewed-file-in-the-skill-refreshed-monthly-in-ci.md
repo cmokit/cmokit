@@ -65,6 +65,10 @@ every change a reviewed diff, and spends a model call only when a source moved.
 > default branch or merged by the workflow. The pull request lists, for a person to read in a browser
 > before merging, every entry still awaiting verification and every entry resting on a page the
 > script could not read. The skill treats an entry not verified within 45 days as unsettled.
+>
+> The paid skill's `references/meta.md` and `linkedin.md`, its setup notes and browser guides, use the
+> same entry fields with a `policy-sources.json` of their own, and the same run checks and proposes
+> them (ADR-0054).
 
 A monthly refresh:
 

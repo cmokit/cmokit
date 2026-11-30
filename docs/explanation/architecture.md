@@ -70,7 +70,8 @@ flowchart TB
     content["Content skill<br/>cmokit-content plugin"]
     task["Weekly scheduled task<br/>drafts, never approves"]
     design["Claude Design system<br/>the brand's look"]
-    future["Future skills<br/>email, paid, affiliate"]
+    paid["Paid skill<br/>cmokit-content plugin"]
+    future["Future skills<br/>email, affiliate"]
   end
 
   subgraph coding["A coding agent"]
@@ -91,12 +92,15 @@ flowchart TB
   edits["Edits"]
   insta["Instagram"]
   stripe["Stripe"]
+  ads["Meta and LinkedIn<br/>the brand's own ad accounts"]
 
   person -- "signs in" --> issuer
   content -- "account_status, brand_read, brand_change, brand_history, offers_list, piece_save, pieces_list, results_read, funnel_read, waitlist_list, waitlist_activate, waitlist_decline" --> server
   task -- "results_read, pieces_list, piece_save" --> server
   lp -. "brand_read" .-> server
   future -. "the same tools and context" .-> server
+  paid -. "brand context now, ads tools to come" .-> server
+  paid -. "setup steps with no API, in the agent's own browser" .-> ads
   server -- "checks tokens" --> issuer
   server --> custdo
   server -- "checkout and portal links" --> billing
@@ -114,7 +118,7 @@ flowchart TB
   cli --> posthog
 
   classDef designed stroke-dasharray:6 4
-  class task,lp,billing,future designed
+  class task,lp,billing,paid,future designed
 ```
 
 Dashed parts and calls are designed but not yet in this repository. Every model step runs in the

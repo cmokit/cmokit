@@ -130,6 +130,7 @@ commercially.
 
 * When the person says a piece is posted, save it with `piece_save`, signal `posted`, and the post's
   address if they give it. When they report Instagram's numbers, save them with `reported`.
+* When the person wants to promote a posted piece with paid ads, the `paid` skill does it.
 * Once a week (the person, or a scheduled task they set up), call `results_read` for the last four
   weeks. Compare by format, by audience, by promoted thing and by hook where pieces share one. Call a
   difference only when each side has at least four pieces; otherwise say it is too early to tell. Read

@@ -1,11 +1,14 @@
-# Refreshing the platform AI content rules
+# Refreshing the platform references
 
 Instructions for the model step of the policy refresh, run monthly by
 `.github/workflows/policy-refresh.yml` or by hand with `/policy-refresh`. They are reviewed like
 code: change them by pull request.
 
-The files are `ai-content-policies.md` (the rules) and `policy-sources.json` (the monitored pages),
-both beside this one. The run's report, `policy-refresh-report.md` at the repository's root, lists
+The files are `ai-content-policies.md` (the content skill's AI content rules) and
+`policy-sources.json` (the pages they rest on), both beside this one, and in the paid skill,
+`../../paid/references/meta.md` and `linkedin.md` (setup notes and browser guides) with their own
+`policy-sources.json`. Every rules file has the same entry fields, and each file's entries rest only
+on its own folder's sources. The run's report, `policy-refresh-report.md` at the repository's root, lists
 the sources whose main text changed, the sources that could not be fetched, and the entries marked
 `needs_verification` or `unfetchable`. The model step runs only when a source changed or became
 unfetchable; entries pending alone wait for a person. Before you start, the script has already set
@@ -32,8 +35,12 @@ sources were all read and unchanged.
 * When a rule changed in substance, add a dated line under `## Changed` at the top of the file
   saying what changed. When an entire review of every entry is done, set
   `last_full_review` to today too.
-* If nothing changed in substance, change nothing more in `ai-content-policies.md`.
-* Never add advice on removing metadata or Content Credentials, or on avoiding detection.
+* If nothing changed in substance, change nothing more in the rules file.
+* In a browser guide, a step's page, labels and done state come only from a page you read. When a
+  help page and the guide disagree, change the guide and mark the entry `needs_verification`: a
+  person checks it against the live page before merging.
+* Never add advice on removing metadata or Content Credentials, on avoiding detection, or on
+  getting round a platform's review, limits or ad policies.
 
 ## The pull request body
 

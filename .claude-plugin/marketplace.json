@@ -5,7 +5,7 @@
     {
       "name": "cmokit-content",
       "source": "./plugins/cmokit-content",
-      "description": "Plans, writes and checks a brand's Reels, carousels and Stories from its brand context and event calendar, through CMOKit's connector."
+      "description": "Plans, writes and checks a brand's Reels, carousels and Stories from its brand context and event calendar, through CMOKit's connector, and sets up and fixes the brand's Meta and LinkedIn accounts for promoting its posts."
     }
   ]
 }
