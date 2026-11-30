@@ -90,11 +90,9 @@ jobs:
       # server, so neither can be deployed first with the other's binding. Until it exists, the content
       # server is deployed without it; once it does, running this workflow again adds it.
       #
-      # The content server's Worker is cmokit. Every brand's records were the Durable Object class
-      # Customer on the Worker cmokit-content, which hands the class over to cmokit: the step saves a
-      # snapshot of the class's objects, deploys cmokit-content with Customer transferred to cmokit and
-      # no domains, waits for cmokit to own the class and checks that every object kept its data, then
-      # deploys cmokit with its binding and both domains and checks again. Either check failing stops it.
+      # Every brand's records are the content server's Durable Object class Customer. The step saves a
+      # snapshot of the class's objects before the deploy and checks after it that every object kept its
+      # data, and stops if not.
       - name: Deploy the content server
         run: |
           secrets="$RUNNER_TEMP/content-secrets.json"
@@ -111,16 +109,6 @@ jobs:
             ' "$config"
             echo "::notice::The billing lifecycle (cmokit-site-lifecycle) is not deployed yet, so subscriptions are off. Run this workflow again once it is."
           fi
-          handover=hosted/content/wrangler.handover.json
-          node -e '
-            const fs = require("fs");
-            const config = JSON.parse(fs.readFileSync(process.argv[1], "utf8").replace(/^\s*\/\/.*$/gm, ""));
-            config.name = "cmokit-content";
-            delete config.routes;
-            config.durable_objects = { bindings: [{ name: "CUSTOMERS", class_name: "Customer", script_name: "cmokit" }] };
-            config.exports.Customer = { type: "durable-object", state: "transferred", transferred_to: "cmokit" };
-            fs.writeFileSync(process.argv[2], JSON.stringify(config, null, 2));
-          ' "$config" "$handover"
           vars=()
           [ -n "$ACTIVATED_EMAILS" ] && vars+=(--var "ACTIVATED_EMAILS:$ACTIVATED_EMAILS")
           [ -n "$WAITLIST_CUSTOMER" ] && vars+=(--var "WAITLIST_CUSTOMER:$WAITLIST_CUSTOMER")
@@ -129,10 +117,8 @@ jobs:
           instagram && [ -n "$META_ADS_CONFIG_ID" ] && vars+=(--var "META_ADS_CONFIG_ID:$META_ADS_CONFIG_ID")
           snapshot="$RUNNER_TEMP/customers.json"
           node scripts/customers-snapshot.ts save "$snapshot"
-          npx wrangler deploy --config "$handover" --secrets-file "$secrets" "${vars[@]}"
-          node scripts/customers-snapshot.ts check "$snapshot" cmokit
           npx wrangler deploy --config "$config" --secrets-file "$secrets" "${vars[@]}"
-          node scripts/customers-snapshot.ts check "$snapshot" cmokit
+          node scripts/customers-snapshot.ts check "$snapshot"
           rm "$secrets"
           [ -n "$ACTIVATED_EMAILS" ] || echo "::notice::Nobody is activated without a checkout; set the variable ACTIVATED_EMAILS."
           instagram || echo "::notice::Connect Instagram is off; set INSTAGRAM_APP_ID, INSTAGRAM_CONFIG_ID and INSTAGRAM_APP_SECRET."
@@ -145,6 +131,37 @@ jobs:
           INSTAGRAM_CONFIG_ID: ${{ vars.INSTAGRAM_CONFIG_ID }}
           META_ADS_CONFIG_ID: ${{ vars.META_ADS_CONFIG_ID }}
           INSTAGRAM_APP_SECRET: ${{ secrets.INSTAGRAM_APP_SECRET }}
+
+      # One time: the content server's Worker used to be cmokit-content, which handed the class Customer
+      # to cmokit. This retires it the way Cloudflare's class-transfer guide says, a step at a time:
+      # deploy it with no class in its code and wait for Cloudflare to say its transferred tombstone is
+      # safe to remove, deploy it without the tombstone, then delete it. A snapshot check follows each,
+      # and any failure stops before the next. When the Worker is gone this step does nothing, and the
+      # next change to this workflow removes it.
+      - name: Retire the old content Worker
+        run: |
+          old=cmokit-content
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers"
+          auth="authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' -H "$auth" "$api/scripts/$old/settings")
+          if [ "$status" = 404 ]; then echo "$old is already gone."; exit 0; fi
+          [ "$status" = 200 ] || { echo "::error::Cloudflare answered $status when asked for $old."; exit 1; }
+          dir="$RUNNER_TEMP/retire"
+          mkdir -p "$dir"
+          echo 'export default { fetch: () => new Response(null, { status: 410 }) };' > "$dir/index.js"
+          base="\"name\": \"$old\", \"main\": \"index.js\", \"compatibility_date\": \"2026-10-01\", \"workers_dev\": false"
+          echo "{ $base, \"exports\": { \"Customer\": { \"type\": \"durable-object\", \"state\": \"transferred\", \"transferred_to\": \"cmokit\" } } }" > "$dir/tombstone.json"
+          echo "{ $base }" > "$dir/empty.json"
+          snapshot="$RUNNER_TEMP/customers-retire.json"
+          node scripts/customers-snapshot.ts save "$snapshot"
+          npx wrangler deploy --config "$dir/tombstone.json" | tee "$dir/tombstone.log"
+          node scripts/customers-snapshot.ts check "$snapshot"
+          grep -q 'Safe to remove from `exports`: Customer' "$dir/tombstone.log" || { echo "::error::Cloudflare has not said the tombstone is safe to remove, so $old is left as it is."; exit 1; }
+          npx wrangler deploy --config "$dir/empty.json"
+          node scripts/customers-snapshot.ts check "$snapshot"
+          curl --fail-with-body --silent --show-error -X DELETE -H "$auth" "$api/services/$old?force=false"
+          echo
+          node scripts/customers-snapshot.ts check "$snapshot"
 
       # Copies people from the issuer's old records into Better Auth's tables, keeping each person's id,
       # ways in, address, brands and Instagram account (ADR-0018). A person already copied is left alone,
