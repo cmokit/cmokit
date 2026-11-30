@@ -25,8 +25,8 @@ import { INSTRUCTIONS, TOOLS, type Context, type CustomerCalls, type Tool } from
 
 export type { AccountOptions } from './account.ts';
 export type { AccountTab, AccountView, Portal } from './pages.ts';
-export { Customer, Refusal, SECTIONS, type BrandContext, type CustomerDeps, type Offer, type Piece, type InstagramAccount, type InstagramStart, type MetaAds, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
-export { AD_ACCOUNT_STATUS, instagramApp, InstagramError, type AdAccount, type InstagramApp, type InstagramOptions, type ReelComment } from './instagram.ts';
+export { Customer, Refusal, SECTIONS, type BrandContext, type CustomerDeps, type Offer, type Piece, type InstagramAccount, type InstagramStart, type MetaAds, type SetupPiece, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
+export { AD_ACCOUNT_STATUS, instagramApp, InstagramError, type AdAccount, type MetaAdAccount, type MetaAssets, type MetaPage, type InstagramApp, type InstagramOptions, type ReelComment } from './instagram.ts';
 export { joinSnippet, type JoinOptions } from './join.ts';
 export { tally, type EventSummary, type Events, type GuestFacts, type Tally } from './events.ts';
 export { PLATFORMS, trackedLink, type Platform } from './links.ts';

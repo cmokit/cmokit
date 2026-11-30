@@ -24,6 +24,7 @@ function fakeInstagram() {
         if (code !== 'ads-code') throw Object.assign(new Error('Invalid code'), { name: 'InstagramError' });
         return { token: 'system-token', id: 'su-1', adAccounts: [{ id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active' }] };
       },
+      assets: async () => ({ pages: [], adAccounts: [] }),
     },
   };
   return { app, comments, read };

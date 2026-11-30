@@ -216,18 +216,20 @@ configuration, so it works while the ads permissions wait for App Review.
 
 1. Under **Use cases**, choose **Customize** on a use case, or add the use case **Create & manage ads
    with Marketing API**. It adds `ads_management`, `ads_read`, `business_management` and
-   `pages_show_list`, which it cannot remove. Choose **Add** beside `pages_read_engagement`,
-   `instagram_basic` and `instagram_branded_content_ads_brand` too.
+   `pages_show_list`, which it cannot remove. Choose **Add** beside `pages_read_engagement` and
+   `instagram_basic` too. `instagram_branded_content_ads_brand`, for partnership ads, is not in this
+   use case's list; it waits until CMOKit runs partnership ads.
 2. Under **Facebook Login for Business > Configurations**, choose **Create configuration**. Name it
    (for example "CMOKit ads"), choose a **System-user access token** that never expires, and pick
    **Ad accounts**, **Pages** and **Instagram accounts** as its assets. Choose the permissions
-   `ads_management`, `ads_read`, `business_management`, `pages_show_list`, `pages_read_engagement`,
-   `instagram_basic` and `instagram_branded_content_ads_brand`, then **Create**. It comes back to the
+   `ads_management`, `ads_read`, `business_management`, `pages_show_list`, `pages_read_engagement`
+   and `instagram_basic`, then **Create**. It comes back to the
    same `https://app.cmokit.ai/instagram/callback` already in **Valid OAuth Redirect URIs**.
 3. Save its **Configuration ID** as the variable `META_ADS_CONFIG_ID`, and deploy again. The Home tab
    of the account page then shows **Meta ads**, with **Connect Meta ads**: log in, pick the business
    portfolio, and its ad accounts, Pages and Instagram accounts. The tab lists each ad account with its
-   status, and **Disconnect Meta ads** forgets the token and the list; nothing changes at Meta.
+   status, and **Disconnect Meta ads** forgets the token and the list; nothing changes at Meta. The
+   tool `check_setup` reads the same assets again for the paid skill's setup check.
 
 Your own brand needs no App Review, since you have a role on the app. Before another brand connects,
 Meta grants Advanced Access to these permissions through App Review.

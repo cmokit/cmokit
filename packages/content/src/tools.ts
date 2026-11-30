@@ -10,7 +10,7 @@ import { PLATFORMS } from './links.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
-  [K in 'status' | 'disconnect' | 'brandRead' | 'brandHistory' | 'brandChange' | 'offersList' | 'pieceSave' | 'piecesList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
+  [K in 'status' | 'disconnect' | 'setupCheck' | 'brandRead' | 'brandHistory' | 'brandChange' | 'offersList' | 'pieceSave' | 'piecesList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
 export interface Context {
@@ -97,6 +97,19 @@ export const TOOLS: Tool[] = [
       await customer.disconnect(args.vendor);
       return customer.status(person, base, connectAt(instagram, meta));
     },
+  },
+  {
+    name: 'check_setup',
+    title: 'Check the paid setup',
+    description: 'Reads the brand\'s Meta setup for paid promotion again and gives each piece in the paid skill\'s '
+      + 'setup chain as ready or not: Meta ads connected, the business portfolio, a Facebook Page, the Instagram '
+      + 'account linked to it, an active ad account, that ad account able to run ads as that Instagram account, a '
+      + 'payment method and a spend limit. Each piece that is not ready says what Meta shows and names the paid '
+      + 'skill\'s browser guide that fixes it, such as MG-4. Run it before every spend and whenever the person says '
+      + 'something is not working, fix the first piece that is not ready, and run it again. It changes nothing.',
+    inputSchema: object({}),
+    annotations: { ...readOnly('Check the paid setup'), openWorldHint: true },
+    call: (_args, { customer, meta }) => customer.setupCheck(meta),
   },
   {
     name: 'brand_read',

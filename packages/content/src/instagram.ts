@@ -36,6 +36,35 @@ export interface AdAccount {
   status: string;
 }
 
+/** A Page the brand shared with CMOKit, and the Instagram account linked to it, if any. */
+export interface MetaPage {
+  id: string;
+  name: string;
+  instagram: { id: string; username: string } | null;
+}
+
+/** An ad account the brand shared, with what the setup check reads on it. */
+export interface MetaAdAccount extends AdAccount {
+  /** Meta's account_status number. */
+  code: number;
+  /** Meta's disable_reason number; 0 is none. */
+  disableReason: number;
+  /** Whether it has a payment method. Meta hides it on a disabled account. */
+  funded: boolean;
+  /** Meta's spend_cap, in the currency's smallest unit; '0' is none. */
+  spendCap: string;
+  /** What the token may do on it, such as ADVERTISE or MANAGE. */
+  tasks: string[];
+  /** The IDs of the Instagram accounts it can run ads as. */
+  instagram: string[];
+}
+
+/** What the brand shared with CMOKit for ads, as Meta reports it now. */
+export interface MetaAssets {
+  pages: MetaPage[];
+  adAccounts: MetaAdAccount[];
+}
+
 export interface InstagramApp {
   /** Meta's login page for the brand, which comes back to the redirect address with `state`. */
   loginUrl(state: string): string;
@@ -49,6 +78,8 @@ export interface InstagramApp {
     loginUrl(state: string): string;
     /** Trades the code for the portfolio's token, and the ad accounts it was given, which may be none. */
     connect(code: string): Promise<{ token: string; id: string; adAccounts: AdAccount[] }>;
+    /** The Pages and ad accounts the system user `user` was given, read again with its token. */
+    assets(token: string, user: string): Promise<MetaAssets>;
   };
 }
 
@@ -63,16 +94,22 @@ export interface InstagramOptions {
   redirectUri: string;
   /**
    * The Facebook Login for Business configuration for ads: a system-user token with ads_management,
-   * ads_read, business_management, pages_show_list, pages_read_engagement, instagram_basic and
-   * instagram_branded_content_ads_brand, and the brand's ad accounts, Pages and Instagram accounts as assets. Absent, ads are not offered.
+   * ads_read, business_management, pages_show_list, pages_read_engagement and instagram_basic, and the
+   * brand's ad accounts, Pages and Instagram accounts as assets. Absent, ads are not offered.
    */
   adsConfigId?: string;
   fetch?: typeof fetch;
 }
 
-/** A refusal by Meta, with what it said. */
+/** A refusal by Meta, with what it said and its error code. */
 export class InstagramError extends Error {
   override name = 'InstagramError';
+  /** Meta's error code, where it gave one. */
+  readonly code?: number;
+  constructor(message: string, code?: number) {
+    super(message);
+    if (code !== undefined) this.code = code;
+  }
 }
 
 export function instagramApp(options: InstagramOptions): InstagramApp {
@@ -82,7 +119,9 @@ export function instagramApp(options: InstagramOptions): InstagramApp {
     for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
     const response = await get(url.toString());
     const body = await response.json().catch(() => ({})) as Record<string, any>;
-    if (!response.ok || body.error) throw new InstagramError(String(body.error?.message ?? `Meta answered ${response.status}`));
+    if (!response.ok || body.error) {
+      throw new InstagramError(String(body.error?.message ?? `Meta answered ${response.status}`), typeof body.error?.code === 'number' ? body.error.code : undefined);
+    }
     return body;
   };
 
@@ -147,6 +186,35 @@ export function instagramApp(options: InstagramOptions): InstagramApp {
               status: AD_ACCOUNT_STATUS[a.account_status ?? 0] ?? `status ${a.account_status}`,
             }));
           return { token, id: me.id, adAccounts };
+        },
+        async assets(token: string, user: string) {
+          const pages = await graph(`/${user}/assigned_pages`, { fields: 'id,name,instagram_business_account{id,username}', limit: '100', access_token: token });
+          const accounts = await graph(`/${user}/assigned_ad_accounts`, {
+            fields: 'id,name,currency,account_status,disable_reason,funding_source,spend_cap,user_tasks', limit: '100', access_token: token,
+          });
+          const adAccounts: MetaAdAccount[] = [];
+          for (const a of (accounts.data ?? []) as Record<string, any>[]) {
+            if (typeof a.id !== 'string') continue;
+            // A refusal here, such as on a disabled account, reads as no Instagram account it can use.
+            const connected = await graph(`/${a.id}/connected_instagram_accounts`, { fields: 'id', limit: '100', access_token: token })
+              .catch((error) => { if (error instanceof InstagramError) return { data: [] }; throw error; });
+            const code = Number(a.account_status ?? 0);
+            adAccounts.push({
+              id: a.id, name: a.name ?? a.id, currency: a.currency ?? '', status: AD_ACCOUNT_STATUS[code] ?? `status ${code}`,
+              code, disableReason: Number(a.disable_reason ?? 0), funded: Boolean(a.funding_source),
+              spendCap: String(a.spend_cap ?? '0'), tasks: Array.isArray(a.user_tasks) ? a.user_tasks.map(String) : [],
+              instagram: ((connected.data ?? []) as { id?: string }[]).flatMap((i) => (i.id ? [String(i.id)] : [])),
+            });
+          }
+          return {
+            pages: ((pages.data ?? []) as Record<string, any>[]).filter((p) => typeof p.id === 'string').map((p) => ({
+              id: p.id, name: p.name ?? p.id,
+              instagram: p.instagram_business_account?.id
+                ? { id: String(p.instagram_business_account.id), username: String(p.instagram_business_account.username ?? '').toLowerCase() }
+                : null,
+            })),
+            adAccounts,
+          };
         },
       },
     } : {}),
