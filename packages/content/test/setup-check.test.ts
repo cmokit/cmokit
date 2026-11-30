@@ -19,6 +19,7 @@ async function setup(assets: MetaAssets | Error, connect = { meta: true, instagr
   const read: string[] = [];
   const app: InstagramApp = {
     loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '' }), reelComments: async () => ({ reels: 0, comments: [] }),
+    post: async () => null,
     ads: {
       loginUrl: () => '', connect: async () => ({ token: '', id: '', adAccounts: [] }),
       async assets(token, user) {
@@ -26,6 +27,8 @@ async function setup(assets: MetaAssets | Error, connect = { meta: true, instagr
         if (assets instanceof Error) throw assets;
         return assets;
       },
+      boostable: async () => ({ eligible: true, reasons: [] }), spendCap: async () => {}, boost: async () => {},
+      results: async () => ({ delivery: 'ACTIVE', spend: 0, impressions: 0, reach: 0, clicks: 0 }),
     },
   };
   const customer = new Customer(sqlite(), { vault: aesGcmVault(KEY), events: eventsStandIn().events, instagram: app, now: () => T0 });

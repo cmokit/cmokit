@@ -59,6 +59,42 @@ export interface MetaAdAccount extends AdAccount {
   instagram: string[];
 }
 
+/** One of the brand's Instagram posts, as the boost card shows it. */
+export interface InstagramPost {
+  /** Its media ID. */
+  id: string;
+  /** Its permalink. */
+  link: string;
+  caption: string;
+  /** Reel, Carousel, Photo or Video. */
+  kind: string;
+}
+
+/** Everything a boost runs with, in Meta's own terms; amounts in the currency's smallest unit. */
+export interface BoostPlan {
+  account: string;
+  page: string;
+  instagram: string;
+  media: string;
+  name: string;
+  budget: number;
+  per: 'day' | 'total';
+  start: string;
+  end: string;
+  audience: { countries: string[]; age_min: number; age_max: number };
+  special_ad_categories: string[];
+}
+
+/** What a running boost has done, as Meta reports it; spend in the currency itself, such as 4.2 for $4.20. */
+export interface BoostNumbers {
+  /** The ad's effective_status, such as ACTIVE, IN_PROCESS or PAUSED. */
+  delivery: string;
+  spend: number;
+  impressions: number;
+  reach: number;
+  clicks: number;
+}
+
 /** What the brand shared with CMOKit for ads, as Meta reports it now. */
 export interface MetaAssets {
   pages: MetaPage[];
@@ -72,6 +108,8 @@ export interface InstagramApp {
   connect(code: string): Promise<{ token: string; id: string; username: string }>;
   /** The comments on the account's most recent Reels, the first page of each. */
   reelComments(token: string, account: string): Promise<{ reels: number; comments: ReelComment[] }>;
+  /** One of the account's recent posts, by its link or media ID; null when it is not one of them. */
+  post(token: string, account: string, post: string): Promise<InstagramPost | null>;
   /** The brand's ad accounts, with the ads configuration; absent without one (ADR-0054). */
   ads?: {
     /** Meta's login page for the brand's ad accounts, which comes back to the same redirect address. */
@@ -80,6 +118,17 @@ export interface InstagramApp {
     connect(code: string): Promise<{ token: string; id: string; adAccounts: AdAccount[] }>;
     /** The Pages and ad accounts the system user `user` was given, read again with its token. */
     assets(token: string, user: string): Promise<MetaAssets>;
+    /** Whether Meta can boost the post now, and if not, why. */
+    boostable(token: string, media: string): Promise<{ eligible: boolean; reasons: string[] }>;
+    /** Sets the ad account's spend limit, written in the currency itself, such as 23.5 for $23.50, as Meta takes it. */
+    spendCap(token: string, account: string, limit: number): Promise<void>;
+    /**
+     * Runs the plan: a paused campaign, its ad set, the post's creative and its ad, then starts the
+     * campaign. `made` hears each ID as it is made, so a failure partway still says what exists.
+     */
+    boost(token: string, plan: BoostPlan, made: (ids: { campaign?: string; ad_set?: string; creative?: string; ad?: string }) => void): Promise<void>;
+    /** What the ad has done since it started. */
+    results(token: string, ad: string): Promise<BoostNumbers>;
   };
 }
 
@@ -112,6 +161,17 @@ export class InstagramError extends Error {
   }
 }
 
+/** The shortcode in an Instagram post link, such as ABC123 in instagram.com/reel/ABC123/; null when there is none. */
+export function shortcode(link: string): string | null {
+  return /instagram\.com\/(?:[^/?#]+\/)?(?:p|reel|reels|tv)\/([A-Za-z0-9_-]+)/.exec(link)?.[1] ?? null;
+}
+
+const kindOf = (media: Record<string, any>): string => {
+  if (media.media_product_type === 'REELS') return 'Reel';
+  if (media.media_type === 'CAROUSEL_ALBUM') return 'Carousel';
+  return media.media_type === 'VIDEO' ? 'Video' : 'Photo';
+};
+
 export function instagramApp(options: InstagramOptions): InstagramApp {
   const get = options.fetch ?? fetch;
   const graph = async (path: string, params: Record<string, string>) => {
@@ -123,6 +183,20 @@ export function instagramApp(options: InstagramOptions): InstagramApp {
       throw new InstagramError(String(body.error?.message ?? `Meta answered ${response.status}`), typeof body.error?.code === 'number' ? body.error.code : undefined);
     }
     return body;
+  };
+
+  const send = async (path: string, params: Record<string, string | number | object>) => {
+    const body = new URLSearchParams();
+    for (const [name, value] of Object.entries(params)) body.set(name, typeof value === 'object' ? JSON.stringify(value) : String(value));
+    const response = await get(`${GRAPH}${path}`, { method: 'POST', body });
+    const answer = await response.json().catch(() => ({})) as Record<string, any>;
+    if (!response.ok || answer.error) {
+      const error = answer.error ?? {};
+      // Meta's error_user_msg says what to change, where it gives one.
+      const message = String(error.error_user_msg ?? error.message ?? `Meta answered ${response.status}`);
+      throw new InstagramError(message, typeof error.code === 'number' ? error.code : undefined);
+    }
+    return answer;
   };
 
   const login = (configId: string, state: string, systemUser = false) => {
@@ -170,6 +244,15 @@ export function instagramApp(options: InstagramOptions): InstagramApp {
       return { reels: reels.length, comments };
     },
 
+    async post(token, account, post) {
+      const media = await graph(`/${account}/media`, { fields: 'id,permalink,caption,media_type,media_product_type', limit: '50', access_token: token });
+      const wanted = shortcode(post);
+      const found = ((media.data ?? []) as Record<string, any>[])
+        .find((m) => m.id === post || (wanted !== null && shortcode(String(m.permalink ?? '')) === wanted));
+      if (!found) return null;
+      return { id: String(found.id), link: String(found.permalink ?? ''), caption: String(found.caption ?? ''), kind: kindOf(found) };
+    },
+
     ...(adsConfigId ? {
       ads: {
         loginUrl: (state: string) => login(adsConfigId, state, true),
@@ -214,6 +297,66 @@ export function instagramApp(options: InstagramOptions): InstagramApp {
                 : null,
             })),
             adAccounts,
+          };
+        },
+        async boostable(token: string, media: string) {
+          const read = await graph(`/${media}`, { fields: 'boost_eligibility_info', access_token: token });
+          const info = (read.boost_eligibility_info ?? {}) as Record<string, any>;
+          const reason = info.boost_ineligible_reason;
+          return {
+            eligible: info.eligible_to_boost !== false,
+            reasons: (Array.isArray(reason) ? reason : reason ? [reason] : []).map(String),
+          };
+        },
+        async spendCap(token: string, account: string, limit: number) {
+          await send(`/${account}`, { spend_cap: limit, access_token: token });
+        },
+        async boost(token: string, plan: BoostPlan, made: (ids: { campaign?: string; ad_set?: string; creative?: string; ad?: string }) => void) {
+          // A boost promotes the post for engagement on Instagram. The campaign starts paused and is
+          // started last, so a refusal partway leaves nothing that spends.
+          const campaign = String((await send(`/${plan.account}/campaigns`, {
+            name: plan.name, objective: 'OUTCOME_ENGAGEMENT', status: 'PAUSED',
+            special_ad_categories: plan.special_ad_categories,
+            // The budget is the ad set's own, which Meta's v24 change asks to say outright.
+            is_adset_budget_sharing_enabled: 'false',
+            access_token: token,
+          })).id);
+          made({ campaign });
+          const ad_set = String((await send(`/${plan.account}/adsets`, {
+            name: plan.name, campaign_id: campaign, status: 'ACTIVE',
+            [plan.per === 'day' ? 'daily_budget' : 'lifetime_budget']: plan.budget,
+            start_time: plan.start, end_time: plan.end,
+            billing_event: 'IMPRESSIONS', optimization_goal: 'POST_ENGAGEMENT', destination_type: 'ON_POST',
+            bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
+            targeting: {
+              geo_locations: { countries: plan.audience.countries },
+              age_min: plan.audience.age_min, age_max: plan.audience.age_max,
+              publisher_platforms: ['instagram'],
+              // The audience the person approved, not one Meta widens.
+              targeting_automation: { advantage_audience: 0 },
+            },
+            access_token: token,
+          })).id);
+          made({ ad_set });
+          const creative = String((await send(`/${plan.account}/adcreatives`, {
+            name: plan.name, object_id: plan.page, instagram_user_id: plan.instagram, source_instagram_media_id: plan.media,
+            access_token: token,
+          })).id);
+          made({ creative });
+          const ad = String((await send(`/${plan.account}/ads`, {
+            name: plan.name, adset_id: ad_set, creative: { creative_id: creative }, status: 'ACTIVE', access_token: token,
+          })).id);
+          made({ ad });
+          await send(`/${campaign}`, { status: 'ACTIVE', access_token: token });
+        },
+        async results(token: string, ad: string) {
+          const status = await graph(`/${ad}`, { fields: 'effective_status', access_token: token });
+          const insights = await graph(`/${ad}/insights`, { fields: 'spend,impressions,reach,clicks', date_preset: 'maximum', access_token: token });
+          const row = ((insights.data ?? []) as Record<string, any>[])[0] ?? {};
+          const count = (value: unknown) => Number(value ?? 0) || 0;
+          return {
+            delivery: String(status.effective_status ?? 'UNKNOWN'),
+            spend: count(row.spend), impressions: count(row.impressions), reach: count(row.reach), clicks: count(row.clicks),
           };
         },
       },

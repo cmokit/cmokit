@@ -1,0 +1,69 @@
+// The boost card's view of a boost (ADR-0049, ADR-0054), kept apart from the card so a test reads it:
+// the spend the person approves, line by line, and a running boost's results.
+
+/** A boost as boost_propose, boost_approve and boost_results answer it. */
+export interface Boost {
+  id: string;
+  status: 'proposed' | 'running' | 'expired' | 'failed';
+  piece: string | null;
+  post: { id: string; link: string; caption: string; kind: string };
+  ad_account: { id: string; name: string; currency: string };
+  budget: { amount: number; per: 'day' | 'total' };
+  /** The most the boost can spend, start to end. */
+  most: number;
+  start: string;
+  end: string;
+  audience: { countries: string[]; age_min: number; age_max: number };
+  special_ad_categories: string[];
+  spend_limit: { amount: number; current: number | null };
+  expires_at: string;
+  approved_at?: string;
+  failure?: string;
+  results?: { delivery: string; spend: number; impressions: number; reach: number; clicks: number; read_at: string };
+}
+
+/** What boost_propose and boost_approve answer, and what boost_results answers. */
+export type Shown = { boost: Boost } | { boosts: Boost[] };
+
+export const shownOf = (data: unknown): Shown | undefined => {
+  const value = data as Partial<{ boost: Boost; boosts: Boost[] }> | undefined;
+  if (value?.boost?.id) return { boost: value.boost };
+  if (Array.isArray(value?.boosts)) return { boosts: value.boosts };
+  return undefined;
+};
+
+export function money(amount: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat('en', { style: 'currency', currency }).format(amount);
+  } catch {
+    return `${amount} ${currency}`;
+  }
+}
+
+const day = (at: string) => new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
+/** The lines the person approves: exactly what runs, and the most it can cost. */
+export function terms(boost: Boost): { label: string; value: string }[] {
+  const { currency } = boost.ad_account;
+  const { audience } = boost;
+  return [
+    { label: 'Post', value: boost.post.caption ? `${boost.post.caption.slice(0, 80)}${boost.post.caption.length > 80 ? '…' : ''}` : boost.post.link },
+    { label: 'Budget', value: `${money(boost.budget.amount, currency)} ${boost.budget.per === 'day' ? 'a day' : 'in all'}, ${money(boost.most, currency)} at most` },
+    { label: 'Dates', value: `${day(boost.start)} to ${day(boost.end)}` },
+    { label: 'Audience', value: `Ages ${audience.age_min} to ${audience.age_max}${audience.age_max === 65 ? '+' : ''} in ${audience.countries.join(', ')}` },
+    { label: 'Spend limit', value: `${money(boost.spend_limit.amount, currency)} on ${boost.ad_account.name}${boost.spend_limit.current === boost.spend_limit.amount ? '' : boost.spend_limit.current === null ? ', new' : `, changed from ${money(boost.spend_limit.current, currency)}`}` },
+    ...(boost.special_ad_categories.length ? [{ label: 'Special category', value: boost.special_ad_categories.map((c) => c.toLowerCase().replace(/_/g, ' ')).join(', ') }] : []),
+  ];
+}
+
+/** A running boost's numbers, or why there are none yet. */
+export function numbers(boost: Boost): { label: string; value: string }[] {
+  const r = boost.results;
+  if (!r) return [];
+  return [
+    { label: 'Spent', value: money(r.spend, boost.ad_account.currency) },
+    { label: 'Reach', value: r.reach.toLocaleString('en') },
+    { label: 'Impressions', value: r.impressions.toLocaleString('en') },
+    { label: 'Clicks', value: r.clicks.toLocaleString('en') },
+  ];
+}

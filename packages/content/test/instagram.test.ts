@@ -18,6 +18,7 @@ function fakeInstagram() {
       return { token: 'portfolio-token', id: '999', username: 'acmebrand' };
     },
     reelComments: async (token, account) => { read.push(`${token} ${account}`); return { reels: 3, comments: [...comments] }; },
+    post: async () => null,
     ads: {
       loginUrl: (state) => `https://www.facebook.com/dialog/oauth?config_id=ads&state=${encodeURIComponent(state)}`,
       async connect(code) {
@@ -25,6 +26,8 @@ function fakeInstagram() {
         return { token: 'system-token', id: 'su-1', adAccounts: [{ id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active' }] };
       },
       assets: async () => ({ pages: [], adAccounts: [] }),
+      boostable: async () => ({ eligible: true, reasons: [] }), spendCap: async () => {}, boost: async () => {},
+      results: async () => ({ delivery: 'ACTIVE', spend: 0, impressions: 0, reach: 0, clicks: 0 }),
     },
   };
   return { app, comments, read };
