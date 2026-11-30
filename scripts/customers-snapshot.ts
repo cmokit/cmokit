@@ -1,25 +1,23 @@
-// Proves that handing the content server's Durable Object class `Customer` from one Worker to another
-// loses nothing. `save <file>` writes the class's namespace (its id and owning Worker) and every object
-// in it (its id and whether it holds data), read from Cloudflare's API. `check <file> <worker>` waits
-// up to three minutes for `<worker>` to own the namespace, reads it again, and exits non-zero if the
-// namespace id changed or any object is missing or lost its data. It prints counts only. Run in the
-// deploy workflow with CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN set.
+// Proves that a change to the content server's Worker loses none of its Durable Object class `Customer`,
+// which holds every brand's records. `save <file>` writes the class's namespace id and every object in
+// it (its id and whether it holds data), read from Cloudflare's API. `check <file>` reads them again
+// and exits non-zero if the namespace changed or any object is missing or lost its data. It prints
+// counts only. Run in the deploy workflow with CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN set.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const CLASS = 'Customer';
-const WORKERS = ['cmokit', 'cmokit-content'];
+const WORKER = 'cmokit';
 
 export interface Snapshot {
-  namespace: { id: string; script: string };
+  namespace: { id: string };
   objects: { id: string; hasStoredData: boolean }[];
 }
 
 /** What the later snapshot lost against the earlier one, or [] when nothing was. */
-export function compare(before: Snapshot, after: Snapshot, owner: string): string[] {
+export function compare(before: Snapshot, after: Snapshot): string[] {
   const problems: string[] = [];
   if (after.namespace.id !== before.namespace.id) problems.push(`the namespace changed from ${before.namespace.id} to ${after.namespace.id}`);
-  if (after.namespace.script !== owner) problems.push(`the namespace belongs to ${after.namespace.script}, not ${owner}`);
   const now = new Map(after.objects.map((o) => [o.id, o]));
   const missing = before.objects.filter((o) => !now.has(o.id)).length;
   const emptied = before.objects.filter((o) => o.hasStoredData && now.get(o.id)?.hasStoredData === false).length;
@@ -40,9 +38,9 @@ async function api<T>(path: string): Promise<{ result: T; result_info?: { cursor
 
 async function snapshot(): Promise<Snapshot> {
   const { result } = await api<{ id: string; class: string; script: string }[]>('namespaces?per_page=1000');
-  const found = result.filter((n) => n.class === CLASS && WORKERS.includes(n.script));
-  if (found.length !== 1) throw new Error(`expected one ${CLASS} namespace on ${WORKERS.join(' or ')}, found ${found.length}`);
-  const [{ id, script }] = found;
+  const found = result.filter((n) => n.class === CLASS && n.script === WORKER);
+  if (found.length !== 1) throw new Error(`expected one ${CLASS} namespace on ${WORKER}, found ${found.length}`);
+  const [{ id }] = found;
   const objects: Snapshot['objects'] = [];
   let cursor = '';
   do {
@@ -50,27 +48,23 @@ async function snapshot(): Promise<Snapshot> {
     objects.push(...page.result.map((o) => ({ id: o.id, hasStoredData: o.hasStoredData === true })));
     cursor = page.result_info?.cursor ?? '';
   } while (cursor);
-  return { namespace: { id, script }, objects };
+  return { namespace: { id }, objects };
 }
 
 const describe = (s: Snapshot) =>
-  `${CLASS} namespace ${s.namespace.id} on ${s.namespace.script}: ${s.objects.length} objects, ${s.objects.filter((o) => o.hasStoredData).length} holding data`;
+  `${CLASS} namespace ${s.namespace.id} on ${WORKER}: ${s.objects.length} objects, ${s.objects.filter((o) => o.hasStoredData).length} holding data`;
 
-async function main([command, file, owner]: string[]) {
+async function main([command, file]: string[]) {
   if (command === 'save' && file) {
     const now = await snapshot();
     writeFileSync(file, JSON.stringify(now));
     console.log(`Saved ${describe(now)}.`);
     return;
   }
-  if (command === 'check' && file && owner) {
+  if (command === 'check' && file) {
     const before = JSON.parse(readFileSync(file, 'utf8')) as Snapshot;
-    let after = await snapshot();
-    for (let waited = 0; after.namespace.script !== owner && waited < 180; waited += 5) {
-      await new Promise((resolve) => setTimeout(resolve, 5000));
-      after = await snapshot();
-    }
-    const problems = compare(before, after, owner);
+    const after = await snapshot();
+    const problems = compare(before, after);
     console.log(`Now ${describe(after)}.`);
     if (problems.length) {
       for (const problem of problems) console.log(`::error::${problem}`);
@@ -78,7 +72,7 @@ async function main([command, file, owner]: string[]) {
     }
     return;
   }
-  console.error('Usage: node scripts/customers-snapshot.ts save <file> | check <file> <worker>');
+  console.error('Usage: node scripts/customers-snapshot.ts save <file> | check <file>');
   process.exit(2);
 }
 
