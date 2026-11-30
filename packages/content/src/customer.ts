@@ -6,7 +6,7 @@
 // interface, so it runs on the Durable Object's storage and on Node's SQLite alike.
 
 import type { EventSummary, Events, Tally } from './events.ts';
-import { InstagramError, type AdAccount, type InstagramApp } from './instagram.ts';
+import { InstagramError, type AdAccount, type InstagramApp, type MetaAssets } from './instagram.ts';
 import { PLATFORMS, destinationProblem, trackedLink, type Platform } from './links.ts';
 import type { Row, Sql } from './sql.ts';
 import { recordVisits, sourceKey, type VisitStore } from './visits.ts';
@@ -200,6 +200,23 @@ export interface InstagramStart {
 export interface MetaAds {
   adAccounts: AdAccount[];
 }
+
+/** One piece of the brand's paid setup, in the order the paid skill's setup chain checks it (PAID-04). */
+export interface SetupPiece {
+  piece: string;
+  ready: boolean;
+  /** What Meta shows, in a sentence the person would follow. */
+  detail: string;
+  /** The paid skill's browser guide that fixes it, such as MG-4, where one does. */
+  guide?: string;
+  /** Where the person connects, when the piece is a connection. */
+  link?: string;
+}
+
+/** Meta's error codes for a token that has expired, been revoked or lacks a permission. */
+const TOKEN_ERRORS = new Set([10, 102, 190, 200, 294]);
+/** What an ad account's tasks must include to run ads on it. */
+const ADVERTISE = ['ADVERTISE', 'MANAGE'];
 
 /** The brand's own Instagram account, and its last count of comments, as its users see them. */
 export interface InstagramAccount {
@@ -897,6 +914,84 @@ export class Customer {
   async metaAds(): Promise<MetaAds | null> {
     if (!this.#sql.all('SELECT 1 FROM connections WHERE vendor = ?', META).length) return null;
     return { adAccounts: JSON.parse(this.#setting('meta_ad_accounts') ?? '[]') as AdAccount[] };
+  }
+
+  /**
+   * Reads the brand's Meta setup again and gives each piece of the paid skill's setup chain as ready
+   * or not, with the browser guide that fixes it (PAID-04). It changes nothing, here or at Meta, and it
+   * keeps nothing: Meta's answer is the state. `link` is where the brand connects Meta ads.
+   */
+  async setupCheck(link?: string): Promise<{ platform: 'meta'; checked_at: string; pieces: SetupPiece[] }> {
+    const ads = this.#deps.instagram?.ads;
+    if (!ads) throw new Refusal('This server does not offer Meta ads.');
+    const done = (pieces: SetupPiece[]) => ({ platform: 'meta' as const, checked_at: iso(this.#now()), pieces });
+    const row = this.#sql.all('SELECT identifier, sealed FROM connections WHERE vendor = ?', META)[0];
+    const connection = (detail: string): SetupPiece => ({ piece: 'meta ads', ready: false, detail, ...(link ? { link } : {}) });
+    if (!row) return done([connection('Not connected: the brand connects its ad accounts, Pages and Instagram account with Meta.')]);
+
+    let assets: MetaAssets;
+    try {
+      assets = await ads.assets(await this.#deps.vault.open(row.sealed as string), row.identifier as string);
+    } catch (error) {
+      if (error instanceof InstagramError && TOKEN_ERRORS.has(error.code ?? -1)) {
+        return done([connection(`Meta refused CMOKit's access: ${error.message} Connect Meta ads again.`)]);
+      }
+      if (error instanceof InstagramError) throw new Refusal(`Meta could not be read: ${error.message}`);
+      throw error;
+    }
+
+    const brand = this.#sql.all('SELECT identifier, name FROM connections WHERE vendor = ?', INSTAGRAM)[0];
+    const handle = brand ? (brand.name as string).replace(/^@/, '').toLowerCase() : null;
+    const ours = (ig: { id: string; username: string }) => !brand || ig.id === brand.identifier || ig.username === handle;
+    const page = assets.pages.find((p) => p.instagram && ours(p.instagram));
+    const linked = assets.pages.filter((p) => p.instagram);
+
+    const pieces: SetupPiece[] = [
+      { piece: 'meta ads', ready: true, detail: 'Connected.' },
+      { piece: 'business portfolio', ready: true, detail: 'The brand connected through one.' },
+      assets.pages.length
+        ? { piece: 'facebook page', ready: true, detail: `Shared: ${assets.pages.map((p) => p.name).join(', ')}.` }
+        : { piece: 'facebook page', ready: false, detail: 'No Page was shared. Create one, or connect Meta ads again and pick it.', guide: 'MG-3' },
+      page
+        ? { piece: 'instagram linked to the page', ready: true, detail: `@${page.instagram!.username} is linked to ${page.name}.` }
+        : linked.length
+          ? { piece: 'instagram linked to the page', ready: false, guide: 'MG-4',
+            detail: `The shared Pages are linked to ${linked.map((p) => `@${p.instagram!.username}`).join(', ')}, not @${handle}.` }
+          : { piece: 'instagram linked to the page', ready: false, guide: brand ? 'MG-4' : 'MG-1',
+            detail: brand
+              ? `@${handle} is a professional account, but no shared Page is linked to it.`
+              : 'No shared Page has an Instagram account. A personal account must become professional first, then be linked.' },
+    ];
+
+    const active = assets.adAccounts.filter((a) => a.code === 1);
+    if (!active.length) {
+      pieces.push(assets.adAccounts.length
+        ? { piece: 'ad account', ready: false, guide: 'MG-7',
+          detail: `None is active: ${assets.adAccounts.map((a) => `${a.name} is ${a.status}${a.disableReason ? ` (reason ${a.disableReason})` : ''}`).join('; ')}.` }
+        : { piece: 'ad account', ready: false, detail: 'No ad account was shared. Create one in the portfolio, or connect Meta ads again and pick it.' });
+      return done(pieces);
+    }
+    const ig = page?.instagram?.id;
+    const account = active.find((a) => ig && a.instagram.includes(ig) && a.tasks.some((t) => ADVERTISE.includes(t))) ?? active[0]!;
+    pieces.push({ piece: 'ad account', ready: true, detail: `${account.name} is active, in ${account.currency}.` });
+    const advertises = account.tasks.some((t) => ADVERTISE.includes(t));
+    pieces.push(!ig
+      ? { piece: 'ad account can run instagram ads', ready: false, detail: 'It needs the Instagram account linked to a Page first.' }
+      : !account.instagram.includes(ig)
+        ? { piece: 'ad account can run instagram ads', ready: false, guide: 'MG-6', detail: `${account.name} is not assigned to @${page!.instagram!.username}.` }
+        : !advertises
+          ? { piece: 'ad account can run instagram ads', ready: false, guide: 'MG-6', detail: `CMOKit has no task on ${account.name} that runs ads.` }
+          : { piece: 'ad account can run instagram ads', ready: true, detail: `${account.name} can run ads as @${page!.instagram!.username}.` });
+    pieces.push(account.funded
+      ? { piece: 'payment method', ready: true, detail: `${account.name} has one.` }
+      : !account.tasks.includes('MANAGE')
+        // Meta shows the payment method only to a token with the Manage task.
+        ? { piece: 'payment method', ready: false, guide: 'MG-5', detail: `CMOKit can't see whether ${account.name} has one; check its payment settings.` }
+        : { piece: 'payment method', ready: false, guide: 'MG-5', detail: `${account.name} has none, so its ads would save but not deliver.` });
+    pieces.push(account.spendCap !== '0'
+      ? { piece: 'spend limit', ready: true, detail: `${account.spendCap} in the smallest unit of ${account.currency}.` }
+      : { piece: 'spend limit', ready: false, detail: 'None set. Suggest one before the first campaign, and set the one the person names.' });
+    return done(pieces);
   }
 
   /** Forgets the brand's Meta ad accounts and their token. Nothing changes at Meta. */

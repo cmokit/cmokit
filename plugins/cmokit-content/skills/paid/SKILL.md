@@ -64,6 +64,11 @@ Run it before every spend and whenever the person says something isn't working: 
 you have it, otherwise the chain in the references, read piece by piece. Show one list: each piece
 ready or missing. Then fix the missing pieces in the chain's order.
 
+`check_setup` reads Meta again each time and changes nothing. Each piece that isn't ready has Meta's
+state in `detail` and, where a browser guide fixes it, that guide's id in `guide`, such as `MG-4`; a
+missing Meta ads connection has its `link` instead. A piece can be missing only because an earlier one
+is, so fix the first, then run `check_setup` again rather than working down the list.
+
 ## 3. Fixing a piece
 
 For each missing piece, one at a time:

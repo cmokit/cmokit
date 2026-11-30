@@ -18,6 +18,9 @@ your tool list.
 
 ## Changed
 
+* 2026-11-30: The setup chain reads Pages from the system user's `assigned_pages` and an ad account's
+  Instagram accounts from `connected_instagram_accounts`, as `check_setup` does. Ad Account and System
+  User reference pages read on 2026-11-30.
 * 2026-11-29: First version. Developer pages read on 2026-11-28; Help Center articles read in a
   browser on 2026-11-29.
 
@@ -27,12 +30,12 @@ Check in this order, and fix the first missing piece first.
 
 | Piece | Ready when | Read it by |
 |---|---|---|
-| 1. Instagram is a professional account | Creator or Business | The account appears in `/me/accounts` Pages' `instagram_business_account`, or the profile shows the professional dashboard |
-| 2. A Facebook Page | The person has full control of a Page | `/me/accounts` |
+| 1. Instagram is a professional account | Creator or Business | The account appears in a shared Page's `instagram_business_account`, or the profile shows the professional dashboard |
+| 2. A Facebook Page | The person has full control of a Page | `/{system-user-id}/assigned_pages` |
 | 3. A business portfolio | It holds the Page and the Instagram account | Meta Business Suite settings, "Accounts" |
 | 4. Instagram linked to the Page | The Page has an `instagram_business_account` | `/{page-id}?fields=instagram_business_account` |
 | 5. An ad account | Active, in the portfolio | `account_status` 1 |
-| 6. The ad account can run Instagram ads | Assigned to the Instagram account, and the person has a task on it | No error 1815199; `user_tasks` includes `ADVERTISE` or `MANAGE` |
+| 6. The ad account can run Instagram ads | Assigned to the Instagram account, and the person has a task on it | `/{ad-account-id}/connected_instagram_accounts` lists it, no error 1815199; `user_tasks` includes `ADVERTISE` or `MANAGE` |
 | 7. A payment method | Added | `funding_source` set |
 | 8. A spend limit | The one the person named | `spend_cap` |
 
