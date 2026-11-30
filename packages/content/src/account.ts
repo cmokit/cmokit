@@ -350,7 +350,7 @@ export async function handleAccount(request: Request, url: URL, account: Account
   }
   if (customer && slug !== undefined) {
     const base = `${account.origin}/customers/${slug}`;
-    const status = await customer.status(checked.person, base);
+    const status = await customer.status(checked.person, base, context.instagram ? `${account.origin}/waitlist` : undefined);
     const brand = await customer.brandRead();
     const today = new Date().toISOString().slice(0, 10);
     const customerView: NonNullable<AccountView['customer']> = {

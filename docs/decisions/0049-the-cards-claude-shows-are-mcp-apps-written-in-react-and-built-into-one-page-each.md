@@ -58,6 +58,9 @@ difference, and the host can load a card before the tool is called.
 > at `resources/read` as `text/html;profile=mcp-app`, with the look's two fonts loaded from the
 > server's own origin, the only source its policy names. Without one, the tools answer in text alone.
 > A card changes records only by calling the server's own tools, which answer with what changed.
+> A tool only its card calls, such as Disconnect on the setup card, is marked for the app alone
+> (`_meta.ui.visibility: ["app"]`) and is listed only where the server has the cards. A card opens a
+> page outside Claude only by the host's `ui/open-link`, which Claude confirms with the person.
 > A card follows Claude's design guidelines for MCP Apps: inline it fits its content with no scrolling
 > of its own, at most a handful of items, at most two buttons and visible controls in place of menus,
 > and a list longer than that opens full screen from the card's own button, by `requestDisplayMode`.
@@ -76,10 +79,12 @@ difference, and the host can load a card before the tool is called.
 
 ### Confirmation
 
-`packages/content/test/server.test.ts`: with a card built, the waitlist tools name it, the server
-lists and serves it with the fonts from its own origin, and without one nothing changes.
+`packages/content/test/server.test.ts`: with the cards built, the waitlist tools and account_status
+name theirs, the server lists and serves them with the fonts from its own origin, the card-only tool
+is marked for the app, and without the cards nothing changes and the card-only tool is not there.
 `packages/content/test/waitlist-card.test.ts`: the card's filters, sorts and search, and its theme
-matching the look's tokens in light and dark. `npm run check:hosted` bundles the card into the
+matching the look's tokens in light and dark. `packages/content/test/setup-card.test.ts`: the setup
+card's rows and the fresh link Connect opens. `npm run check:hosted` bundles the cards into the
 hosted Worker.
 
 ## Pros and Cons of the Options
