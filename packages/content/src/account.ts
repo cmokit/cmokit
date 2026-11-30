@@ -88,7 +88,7 @@ const BRAND_SECONDS = 365 * 86_400;
 /** An invite the person opened, kept while they sign in to accept it. */
 const INVITE = '__Host-cmokit-invite';
 const INVITE_SECONDS = 3600;
-const PATHS = new Set(['/portal.js', '/', '/waitlist', '/account', '/client.json', '/signin', '/callback', '/signout', '/export', '/brands', '/brands/name', '/brands/switch', '/brands/invite', '/brands/invite/cancel', '/brands/remove', '/invite', '/waitlist/activate', '/waitlist/sites', '/instagram/connect', '/instagram/count', '/instagram/disconnect', '/account/delete', '/ways']);
+const PATHS = new Set(['/portal.js', '/', '/waitlist', '/account', '/client.json', '/signin', '/callback', '/signout', '/export', '/brands', '/brands/name', '/brands/switch', '/brands/invite', '/brands/invite/cancel', '/brands/remove', '/invite', '/waitlist/activate', '/waitlist/sites', '/instagram/connect', '/instagram/count', '/instagram/disconnect', '/meta/connect', '/meta/disconnect', '/account/delete', '/ways']);
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const TOKEN = /^[A-Za-z0-9_-]{32}$/;
 const BRAND_NAME = /^[\p{L}\p{N}][\p{L}\p{N} .&'-]{0,59}$/u;
@@ -165,7 +165,7 @@ export async function handleAccount(request: Request, url: URL, account: Account
     return redirect('/invite', cookie(INVITE, invited(value) ? value : '', invited(value) ? INVITE_SECONDS : 0));
   }
 
-  const changes = ['POST /brands', 'POST /brands/name', 'POST /brands/switch', 'POST /brands/invite', 'POST /brands/invite/cancel', 'POST /brands/remove', 'POST /invite', 'POST /waitlist/activate', 'POST /waitlist/sites', 'POST /instagram/connect', 'POST /instagram/count', 'POST /instagram/disconnect', 'POST /account/delete', 'POST /ways'].includes(route);
+  const changes = ['POST /brands', 'POST /brands/name', 'POST /brands/switch', 'POST /brands/invite', 'POST /brands/invite/cancel', 'POST /brands/remove', 'POST /invite', 'POST /waitlist/activate', 'POST /waitlist/sites', 'POST /instagram/connect', 'POST /instagram/count', 'POST /instagram/disconnect', 'POST /meta/connect', 'POST /meta/disconnect', 'POST /account/delete', 'POST /ways'].includes(route);
   const tab = ({ 'GET /': 'home', 'GET /waitlist': 'waitlist', 'GET /account': 'account' } as Record<string, AccountTab>)[route];
   if (!tab && route !== 'GET /export' && route !== 'GET /invite' && !changes) return new Response('Not found', { status: 404 });
   // A change comes only from the account page's own forms; the session cookie is SameSite=Lax too. The
@@ -320,6 +320,19 @@ export async function handleAccount(request: Request, url: URL, account: Account
     return seeOther('/waitlist?instagram=disconnected');
   }
 
+  if (route === 'POST /meta/connect') {
+    const { instagram } = context;
+    if (!customer || slug === undefined || !instagram?.app.ads) return new Response('Not found', { status: 404 });
+    const token = await customer.instagramStart(checked.person, 'ads');
+    return seeOther(instagram.app.ads.loginUrl(instagram.state(slug, token)));
+  }
+
+  if (route === 'POST /meta/disconnect') {
+    if (!customer || !context.instagram?.app.ads) return new Response('Not found', { status: 404 });
+    await customer.metaDisconnect();
+    return seeOther('/?meta=disconnected');
+  }
+
   if (route === 'GET /export') {
     if (!customer) return new Response('This account holds nothing yet.', { status: 404 });
     const { json } = await customer.exportAll();
@@ -350,7 +363,10 @@ export async function handleAccount(request: Request, url: URL, account: Account
   }
   if (customer && slug !== undefined) {
     const base = `${account.origin}/customers/${slug}`;
-    const status = await customer.status(checked.person, base, context.instagram ? `${account.origin}/waitlist` : undefined);
+    const status = await customer.status(checked.person, base, {
+      ...(context.instagram ? { instagram: `${account.origin}/waitlist` } : {}),
+      ...(context.instagram?.app.ads ? { meta: `${account.origin}/` } : {}),
+    });
     const brand = await customer.brandRead();
     const today = new Date().toISOString().slice(0, 10);
     const customerView: NonNullable<AccountView['customer']> = {
@@ -383,6 +399,7 @@ export async function handleAccount(request: Request, url: URL, account: Account
         invites: (await customer.invites()).map((i) => ({ id: i.id, by: labels.get(i.invitedBy) ?? 'Someone no longer here', expires: i.expires })),
       };
     }
+    if (context.instagram?.app.ads) customerView.meta = await customer.metaAds();
     view.customer = customerView;
     customerView.waitlist = {
       people: await customer.waitlistList(),
@@ -434,6 +451,10 @@ function notice(url: URL): AccountView['notice'] {
   if (activated === 'done') return info('Activated. CMOKit sends no email yet, so tell them yourself.');
   if (activated === 'missing') return error('That address is not on the waitlist.');
   if (activated === 'declined') return error('That person was declined. Restore them in Claude before activating them.');
+  const meta = url.searchParams.get('meta');
+  if (meta === 'connected') return info('Meta ads connected.');
+  if (meta === 'disconnected') return info('Meta ads disconnected. Your ad accounts at Meta are unchanged.');
+  if (meta === 'failed') return error('Meta could not share your ad accounts. Connect Meta ads again.');
   const instagram = url.searchParams.get('instagram');
   if (instagram === 'connected') return info('Instagram connected. Count comments on your Reels whenever you like.');
   if (instagram === 'counted') return info('Comments counted, and the waitlist is ranked again.');

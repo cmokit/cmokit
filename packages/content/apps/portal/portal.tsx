@@ -325,6 +325,7 @@ function HomeTab({ c, name, email }: { c: Customer; name: string; email: string 
           </>
         )}
       </Section>
+      {c.meta !== undefined && <Section title="Meta ads"><MetaAds ads={c.meta} /></Section>}
       <Section title="Brand context">
         {version === 0 ? <p>No brand context yet. Ask Claude to build it with you.</p> : (
           <>
@@ -401,6 +402,27 @@ function WaitlistTab({ w }: { w: Waitlist }) {
         ) : <p>Add your site's address first, and the form to paste into it shows here.</p>}
       </Section>
     </div>
+  );
+}
+
+/** The brand's Meta ad accounts, for promoting its posts: connect them, or disconnect them. */
+function MetaAds({ ads }: { ads: Customer['meta'] }) {
+  if (!ads) {
+    return (
+      <>
+        <p>Connect Meta to promote your posts on Instagram and Facebook. Meta asks you to pick your business portfolio, its ad accounts, Pages and Instagram accounts. No ad runs without your approval.</p>
+        <Post action="/meta/connect"><Wide primary>Connect Meta ads</Wide></Post>
+      </>
+    );
+  }
+  return (
+    <>
+      {ads.adAccounts.length
+        ? <ul className="list-disc space-y-2 pl-5">{ads.adAccounts.map((a) => <li key={a.id}>{a.name}: {a.status}{a.currency ? `, ${a.currency}` : ''}</li>)}</ul>
+        : <p>Connected, but Meta shared no ad account. Connect again and pick one, or ask Claude to set one up.</p>}
+      <Post action="/meta/connect"><Wide>Connect again</Wide></Post>
+      <Post action="/meta/disconnect"><Wide>Disconnect Meta ads</Wide></Post>
+    </>
   );
 }
 

@@ -6,7 +6,7 @@
 // interface, so it runs on the Durable Object's storage and on Node's SQLite alike.
 
 import type { EventSummary, Events, Tally } from './events.ts';
-import { InstagramError, type InstagramApp } from './instagram.ts';
+import { InstagramError, type AdAccount, type InstagramApp } from './instagram.ts';
 import { PLATFORMS, destinationProblem, trackedLink, type Platform } from './links.ts';
 import type { Row, Sql } from './sql.ts';
 import { recordVisits, sourceKey, type VisitStore } from './visits.ts';
@@ -113,6 +113,9 @@ const DAY = 86_400_000;
 const INSTAGRAM_START_MS = 60 * 60_000;
 /** The vendor a brand's own Instagram account is kept under with its other connections. */
 const INSTAGRAM = 'instagram';
+/** The vendor a brand's Meta ad accounts are kept under, for paid promotion (ADR-0054). */
+const META = 'meta';
+const LABELS: Record<string, string> = { [INSTAGRAM]: 'Instagram', [META]: 'Meta ads' };
 
 const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS users (person TEXT PRIMARY KEY, added_at INTEGER NOT NULL)',
@@ -187,9 +190,15 @@ export interface Funnel {
   rows: FunnelRow[];
 }
 
-/** Who started connecting the brand's Instagram: one of its users. */
+/** Who started connecting the brand's Instagram, or its Meta ad accounts: one of its users. */
 export interface InstagramStart {
   person: string;
+  kind: 'brand' | 'ads';
+}
+
+/** The brand's Meta ad accounts, as its users see them. */
+export interface MetaAds {
+  adAccounts: AdAccount[];
 }
 
 /** The brand's own Instagram account, and its last count of comments, as its users see them. */
@@ -343,14 +352,14 @@ export class Customer {
 
   /**
    * What is connected and what is missing, with a one-time link to connect each missing thing.
-   * `instagram` is the account page's address where the brand connects its Instagram, when this
-   * server has the Instagram app (ADR-0045); absent, Instagram is not offered.
+   * `connect` holds the account page's addresses where the brand connects its Instagram (ADR-0045)
+   * and its Meta ad accounts (ADR-0054), when this server has the Meta app; absent, neither is offered.
    */
-  async status(person: string, base: string, instagram?: string) {
+  async status(person: string, base: string, connect: { instagram?: string; meta?: string } = {}) {
     const access = await this.access();
     const { events } = this.#deps;
     const connections = this.#sql.all('SELECT vendor, name, connected_at FROM connections').map((row) => ({
-      vendor: row.vendor as string, label: row.vendor === INSTAGRAM ? 'Instagram' : events.label,
+      vendor: row.vendor as string, label: LABELS[row.vendor as string] ?? events.label,
       calendar: row.name as string, connected_at: iso(row.connected_at as number),
     }));
     const missing: { what: string; vendor: string; label: string; optional: true; link: string; expires?: string }[] = [];
@@ -361,8 +370,11 @@ export class Customer {
         expires: iso(this.#now() + LINK_MS),
       });
     }
-    if (instagram && !connections.some((c) => c.vendor === INSTAGRAM)) {
-      missing.push({ what: 'instagram', vendor: INSTAGRAM, label: 'Instagram', optional: true, link: instagram });
+    if (connect.instagram && !connections.some((c) => c.vendor === INSTAGRAM)) {
+      missing.push({ what: 'instagram', vendor: INSTAGRAM, label: 'Instagram', optional: true, link: connect.instagram });
+    }
+    if (connect.meta && !connections.some((c) => c.vendor === META)) {
+      missing.push({ what: 'meta ads', vendor: META, label: 'Meta ads', optional: true, link: connect.meta });
     }
     return { access, connections, missing };
   }
@@ -370,6 +382,7 @@ export class Customer {
   /** Forgets one connection and its sealed credentials, as the setup card's Disconnect asks. */
   async disconnect(vendor: string): Promise<void> {
     if (vendor === INSTAGRAM) return this.instagramDisconnect();
+    if (vendor === META) return this.metaDisconnect();
     if (vendor !== this.#deps.events.vendor) throw new Refusal(`There is no connection called ${vendor}.`);
     this.#sql.all('DELETE FROM connections WHERE vendor = ?', vendor);
   }
@@ -828,21 +841,24 @@ export class Customer {
   // handle by commenting their code on one of the brand's Reels, and the comments on its recent Reels
   // then move them up.
 
-  /** Starts connecting the brand's Instagram, and returns the one-time value Meta hands back to finish it. */
-  async instagramStart(person: string): Promise<string> {
+  /**
+   * Starts connecting the brand's Instagram, or with `ads` its Meta ad accounts (ADR-0054), and
+   * returns the one-time value Meta hands back to finish it.
+   */
+  async instagramStart(person: string, kind: InstagramStart['kind'] = 'brand'): Promise<string> {
     this.#sql.all('DELETE FROM instagram_starts WHERE expires_at <= ?', this.#now());
     const token = randomToken();
     this.#sql.all('INSERT INTO instagram_starts (hash, kind, subject, back, expires_at) VALUES (?, ?, ?, NULL, ?)',
-      await hash(token), 'brand', person, this.#now() + INSTAGRAM_START_MS);
+      await hash(token), kind, person, this.#now() + INSTAGRAM_START_MS);
     return token;
   }
 
   /** The start a value names, used up, while it is unexpired. */
   async instagramTake(token: string): Promise<InstagramStart | undefined> {
     const tokenHash = await hash(token);
-    const row = this.#sql.all('SELECT subject FROM instagram_starts WHERE hash = ? AND kind = ? AND expires_at > ?', tokenHash, 'brand', this.#now())[0];
+    const row = this.#sql.all(`SELECT subject, kind FROM instagram_starts WHERE hash = ? AND kind IN ('brand', 'ads') AND expires_at > ?`, tokenHash, this.#now())[0];
     this.#sql.all('DELETE FROM instagram_starts WHERE hash = ?', tokenHash);
-    return row ? { person: row.subject as string } : undefined;
+    return row ? { person: row.subject as string, kind: row.kind as InstagramStart['kind'] } : undefined;
   }
 
   /** Keeps the brand's own Instagram account, by its ID, with the portfolio's token sealed. */
@@ -859,6 +875,34 @@ export class Customer {
   async instagramDisconnect(): Promise<void> {
     this.#sql.all('DELETE FROM connections WHERE vendor = ?', INSTAGRAM);
     this.#sql.all('DELETE FROM settings WHERE name = ?', 'instagram_counted');
+  }
+
+  // Meta ad accounts (ADR-0054), connected on the account page with the same Meta app and its ads
+  // configuration. The portfolio's token is sealed with the brand's connections, and the ad accounts
+  // it was given are kept beside it, as Meta reported them when the brand connected.
+
+  /** Keeps the token for the brand's ad accounts sealed, and the ad accounts it was given, which may be none. */
+  async metaSave(person: string, id: string, token: string, adAccounts: AdAccount[]): Promise<void> {
+    const name = adAccounts.length ? adAccounts.map((a) => a.name).join(', ') : 'no ad account yet';
+    this.#sql.all(
+      `INSERT INTO connections (vendor, identifier, name, sealed, connected_by, connected_at) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (vendor) DO UPDATE SET identifier = excluded.identifier, name = excluded.name, sealed = excluded.sealed,
+         connected_by = excluded.connected_by, connected_at = excluded.connected_at`,
+      META, id, name, await this.#deps.vault.seal(token), person, this.#now(),
+    );
+    this.#set('meta_ad_accounts', JSON.stringify(adAccounts));
+  }
+
+  /** The brand's Meta ad accounts, if it connected them. */
+  async metaAds(): Promise<MetaAds | null> {
+    if (!this.#sql.all('SELECT 1 FROM connections WHERE vendor = ?', META).length) return null;
+    return { adAccounts: JSON.parse(this.#setting('meta_ad_accounts') ?? '[]') as AdAccount[] };
+  }
+
+  /** Forgets the brand's Meta ad accounts and their token. Nothing changes at Meta. */
+  async metaDisconnect(): Promise<void> {
+    this.#sql.all('DELETE FROM connections WHERE vendor = ?', META);
+    this.#sql.all('DELETE FROM settings WHERE name = ?', 'meta_ad_accounts');
   }
 
   /** The brand's own Instagram account, if it connected one. */

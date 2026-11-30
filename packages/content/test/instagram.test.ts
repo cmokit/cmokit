@@ -18,6 +18,13 @@ function fakeInstagram() {
       return { token: 'portfolio-token', id: '999', username: 'acmebrand' };
     },
     reelComments: async (token, account) => { read.push(`${token} ${account}`); return { reels: 3, comments: [...comments] }; },
+    ads: {
+      loginUrl: (state) => `https://www.facebook.com/dialog/oauth?config_id=ads&state=${encodeURIComponent(state)}`,
+      async connect(code) {
+        if (code !== 'ads-code') throw Object.assign(new Error('Invalid code'), { name: 'InstagramError' });
+        return { token: 'system-token', id: 'su-1', adAccounts: [{ id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active' }] };
+      },
+    },
   };
   return { app, comments, read };
 }
@@ -138,6 +145,74 @@ test('the first proof stands: a handle already tied, or a person already tied, d
   comments.push({ reel: 'r2', username: 'cy.makes', text: b.code }, { reel: 'r2', username: 'someone', text: a.code });
   await customer.instagramCount();
   assert.deepEqual((await customer.waitlistList()).map((p) => [p.email, p.instagram, p.engaged]), [['a@example.com', 'cy.makes', 2], ['b@example.com', null, 0]]);
+});
+
+test('the brand connects its Meta ad accounts through Meta\'s login with the ads configuration, from the home tab', async () => {
+  const { post, back, customer } = setup();
+  await customer.addUser('ada');
+  const started = await post('/meta/connect');
+  assert.equal(started.status, 303);
+  const login = new URL(started.headers.get('location')!);
+  assert.equal(login.searchParams.get('config_id'), 'ads');
+  assert.match(login.searchParams.get('state')!, /^acme\.[A-Za-z0-9_-]{32}$/);
+  assert.equal((await back(login.toString(), 'ads-code')).headers.get('location'), `${APP}/?meta=connected`);
+  assert.deepEqual(await customer.metaAds(), { adAccounts: [{ id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active' }] });
+  assert.equal(await customer.instagramAccount(), null, 'connecting ads connects no Instagram account');
+  assert.equal((await back(login.toString(), 'ads-code')).status, 410, 'the start is used up');
+
+  assert.equal((await back((await post('/meta/connect')).headers.get('location')!, 'wrong')).headers.get('location'), `${APP}/?meta=failed`);
+  assert.equal((await post('/meta/disconnect')).headers.get('location'), '/?meta=disconnected');
+  assert.equal(await customer.metaAds(), null);
+});
+
+test('without the ads configuration, Meta ads are not offered', async () => {
+  const { app } = fakeInstagram();
+  const { ads: _ads, ...withoutAds } = app;
+  const customer = new Customer(sqlite(), { vault: aesGcmVault(KEY), events: eventsStandIn().events, instagram: withoutAds });
+  await customer.addUser('ada');
+  const handle = createContentServer({
+    issuer: 'https://auth.example', audience: 'https://mcp.example', tokens, portal,
+    customer: () => customer,
+    account: { origin: APP, exchange: async () => undefined, email: async () => 'ada@example.com' },
+    instagram: withoutAds,
+  });
+  const started = await handle(new Request(`${APP}/meta/connect`, {
+    method: 'POST', body: new URLSearchParams(), headers: { cookie: '__Host-cmokit-session=ada-token', origin: APP, 'content-type': 'application/x-www-form-urlencoded' },
+  }));
+  assert.equal(started.status, 404);
+});
+
+test('the ads client logs in with the ads configuration and reads the ad accounts the portfolio\'s system user was given', async () => {
+  const asked: string[] = [];
+  const answers: Record<string, unknown> = {
+    'https://graph.facebook.com/v27.0/oauth/access_token': { access_token: 'system', token_type: 'bearer' },
+    'https://graph.facebook.com/v27.0/me': { id: 'su-1' },
+    'https://graph.facebook.com/v27.0/su-1/assigned_ad_accounts': { data: [
+      { id: 'act_1', name: 'Acme ads', currency: 'USD', account_status: 1 },
+      { id: 'act_2', name: 'Old', currency: 'EUR', account_status: 101 },
+    ] },
+  };
+  const options = {
+    appId: 'app', appSecret: 'secret', configId: 'cfg', redirectUri: `${APP}/instagram/callback`,
+    fetch: (async (input: string) => {
+      const url = new URL(input);
+      asked.push(input);
+      const answer = answers[`${url.origin}${url.pathname}`];
+      return Response.json(answer ?? { error: { message: 'unknown' } }, { status: answer ? 200 : 400 });
+    }) as typeof fetch,
+  };
+  assert.equal(instagramApp(options).ads, undefined, 'no ads configuration, no ads');
+  const { ads } = instagramApp({ ...options, adsConfigId: 'ads-cfg' });
+  const login = new URL(ads!.loginUrl('acme.state'));
+  assert.equal(login.searchParams.get('config_id'), 'ads-cfg');
+  assert.equal(login.searchParams.get('override_default_response_type'), 'true', 'as Meta asks of a system-user login');
+  assert.equal(login.searchParams.get('response_type'), 'code');
+  assert.equal(login.searchParams.get('redirect_uri'), `${APP}/instagram/callback`);
+  assert.deepEqual(await ads!.connect('the-code'), {
+    token: 'system', id: 'su-1',
+    adAccounts: [{ id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active' }, { id: 'act_2', name: 'Old', currency: 'EUR', status: 'closed' }],
+  });
+  assert.equal(new URL(asked[2]).searchParams.get('fields'), 'id,name,currency,account_status');
 });
 
 test('the Instagram client logs in with the configuration, trades the code on the Graph API, and reads Reel comments', async () => {

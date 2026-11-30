@@ -20,6 +20,13 @@ export interface Context {
   customer: CustomerCalls;
   /** The account page's address where the brand connects its Instagram, when this server offers it (ADR-0045). */
   instagram?: string;
+  /** The account page's address where the brand connects its Meta ad accounts, when this server offers it (ADR-0054). */
+  meta?: string;
+}
+
+/** The account page's addresses for what is connected there, as status takes them. */
+function connectAt(instagram?: string, meta?: string): { instagram?: string; meta?: string } {
+  return { ...(instagram ? { instagram } : {}), ...(meta ? { meta } : {}) };
 }
 
 export interface Tool {
@@ -67,13 +74,13 @@ export const TOOLS: Tool[] = [
     description: 'What this customer has connected and what is missing, with a one-time link for each missing '
       + 'connection. Give the person the link to open in a browser; they enter any key there, never in the '
       + 'conversation. A link works once and expires within minutes. The event platform, marked optional, is '
-      + 'needed only by a brand that sells events; Instagram, also optional, links to the account page. When the beta terms are missing, no other '
+      + 'needed only by a brand that sells events; Instagram and Meta ads, also optional, link to the account page, and Meta ads is needed only to promote posts. When the beta terms are missing, no other '
       + 'tool works until the person opens their link and accepts them there. Where Claude shows cards, the '
       + 'person sees the status as a card, with Connect on each missing connection and Disconnect on each one there.',
     inputSchema: object({}),
     annotations: readOnly('Account status'),
     card: 'setup',
-    call: (_args, { customer, person, base, instagram }) => customer.status(person, base, instagram),
+    call: (_args, { customer, person, base, instagram, meta }) => customer.status(person, base, connectAt(instagram, meta)),
   },
   {
     name: 'connection_disconnect',
@@ -85,10 +92,10 @@ export const TOOLS: Tool[] = [
     annotations: { title: 'Disconnect a connection', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     card: 'setup',
     cardOnly: true,
-    call: async (args, { customer, person, base, instagram }) => {
+    call: async (args, { customer, person, base, instagram, meta }) => {
       if (typeof args.vendor !== 'string' || !args.vendor) throw new Refusal('Give the connection\'s vendor, as account_status lists it.');
       await customer.disconnect(args.vendor);
-      return customer.status(person, base, instagram);
+      return customer.status(person, base, connectAt(instagram, meta));
     },
   },
   {
