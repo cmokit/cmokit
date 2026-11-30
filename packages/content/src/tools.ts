@@ -10,7 +10,7 @@ import { PLATFORMS } from './links.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
-  [K in 'status' | 'brandRead' | 'brandHistory' | 'brandChange' | 'offersList' | 'pieceSave' | 'piecesList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
+  [K in 'status' | 'disconnect' | 'brandRead' | 'brandHistory' | 'brandChange' | 'offersList' | 'pieceSave' | 'piecesList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
 export interface Context {
@@ -18,6 +18,8 @@ export interface Context {
   /** The customer's own address, such as https://content.example/customers/acme. */
   base: string;
   customer: CustomerCalls;
+  /** The account page's address where the brand connects its Instagram, when this server offers it (ADR-0045). */
+  instagram?: string;
 }
 
 export interface Tool {
@@ -27,7 +29,9 @@ export interface Tool {
   inputSchema: Record<string, unknown>;
   annotations: { title: string; readOnlyHint: boolean; destructiveHint: boolean; idempotentHint?: boolean; openWorldHint: boolean };
   /** The card Claude shows with the tool's result, when the server has it built (ADR-0049). */
-  card?: 'waitlist';
+  card?: 'waitlist' | 'setup';
+  /** Called only by its card, never by the model, so listed only where cards are (ADR-0049). */
+  cardOnly?: true;
   call(args: Record<string, any>, context: Context): Promise<unknown>;
 }
 
@@ -62,12 +66,30 @@ export const TOOLS: Tool[] = [
     title: 'Account status',
     description: 'What this customer has connected and what is missing, with a one-time link for each missing '
       + 'connection. Give the person the link to open in a browser; they enter any key there, never in the '
-      + 'conversation. A link works once and expires within minutes. A connection marked optional, such as the '
-      + 'event platform, is needed only by a brand that sells events. When the beta terms are missing, no other '
-      + 'tool works until the person opens their link and accepts them there.',
+      + 'conversation. A link works once and expires within minutes. The event platform, marked optional, is '
+      + 'needed only by a brand that sells events; Instagram, also optional, links to the account page. When the beta terms are missing, no other '
+      + 'tool works until the person opens their link and accepts them there. Where Claude shows cards, the '
+      + 'person sees the status as a card, with Connect on each missing connection and Disconnect on each one there.',
     inputSchema: object({}),
     annotations: readOnly('Account status'),
-    call: (_args, { customer, person, base }) => customer.status(person, base),
+    card: 'setup',
+    call: (_args, { customer, person, base, instagram }) => customer.status(person, base, instagram),
+  },
+  {
+    name: 'connection_disconnect',
+    title: 'Disconnect a connection',
+    description: 'Forgets one of the brand\'s connections and its key or token, by the vendor account_status lists, '
+      + 'and answers the account status as it now stands. Only the setup card calls it, when the person taps '
+      + 'Disconnect there and confirms.',
+    inputSchema: object({ vendor: string('The connection\'s vendor, as account_status lists it.') }, ['vendor']),
+    annotations: { title: 'Disconnect a connection', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    card: 'setup',
+    cardOnly: true,
+    call: async (args, { customer, person, base, instagram }) => {
+      if (typeof args.vendor !== 'string' || !args.vendor) throw new Refusal('Give the connection\'s vendor, as account_status lists it.');
+      await customer.disconnect(args.vendor);
+      return customer.status(person, base, instagram);
+    },
   },
   {
     name: 'brand_read',

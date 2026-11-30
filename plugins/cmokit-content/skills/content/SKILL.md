@@ -20,9 +20,10 @@ link routes, story structures, finishing and measuring.
    conversation, warning that nothing is kept and no brand context is read.
 2. If `missing` lists a connection, give the person its one-time link and say what it is for. Never
    accept a key or password in the chat; if they start to paste one, stop them and give the link.
-   A connection marked `optional` is the event platform: offer it only to a brand that sells events,
-   once, and go on without it otherwise. Without it, the offers are what the person names, and
-   results are the numbers they report.
+   Where Claude shows cards, the person also sees the setup card, with Connect on each missing
+   connection. A connection marked `optional` is the event platform or Instagram. Offer the event
+   platform only to a brand that sells events, once, and go on without it otherwise. Without it,
+   the offers are what the person names, and results are the numbers they report.
    If `missing` lists the beta terms, give the person their link to read and accept them first:
    no other tool works until they have, and only they can accept, so never say they did.
 3. Call `brand_read`. If its version is 0, run onboarding (step 0) before anything else; if it has

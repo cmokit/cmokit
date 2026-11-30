@@ -341,14 +341,19 @@ export class Customer {
 
   // Setup (ADR-0019).
 
-  /** What is connected and what is missing, with a one-time link to connect each missing thing. */
-  async status(person: string, base: string) {
+  /**
+   * What is connected and what is missing, with a one-time link to connect each missing thing.
+   * `instagram` is the account page's address where the brand connects its Instagram, when this
+   * server has the Instagram app (ADR-0045); absent, Instagram is not offered.
+   */
+  async status(person: string, base: string, instagram?: string) {
     const access = await this.access();
-    const connections = this.#sql.all('SELECT vendor, name, connected_at FROM connections').map((row) => ({
-      vendor: row.vendor as string, calendar: row.name as string, connected_at: iso(row.connected_at as number),
-    }));
-    const missing = [];
     const { events } = this.#deps;
+    const connections = this.#sql.all('SELECT vendor, name, connected_at FROM connections').map((row) => ({
+      vendor: row.vendor as string, label: row.vendor === INSTAGRAM ? 'Instagram' : events.label,
+      calendar: row.name as string, connected_at: iso(row.connected_at as number),
+    }));
+    const missing: { what: string; vendor: string; label: string; optional: true; link: string; expires?: string }[] = [];
     if (!connections.some((c) => c.vendor === events.vendor)) {
       missing.push({
         what: 'event platform', vendor: events.vendor, label: events.label, optional: true,
@@ -356,7 +361,17 @@ export class Customer {
         expires: iso(this.#now() + LINK_MS),
       });
     }
+    if (instagram && !connections.some((c) => c.vendor === INSTAGRAM)) {
+      missing.push({ what: 'instagram', vendor: INSTAGRAM, label: 'Instagram', optional: true, link: instagram });
+    }
     return { access, connections, missing };
+  }
+
+  /** Forgets one connection and its sealed credentials, as the setup card's Disconnect asks. */
+  async disconnect(vendor: string): Promise<void> {
+    if (vendor === INSTAGRAM) return this.instagramDisconnect();
+    if (vendor !== this.#deps.events.vendor) throw new Refusal(`There is no connection called ${vendor}.`);
+    this.#sql.all('DELETE FROM connections WHERE vendor = ?', vendor);
   }
 
   async #link(person: string, vendor: string): Promise<string> {

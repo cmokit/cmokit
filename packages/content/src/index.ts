@@ -21,7 +21,7 @@ import { Refusal, type InstagramAccount, type InstagramStart, type WaitlistDetai
 import type { InstagramApp } from './instagram.ts';
 import { handleJoin, type JoinOptions } from './join.ts';
 import { acceptedPage, donePage, gonePage, keyPage, subscriptionPage, termsPage, type Portal } from './pages.ts';
-import { INSTRUCTIONS, TOOLS, type CustomerCalls, type Tool } from './tools.ts';
+import { INSTRUCTIONS, TOOLS, type Context, type CustomerCalls, type Tool } from './tools.ts';
 
 export type { AccountOptions } from './account.ts';
 export type { AccountTab, AccountView, Portal } from './pages.ts';
@@ -137,6 +137,7 @@ export interface ContentServerOptions {
 /** Each card as one self-contained HTML page, as the build makes it. */
 export interface Apps {
   waitlist: string;
+  setup: string;
 }
 
 const LAPSED = "This customer's subscription has lapsed, so its records are closed until it is paid. "
@@ -272,7 +273,9 @@ export function createContentServer(options: ContentServerOptions) {
         const { token, expires } = await customer.termsLink(checked.person);
         return { what: 'terms', label: 'CMOKit beta terms', terms: terms.url, link: `${base}/terms?t=${token}`, expires };
       } : undefined;
-      const answer = await respond(message, { person: checked.person, base, customer }, manage, unaccepted, options.apps);
+      // Instagram is connected on the account page, where its Meta app's redirect goes (ADR-0045).
+      const connect = instagram ? { instagram: `${account!.origin}/waitlist` } : {};
+      const answer = await respond(message, { person: checked.person, base, customer, ...connect }, manage, unaccepted, options.apps);
       return Response.json(answer);
     }
 
@@ -307,18 +310,25 @@ function initialized(id: string | number | null, params: Record<string, any>, ap
 }
 
 /** The cards a tool's result can show, by the MCP Apps extension's ui:// addresses (ADR-0049). */
-export const CARDS = { waitlist: 'ui://cmokit/waitlist.html' } as const;
+export const CARDS = { waitlist: 'ui://cmokit/waitlist.html', setup: 'ui://cmokit/setup.html' } as const;
+const CARD_LIST = [
+  { card: 'waitlist', title: 'Waitlist', description: 'The brand\'s waitlist, to sort, filter, activate and decline.' },
+  { card: 'setup', title: 'Setup', description: 'Each of the brand\'s connections, ready or missing, to connect or disconnect.' },
+] as const;
 /** Where Claude serves the font its style variables name (Anthropic Sans), which a card loads. */
 const HOST_FONTS = 'https://assets.claude.ai';
 const CARD_TYPE = 'text/html;profile=mcp-app';
 
 /** A tool as tools/list gives it: with its card's address when the server has the card built. */
 const listed = (tool: Tool, apps?: Apps) => {
-  const { call: _call, card, ...rest } = tool;
+  const { call: _call, card, cardOnly, ...rest } = tool;
   if (!card || !apps) return rest;
-  // Hosts read the nested key; older ones read the flat one.
-  return { ...rest, _meta: { ui: { resourceUri: CARDS[card] }, 'ui/resourceUri': CARDS[card] } };
+  // Hosts read the nested key; older ones read the flat one. A card-only tool is hidden from the model.
+  const ui = cardOnly ? { resourceUri: CARDS[card], visibility: ['app'] } : { resourceUri: CARDS[card] };
+  return { ...rest, _meta: { ui, 'ui/resourceUri': CARDS[card] } };
 };
+/** The tools a server lists: those only a card calls only where it has the cards. */
+const offered = (apps?: Apps) => TOOLS.filter((t) => apps || !t.cardOnly);
 
 /**
  * A card's page, with the look's two fonts loaded from this server's own origin, which the card's
@@ -331,10 +341,11 @@ function cardPage(page: string, origin: string): string {
 }
 
 function cards(id: string | number | null, method: string, params: Record<string, any>, apps: Apps | undefined, origin: string) {
-  const all = apps ? [{ uri: CARDS.waitlist, name: 'waitlist', title: 'Waitlist', description: 'The brand\'s waitlist, to sort, filter, activate and decline.', mimeType: CARD_TYPE }] : [];
+  const all = apps ? CARD_LIST.map(({ card, ...about }) => ({ uri: CARDS[card], name: card, ...about, mimeType: CARD_TYPE })) : [];
   if (method === 'resources/list') return success(id, { resources: all });
-  if (apps && params.uri === CARDS.waitlist) {
-    return success(id, { contents: [{ uri: CARDS.waitlist, mimeType: CARD_TYPE, text: cardPage(apps.waitlist, origin),
+  const card = apps && CARD_LIST.find((c) => CARDS[c.card] === params.uri)?.card;
+  if (card) {
+    return success(id, { contents: [{ uri: CARDS[card], mimeType: CARD_TYPE, text: cardPage(apps[card], origin),
       _meta: { ui: { prefersBorder: false, csp: { resourceDomains: [origin, HOST_FONTS] } } } }] });
   }
   return failure(id, -32002, `Resource not found: ${params.uri}`);
@@ -367,7 +378,7 @@ async function respondUnsubscribed(message: Message, person: string, billing: Bi
  */
 async function respond(
   message: Message,
-  context: { person: string; base: string; customer: CustomerCalls },
+  context: Context,
   manage?: () => Promise<string | undefined>,
   unaccepted?: () => Promise<Record<string, unknown>>,
   apps?: Apps,
@@ -375,10 +386,10 @@ async function respond(
   const { id = null, method, params = {} } = message;
   if (method === 'initialize') return initialized(id, params, apps);
   if (method === 'ping') return success(id, {});
-  if (method === 'tools/list') return success(id, { tools: (unaccepted ? TOOLS.filter((t) => t.name === 'account_status') : TOOLS).map((t) => listed(t, apps)) });
+  if (method === 'tools/list') return success(id, { tools: (unaccepted ? TOOLS.filter((t) => t.name === 'account_status') : offered(apps)).map((t) => listed(t, apps)) });
   if (method === 'resources/list' || method === 'resources/read') return cards(id, method, params, apps, new URL(context.base).origin);
   if (method === 'tools/call') {
-    const tool = TOOLS.find((t) => t.name === params.name);
+    const tool = offered(apps).find((t) => t.name === params.name);
     if (!tool) return failure(id, -32602, `Unknown tool: ${params.name}`);
     const isStatus = tool.name === 'account_status';
     if (!isStatus && unaccepted) return refused(id, UNACCEPTED);

@@ -29,6 +29,25 @@ test('a missing calendar gets a one-time link, and the key given on its page is 
 
 });
 
+test('Instagram is offered where the account page connects it, and each connection disconnects on its own', async () => {
+  const { customer, sql } = await readyCustomer();
+  assert.deepEqual((await customer.status('ada', BASE)).missing, [], 'without the account page\'s address, no Instagram');
+  const offered = await customer.status('ada', BASE, 'https://app.example/waitlist');
+  assert.deepEqual(offered.missing, [{ what: 'instagram', vendor: 'instagram', label: 'Instagram', optional: true, link: 'https://app.example/waitlist' }]);
+  assert.deepEqual(offered.connections.map((c) => [c.vendor, c.label]), [['stand-in', 'Stand-in Events']]);
+
+  await customer.instagramSave('ada', '999', 'acmebrand', 'token');
+  const both = await customer.status('ada', BASE, 'https://app.example/waitlist');
+  assert.deepEqual(both.missing, []);
+  assert.deepEqual(both.connections.map((c) => c.label).sort(), ['Instagram', 'Stand-in Events']);
+
+  await customer.disconnect('stand-in');
+  assert.deepEqual(sql.all('SELECT vendor FROM connections').map((r) => r.vendor), ['instagram']);
+  await customer.disconnect('instagram');
+  assert.deepEqual(sql.all('SELECT vendor FROM connections'), []);
+  await assert.rejects(customer.disconnect('myspace'), /no connection called myspace/);
+});
+
 test('a one-time link expires within minutes', async () => {
   const { customer, later } = newCustomer();
   const token = new URL((await customer.status('ada', BASE)).missing[0].link).searchParams.get('t')!;

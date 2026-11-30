@@ -105,7 +105,7 @@ test('a person who had no customer at sign-in is served the one they have now, o
   // After checkout the lifecycle made acme with ada as its user; the same token now reaches it.
   theirs.ada = ['acme'];
   await acme.customer.provision('ada', 'cus_123');
-  assert.equal((await rpc('tools/list')).result.tools!.length, TOOLS.length);
+  assert.equal((await rpc('tools/list')).result.tools!.length, TOOLS.filter((t) => !t.cardOnly).length);
   const subscribed = (await rpc('tools/call', { name: 'account_status', arguments: {} })).result.structuredContent;
   assert.equal(subscribed.subscription.manage, `https://billing.example/cus_123?back=${encodeURIComponent(`${ORIGIN}/subscription?s=managed`)}`);
 
@@ -156,6 +156,8 @@ test('MCP over Streamable HTTP, statelessly: initialize, notifications, tools', 
     'waitlist_activate', 'waitlist_decline',
   ]);
   assert.equal(listed.result.tools.find((t: { name: string }) => t.name === 'waitlist_list')._meta, undefined, 'no card without a built card');
+  const cardOnly = await (await rpc('acme', 'ada-token', 'tools/call', { name: 'connection_disconnect', arguments: { vendor: 'stand-in' } })).json() as any;
+  assert.equal(cardOnly.error.code, -32602, 'a tool only a card calls is not there without the cards');
   assert.deepEqual(init.result.capabilities, { tools: {} });
 });
 
@@ -215,11 +217,14 @@ test('waitlist_activate and waitlist_decline change one person and answer the wh
   assert.deepEqual((await call('globex', 'bob-token', 'waitlist_list')).structuredContent.people, [], 'another brand is untouched');
 });
 
-test('with its card built, the waitlist tools name it, and the card is read with the look\'s fonts from this origin', async () => {
+test('with the cards built, the waitlist and setup tools name theirs, and a card is read with the look\'s fonts from this origin', async () => {
   const acme = await readyCustomer();
   const handle = createContentServer({
     issuer: 'https://auth.example', audience: ORIGIN, tokens, customer: () => acme.customer,
-    apps: { waitlist: '<!doctype html><html><head><title>card</title></head><body>card</body></html>' },
+    apps: {
+      waitlist: '<!doctype html><html><head><title>card</title></head><body>card</body></html>',
+      setup: '<!doctype html><html><head><title>setup</title></head><body>setup</body></html>',
+    },
   });
   const rpc = async (method: string, params: object = {}) => (await (await handle(new Request(`${ORIGIN}/customers/acme/mcp`, {
     method: 'POST',
@@ -234,8 +239,17 @@ test('with its card built, the waitlist tools name it, and the card is read with
     assert.equal(meta['ui/resourceUri'], 'ui://cmokit/waitlist.html');
   }
   assert.equal(tools.find((t) => t.name === 'brand_read')!._meta, undefined);
+  assert.deepEqual(tools.find((t) => t.name === 'account_status')!._meta.ui, { resourceUri: 'ui://cmokit/setup.html' });
+  assert.deepEqual(tools.find((t) => t.name === 'connection_disconnect')!._meta.ui, { resourceUri: 'ui://cmokit/setup.html', visibility: ['app'] }, 'only the card calls it');
   const listed = (await rpc('resources/list')).result.resources;
-  assert.deepEqual(listed.map((r: { uri: string; mimeType: string }) => [r.uri, r.mimeType]), [['ui://cmokit/waitlist.html', 'text/html;profile=mcp-app']]);
+  assert.deepEqual(listed.map((r: { uri: string; mimeType: string }) => [r.uri, r.mimeType]), [
+    ['ui://cmokit/waitlist.html', 'text/html;profile=mcp-app'], ['ui://cmokit/setup.html', 'text/html;profile=mcp-app'],
+  ]);
+  assert.match((await rpc('resources/read', { uri: 'ui://cmokit/setup.html' })).result.contents[0].text, /<title>setup<\/title>/);
+
+  const disconnected = (await rpc('tools/call', { name: 'connection_disconnect', arguments: { vendor: 'stand-in' } })).result;
+  assert.deepEqual(disconnected.structuredContent.connections, [], 'it answers the status as it now stands');
+  assert.equal(disconnected.structuredContent.missing[0].vendor, 'stand-in');
   const [content] = (await rpc('resources/read', { uri: 'ui://cmokit/waitlist.html' })).result.contents;
   assert.equal(content.mimeType, 'text/html;profile=mcp-app');
   assert.match(content.text, new RegExp(`url\\(${ORIGIN}/fonts/display.woff2\\)[^<]*</style></head>`));
@@ -339,7 +353,7 @@ test('terms ticked at sign-in are kept with the customer at the first call, and 
   };
   assert.equal(await list('ticked-before'), 1, 'a sign-in that ticked another version accepts nothing');
   assert.equal(await acme.customer.termsAccepted('ada', '2026-11-11'), false);
-  assert.equal(await list('ticked'), TOOLS.length);
+  assert.equal(await list('ticked'), TOOLS.filter((t) => !t.cardOnly).length);
   assert.equal(await acme.customer.termsAccepted('ada', '2026-11-11'), true);
   const kept = JSON.parse((await acme.customer.exportAll()).json).terms;
   assert.deepEqual(kept.map((t: { person: string; version: string }) => [t.person, t.version]), [['ada', '2026-11-11']]);
