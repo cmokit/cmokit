@@ -22,7 +22,9 @@
     "TERMS_URL": "https://cmokit.ai/beta-terms/"
   },
   "durable_objects": { "bindings": [{ "name": "CUSTOMERS", "class_name": "Customer" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Customer"] }],
+  // Each brand's records, one SQLite-backed object per customer. Declared with `exports`, which needs no
+  // migration tags; the deploy workflow also deploys the Worker `cmokit`, waiting to take this class over.
+  "exports": { "Customer": { "type": "durable-object", "storage": "sqlite" } },
   // The issuer, deployed first. The billing lifecycle is CMOKit's own site's lifecycle Worker, which
   // binds back to `Access`; until it exists, the workflow deploys without it.
   "services": [

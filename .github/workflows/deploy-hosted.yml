@@ -112,6 +112,19 @@ jobs:
           instagram && vars+=(--var "INSTAGRAM_APP_ID:$INSTAGRAM_APP_ID" --var "INSTAGRAM_CONFIG_ID:$INSTAGRAM_CONFIG_ID")
           instagram && [ -n "$META_ADS_CONFIG_ID" ] && vars+=(--var "META_ADS_CONFIG_ID:$META_ADS_CONFIG_ID")
           npx wrangler deploy --config "$config" --secrets-file "$secrets" "${vars[@]}"
+          # The Worker cmokit, which takes the brand data over from cmokit-content. Until the handover it
+          # waits for the Customer class with no binding and no domains, so nothing reaches it.
+          target=hosted/content/wrangler.cmokit.json
+          node -e '
+            const fs = require("fs");
+            const config = JSON.parse(fs.readFileSync(process.argv[1], "utf8").replace(/^\s*\/\/.*$/gm, ""));
+            config.name = "cmokit";
+            delete config.routes;
+            delete config.durable_objects;
+            config.exports.Customer = { type: "durable-object", state: "expecting-transfer", storage: "sqlite", transfer_from: "cmokit-content" };
+            fs.writeFileSync(process.argv[2], JSON.stringify(config, null, 2));
+          ' "$config" "$target"
+          npx wrangler deploy --config "$target" --secrets-file "$secrets" "${vars[@]}"
           rm "$secrets"
           [ -n "$ACTIVATED_EMAILS" ] || echo "::notice::Nobody is activated without a checkout; set the variable ACTIVATED_EMAILS."
           instagram || echo "::notice::Connect Instagram is off; set INSTAGRAM_APP_ID, INSTAGRAM_CONFIG_ID and INSTAGRAM_APP_SECRET."
