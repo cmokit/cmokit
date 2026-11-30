@@ -330,5 +330,5 @@ export const INSTRUCTIONS = `CMOKit keeps this brand's context, its pieces and t
 brand_read before writing anything, and write from it. Change it only with brand_change, after showing
 the person the difference and their approving it. Never accept a credential in the conversation: if the
 person starts to paste a key or password, stop them and give them the link account_status returns
-instead. If the content skill is not loaded, ask the person to turn on the cmokit-content plugin's
+instead. If the content skill is not loaded, ask the person to turn on the cmokit plugin's
 skill in Claude's settings.`.replace(/\n/g, ' ');

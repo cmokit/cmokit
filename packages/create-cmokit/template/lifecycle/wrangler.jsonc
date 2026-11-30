@@ -12,6 +12,6 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Lead"] }],
   // A site that sells a subscription binds its product's Worker here, at the entrypoint that gives
   // and revokes access (ADR-0004, ADR-0017). For hosted CMOKit:
-  // "services": [{ "binding": "PRODUCT", "service": "cmokit-content", "entrypoint": "Access" }],
+  // "services": [{ "binding": "PRODUCT", "service": "cmokit", "entrypoint": "Access" }],
   "observability": { "enabled": true }
 }

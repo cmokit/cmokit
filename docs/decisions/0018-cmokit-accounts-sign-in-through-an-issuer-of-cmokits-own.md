@@ -128,7 +128,7 @@ sequenceDiagram
   participant X as Google, GitHub, Meta or email code
   participant K as D1, through Better Auth
 
-  U->>C: add the cmokit-content plugin, then connect its connector (ADR-0034)
+  U->>C: add the cmokit plugin, then connect its connector (ADR-0034)
   C->>S: /customers/slug/mcp, no token
   S-->>C: 401, Protected Resource Metadata names the issuer (ADR-0029)
   C->>I: register by Client ID Metadata Document

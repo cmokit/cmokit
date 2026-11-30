@@ -14,7 +14,7 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const skills = join(import.meta.dirname, '../plugins/cmokit-content/skills');
+const skills = join(import.meta.dirname, '../plugins/cmokit/skills');
 
 /** Each references folder the refresh keeps current: its sources file, and the rules files resting on them. */
 export const referenceSets = [

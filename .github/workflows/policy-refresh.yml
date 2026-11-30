@@ -14,8 +14,8 @@ on:
   workflow_dispatch:
 
 env:
-  REFERENCES: plugins/cmokit-content/skills/content/references
-  PAID: plugins/cmokit-content/skills/paid/references
+  REFERENCES: plugins/cmokit/skills/content/references
+  PAID: plugins/cmokit/skills/paid/references
 
 jobs:
   check:
