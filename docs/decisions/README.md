@@ -51,7 +51,7 @@ from [adr-template.md](adr-template.md).
 | [0044](0044-a-brands-people-move-through-one-funnel-and-the-waitlist-is-its-first-stage.md) | A brand's people move through one funnel, and the waitlist is its first stage | Proposed |
 | [0045](0045-a-brand-connects-instagram-through-unified-login-and-people-prove-their-handle-by-commenting-their-code.md) | A brand connects Instagram through Unified Login, and people prove their handle by commenting their code on its Reels | Proposed |
 | [0046](0046-cmokits-own-pages-share-one-stylesheet-from-its-design-system-and-serve-their-fonts-themselves.md) | CMOKit's own pages share one stylesheet from its design system, and serve their fonts themselves | Proposed |
-| [0047](0047-beta-terms-are-accepted-with-a-box-on-the-sign-in-screen-and-kept-with-the-customer.md) | Beta terms are accepted with a box on the sign-in screen, and kept with the customer | Proposed |
+| [0047](0047-beta-terms-are-accepted-once-signed-in-when-due-and-kept-with-the-customer.md) | Beta terms are accepted once signed in, when due, and kept with the customer | Proposed |
 | [0048](0048-creators-sign-in-with-instagram-and-cmokits-waitlist-lets-them-in-by-the-handle-they-proved.md) | Creators sign in with Instagram, and CMOKit's waitlist lets them in by the handle they proved | Proposed |
 | [0049](0049-the-cards-claude-shows-are-mcp-apps-written-in-react-and-built-into-one-page-each.md) | The cards Claude shows are MCP Apps, written in React and built into one page each | Proposed |
 | [0050](0050-a-brands-funnel-counts-visits-from-its-waitlist-form-as-daily-counts-behind-a-store-interface.md) | A brand's funnel counts visits from its waitlist form, as daily counts behind a store interface | Proposed |

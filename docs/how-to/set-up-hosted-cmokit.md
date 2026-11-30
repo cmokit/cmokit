@@ -147,10 +147,11 @@ tell them yourself.
 Every user is asked to accept the beta terms published at `https://cmokit.ai/beta-terms/`, the
 `TERMS_URL` in both `hosted/*/wrangler.jsonc` files. The page must keep a line "Version" and their
 version, such as the date they were published. To publish them somewhere else, change that address
-in both files and merge. The sign-in screen then has a box to accept them, which must be ticked to sign
-in. Anyone whose Claude connected before the box existed is asked once, by a link in the
-conversation, or can reconnect and tick it. When you change the terms, change the version on the
-page and publish it: within five minutes everyone is asked to accept again, with no deploy.
+in both files and merge. Once a person has signed in, they are asked to accept them, with a box that
+must be ticked to go on, unless their account already accepted that version. Anyone whose Claude
+connected before the box existed is asked once, by a link in the conversation, or can reconnect and
+accept. When you change the terms, change the version on the page and publish it: within five
+minutes each person is asked to accept again at their next sign-in, with no deploy.
 
 ### Instagram on the waitlist
 

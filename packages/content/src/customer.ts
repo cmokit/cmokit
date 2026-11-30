@@ -439,7 +439,7 @@ export class Customer {
     return { ok: true, calendar: calendar.name };
   }
 
-  // The server's terms, as a closed beta's: accepted with the box on the sign-in screen, or, for a
+  // The server's terms, as a closed beta's: accepted in the sign-in, or, for a
   // sign-in made before the box, on the one-time page (ADR-0047).
 
   /** Whether the person accepted this version of the terms. */

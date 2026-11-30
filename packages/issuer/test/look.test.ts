@@ -36,6 +36,8 @@ test('the sign-in pages wear the look under the wordmark, and load fonts only fr
     codePage({ address: 'ada@example.com', query: 'q', headers: new Headers() }),
   ]) {
     assert.equal(response.headers.get('content-security-policy'), "font-src 'self'; frame-ancestors 'none'");
+    // An iPhone sends a form's Origin as "null" under no-referrer, which the sign-in refuses.
+    assert.equal(response.headers.get('referrer-policy'), 'same-origin');
     const body = await response.text();
     assert.ok(body.includes(`<style>${LOOK}</style>`));
     assert.ok(body.includes(HEADER));

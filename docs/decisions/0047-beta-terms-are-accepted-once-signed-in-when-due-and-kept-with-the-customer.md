@@ -5,7 +5,7 @@ date: 2026-11-12
 decision-makers: [Geoff]
 ---
 
-# ADR-0047: Beta terms are accepted with a box on the sign-in screen, and kept with the customer
+# ADR-0047: Beta terms are accepted once signed in, when due, and kept with the customer
 
 **Requirements served:** `HST-15`, `HST-03`, `HST-10`, `HST-11`, `HST-13`.
 
@@ -31,6 +31,9 @@ carries, which is why ADR-0039 turned that option down.
 
 ## Considered Options
 
+* A box on a page of the sign-in's, once the person is signed in and only when their account has
+  not accepted the current version, with the version carried in the grant and recorded by the
+  content server
 * A box on the sign-in screen, with the version carried in the grant and recorded by the content
   server
 * Keep the one-time page of ADR-0039 alone
@@ -38,32 +41,36 @@ carries, which is why ADR-0039 turned that option down.
 
 ## Decision Outcome
 
-Chosen option: "A box on the sign-in screen, with the version carried in the grant and recorded by
-the content server", because the person ticks it on a screen they see anyway, and the record still
-lives with the customer.
+Chosen option: "A box on a page of the sign-in's, once the person is signed in and only when their
+account has not accepted the current version", because a person who has accepted the current terms
+is not asked again, a new person meets it inside the sign-in they are already doing, and the record
+still lives with the customer.
 
 > The issuer takes the same variable as the content server, `TERMS_URL`, and asks for nothing when
 > it is unset. Both read the terms' version from the published page's line "Version …", again every
 > five minutes, keeping the last version read when the page cannot be read and refusing to go on
 > when it has never been read, so publishing new terms is all it takes to ask everyone again. With
-> it set, the sign-in screen has a box, which must
-> be ticked to use any way in, linking to the terms and naming their version. The issuer keeps
-> only the version the person last ticked, with the person, and the tokens it issues carry it,
-> alongside the person and their customer. At a person's first call with such a token, the content
+> it set, once Instagram, GitHub or another way in has sent the person back and before they choose
+> a brand, a person whose account has not accepted the current version sees a page linking to the
+> terms and naming their version, with a box that must be ticked to go on. The sign-in screen
+> itself has no box, since it cannot know who is signing in until they are back. The issuer keeps
+> only the version the person last accepted, with the person, and the tokens it issues carry it,
+> alongside the person and their customer. Consent refuses a sign-in whose account has not accepted
+> the current version, so no way around the page issues a token. Adding a way in to an account
+> asks for no terms, since that account already accepted them. At a person's first call with such a token, the content
 > server records the
 > person, the version and the time in the customer's Durable Object, as ADR-0039's page did, and the
-> record is in the customer's export. The screen cannot know who is signing in until they have
-> chosen a way in, so the box shows at every sign-in, not only the first. ADR-0039's one-time page
+> record is in the customer's export. A person sees the page once for each version. ADR-0039's one-time page
 > stays, for a connection made before the box existed or a token carrying an older version: such a
-> user is still offered account_status alone until they accept there, or sign in again and tick the
-> box.
+> user is still offered account_status alone until they accept there, or sign in again and accept on the page.
 
 ### Consequences
 
-* Good, because acceptance takes no stop of its own in the onboarding flow.
+* Good, because acceptance takes no stop of its own outside the sign-in, and a person who has
+  accepted the current version is never asked again.
 * Good, because the record is where ADR-0039 put it, so exports and the one-time page need no
   change.
-* Bad, because a person who has accepted ticks the box again at each sign-in.
+* Bad, because a new person's sign-in has one more page than a returning person's.
 * Good, because new terms take effect within five minutes of being published, with no variable to
   change or deploy to run.
 * Bad, because the published page must keep its line "Version …", and both Workers read it.
@@ -71,18 +78,26 @@ lives with the customer.
 
 ### Confirmation
 
-A test of the issuer asserts that, with the variables set, signing in without the box ticked is
-refused and sends no code, that ticking it puts the version in the token, and that
-without the variables there is no box. A test of the content server asserts that a token carrying
+A test of the issuer asserts that, with the variables set, the sign-in screen has no box, that once
+signed in an account that has not accepted the current version is asked and cannot go on without
+the tick, that accepting puts the version in the token, that the next sign-in goes straight
+through, that an account that accepted an older version is asked again, and that without the
+variables nothing asks. A test of the content server asserts that a token carrying
 the current version is recorded at the first call and appears in the export, and that a token
 carrying an older version is still asked to accept.
 
 ## Pros and Cons of the Options
 
+### A box on a page of the sign-in's, once signed in and only when due
+
+* Good, because it meets every driver.
+* Good, because a person who has accepted is not asked again.
+* Bad, because a new person sees one more page in their sign-in.
+
 ### A box on the sign-in screen, with the version carried in the grant and recorded by the content server
 
 * Good, because it meets every driver.
-* Bad, because the box shows at every sign-in.
+* Bad, because the box shows at every sign-in, even to a person who has accepted.
 
 ### Keep the one-time page of ADR-0039 alone
 
@@ -103,9 +118,8 @@ Supersedes ADR-0039, whose one-time page this record keeps as a fallback.
 **Follow-on obligations.** The deployment reference names the variables for both Workers, and the
 hosted deploy passes them to both.
 
-**Reversal cost.** Low: the box is one field on the sign-in screen and one property of the grant.
+**Reversal cost.** Low: the box is one page of the sign-in and one property of the grant.
 
 ## Revisit when
 
 * The closed beta ends, and the terms become the service's ordinary terms of use.
-* Ticking the box at every sign-in becomes a complaint.
