@@ -115,9 +115,33 @@ ahead of filming.
   twice, one transition style, mostly straight cuts.
 * Text style: the brand's font and two colours from its design system, set once in Edits.
 * Captions on for any speech; check the words.
-* Music: a mood and a few search words, kept under the voice, from music the account may use
-  commercially. Business accounts get Meta's licensed library.
+* Music: the kind, mood and search words from the music section below, kept under the voice.
 * Originality: no other app's watermark, no reposts, no borders, not mostly text.
+
+## Music (step 5)
+
+Pick the kind first:
+
+1. **Original audio** when the piece is voice-led: a spoken spotlight keeps its own sound, with a
+   quiet track under it or none.
+2. **Royalty-free, from Meta's Sound Collection,** when the brief says `Promote: yes`. A Reel with
+   copyrighted music cannot be boosted, and licensed music cannot run as a partnership ad; Instagram
+   points creators to royalty-free tracks in Meta's library (Instagram's partnership ads page,
+   undated, and its Boost your Reels post, 2022, older, both read 2026-11-28).
+3. **A track from the app's library** otherwise, with the light check's reminder. The library is
+   licensed for personal use, a song in the picker is not a licence for commercial use, and some
+   business accounts do not get the licensed library at all (a third party's reading of Meta's music
+   pages, October 2026).
+
+Then fit it to the piece (ours):
+
+* Mood from the story structure: calm for behind the scenes, building for a countdown or last call,
+  warm for what people said, steady for three things.
+* A tempo whose beat lands on the cuts, with the first strong beat or the drop on the hook.
+* Low under any voice.
+* Two or three search words the person types in Edits: a mood, a genre and a tempo, such as "warm
+  acoustic upbeat". Never name a song you have not seen in the account's own library, because what an
+  account may use varies by account.
 
 ## Alt text (step 6)
 
