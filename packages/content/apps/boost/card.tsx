@@ -5,20 +5,22 @@ import { useState } from 'react';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
 import { Notice } from '../ui/notice.tsx';
-import { PLATFORMS, money, numbers, terms, test, type Boost, type Shown } from './view.ts';
+import { PLATFORMS, changes, money, numbers, terms, test, type Boost, type Shown } from './view.ts';
 
 export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
 
 const STATES: Record<Boost['status'], { text: string; variant: 'accent' | 'quiet' | 'problem' }> = {
   proposed: { text: 'To approve', variant: 'quiet' },
   running: { text: 'Running', variant: 'accent' },
+  paused: { text: 'Paused', variant: 'quiet' },
+  stopped: { text: 'Stopped', variant: 'quiet' },
   expired: { text: 'Expired', variant: 'quiet' },
   failed: { text: 'Did not run', variant: 'problem' },
 };
 
 export function BoostCard({ shown, approve }: {
   shown: Shown | null;
-  /** Runs the proposed boost on its ad platform, and answers what to tell the person. */
+  /** Runs the proposed boost, or makes the change waiting on it, on its ad platform, and answers what to tell the person. */
   approve(boost: Boost): Promise<Outcome>;
 }) {
   const [busy, setBusy] = useState(false);
@@ -62,6 +64,22 @@ export function BoostCard({ shown, approve }: {
             {boost.status === 'running' && !boost.results && <p className="m-0 text-xs text-muted">No results read yet.</p>}
             {boost.results && <p className="m-0 text-xs text-muted">{PLATFORMS[boost.platform]} shows it as {boost.results.delivery.toLowerCase().replace(/_/g, ' ')}.</p>}
             {boost.failure && <p className="m-0 text-xs text-problem">{boost.failure}</p>}
+            {boost.change && (
+              <div className="flex flex-col gap-1.5">
+                <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm" aria-label="Change to approve">
+                  {changes(boost).map((line) => (
+                    <div key={line.label} className="contents">
+                      <dt className="text-muted">{line.label}</dt>
+                      <dd className="m-0">{line.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="m-0 text-xs text-muted">Approving lets it spend up to {money(boost.change.most, boost.ad_account.currency)} from {boost.ad_account.name}. Anything changed needs a new approval.</p>
+                <Button variant="primary" size="md" disabled={busy} onClick={() => run(boost)}>
+                  {busy ? 'Changing…' : 'Approve change'}
+                </Button>
+              </div>
+            )}
             {boost.status === 'proposed' && (
               <div className="flex flex-col gap-1.5">
                 <p className="m-0 text-xs text-muted">Approving spends up to {money(boost.most, boost.ad_account.currency)} from {boost.ad_account.name}, and sets its spend limit. Anything changed needs a new approval.</p>

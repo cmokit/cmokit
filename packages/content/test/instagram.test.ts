@@ -30,6 +30,7 @@ function fakeInstagram() {
     assets: async () => ({ pages: [], adAccounts: [] }),
     boostable: async () => ({ eligible: true, reasons: [] }), spendCap: async () => {}, boost: async () => {},
     results: async () => ({ delivery: 'ACTIVE', spend: 0, impressions: 0, reach: 0, clicks: 0 }),
+    change: async () => {},
   };
   return { app, ads, comments, read };
 }

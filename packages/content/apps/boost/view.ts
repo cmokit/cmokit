@@ -4,11 +4,11 @@
 /** Each ad platform a boost runs on, by the name the card shows. */
 export const PLATFORMS = { meta: 'Meta' } as const;
 
-/** A boost as boost_propose, boost_approve and boost_results answer it. */
+/** A boost as boost_propose, boost_approve, boost_change and boost_results answer it. */
 export interface Boost {
   id: string;
   platform: keyof typeof PLATFORMS;
-  status: 'proposed' | 'running' | 'expired' | 'failed';
+  status: 'proposed' | 'running' | 'paused' | 'stopped' | 'expired' | 'failed';
   piece: string | null;
   /** The experiment it tests; null, or absent on a boost proposed before experiments, for a plain boost. */
   experiment?: { id: string; hypothesis: string; metric: string; win_bar: string; read_on: string } | null;
@@ -26,9 +26,11 @@ export interface Boost {
   approved_at?: string;
   failure?: string;
   results?: { delivery: string; spend: number; impressions: number; reach: number; clicks: number; read_at: string };
+  /** A change that can raise spend, waiting for the person's approval. */
+  change?: { restart?: true; budget?: number; end?: string; most: number; expires_at: string };
 }
 
-/** What boost_propose and boost_approve answer, and what boost_results answers. */
+/** What boost_propose, boost_approve and boost_change answer, and what boost_results answers. */
 export type Shown = { boost: Boost } | { boosts: Boost[] };
 
 export const shownOf = (data: unknown): Shown | undefined => {
@@ -60,6 +62,20 @@ export function terms(boost: Boost): { label: string; value: string }[] {
     { label: 'Spend limit', value: `${money(boost.spend_limit.amount, currency)} on ${boost.ad_account.name}${boost.spend_limit.current === boost.spend_limit.amount ? '' : boost.spend_limit.current === null ? ', new' : `, changed from ${money(boost.spend_limit.current, currency)}`}` },
     ...test(boost),
     ...(boost.special_ad_categories.length ? [{ label: 'Special category', value: boost.special_ad_categories.map((c) => c.toLowerCase().replace(/_/g, ' ')).join(', ') }] : []),
+  ];
+}
+
+/** The change the person approves on a running boost: each thing it changes, from what to what, and the most it can then cost. */
+export function changes(boost: Boost): { label: string; value: string }[] {
+  const c = boost.change;
+  if (!c) return [];
+  const { currency } = boost.ad_account;
+  const per = boost.budget.per === 'day' ? 'a day' : 'in all';
+  return [
+    ...(c.restart ? [{ label: 'Restart', value: 'Runs again from now, as approved before' }] : []),
+    ...(c.budget !== undefined ? [{ label: 'Budget', value: `${money(c.budget, currency)} ${per}, was ${money(boost.budget.amount, currency)}` }] : []),
+    ...(c.end ? [{ label: 'Ends', value: `${day(c.end)}, was ${day(boost.end)}` }] : []),
+    { label: 'At most', value: `${money(c.most, currency)}, was ${money(boost.most, currency)}` },
   ];
 }
 

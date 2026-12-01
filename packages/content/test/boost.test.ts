@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Customer, MetaError, aesGcmVault, metaAdsApp, type InstagramApp, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaBoostPlan } from '../src/index.ts';
-import { numbers, terms } from '../apps/boost/view.ts';
+import { Customer, MetaError, aesGcmVault, metaAdsApp, type InstagramApp, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaBoostChange, type MetaBoostPlan } from '../src/index.ts';
+import { changes, numbers, terms } from '../apps/boost/view.ts';
 import { KEY, T0, eventsStandIn, sqlite } from './fixtures.ts';
 
 const POST = 'https://www.instagram.com/reel/ABC123/';
@@ -14,9 +14,9 @@ const account = (change: Partial<MetaAdAccount> = {}): MetaAdAccount => ({
 });
 
 /** A customer with Meta ads and Instagram connected, whose Meta answers as `meta` says, and what it was asked. */
-async function setup(meta: { assets?: MetaAssets; eligible?: boolean; refuse?: 'ad set' } = {}) {
+async function setup(meta: { assets?: MetaAssets; eligible?: boolean; refuse?: 'ad set' | 'change' } = {}) {
   let now = T0;
-  const asked = { caps: [] as number[], plans: [] as MetaBoostPlan[], results: [] as string[] };
+  const asked = { caps: [] as number[], plans: [] as MetaBoostPlan[], results: [] as string[], changes: [] as (MetaBoostChange & { made: object })[] };
   const assets = meta.assets ?? { pages: [{ id: 'page-1', name: 'Acme', instagram: { id: 'ig-1', username: 'acmebrand' } }], adAccounts: [account()] };
   const app: InstagramApp = {
     loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '' }), reelComments: async () => ({ reels: 0, comments: [] }), audio: async () => [],
@@ -38,6 +38,11 @@ async function setup(meta: { assets?: MetaAssets; eligible?: boolean; refuse?: '
       asked.results.push(`${token} ${ad}`);
       return { delivery: 'ACTIVE', spend: 4.2, impressions: 900, reach: 700, clicks: 12 };
     },
+    async change(token, made, change) {
+      assert.equal(token, 'system-token');
+      if (meta.refuse === 'change') throw new MetaError('The budget is below the amount already spent.', 100);
+      asked.changes.push({ made, ...change });
+    },
   };
   const customer = new Customer(sqlite(), { vault: aesGcmVault(KEY), events: eventsStandIn().events, instagram: app, meta: ads, now: () => now });
   await customer.metaSave('ada', 'su-1', 'system-token', []);
@@ -57,7 +62,7 @@ test('a proposal says exactly what runs and the most it can cost, and nothing is
   assert.equal(boost.most, 35, '$5 a day for seven days');
   assert.deepEqual(boost.spend_limit, { amount: 500, current: 500 }, 'the account\'s own limit, read in cents');
   assert.equal(boost.expires_at, new Date(T0 + 3_600_000).toISOString());
-  assert.deepEqual(asked, { caps: [], plans: [], results: [] });
+  assert.deepEqual(asked, { caps: [], plans: [], results: [], changes: [] });
   assert.deepEqual(terms(boost).map((l) => l.label), ['Post', 'Budget', 'Dates', 'Audience', 'Spend limit', 'Test']);
   assert.equal(boost.experiment, null);
   assert.equal(terms(boost)[5]!.value, 'None: a plain boost, not an experiment');
@@ -216,4 +221,96 @@ test('a boost for an experiment shows its hypothesis, metric, win bar and read d
 
   await customer.experimentSave('ada', { id, step: 'abandoned', reason: 'The post was taken down' });
   await assert.rejects(customer.boostPropose('ada', { ...INPUT, experiment: id }), /is abandoned/);
+});
+
+/** A boost approved and running: $5 a day for seven days, $35 at most. */
+async function running(meta: { refuse?: 'change' } = {}) {
+  const made = await setup(meta);
+  const { boost } = await made.customer.boostPropose('ada', INPUT);
+  await made.customer.boostApprove('ada', boost.id);
+  return { ...made, id: boost.id };
+}
+
+test('pausing, stopping, a lower budget and an earlier end take effect at once, since they only lower spend', async () => {
+  const { customer, asked, id } = await running();
+  const made = { campaign: 'c-1', ad_set: 's-1' };
+  const paused = (await customer.boostChange('ada', id, { action: 'pause' })).boost;
+  assert.equal(paused.status, 'paused');
+  assert.deepEqual(paused.changed, { by: 'ada', at: new Date(T0).toISOString() });
+  await assert.rejects(customer.boostChange('ada', id, { action: 'pause' }), /already paused/);
+
+  const lower = (await customer.boostChange('ada', id, { budget: 3, end: later(5) })).boost;
+  assert.deepEqual([lower.budget, lower.end, lower.most], [{ amount: 3, per: 'day' }, later(5), 15]);
+  assert.equal(lower.change, undefined, 'nothing waits for approval');
+
+  const stopped = (await customer.boostChange('ada', id, { action: 'stop' })).boost;
+  assert.equal(stopped.status, 'stopped');
+  assert.deepEqual(asked.changes, [
+    { made, status: 'PAUSED' },
+    { made, budget: { amount: 300, per: 'day' }, end: later(5) },
+    { made, status: 'ARCHIVED' },
+  ]);
+  await assert.rejects(customer.boostChange('ada', id, { action: 'restart' }), /stopped, so there is nothing running to change/);
+  assert.equal((await customer.boostResults()).boosts[0]!.status, 'stopped');
+});
+
+test('a restart, a higher budget or a later end waits for approval on the card, and runs as it shows', async () => {
+  const { customer, asked, id, wait } = await running();
+  await assert.rejects(customer.boostChange('ada', id, { action: 'restart' }), /running, not paused/);
+  const higher = (await customer.boostChange('ada', id, { budget: 8, end: later(10) })).boost;
+  assert.deepEqual(asked.changes, [], 'nothing changes at Meta yet');
+  assert.deepEqual([higher.budget.amount, higher.most], [5, 35], 'the boost runs as before until approved');
+  assert.deepEqual(changes(higher), [
+    { label: 'Budget', value: '$8.00 a day, was $5.00' },
+    { label: 'Ends', value: `${new Date(later(10)).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}, was ${new Date(later(7)).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}` },
+    { label: 'At most', value: '$80.00, was $35.00' },
+  ]);
+  const approved = (await customer.boostApprove('ada', id)).boost;
+  assert.deepEqual([approved.budget.amount, approved.end, approved.most, approved.change], [8, later(10), 80, undefined]);
+  assert.deepEqual(asked.changes, [{ made: { campaign: 'c-1', ad_set: 's-1' }, budget: { amount: 800, per: 'day' }, end: later(10) }]);
+  await assert.rejects(customer.boostApprove('ada', id), /running, not waiting for approval/, 'one approval makes it once');
+
+  await customer.boostChange('ada', id, { action: 'pause' });
+  await customer.boostChange('ada', id, { action: 'restart' });
+  wait(3_600_000);
+  await assert.rejects(customer.boostApprove('ada', id), /change expired/);
+  await customer.boostChange('ada', id, { action: 'restart' });
+  assert.equal((await customer.boostApprove('ada', id)).boost.status, 'running');
+  assert.deepEqual(asked.changes.at(-1), { made: { campaign: 'c-1', ad_set: 's-1' }, status: 'ACTIVE' });
+});
+
+test('a change is refused for a boost not running, an unclear ask, bad terms, or a Meta refusal', async () => {
+  const { customer, id, wait } = await running();
+  const proposed = (await customer.boostPropose('ada', INPUT)).boost;
+  await assert.rejects(customer.boostChange('ada', proposed.id, { action: 'pause' }), /proposed, so there is nothing running/);
+  await assert.rejects(customer.boostChange('ada', id, {}), /Say what to change/);
+  await assert.rejects(customer.boostChange('ada', id, { action: 'pause', budget: 3 }), /one at a time/);
+  await assert.rejects(customer.boostChange('ada', id, { action: 'end' }), /action must be one of pause, restart, stop/);
+  await assert.rejects(customer.boostChange('ada', id, { budget: 0 }), /above zero/);
+  await assert.rejects(customer.boostChange('ada', id, { budget: 5 }), /already has/);
+  await assert.rejects(customer.boostChange('ada', id, { end: later(0.01) }), /at least an hour from now/);
+  await assert.rejects(customer.boostChange('ada', id, { end: later(0.5) }), /daily budget needs more than a day/);
+
+  const refused = await running({ refuse: 'change' });
+  await assert.rejects(refused.customer.boostChange('ada', refused.id, { budget: 1 }), /Meta refused: The budget is below the amount already spent/);
+  assert.equal((await refused.customer.boostResults()).boosts.find((b) => b.id === refused.id)!.budget.amount, 5, 'nothing kept changed');
+
+  wait(8 * DAY);
+  await assert.rejects(customer.boostChange('ada', id, { action: 'pause' }), /has ended/);
+});
+
+test('the Graph client changes the ad set\'s budget and end, and the campaign\'s status', async () => {
+  const calls: { path: string; params: Record<string, string> }[] = [];
+  const fetch = async (input: string | URL | Request, init?: RequestInit) => {
+    calls.push({ path: new URL(String(input)).pathname.replace(/^\/v[\d.]+/, ''), params: Object.fromEntries(new URLSearchParams(String(init?.body))) });
+    return Response.json({ success: true });
+  };
+  const ads = metaAdsApp({ appId: 'app', appSecret: 'shh', configId: 'ads', redirectUri: 'https://app.example/cb', fetch: fetch as typeof globalThis.fetch });
+  const made = { campaign: 'c-1', ad_set: 's-1' };
+  await ads.change('t', made, { budget: { amount: 800, per: 'total' }, end: later(10) });
+  await ads.change('t', made, { status: 'PAUSED' });
+  assert.deepEqual(calls, [
+    { path: '/s-1', params: { lifetime_budget: '800', end_time: later(10), access_token: 't' } },
+    { path: '/c-1', params: { status: 'PAUSED', access_token: 't' } },
+  ]);
 });
