@@ -63,11 +63,14 @@ test('a proposal says exactly what runs and the most it can cost, and nothing is
   assert.deepEqual(boost.spend_limit, { amount: 500, current: 500 }, 'the account\'s own limit, read in cents');
   assert.equal(boost.expires_at, new Date(T0 + 3_600_000).toISOString());
   assert.deepEqual(asked, { caps: [], plans: [], results: [], changes: [] });
-  assert.deepEqual(terms(boost).map((l) => l.label), ['Post', 'Budget', 'Dates', 'Audience', 'Spend limit', 'Test']);
+  assert.deepEqual(terms(boost).map((l) => l.label), ['Goal', 'Post', 'Budget', 'Dates', 'Audience', 'Spend limit', 'Test']);
+  assert.equal(boost.goal, 'engagement', 'engagement when no goal is named');
+  assert.equal(boost.link, null);
+  assert.equal(terms(boost)[0]!.value, 'Engagement on the post');
   assert.equal(boost.experiment, null);
-  assert.equal(terms(boost)[5]!.value, 'None: a plain boost, not an experiment');
-  assert.equal(terms(boost)[1]!.value, '$5.00 a day, $35.00 at most');
-  assert.equal(terms(boost)[3]!.value, 'Ages 18 to 65+ in US');
+  assert.equal(terms(boost)[6]!.value, 'None: a plain boost, not an experiment');
+  assert.equal(terms(boost)[2]!.value, '$5.00 a day, $35.00 at most');
+  assert.equal(terms(boost)[4]!.value, 'Ages 18 to 65+ in US');
 });
 
 test('a proposal is refused for bad terms, a setup gap, a post Meta can\'t boost, or no spend limit', async () => {
@@ -89,7 +92,7 @@ test('a proposal is refused for bad terms, a setup gap, a post Meta can\'t boost
   await assert.rejects(uncapped.customer.boostPropose('ada', INPUT), /Acme ads has no spend limit/);
   const named = await uncapped.customer.boostPropose('ada', { ...INPUT, spend_limit: 100 });
   assert.deepEqual(named.boost.spend_limit, { amount: 100, current: null });
-  assert.match(terms(named.boost)[4]!.value, /\$100.00 on Acme ads, new/);
+  assert.match(terms(named.boost)[5]!.value, /\$100.00 on Acme ads, new/);
 });
 
 test('approving sets the spend limit where it changes, then runs the plan as proposed', async () => {
@@ -141,7 +144,7 @@ test('results are read again from Meta for each running boost and kept with it',
   ]);
 });
 
-test('a boost kept before boosts named their platform is a Meta boost, with what it made kept', async () => {
+test('a boost kept before boosts named their platform or goal is a Meta boost for engagement, with what it made kept', async () => {
   const sql = sqlite();
   const deps = { vault: aesGcmVault(KEY), events: eventsStandIn().events, now: () => T0 };
   new Customer(sql, deps);
@@ -149,6 +152,8 @@ test('a boost kept before boosts named their platform is a Meta boost, with what
   sql.all('INSERT INTO boosts (id, at, record) VALUES (?, ?, ?)', old.id, T0, JSON.stringify(old));
   const { boosts } = await new Customer(sql, deps).boostResults();
   assert.equal(boosts[0]!.platform, 'meta');
+  assert.equal(boosts[0]!.goal, 'engagement', 'every boost before goals was for engagement');
+  assert.equal(boosts[0]!.link, null);
   assert.deepEqual(boosts[0]!.made, { campaign: 'c-9' });
   assert.equal('meta' in boosts[0]!, false, 'nothing is left under the old name');
 });
@@ -179,6 +184,9 @@ test('the Graph client boosts a post with a paused campaign it starts last, and 
   assert.deepEqual(posts.map((c) => c.path), ['/act_1', '/act_1/campaigns', '/act_1/adsets', '/act_1/adcreatives', '/act_1/ads', '/c-1']);
   assert.equal(posts[0]!.params.spend_cap, '60');
   assert.equal(posts[1]!.params.status, 'PAUSED');
+  assert.equal(posts[1]!.params.objective, 'OUTCOME_ENGAGEMENT');
+  assert.deepEqual([posts[2]!.params.optimization_goal, posts[2]!.params.destination_type], ['POST_ENGAGEMENT', 'ON_POST']);
+  assert.equal(posts[3]!.params.call_to_action, undefined, 'a boost for engagement adds no link');
   assert.equal(posts[1]!.params.special_ad_categories, '[]');
   assert.equal(posts[2]!.params.daily_budget, '500');
   assert.deepEqual(JSON.parse(posts[2]!.params.targeting!), {
@@ -209,7 +217,7 @@ test('a boost for an experiment shows its hypothesis, metric, win bar and read d
     id, hypothesis: 'Because founders reply to the tension, we believe a tension hook wins.', metric: 'follows per dollar',
     win_bar: 'at least 3 follows and 1.5 times the next piece per dollar', read_on: '2026-11-16',
   });
-  assert.deepEqual(terms(boost).slice(5), [
+  assert.deepEqual(terms(boost).slice(6), [
     { label: 'Testing', value: `${id}: Because founders reply to the tension, we believe a tension hook wins.` },
     { label: 'Judged by', value: 'follows per dollar; a win is at least 3 follows and 1.5 times the next piece per dollar' },
     { label: 'Read on', value: 'Nov 16, 2026' },
@@ -221,6 +229,45 @@ test('a boost for an experiment shows its hypothesis, metric, win bar and read d
 
   await customer.experimentSave('ada', { id, step: 'abandoned', reason: 'The post was taken down' });
   await assert.rejects(customer.boostPropose('ada', { ...INPUT, experiment: id }), /is abandoned/);
+});
+
+test('a boost for visits sends people to the piece\'s tracked link for Instagram, and needs a piece posted there', async () => {
+  const { customer, asked } = await setup();
+  await customer.brandChange('ada', { approved: true, base_version: 0, reason: 'The table is promoted', offers: [{ id: 'table', name: 'Table', pattern: 'series' }] });
+  const piece = await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', audience: 'primary', destination: 'https://table.example/join' } as never);
+  const link = `https://table.example/join?utm_source=instagram&utm_medium=social&utm_campaign=table&utm_content=${piece.id}`;
+
+  const { boost } = await customer.boostPropose('ada', { ...INPUT, goal: 'visits', piece: piece.id });
+  assert.equal(boost.goal, 'visits');
+  assert.equal(boost.link, link);
+  assert.deepEqual(terms(boost)[0], { label: 'Goal', value: 'Visits to table.example' });
+  await customer.boostApprove('ada', boost.id);
+  assert.equal(asked.plans[0]!.link, link, 'the plan carries the link, so Meta runs it for link clicks');
+
+  await assert.rejects(customer.boostPropose('ada', { ...INPUT, goal: 'visits' }), /Give the piece it promotes/);
+  const tiktok = await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', audience: 'primary', destination: 'https://table.example/', platforms: ['tiktok'] } as never);
+  await assert.rejects(customer.boostPropose('ada', { ...INPUT, goal: 'visits', piece: tiktok.id }), /isn't posted on Instagram/);
+  await assert.rejects(customer.boostPropose('ada', { ...INPUT, goal: 'sales' }), /goal/);
+});
+
+test('the Graph client runs a boost for visits as a traffic campaign for link clicks, with the link on the post', async () => {
+  const calls: { path: string; params: Record<string, string> }[] = [];
+  const fetch = async (input: string | URL | Request, init?: RequestInit) => {
+    const path = new URL(String(input)).pathname.replace(/^\/v[\d.]+/, '');
+    calls.push({ path, params: Object.fromEntries(new URLSearchParams(String(init?.body))) });
+    return Response.json({ id: `${path.split('/').pop()}-1` });
+  };
+  const ads = metaAdsApp({ appId: 'app', appSecret: 'shh', configId: 'ads', redirectUri: 'https://app.example/cb', fetch: fetch as typeof globalThis.fetch });
+  await ads.boost('t', {
+    account: 'act_1', page: 'page-1', instagram: 'ig-1', media: 'm-1', name: 'CMOKit boost b1', budget: 500, per: 'day',
+    start: later(0), end: later(7), audience: { countries: ['US'], age_min: 18, age_max: 65 }, special_ad_categories: [],
+    link: 'https://table.example/join?utm_content=p1',
+  }, () => {});
+  const at = (path: string) => calls.find((c) => c.path === path)!.params;
+  assert.equal(at('/act_1/campaigns').objective, 'OUTCOME_TRAFFIC');
+  assert.deepEqual([at('/act_1/adsets').optimization_goal, at('/act_1/adsets').destination_type, at('/act_1/adsets').billing_event], ['LINK_CLICKS', 'WEBSITE', 'IMPRESSIONS']);
+  assert.equal(at('/act_1/adcreatives').source_instagram_media_id, 'm-1', 'still the brand\'s own post');
+  assert.deepEqual(JSON.parse(at('/act_1/adcreatives').call_to_action!), { type: 'LEARN_MORE', value: { link: 'https://table.example/join?utm_content=p1' } });
 });
 
 /** A boost approved and running: $5 a day for seven days, $35 at most. */

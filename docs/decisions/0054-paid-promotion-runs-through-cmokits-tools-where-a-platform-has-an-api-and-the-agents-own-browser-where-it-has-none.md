@@ -85,7 +85,8 @@ does.
 > system-user token that does not expire and the portfolio's ad accounts, Pages and Instagram
 > accounts, and CMOKit keeps the ad accounts it was given, which may be none yet. Card details are typed by the person on the platform's own
 > billing page, which the agent opens for them, and the card waits until the API reports a payment
-> method. Every spend waits for the person's approval on a card showing the post, budget, dates,
+> method. A boost is for engagement on the post or for visits to the piece's destination through its
+> tracked link (ADR-0031), chosen from the offer's goal. Every spend waits for the person's approval on a card showing the goal, the post, budget, dates,
 > audience and spend limit (`PAID-05`), and the experiment the boost tests, with its hypothesis,
 > primary metric, win bar and read date (ADR-0056), or a label saying it is a plain boost that tests
 > nothing. Before any test spend the skill says what the budget the person names can show, and what

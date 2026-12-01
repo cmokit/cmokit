@@ -125,16 +125,21 @@ labels it so.
    link taps per dollar), how sure it will be, and what you'll have to show for it.
 5. If `setup_check` shows no spend limit on the ad account, suggest one and give the amount the
    person names as `spend_limit`. Give `spend_limit` too when they want the account's limit changed.
-6. Call `boost_propose` with the platform (`meta`), the post's Instagram link, its `piece` where the
+6. **The goal.** Pick the boost's `goal` from the offer's goal, so the boost is judged by what the
+   brand is after: `visits` when the offer's result is counted at its destination (joins,
+   registrations, ticket revenue, conversions or revenue), and `engagement` when it is follows or the
+   person wants reach on the post itself. A boost for visits sends people to the piece's tracked link
+   with a Learn more button, so it needs the piece. Say which goal and why in a line.
+7. Call `boost_propose` with the platform (`meta`), the `goal`, the post's Instagram link, its `piece` where the
    post is a saved piece, and the `experiment` it tests; a piece planned for an experiment carries it
    already. It reads the setup and the post again, and refuses with the reason when a piece is
    missing, the post can't be boosted (copyrighted music, filters and IGTV can't be), or there is no
    spend limit. Fix what it names and propose again.
-7. The card shows the post, budget, the most it can spend, dates, audience, spend limit, and the
+8. The card shows the goal, the post, budget, the most it can spend, dates, audience, spend limit, and the
    experiment's hypothesis, metric, win bar and read date, or that it is a plain boost. Tell the
    person to check them and tap **Approve and run**. A proposal lasts an hour; anything changed needs
    a new proposal.
-8. On approval, CMOKit sets the spend limit where it changes and runs the boost on Meta, which
+9. On approval, CMOKit sets the spend limit where it changes and runs the boost on Meta, which
    reviews the ad before it delivers. If Meta refuses partway, the card says why and nothing spends.
 
 **Changing a running boost.** Call `boost_change` with the boost's id (`boost_results` lists them)

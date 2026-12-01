@@ -329,6 +329,10 @@ export const AUDIO_TYPES = ['music', 'original_sound'] as const;
 export const PAID_PLATFORMS = ['meta'] as const;
 export type PaidPlatform = (typeof PAID_PLATFORMS)[number];
 
+/** What a boost is for: engagement on the post, or visits to the piece's destination through its tracked link. */
+export const BOOST_GOALS = ['engagement', 'visits'] as const;
+export type BoostGoal = (typeof BOOST_GOALS)[number];
+
 export const SPECIAL_AD_CATEGORIES = ['HOUSING', 'EMPLOYMENT', 'FINANCIAL_PRODUCTS_SERVICES', 'ISSUES_ELECTIONS_POLITICS'] as const;
 /** How long a proposed boost waits for the person's approval before it must be proposed again. */
 const PROPOSAL_MS = 60 * 60_000;
@@ -337,6 +341,8 @@ const PROPOSAL_MS = 60 * 60_000;
 export interface BoostInput {
   /** The ad platform it runs on, one of PAID_PLATFORMS. */
   platform: string;
+  /** What it is for, one of BOOST_GOALS; engagement when absent. */
+  goal?: string;
   /** The post's Instagram link, or its media ID. */
   post: string;
   /** The piece it promotes, so its results are read with the piece's (PAID-06). */
@@ -388,6 +394,10 @@ export interface Boost {
    */
   status: 'proposed' | 'running' | 'paused' | 'stopped' | 'expired' | 'failed';
   piece: string | null;
+  /** What it is for: engagement on the post, or visits to the piece's destination. */
+  goal: BoostGoal;
+  /** Where a boost for visits sends people: the piece's tracked link for Instagram. Null for engagement. */
+  link: string | null;
   /** The experiment it tests, as designed when proposed; null for a plain boost that tests nothing. */
   experiment: BoostTest | null;
   post: { id: string; link: string; caption: string; kind: string };
@@ -457,11 +467,15 @@ export class Customer {
         // Already added.
       }
     }
-    // Boosts kept before each named its platform all ran on Meta, with what they made kept as `meta`.
+    // Boosts kept before each named its platform all ran on Meta, with what they made kept as `meta`,
+    // and boosts kept before each named its goal were all for engagement.
     for (const row of sql.all('SELECT id, record FROM boosts')) {
       const { meta, ...boost } = JSON.parse(row.record as string) as Boost & { meta?: Boost['made'] };
-      if (boost.platform) continue;
-      sql.all('UPDATE boosts SET record = ? WHERE id = ?', JSON.stringify({ ...boost, platform: 'meta', ...(meta ? { made: meta } : {}) }), row.id);
+      if (boost.platform && boost.goal) continue;
+      sql.all('UPDATE boosts SET record = ? WHERE id = ?', JSON.stringify({
+        ...boost, platform: boost.platform ?? 'meta', goal: boost.goal ?? 'engagement', link: boost.link ?? null,
+        ...(meta ? { made: meta } : {}),
+      }), row.id);
     }
   }
 
@@ -1386,6 +1400,13 @@ export class Customer {
     }
     const categories = (input.special_ad_categories ?? []).map((c) => oneOf(c, SPECIAL_AD_CATEGORIES, 'special_ad_categories'));
     const piece = input.piece ? this.#piece(input.piece) : null;
+    const goal = oneOf(input.goal ?? 'engagement', BOOST_GOALS, 'goal');
+    const tracked = goal === 'visits' ? piece?.links.instagram ?? null : null;
+    if (goal === 'visits' && !tracked) {
+      throw new Refusal(piece
+        ? `${piece.id} isn't posted on Instagram, so it has no Instagram link to send people to.`
+        : 'A boost for visits sends people to a piece\'s tracked link. Give the piece it promotes.');
+    }
     const tested = input.experiment || piece?.experiment || null;
     const experiment = tested ? this.#experiment(tested) : null;
     if (experiment && (experiment.status === 'concluded' || experiment.status === 'abandoned')) {
@@ -1417,6 +1438,8 @@ export class Customer {
       platform,
       status: 'proposed',
       piece: piece?.id ?? null,
+      goal,
+      link: tracked,
       experiment: experiment?.design ? {
         id: experiment.id, hypothesis: experiment.hypothesis, metric: experiment.design.metric,
         win_bar: experiment.design.win_bar, read_on: experiment.design.read_on,
@@ -1471,6 +1494,7 @@ export class Customer {
         name: `CMOKit boost ${boost.id}${boost.piece ? ` (${boost.piece})` : ''}`,
         budget: minor(boost.budget.amount, boost.ad_account.currency), per: boost.budget.per,
         start: boost.start, end: boost.end, audience: boost.audience, special_ad_categories: boost.special_ad_categories,
+        ...(boost.goal === 'visits' && boost.link ? { link: boost.link } : {}),
       }, (made) => { Object.assign(boost.made!, made); });
       boost.status = 'running';
     } catch (error) {
