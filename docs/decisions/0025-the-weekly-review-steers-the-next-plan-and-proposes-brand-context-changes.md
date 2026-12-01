@@ -7,7 +7,7 @@ decision-makers: [Geoff]
 
 # ADR-0025: The weekly review learns from each piece's signals and results, steering the next plan and proposing brand context changes, under one rule of evidence
 
-**Requirements served:** `CNT-07`, `CNT-08`, `CNT-09`, `CNT-19`, `CNT-25`, `CNT-28`, `LOOP-02`.
+**Requirements served:** `CNT-07`, `CNT-08`, `CNT-09`, `CNT-19`, `CNT-25`, `CNT-28`, `CNT-33`, `LOOP-02`.
 
 ## Context and Problem Statement
 
@@ -28,7 +28,9 @@ A piece's result has two parts (ADR-0031). Its conversions are recorded by its d
 through an adapter, or reported by the person. Its attention, the views, saves and link taps the
 platform shows, is reported by the person. The numbers are small: at five pieces a week for two
 audiences in four formats, four weeks hold about five pieces per format and ten per audience, and one
-piece that spreads widely can outweigh the rest.
+piece that spreads widely can outweigh the rest. At four pieces a side, an exact rank test reaches
+significance only when every piece on one side beats every piece on the other, so a count of pieces
+cannot be the rule of evidence (`references/experiments-and-timing.md` in the content skill).
 
 ## Decision Drivers
 
@@ -37,6 +39,8 @@ piece that spreads widely can outweigh the rest.
 * A bad change is one step to undo (`CNT-09`).
 * Results change what is made next, not only how it is written (`CNT-28`).
 * A difference is acted on only when enough pieces stand behind it, so one piece cannot steer.
+* Every test says, before it runs, what it can detect at the brand's numbers, so a cycle is not spent
+  on a question the numbers cannot answer.
 * The plan keeps trying new things, so the loop does not narrow too early.
 * The person is asked for judgment once a week, not after every edit.
 * No model runs in CMOKit's services.
@@ -66,17 +70,23 @@ rule keeps either from chasing one piece.
 > **Measure.** Conversions are a piece's main measure. Attention is the early signal, used when there
 > are too few conversions to compare.
 >
-> **Rule of evidence.** The review compares the last four weeks by format and by audience, and by hook
-> where pieces share one. It calls a difference only when each side has at least four pieces;
-> otherwise it says it is too early to tell.
+> **Rule of evidence.** Each week's pieces belong to experiments, each with a decision record
+> (ADR-0056) whose design fixes, before it runs, the primary metric, the prediction, the read date,
+> the win bar and whether the read can be only directional or can be a finding. On the read date, and
+> not before, the review compares rates per reach at the same age, never counts, and labels the
+> result a **finding** (the design said it could be one and the win bar was met), a **lean** (it
+> points one way but the numbers cannot call it) or **too early**. When every side has fewer than 3
+> results, the tiebreakers (hook rate, then completion rate, then link taps) choose the direction.
+> Comparisons of the last four weeks by format, audience, offer and hook outside an experiment are
+> leans at most, given with the number of comparisons made.
 >
-> **The plan.** Next week's plan, drafted by the weekly review (ADR-0021), leans towards the formats,
-> audiences and hooks that converted under that rule, and keeps about one piece in five for trying
-> something new. It is a draft the person approves, changes or declines, like any other.
+> **The plan.** Next week's plan, drafted by the weekly review (ADR-0021), leans towards what earlier
+> experiments adopted, and keeps about one piece in five, as trial reels where the question allows,
+> for trying something new. It is a draft the person approves, changes or declines, like any other.
 >
 > **The brand context.** The review also reads the week's signals with the current brand context and
 > proposes at most three changes, each a difference to the context with the signals and results that
-> support it, such as five edits that each shortened a hook, or an audience whose pieces converted at
+> support it (from results, only a finding), such as five edits that each shortened a hook, or an audience whose pieces converted at
 > twice the other's. The person approves, changes or declines each; an approved change is saved as a
 > new version with its reason and its evidence (ADR-0023). A change that results later contradict is
 > proposed for undoing in a later review, and the person can restore any earlier version at any time.
@@ -97,8 +107,8 @@ sequenceDiagram
   S->>L: guests of recent events (ADR-0032)
   S->>P: first arrivals and conversions per utm_content (ADR-0036)
   S-->>C: counts per piece, nothing personal kept
-  C->>C: last four weeks by format, audience and hook
-  Note over C: a difference counts only with 4 pieces a side,<br/>else too early to tell
+  C->>C: each experiment due, against its prediction and win bar
+  Note over C: finding, lean or too early,<br/>then refine, adopt or a new hypothesis
   C-->>W: next plan, about 1 piece in 5 exploring
   C-->>W: up to 3 brand context changes, each with evidence
   W->>C: approve a change
@@ -110,7 +120,10 @@ sequenceDiagram
 * Good, because results change what is made next as well as how it is written.
 * Good, because one piece that spreads widely cannot steer the plan or rewrite the voice alone.
 * Good, because the context's history reads as a record of what the person taught it, with evidence.
-* Bad, because at a few pieces a week, most comparisons are "too early to tell" for the first month.
+* Good, because a small creator learns which way to go from leans, while only a finding changes the
+  brand context.
+* Bad, because at a few pieces a week, most reads are leans or too early, and a finding takes a bold
+  change or a larger budget.
 * Bad, because a pattern the person shows on Monday is not learned until the weekly review.
 * Bad, because edits made outside the conversation, such as in an editing app, are signals only if the
   person brings the final words back.
@@ -121,7 +134,8 @@ The eval of `CNT-25` plays a scripted series of edits that share a pattern throu
 weekly review, and asserts that a proposed change names the pattern and cites those edits, and that
 drafts written after it is approved need fewer edits. A second eval seeds four weeks of results and
 asserts that the plan leans towards the format that converted, that about one piece in five tries
-something new, and that with fewer than four pieces on a side the review says it is too early. Server
+something new, and that an experiment read before its date, or with too few results, is not called a
+finding. Server
 tests assert that no tool changes the brand context without an approval.
 
 ## Pros and Cons of the Options
@@ -129,7 +143,7 @@ tests assert that no tool changes the brand context without an approval.
 ### Signals and results recorded with each piece on CMOKit's server; a weekly review in the person's Claude that steers the next plan and proposes brand context changes, both under one rule of evidence
 
 * Good, because it meets every driver.
-* Bad, because the thresholds are judgment, not statistics, and are tuned by use.
+* Bad, because a lean is judgment, not statistics, and the win bar's defaults are tuned by use.
 
 ### The same, steering on every result, with no minimum and no share kept for trying new things
 
@@ -162,13 +176,13 @@ tests assert that no tool changes the brand context without an approval.
 
 ## More Information
 
-**Reversal cost.** Low: signals and results are kept either way, and the window, the minimum and the
+**Reversal cost.** Low: signals and results are kept either way, and the window, the win bar and the
 share for trying new things are the skill's text.
 
 ## Revisit when
 
 * People decline most proposed changes or plans, which says the proposals are wrong or too frequent.
 * The eval of `CNT-25` shows no fall in edits after approved changes.
-* Customers post enough that four weeks hold far more than four pieces a side, so a shorter window or
-  a statistical test would learn faster.
+* Customers post or spend enough that most experiments can reach a finding, so a statistical test
+  could replace the win bar.
 * Across a quarter, the pieces kept for trying new things never produce a winner.
