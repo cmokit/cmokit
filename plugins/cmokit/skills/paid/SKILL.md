@@ -1,6 +1,6 @@
 ---
 name: paid
-description: Sets up, checks and fixes a brand's Meta (Instagram and Facebook) and LinkedIn accounts for paid promotion, from whatever mix of personal and business accounts it has, and promotes posts it has already posted, within a budget and spend limit the person approves, through CMOKit's connector and the agent's own browser. Use when the person wants to boost or promote a post, run ads, set up or fix an ad account, a Page, a business portfolio or a professional Instagram account, run a partnership ad with a creator, or says ads or boosting are not working. Not for planning or writing content.
+description: Sets up, checks and fixes a brand's Meta (Instagram and Facebook) and LinkedIn accounts for paid promotion, from whatever mix of personal and business accounts it has, and promotes posts it has already posted, within a budget and spend limit the person approves, through CMOKit's connector and the agent's own browser. Use when the person wants to boost or promote a post, run ads, set up or fix an ad account, a Page, a business portfolio or a professional Instagram account, run a partnership ad with a creator, test a creative or an audience with ads, or says ads or boosting are not working. Not for planning or writing content.
 ---
 
 # Paid
@@ -95,22 +95,44 @@ it, and on the person's yes send the request from their own account in your brow
 Every spend goes through `boost_propose` and the boost card. You can't approve a spend: only the
 person's tap on the card's **Approve and run** does, and it runs exactly what the card shows.
 
+A boost either tests something or doesn't. A test belongs to an experiment, designed as the content
+skill's step 1 designs one: a hypothesis with its evidence, one variable changed boldly, the primary
+metric (the result of the offer's goal per dollar for a direct piece), the win bar and the read
+date, saved with `experiment_save`. Call `experiments_list` first, so an old test isn't run again
+for no reason. A plain boost, with no experiment, is allowed: say that it tests nothing, and the card
+labels it so.
+
 1. Ask about special ad categories when the post is about housing, employment, credit, financial
    products, social issues, elections or politics: they are declared on every such ad and limit its
    targeting.
 2. Ask the person for the budget (a day or in all), the end date and the countries, and the ages if
-   they want fewer than 18 to 65 and over. Suggest nothing they haven't named. A daily budget needs
-   more than a day to run.
-3. If `check_setup` shows no spend limit on the ad account, suggest one and give the amount the
+   they want fewer than 18 to 65 and over. Suggest no figure they haven't named. A daily budget needs
+   more than a day to run. A test runs at least 7 days, and changing its budget, audience or creative
+   while it runs restarts Meta's learning, so set the end date on or after the read date.
+3. **What the budget can show.** For a test, work out with code what the budget the person named
+   buys: its results are the budget divided by the cost per result, taken from the brand's earlier
+   boosts (`boost_results`) or the person's own estimate, never invented. To see a 2 times difference
+   between variants takes about 25 to 50 results each; a 1.5 times difference, about 80 to 120 each
+   (the content skill's `references/experiments-and-timing.md`). Say whether this budget can answer
+   the question. If it can't, say so plainly: it is a directional read that chooses a direction, a
+   win is a lean, and a finding would take about the results needed times the cost per result. Then
+   offer a bolder change or a lean, and let the person choose; the budget stays theirs.
+4. **The experiment brief.** Before you propose a test boost, show the brief in about six plain
+   lines, even if the person asks nothing, as the content skill's step 1 sets it out: what we're
+   testing and why, how it works (including what it costs), what you'll know at the end (the metric
+   and the win bar), the tiebreakers when results are too few (hook rate, then completion rate, then
+   link taps per dollar), how sure it will be, and what you'll have to show for it.
+5. If `check_setup` shows no spend limit on the ad account, suggest one and give the amount the
    person names as `spend_limit`. Give `spend_limit` too when they want the account's limit changed.
-4. Call `boost_propose` with the post's Instagram link and, where the post is a saved piece, its
-   `piece`. It reads the setup and the post again, and refuses with the reason when a piece is
+6. Call `boost_propose` with the post's Instagram link, its `piece` where the post is a saved piece,
+   and the `experiment` it tests; a piece planned for an experiment carries it already. It reads the setup and the post again, and refuses with the reason when a piece is
    missing, the post can't be boosted (copyrighted music, filters and IGTV can't be), or there is no
    spend limit. Fix what it names and propose again.
-5. The card shows the post, budget, the most it can spend, dates, audience and spend limit. Tell the
+7. The card shows the post, budget, the most it can spend, dates, audience, spend limit, and the
+   experiment's hypothesis, metric, win bar and read date, or that it is a plain boost. Tell the
    person to check them and tap **Approve and run**. A proposal lasts an hour; anything changed needs
    a new proposal.
-6. On approval, CMOKit sets the spend limit where it changes and runs the boost on Meta, which
+8. On approval, CMOKit sets the spend limit where it changes and runs the boost on Meta, which
    reviews the ad before it delivers. If Meta refuses partway, the card says why and nothing spends.
 
 **Partnership ads** run a creator's post as an ad, or the brand's post with a creator: the post's
@@ -121,7 +143,10 @@ pays.
 
 Call `boost_results` (with `piece` for one piece's boosts) to read each running boost's spend, reach,
 impressions and clicks again from Meta. They are kept with the piece, so `results_read` shows them
-under `paid` beside the piece's organic results, for the content skill's weekly review.
+under `paid` beside the piece's organic results, for the content skill's weekly review, which
+analyzes a test on its read date and not before. Never compare a boost's numbers with organic pieces
+as like for like, and never say a creative works for a segment from its age or gender breakdowns:
+Meta picks each creative's audience.
 
 ## When something isn't working
 
