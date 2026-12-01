@@ -144,7 +144,10 @@ export interface BoostNumbers {
   spend: number;
   impressions: number;
   reach: number;
+  /** Every click on the ad, likes and taps on the profile included. */
   clicks: number;
+  /** Clicks on the ad's link, the result a boost for visits is judged by. */
+  link_clicks: number;
 }
 
 /** What the brand shared with CMOKit for ads, as Meta reports it now. */
@@ -298,12 +301,12 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
     },
     async results(token: string, ad: string) {
       const status = await graph(`/${ad}`, { fields: 'effective_status', access_token: token });
-      const insights = await graph(`/${ad}/insights`, { fields: 'spend,impressions,reach,clicks', date_preset: 'maximum', access_token: token });
+      const insights = await graph(`/${ad}/insights`, { fields: 'spend,impressions,reach,clicks,inline_link_clicks', date_preset: 'maximum', access_token: token });
       const row = ((insights.data ?? []) as Record<string, any>[])[0] ?? {};
       const count = (value: unknown) => Number(value ?? 0) || 0;
       return {
         delivery: String(status.effective_status ?? 'UNKNOWN'),
-        spend: count(row.spend), impressions: count(row.impressions), reach: count(row.reach), clicks: count(row.clicks),
+        spend: count(row.spend), impressions: count(row.impressions), reach: count(row.reach), clicks: count(row.clicks), link_clicks: count(row.inline_link_clicks),
       };
     },
     async change(token: string, made: { campaign: string; ad_set: string }, change: MetaBoostChange) {

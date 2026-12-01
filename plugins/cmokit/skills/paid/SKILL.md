@@ -159,7 +159,8 @@ pays.
 ## 5. Results
 
 Call `boost_results` (with `piece` for one piece's boosts) to read each running boost's spend, reach,
-impressions and clicks again from Meta. They are kept with the piece, so `results_read` shows them
+impressions, clicks and link clicks again from Meta. Judge a boost for visits by its link clicks and
+cost per link click, never by all clicks, which count likes and taps on the profile too. They are kept with the piece, so `results_read` shows them
 under `paid` beside the piece's organic results, for the content skill's weekly review, which
 analyzes a test on its read date and not before. Never compare a boost's numbers with organic pieces
 as like for like, and never say a creative works for a segment from its age or gender breakdowns:

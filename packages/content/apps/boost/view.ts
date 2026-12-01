@@ -28,7 +28,7 @@ export interface Boost {
   expires_at: string;
   approved_at?: string;
   failure?: string;
-  results?: { delivery: string; spend: number; impressions: number; reach: number; clicks: number; read_at: string };
+  results?: { delivery: string; spend: number; impressions: number; reach: number; clicks: number; link_clicks?: number; read_at: string };
   /** A change that can raise spend, waiting for the person's approval. */
   change?: { restart?: true; budget?: number; end?: string; most: number; expires_at: string };
 }
@@ -110,6 +110,12 @@ export function numbers(boost: Boost): { label: string; value: string }[] {
     { label: 'Spent', value: money(r.spend, boost.ad_account.currency) },
     { label: 'Reach', value: r.reach.toLocaleString('en') },
     { label: 'Impressions', value: r.impressions.toLocaleString('en') },
-    { label: 'Clicks', value: r.clicks.toLocaleString('en') },
+    // A boost for visits is judged by clicks on its link; all clicks include likes and taps on the profile.
+    ...(boost.goal === 'visits'
+      ? [
+          { label: 'Link clicks', value: (r.link_clicks ?? 0).toLocaleString('en') },
+          { label: 'Per link click', value: r.link_clicks ? money(r.spend / r.link_clicks, boost.ad_account.currency) : 'None yet' },
+        ]
+      : [{ label: 'Clicks', value: r.clicks.toLocaleString('en') }]),
   ];
 }

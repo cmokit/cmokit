@@ -192,7 +192,7 @@ export const TOOLS: Tool[] = [
     name: 'boost_results',
     title: 'Read boost results',
     description: 'The brand\'s boosts, newest first, or one piece\'s, each with its proposal and, once running, its '
-      + 'delivery, spend, reach, impressions and clicks read again from its ad platform. The results are kept with the piece, '
+      + 'delivery, spend, reach, impressions, clicks and link clicks read again from its ad platform; a boost for visits is judged by its link clicks. The results are kept with the piece, '
       + 'so results_read shows them beside its organic numbers. Where Claude shows cards, the person sees them on the boost card.',
     inputSchema: object({ piece: string('Only this piece\'s boosts.') }),
     annotations: { ...readOnly('Read boost results'), openWorldHint: true },

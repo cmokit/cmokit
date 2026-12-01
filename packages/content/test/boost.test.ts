@@ -36,7 +36,7 @@ async function setup(meta: { assets?: MetaAssets; eligible?: boolean; refuse?: '
     },
     async results(token, ad) {
       asked.results.push(`${token} ${ad}`);
-      return { delivery: 'ACTIVE', spend: 4.2, impressions: 900, reach: 700, clicks: 12 };
+      return { delivery: 'ACTIVE', spend: 4.2, impressions: 900, reach: 700, clicks: 12, link_clicks: 3 };
     },
     async change(token, made, change) {
       assert.equal(token, 'system-token');
@@ -137,7 +137,7 @@ test('results are read again from Meta for each running boost and kept with it',
   assert.equal(boosts.length, 2);
   assert.deepEqual(asked.results, ['system-token ad-1'], 'only the running one is read');
   const running = boosts.find((b) => b.id === boost.id)!;
-  assert.deepEqual(running.results, { delivery: 'ACTIVE', spend: 4.2, impressions: 900, reach: 700, clicks: 12, read_at: new Date(T0).toISOString() });
+  assert.deepEqual(running.results, { delivery: 'ACTIVE', spend: 4.2, impressions: 900, reach: 700, clicks: 12, link_clicks: 3, read_at: new Date(T0).toISOString() });
   assert.deepEqual(running.made, { campaign: 'c-1', ad_set: 's-1', creative: 'cr-1', ad: 'ad-1' });
   assert.deepEqual(numbers(running), [
     { label: 'Spent', value: '$4.20' }, { label: 'Reach', value: '700' }, { label: 'Impressions', value: '900' }, { label: 'Clicks', value: '12' },
@@ -168,7 +168,7 @@ test('the Graph client boosts a post with a paused campaign it starts last, and 
     calls.push({ method: init?.method ?? 'GET', path, params });
     if (path === '/m-1') return Response.json({ boost_eligibility_info: { eligible_to_boost: false, boost_ineligible_reason: 'copyrighted music' } });
     if (path === '/ad-1') return Response.json({ effective_status: 'IN_PROCESS' });
-    if (path === '/ad-1/insights') return Response.json({ data: [{ spend: '4.20', impressions: '900', reach: '700', clicks: '12' }] });
+    if (path === '/ad-1/insights') return Response.json({ data: [{ spend: '4.20', impressions: '900', reach: '700', clicks: '12', inline_link_clicks: '3' }] });
     return Response.json(ids[path] ? { id: ids[path] } : { success: true });
   };
   const ads = metaAdsApp({ appId: 'app', appSecret: 'shh', configId: 'ads', redirectUri: 'https://app.example/cb', fetch: fetch as typeof globalThis.fetch });
@@ -198,7 +198,8 @@ test('the Graph client boosts a post with a paused campaign it starts last, and 
   assert.deepEqual(made, [{ campaign: 'c-1' }, { ad_set: 's-1' }, { creative: 'cr-1' }, { ad: 'ad-1' }]);
   assert.ok(calls.every((c) => c.params.access_token === 't'));
 
-  assert.deepEqual(await ads.results('t', 'ad-1'), { delivery: 'IN_PROCESS', spend: 4.2, impressions: 900, reach: 700, clicks: 12 });
+  assert.deepEqual(await ads.results('t', 'ad-1'), { delivery: 'IN_PROCESS', spend: 4.2, impressions: 900, reach: 700, clicks: 12, link_clicks: 3 });
+  assert.equal(calls.find((c) => c.path === '/ad-1/insights')!.params.fields, 'spend,impressions,reach,clicks,inline_link_clicks');
 });
 
 test('a boost for an experiment shows its hypothesis, metric, win bar and read date, and a closed or undesigned one is refused', async () => {
@@ -243,6 +244,10 @@ test('a boost for visits sends people to the piece\'s tracked link for Instagram
   assert.deepEqual(terms(boost)[0], { label: 'Goal', value: 'Visits to table.example' });
   await customer.boostApprove('ada', boost.id);
   assert.equal(asked.plans[0]!.link, link, 'the plan carries the link, so Meta runs it for link clicks');
+  const read = (await customer.boostResults()).boosts[0]!;
+  assert.deepEqual(numbers(read).slice(3), [
+    { label: 'Link clicks', value: '3' }, { label: 'Per link click', value: '$1.40' },
+  ], 'judged by clicks on its link, not all 12 clicks');
 
   await assert.rejects(customer.boostPropose('ada', { ...INPUT, goal: 'visits' }), /Give the piece it promotes/);
   const tiktok = await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', audience: 'primary', destination: 'https://table.example/', platforms: ['tiktok'] } as never);
