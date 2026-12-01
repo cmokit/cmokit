@@ -27,6 +27,7 @@ import { fontResponse, type Fonts } from '@cmokit/issuer/look';
 import { Customer as CustomerLogic, Refusal } from './customer.ts';
 import { createContentServer, type AccountOptions, type Apps, type Billing, type CustomerPages, type Portal, type Tokens } from './index.ts';
 import { instagramApp, type InstagramApp } from './instagram.ts';
+import { metaAdsApp, type MetaAdsApp } from './meta.ts';
 import { luma } from './luma.ts';
 import type { Sql } from './sql.ts';
 import type { CustomerCalls } from './tools.ts';
@@ -133,8 +134,14 @@ export function instagramFor(env: ContentEnv): InstagramApp | undefined {
   const appSecret = env.INSTAGRAM_APP_SECRET?.trim();
   const configId = env.INSTAGRAM_CONFIG_ID?.trim();
   if (!appId || !appSecret || !configId || !env.APP_URL) return undefined;
-  const adsConfigId = env.META_ADS_CONFIG_ID?.trim();
-  return instagramApp({ appId, appSecret, configId, redirectUri: `${new URL(env.APP_URL).origin}/instagram/callback`, ...(adsConfigId ? { adsConfigId } : {}) });
+  return instagramApp({ appId, appSecret, configId, redirectUri: `${new URL(env.APP_URL).origin}/instagram/callback` });
+}
+
+/** The Meta app's ads configuration, coming back to the Instagram app's callback, when it and that app are set. */
+export function metaAdsFor(env: ContentEnv): MetaAdsApp | undefined {
+  const configId = env.META_ADS_CONFIG_ID?.trim();
+  if (!configId || !instagramFor(env)) return undefined;
+  return metaAdsApp({ appId: env.INSTAGRAM_APP_ID!.trim(), appSecret: env.INSTAGRAM_APP_SECRET!.trim(), configId, redirectUri: `${new URL(env.APP_URL!).origin}/instagram/callback` });
 }
 
 /** The addresses in ACTIVATED_EMAILS, in lower case. */
@@ -230,7 +237,8 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
     constructor(ctx: DurableObjectState, env: ContentEnv) {
       const sql: Sql = { all: (query, ...params) => ctx.storage.sql.exec(query, ...params).toArray() };
       const instagram = instagramFor(env);
-      this.#logic = new CustomerLogic(sql, { vault: aesGcmVault(env.CREDENTIAL_KEY), events: luma(), ...(instagram ? { instagram } : {}) });
+      const meta = metaAdsFor(env);
+      this.#logic = new CustomerLogic(sql, { vault: aesGcmVault(env.CREDENTIAL_KEY), events: luma(), ...(instagram ? { instagram } : {}), ...(meta ? { meta } : {}) });
     }
 
     async fetch(request: Request): Promise<Response> {
@@ -370,6 +378,7 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
         account: accountWith(env),
         join: { allow: env.JOINS ? async (key) => (await env.JOINS!.limit({ key })).success : undefined },
         instagram: instagramFor(env),
+        meta: metaAdsFor(env),
         apps: options.apps,
         ...(options.portal ? { portal: options.portal } : {}),
       });

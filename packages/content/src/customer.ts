@@ -6,7 +6,8 @@
 // interface, so it runs on the Durable Object's storage and on Node's SQLite alike.
 
 import type { EventSummary, Events, Tally } from './events.ts';
-import { InstagramError, type AdAccount, type BoostNumbers, type InstagramApp, type InstagramAudio, type MetaAdAccount, type MetaAssets, type MetaPage } from './instagram.ts';
+import type { InstagramApp, InstagramAudio } from './instagram.ts';
+import { MetaError, type AdAccount, type BoostNumbers, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaPage } from './meta.ts';
 import { PLATFORMS, destinationProblem, trackedLink, type Platform } from './links.ts';
 import type { Row, Sql } from './sql.ts';
 import { recordVisits, sourceKey, type VisitStore } from './visits.ts';
@@ -197,6 +198,8 @@ export interface CustomerDeps {
   events: Events;
   /** The Instagram app, when one is set up (ADR-0045). */
   instagram?: InstagramApp;
+  /** The Meta app's ads configuration, when one is set up (ADR-0054). */
+  meta?: MetaAdsApp;
   /** Where visit counts are kept; the brand's own records when absent (ADR-0050). */
   visits?: VisitStore;
   now?(): number;
@@ -322,12 +325,18 @@ const ADVERTISE = ['ADVERTISE', 'MANAGE'];
 /** The special ad categories Meta asks to be declared on every ad about one of them (PAID-05). */
 /** What Instagram's Audio API lists: music, or the original sounds of other Reels. */
 export const AUDIO_TYPES = ['music', 'original_sound'] as const;
+/** The ad platforms a brand promotes its posts on (PAID-01); LinkedIn joins Meta later. */
+export const PAID_PLATFORMS = ['meta'] as const;
+export type PaidPlatform = (typeof PAID_PLATFORMS)[number];
+
 export const SPECIAL_AD_CATEGORIES = ['HOUSING', 'EMPLOYMENT', 'FINANCIAL_PRODUCTS_SERVICES', 'ISSUES_ELECTIONS_POLITICS'] as const;
 /** How long a proposed boost waits for the person's approval before it must be proposed again. */
 const PROPOSAL_MS = 60 * 60_000;
 
 /** What the person asks to boost: the post, the budget, the dates, the audience and the spend limit. */
 export interface BoostInput {
+  /** The ad platform it runs on, one of PAID_PLATFORMS. */
+  platform: string;
   /** The post's Instagram link, or its media ID. */
   post: string;
   /** The piece it promotes, so its results are read with the piece's (PAID-06). */
@@ -362,6 +371,8 @@ export interface BoostTest {
 /** A boost of one of the brand's Instagram posts, from its proposal to its results (ADR-0054). */
 export interface Boost {
   id: string;
+  /** The ad platform it runs on. */
+  platform: PaidPlatform;
   /** proposed waits for the person's approval on the boost card; running was approved and made at Meta. */
   status: 'proposed' | 'running' | 'expired' | 'failed';
   piece: string | null;
@@ -384,8 +395,8 @@ export interface Boost {
   expires_at: string;
   approved_by?: string;
   approved_at?: string;
-  /** What CMOKit made at Meta, each by its ID. */
-  meta?: { campaign?: string; ad_set?: string; creative?: string; ad?: string };
+  /** What CMOKit made on the platform, each by its ID. */
+  made?: { campaign?: string; ad_set?: string; creative?: string; ad?: string };
   failure?: string;
   results?: BoostNumbers & { read_at: string };
 }
@@ -426,6 +437,12 @@ export class Customer {
       } catch {
         // Already added.
       }
+    }
+    // Boosts kept before each named its platform all ran on Meta, with what they made kept as `meta`.
+    for (const row of sql.all('SELECT id, record FROM boosts')) {
+      const { meta, ...boost } = JSON.parse(row.record as string) as Boost & { meta?: Boost['made'] };
+      if (boost.platform) continue;
+      sql.all('UPDATE boosts SET record = ? WHERE id = ?', JSON.stringify({ ...boost, platform: 'meta', ...(meta ? { made: meta } : {}) }), row.id);
     }
   }
 
@@ -1238,9 +1255,10 @@ export class Customer {
    * or not, with the browser guide that fixes it (PAID-04). It changes nothing, here or at Meta, and it
    * keeps nothing: Meta's answer is the state. `link` is where the brand connects Meta ads.
    */
-  async setupCheck(link?: string): Promise<{ platform: 'meta'; checked_at: string; pieces: SetupPiece[] }> {
+  async setupCheck(platform: string, link?: string): Promise<{ platform: PaidPlatform; checked_at: string; pieces: SetupPiece[] }> {
+    const checked = oneOf(platform, PAID_PLATFORMS, 'platform');
     const { pieces } = await this.#paidSetup(link);
-    return { platform: 'meta', checked_at: iso(this.#now()), pieces };
+    return { platform: checked, checked_at: iso(this.#now()), pieces };
   }
 
   /**
@@ -1248,7 +1266,7 @@ export class Customer {
    * account, and the Page with the brand's Instagram account.
    */
   async #paidSetup(link?: string): Promise<{ pieces: SetupPiece[]; ready?: { token: string; account: MetaAdAccount; page: MetaPage & { instagram: { id: string; username: string } } } }> {
-    const ads = this.#deps.instagram?.ads;
+    const ads = this.#deps.meta;
     if (!ads) throw new Refusal('This server does not offer Meta ads.');
     const done = (pieces: SetupPiece[]) => ({ pieces });
     const row = this.#sql.all('SELECT identifier, sealed FROM connections WHERE vendor = ?', META)[0];
@@ -1260,10 +1278,10 @@ export class Customer {
     try {
       assets = await ads.assets(token, row.identifier as string);
     } catch (error) {
-      if (error instanceof InstagramError && TOKEN_ERRORS.has(error.code ?? -1)) {
+      if (error instanceof MetaError && TOKEN_ERRORS.has(error.code ?? -1)) {
         return done([connection(`Meta refused CMOKit's access: ${error.message} Connect Meta ads again.`)]);
       }
-      if (error instanceof InstagramError) throw new Refusal(`Meta could not be read: ${error.message}`);
+      if (error instanceof MetaError) throw new Refusal(`Meta could not be read: ${error.message}`);
       throw error;
     }
 
@@ -1331,6 +1349,7 @@ export class Customer {
    */
   async boostPropose(person: string, input: BoostInput, link?: string): Promise<{ boost: Boost }> {
     const now = this.#now();
+    const platform = oneOf(input.platform, PAID_PLATFORMS, 'platform');
     const budget = Number(input.budget);
     if (!(budget > 0)) throw new Refusal('Give the budget as an amount above zero, in the ad account\'s currency.');
     const per = oneOf(input.per, ['day', 'total'] as const, 'per');
@@ -1359,11 +1378,11 @@ export class Customer {
     const missing = pieces.find((p) => !p.ready && p.piece !== 'spend limit');
     if (missing || !ready) {
       const first = missing ?? pieces.find((p) => !p.ready)!;
-      throw new Refusal(`Not ready to boost: ${first.piece}: ${first.detail}${first.guide ? ` The paid skill's guide ${first.guide} fixes it.` : ''} Run check_setup after fixing it.`);
+      throw new Refusal(`Not ready to boost: ${first.piece}: ${first.detail}${first.guide ? ` The paid skill's guide ${first.guide} fixes it.` : ''} Run setup_check after fixing it.`);
     }
     const { token, account } = ready;
     const post = await this.#post(input.post || piece?.posts.find((p) => p.platform === 'instagram' && p.url)?.url || '');
-    const can = await this.#deps.instagram!.ads!.boostable(token, post.id).catch(meta);
+    const can = await this.#deps.meta!.boostable(token, post.id).catch(meta);
     if (!can.eligible) throw new Refusal(`Meta can't boost that post: ${can.reasons.join('; ') || 'it gave no reason'}.`);
 
     const currency = account.currency;
@@ -1376,6 +1395,7 @@ export class Customer {
 
     const boost: Boost = {
       id: `b${randomToken().replace(/[^a-z0-9]/g, '').slice(0, 9)}`,
+      platform,
       status: 'proposed',
       piece: piece?.id ?? null,
       experiment: experiment?.design ? {
@@ -1415,13 +1435,13 @@ export class Customer {
     const { pieces, ready } = await this.#paidSetup();
     const missing = pieces.find((p) => !p.ready && p.piece !== 'spend limit');
     if (missing || !ready || ready.account.id !== boost.ad_account.id) {
-      throw new Refusal(`The setup changed since the boost was proposed${missing ? `: ${missing.piece}: ${missing.detail}` : ''}. Run check_setup, then propose it again.`);
+      throw new Refusal(`The setup changed since the boost was proposed${missing ? `: ${missing.piece}: ${missing.detail}` : ''}. Run setup_check, then propose it again.`);
     }
-    const ads = this.#deps.instagram!.ads!;
+    const ads = this.#deps.meta!;
     const { token, account, page } = ready;
     boost.approved_by = person;
     boost.approved_at = iso(this.#now());
-    boost.meta = {};
+    boost.made = {};
     try {
       // Meta reads the limit in the currency's smallest unit and takes it written in the currency itself.
       const limit = minor(boost.spend_limit.amount, boost.ad_account.currency);
@@ -1431,12 +1451,12 @@ export class Customer {
         name: `CMOKit boost ${boost.id}${boost.piece ? ` (${boost.piece})` : ''}`,
         budget: minor(boost.budget.amount, boost.ad_account.currency), per: boost.budget.per,
         start: boost.start, end: boost.end, audience: boost.audience, special_ad_categories: boost.special_ad_categories,
-      }, (made) => { Object.assign(boost.meta!, made); });
+      }, (made) => { Object.assign(boost.made!, made); });
       boost.status = 'running';
     } catch (error) {
-      if (!(error instanceof InstagramError)) throw error;
+      if (!(error instanceof MetaError)) throw error;
       boost.status = 'failed';
-      boost.failure = `Meta refused: ${error.message}${boost.meta.campaign ? ' The campaign it made is paused, so it spends nothing.' : ''}`;
+      boost.failure = `Meta refused: ${error.message}${boost.made.campaign ? ' The campaign it made is paused, so it spends nothing.' : ''}`;
     }
     this.#boostSave(boost);
     return { boost };
@@ -1449,14 +1469,14 @@ export class Customer {
   async boostResults(filter: { piece?: string } = {}): Promise<{ boosts: Boost[] }> {
     const boosts = this.#sql.all('SELECT record FROM boosts ORDER BY at DESC').map((r) => JSON.parse(r.record as string) as Boost)
       .filter((b) => !filter.piece || b.piece === filter.piece);
-    const running = boosts.filter((b) => b.status === 'running' && b.meta?.ad);
+    const running = boosts.filter((b) => b.status === 'running' && b.made?.ad);
     if (running.length) {
-      const ads = this.#deps.instagram?.ads;
+      const ads = this.#deps.meta;
       const row = this.#sql.all('SELECT sealed FROM connections WHERE vendor = ?', META)[0];
       if (!ads || !row) throw new Refusal('Connect Meta ads again to read the boosts\' results.');
       const token = await this.#deps.vault.open(row.sealed as string);
       for (const boost of running) {
-        boost.results = { ...(await ads.results(token, boost.meta!.ad!).catch(meta)), read_at: iso(this.#now()) };
+        boost.results = { ...(await ads.results(token, boost.made!.ad!).catch(meta)), read_at: iso(this.#now()) };
         this.#boostSave(boost);
       }
     }
@@ -1526,7 +1546,7 @@ export class Customer {
     if (!instagram || !row) throw new Refusal('Connect the brand\'s Instagram account first.');
     const token = await this.#deps.vault.open(row.sealed as string);
     const { reels, comments } = await instagram.reelComments(token, row.identifier as string).catch((error) => {
-      if (error instanceof InstagramError) throw new Refusal(`Instagram could not be read: ${error.message}`);
+      if (error instanceof MetaError) throw new Refusal(`Instagram could not be read: ${error.message}`);
       throw error;
     });
 
@@ -1769,7 +1789,7 @@ function iso(at: number): string {
 /** Minor units to the currency's main unit, by the number of decimals the currency has. */
 /** A Meta refusal, as the person's to hear. */
 function meta(error: unknown): never {
-  if (error instanceof InstagramError) throw new Refusal(`Meta refused: ${error.message}`);
+  if (error instanceof MetaError) throw new Refusal(`Meta refused: ${error.message}`);
   throw error;
 }
 

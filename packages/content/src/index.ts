@@ -18,15 +18,17 @@
 
 import { handleAccount, isAccountPath, type AccountOptions } from './account.ts';
 import { Refusal, type InstagramAccount, type InstagramStart, type MetaAds, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
-import type { AdAccount, InstagramApp } from './instagram.ts';
+import type { InstagramApp } from './instagram.ts';
+import type { AdAccount, MetaAdsApp } from './meta.ts';
 import { handleJoin, type JoinOptions } from './join.ts';
 import { acceptedPage, donePage, gonePage, keyPage, subscriptionPage, termsPage, type Portal } from './pages.ts';
 import { INSTRUCTIONS, TOOLS, type Context, type CustomerCalls, type Tool } from './tools.ts';
 
 export type { AccountOptions } from './account.ts';
 export type { AccountTab, AccountView, Portal } from './pages.ts';
-export { Customer, Refusal, SECTIONS, SPECIAL_AD_CATEGORIES, type Boost, type BoostInput, type BrandContext, type CustomerDeps, type Offer, type Piece, type InstagramAccount, type InstagramStart, type MetaAds, type SetupPiece, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
-export { AD_ACCOUNT_STATUS, instagramApp, InstagramError, type AdAccount, type BoostNumbers, type BoostPlan, type InstagramPost, type MetaAdAccount, type MetaAssets, type MetaPage, type InstagramApp, type InstagramAudio, type InstagramOptions, type ReelComment } from './instagram.ts';
+export { Customer, PAID_PLATFORMS, Refusal, SECTIONS, SPECIAL_AD_CATEGORIES, type Boost, type BoostInput, type BrandContext, type CustomerDeps, type Offer, type Piece, type InstagramAccount, type InstagramStart, type MetaAds, type PaidPlatform, type SetupPiece, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
+export { instagramApp, type InstagramPost, type InstagramApp, type InstagramAudio, type InstagramOptions, type ReelComment } from './instagram.ts';
+export { AD_ACCOUNT_STATUS, metaAdsApp, MetaError, type AdAccount, type BoostNumbers, type MetaBoostPlan, type MetaAdAccount, type MetaAdsApp, type MetaAdsOptions, type MetaAppOptions, type MetaAssets, type MetaPage } from './meta.ts';
 export { joinSnippet, type JoinOptions } from './join.ts';
 export { tally, type EventSummary, type Events, type GuestFacts, type Tally } from './events.ts';
 export { PLATFORMS, trackedLink, type Platform } from './links.ts';
@@ -132,6 +134,11 @@ export interface ContentServerOptions {
    * account page.
    */
   instagram?: InstagramApp;
+  /**
+   * The Meta app's ads configuration, which comes back to the same /instagram/callback; absent, no brand
+   * connects Meta ads for paid promotion (ADR-0054). It needs the Instagram app.
+   */
+  meta?: MetaAdsApp;
   /** The built cards Claude shows beside tools' results; absent, tools answer in text alone (ADR-0049). */
   apps?: Apps;
   /** The built account page, in React (ADR-0051); absent, the account origin serves no page. */
@@ -187,8 +194,9 @@ export function createContentServer(options: ContentServerOptions) {
 
     const { account } = options;
     const instagram = account ? options.instagram : undefined;
+    const meta = instagram ? options.meta : undefined;
     if (instagram && url.origin === account!.origin && url.pathname === INSTAGRAM_CALLBACK && request.method === 'GET') {
-      return instagramCallback(url, instagram, options.customer, account!.origin);
+      return instagramCallback(url, instagram, meta, options.customer, account!.origin);
     }
     if (account && url.origin === account.origin && isAccountPath(url.pathname)) {
       try {
@@ -197,6 +205,7 @@ export function createContentServer(options: ContentServerOptions) {
           customer: options.customer,
           ...(options.portal ? { portal: options.portal } : {}),
           ...(instagram ? { instagram: { app: instagram, state: instagramState } } : {}),
+          ...(meta ? { meta } : {}),
           served: async (checked) => {
             const slug = await served(checked);
             if (slug !== undefined && !ONE_SLUG.test(slug)) throw new Ambiguous();
@@ -280,7 +289,7 @@ export function createContentServer(options: ContentServerOptions) {
       } : undefined;
       // Instagram and the ad accounts are connected on the account page, where the Meta app's redirect
       // goes (ADR-0045, ADR-0054).
-      const connect = instagram ? { instagram: `${account!.origin}/waitlist`, ...(instagram.ads ? { meta: `${account!.origin}/` } : {}) } : {};
+      const connect = instagram ? { instagram: `${account!.origin}/waitlist`, ...(meta ? { meta: `${account!.origin}/` } : {}) } : {};
       const answer = await respond(message, { person: checked.person, base, customer, ...connect }, manage, unaccepted, options.apps);
       return Response.json(answer);
     }
@@ -427,14 +436,14 @@ async function respond(
  * Where Meta sends a brand's user back after they connected the brand's Instagram. Either way they go
  * back to the account page, which says whether it worked.
  */
-async function instagramCallback(url: URL, instagram: InstagramApp, customerOf: ContentServerOptions['customer'], origin: string): Promise<Response> {
+async function instagramCallback(url: URL, instagram: InstagramApp, meta: MetaAdsApp | undefined, customerOf: ContentServerOptions['customer'], origin: string): Promise<Response> {
   const state = url.searchParams.get('state')?.match(INSTAGRAM_STATE);
   if (!state) return gonePage();
   const customer = customerOf(state[1]);
   const start = await customer.instagramTake(state[2]);
   if (!start) return gonePage();
   // Instagram is connected from the waitlist tab, and the ad accounts from the home tab.
-  const ads = start.kind === 'ads' ? instagram.ads : undefined;
+  const ads = start.kind === 'ads' ? meta : undefined;
   const page = ads ? '/?meta' : '/waitlist?instagram';
   const back = (outcome: string) => new Response(null, { status: 303, headers: { location: `${origin}${page}=${outcome}` } });
   const code = url.searchParams.get('code');
@@ -448,7 +457,7 @@ async function instagramCallback(url: URL, instagram: InstagramApp, customerOf: 
       await customer.instagramSave(start.person, connected.id, connected.username, connected.token);
     }
   } catch (error) {
-    if ((error as Error).name === 'InstagramError') return back('failed');
+    if ((error as Error).name === 'MetaError') return back('failed');
     throw error;
   }
   return back('connected');

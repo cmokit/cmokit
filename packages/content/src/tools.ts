@@ -5,7 +5,7 @@
 
 import {
   AUDIENCES, AUDIO_TYPES, CERTAINTIES, DECISIONS, EXPERIMENT_STEPS, FORMATS, GOAL_RESULTS, KINDS, NUMBERS, RESULT_LABELS, PATTERNS, REJECTIONS, Refusal, SECTIONS,
-  SIGNALS, SPECIAL_AD_CATEGORIES, VEHICLES, type BoostInput, type Customer, type ExperimentInput,
+  PAID_PLATFORMS, SIGNALS, SPECIAL_AD_CATEGORIES, VEHICLES, type BoostInput, type Customer, type ExperimentInput,
 } from './customer.ts';
 import { PLATFORMS } from './links.ts';
 
@@ -107,30 +107,31 @@ export const TOOLS: Tool[] = [
     },
   },
   {
-    name: 'check_setup',
+    name: 'setup_check',
     title: 'Check the paid setup',
-    description: 'Reads the brand\'s Meta setup for paid promotion again and gives each piece in the paid skill\'s '
-      + 'setup chain as ready or not: Meta ads connected, the business portfolio, a Facebook Page, the Instagram '
+    description: 'Reads the brand\'s setup for paid promotion on one ad platform again and gives each piece in the paid '
+      + 'skill\'s setup chain as ready or not. On Meta: Meta ads connected, the business portfolio, a Facebook Page, the Instagram '
       + 'account linked to it, an active ad account, that ad account able to run ads as that Instagram account, a '
       + 'payment method and a spend limit. Each piece that is not ready says what Meta shows and names the paid '
       + 'skill\'s browser guide that fixes it, such as MG-4. Run it before every spend and whenever the person says '
       + 'something is not working, fix the first piece that is not ready, and run it again. It changes nothing.',
-    inputSchema: object({}),
+    inputSchema: object({ platform: choice(PAID_PLATFORMS, 'The ad platform: meta for Instagram and Facebook.') }, ['platform']),
     annotations: { ...readOnly('Check the paid setup'), openWorldHint: true },
-    call: (_args, { customer, meta }) => customer.setupCheck(meta),
+    call: (args, { customer, meta }) => customer.setupCheck(String(args.platform ?? ''), meta),
   },
   {
     name: 'boost_propose',
     title: 'Propose a boost',
-    description: 'Proposes running one of the brand\'s Instagram posts as an ad on Instagram, in the brand\'s own Meta ad '
-      + 'account: the post, the budget, the dates, the audience and the ad account\'s spend limit. It checks the setup '
-      + 'and that Meta can boost the post, and changes nothing at Meta. Where Claude shows cards, the person sees the '
-      + 'proposal on the boost card, with the most it can spend, and only their tap on Approve there runs it; otherwise '
-      + 'it cannot run. Ask the person for each value first, and propose again whenever one changes. Before the brand\'s '
+    description: 'Proposes running one of the brand\'s posts as an ad on one ad platform, in the brand\'s own ad account '
+      + 'there; on Meta, an Instagram post run on Instagram. It gives the post, the budget, the dates, the audience '
+      + 'and the ad account\'s spend limit. It checks the setup and that the platform can boost the post, and changes '
+      + 'nothing there. Where Claude shows cards, the person sees the proposal on the boost card, with the most it can '
+      + 'spend, and only their tap on Approve there runs it; otherwise it cannot run. Ask the person for each value first, and propose again whenever one changes. Before the brand\'s '
       + 'first boost, suggest a spend limit and give the one the person names. Ask whether the post is about housing, '
       + 'employment, credit or financial products, or social issues, elections or politics, and declare it. The card shows the '
       + 'experiment it tests, with its hypothesis, metric, win bar and read date, or labels it a plain boost.',
     inputSchema: object({
+      platform: choice(PAID_PLATFORMS, 'The ad platform: meta for Instagram and Facebook.'),
       post: string('The post\'s Instagram link, as Instagram shows it, or its media ID.'),
       piece: string('The piece it promotes, so its results are read with the piece\'s.'),
       experiment: string('The designed experiment it is a test for, such as EXP-002; the piece\'s experiment when absent. Leave out only for a plain boost that tests nothing, which the card labels as such.'),
@@ -143,7 +144,7 @@ export const TOOLS: Tool[] = [
       age_max: { type: 'integer', minimum: 18, maximum: 65, description: '65, meaning 65 and over, when absent.' },
       special_ad_categories: { type: 'array', items: { type: 'string', enum: [...SPECIAL_AD_CATEGORIES] }, description: 'Each that the post is about; empty for none.' },
       spend_limit: { type: 'number', exclusiveMinimum: 0, description: 'The ad account\'s spend limit to set, in its currency. Needed when it has none; its current limit when absent.' },
-    }, ['post', 'budget', 'per', 'end', 'countries']),
+    }, ['platform', 'post', 'budget', 'per', 'end', 'countries']),
     annotations: { title: 'Propose a boost', readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     card: 'boost',
     call: (args, { customer, person, meta }) => customer.boostPropose(person, args as BoostInput, meta),
@@ -151,7 +152,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'boost_approve',
     title: 'Approve a boost',
-    description: 'Runs a proposed boost on Meta, exactly as proposed, by its id. Only the boost card calls it, when the '
+    description: 'Runs a proposed boost on its ad platform, exactly as proposed, by its id. Only the boost card calls it, when the '
       + 'person taps Approve there: it sets the ad account\'s spend limit and starts spending.',
     inputSchema: object({ id: string('The boost, as boost_propose gave it.') }, ['id']),
     annotations: { title: 'Approve a boost', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -166,7 +167,7 @@ export const TOOLS: Tool[] = [
     name: 'boost_results',
     title: 'Read boost results',
     description: 'The brand\'s boosts, newest first, or one piece\'s, each with its proposal and, once running, its '
-      + 'delivery, spend, reach, impressions and clicks read again from Meta. The results are kept with the piece, '
+      + 'delivery, spend, reach, impressions and clicks read again from its ad platform. The results are kept with the piece, '
       + 'so results_read shows them beside its organic numbers. Where Claude shows cards, the person sees them on the boost card.',
     inputSchema: object({ piece: string('Only this piece\'s boosts.') }),
     annotations: { ...readOnly('Read boost results'), openWorldHint: true },

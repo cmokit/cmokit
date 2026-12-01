@@ -23,7 +23,7 @@ your tool list.
   Campaign, Ad Set, Ad Creative, Ad Account, IG Media, Insights and changelog pages read on
   2026-11-30.
 * 2026-11-30: The setup chain reads Pages from the system user's `assigned_pages` and an ad account's
-  Instagram accounts from `connected_instagram_accounts`, as `check_setup` does. Ad Account and System
+  Instagram accounts from `connected_instagram_accounts`, as `setup_check` does. Ad Account and System
   User reference pages read on 2026-11-30.
 * 2026-11-29: First version. Developer pages read on 2026-11-28; Help Center articles read in a
   browser on 2026-11-29.

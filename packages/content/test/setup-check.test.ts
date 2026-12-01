@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Customer, InstagramError, aesGcmVault, instagramApp, type InstagramApp, type MetaAdAccount, type MetaAssets, type SetupPiece } from '../src/index.ts';
+import { Customer, MetaError, aesGcmVault, metaAdsApp, type InstagramApp, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type SetupPiece } from '../src/index.ts';
 import { KEY, T0, eventsStandIn, sqlite } from './fixtures.ts';
 
 const LINK = 'https://app.example/';
@@ -20,18 +20,18 @@ async function setup(assets: MetaAssets | Error, connect = { meta: true, instagr
   const app: InstagramApp = {
     loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '' }), reelComments: async () => ({ reels: 0, comments: [] }), audio: async () => [],
     post: async () => null,
-    ads: {
-      loginUrl: () => '', connect: async () => ({ token: '', id: '', adAccounts: [] }),
-      async assets(token, user) {
-        read.push(`${token} ${user}`);
-        if (assets instanceof Error) throw assets;
-        return assets;
-      },
-      boostable: async () => ({ eligible: true, reasons: [] }), spendCap: async () => {}, boost: async () => {},
-      results: async () => ({ delivery: 'ACTIVE', spend: 0, impressions: 0, reach: 0, clicks: 0 }),
-    },
   };
-  const customer = new Customer(sqlite(), { vault: aesGcmVault(KEY), events: eventsStandIn().events, instagram: app, now: () => T0 });
+  const ads: MetaAdsApp = {
+    loginUrl: () => '', connect: async () => ({ token: '', id: '', adAccounts: [] }),
+    async assets(token, user) {
+      read.push(`${token} ${user}`);
+      if (assets instanceof Error) throw assets;
+      return assets;
+    },
+    boostable: async () => ({ eligible: true, reasons: [] }), spendCap: async () => {}, boost: async () => {},
+    results: async () => ({ delivery: 'ACTIVE', spend: 0, impressions: 0, reach: 0, clicks: 0 }),
+  };
+  const customer = new Customer(sqlite(), { vault: aesGcmVault(KEY), events: eventsStandIn().events, instagram: app, meta: ads, now: () => T0 });
   if (connect.meta) await customer.metaSave('ada', 'su-1', 'system-token', []);
   if (connect.instagram) await customer.instagramSave('ada', 'ig-1', 'acmebrand', 'portfolio-token');
   return { customer, read };
@@ -41,7 +41,7 @@ const pieceOf = (result: { pieces: SetupPiece[] }, piece: string) => result.piec
 
 test('a brand with everything in place has every piece ready, read again from Meta with its sealed token', async () => {
   const { customer, read } = await setup(ready());
-  const result = await customer.setupCheck(LINK);
+  const result = await customer.setupCheck('meta', LINK);
   assert.equal(result.platform, 'meta');
   assert.equal(result.checked_at, new Date(T0).toISOString());
   assert.deepEqual(result.pieces.map((p) => [p.piece, p.ready]), [
@@ -53,7 +53,7 @@ test('a brand with everything in place has every piece ready, read again from Me
 
 test('without Meta ads connected, the check says so and gives the link to connect', async () => {
   const { customer, read } = await setup(ready(), { meta: false, instagram: true });
-  assert.deepEqual((await customer.setupCheck(LINK)).pieces, [{
+  assert.deepEqual((await customer.setupCheck('meta', LINK)).pieces, [{
     piece: 'meta ads', ready: false, link: LINK,
     detail: 'Not connected: the brand connects its ad accounts, Pages and Instagram account with Meta.',
   }]);
@@ -61,12 +61,12 @@ test('without Meta ads connected, the check says so and gives the link to connec
 });
 
 test('a token Meta refuses asks to connect again; any other refusal is the person\'s to hear', async () => {
-  const expired = await setup(new InstagramError('Session has expired.', 190));
-  assert.deepEqual((await expired.customer.setupCheck(LINK)).pieces, [{
+  const expired = await setup(new MetaError('Session has expired.', 190));
+  assert.deepEqual((await expired.customer.setupCheck('meta', LINK)).pieces, [{
     piece: 'meta ads', ready: false, link: LINK, detail: 'Meta refused CMOKit\'s access: Session has expired. Connect Meta ads again.',
   }]);
-  const busy = await setup(new InstagramError('Too many calls', 17));
-  await assert.rejects(busy.customer.setupCheck(LINK), /Meta could not be read: Too many calls/);
+  const busy = await setup(new MetaError('Too many calls', 17));
+  await assert.rejects(busy.customer.setupCheck('meta', LINK), /Meta could not be read: Too many calls/);
 });
 
 test('each missing piece names the browser guide that fixes it', async () => {
@@ -92,7 +92,7 @@ test('each missing piece names the browser guide that fixes it', async () => {
   ];
   for (const [name, assets, expected] of cases) {
     const { customer } = await setup(assets);
-    const result = await customer.setupCheck(LINK);
+    const result = await customer.setupCheck('meta', LINK);
     const piece = pieceOf(result, expected.piece);
     assert.equal(piece?.ready, false, name);
     assert.equal(piece?.guide, expected.guide, name);
@@ -103,18 +103,18 @@ test('each missing piece names the browser guide that fixes it', async () => {
 
 test('with no Instagram connected, a personal account is named as the first fix', async () => {
   const { customer } = await setup({ ...ready(), pages: [{ id: 'page-1', name: 'Acme', instagram: null }] }, { meta: true, instagram: false });
-  const piece = pieceOf(await customer.setupCheck(LINK), 'instagram linked to the page');
+  const piece = pieceOf(await customer.setupCheck('meta', LINK), 'instagram linked to the page');
   assert.equal(piece?.guide, 'MG-1');
 });
 
 test('the ad account that can run ads as the brand\'s Instagram is the one checked', async () => {
   const { customer } = await setup({ ...ready(), adAccounts: [account({ id: 'act_0', name: 'Other', instagram: [] }), account()] });
-  assert.equal(pieceOf(await customer.setupCheck(LINK), 'ad account')?.detail, 'Acme ads is active, in USD.');
+  assert.equal(pieceOf(await customer.setupCheck('meta', LINK), 'ad account')?.detail, 'Acme ads is active, in USD.');
 });
 
 test('without the ads configuration, the check is refused', async () => {
   const customer = new Customer(sqlite(), { vault: aesGcmVault(KEY), events: eventsStandIn().events });
-  await assert.rejects(customer.setupCheck(LINK), /does not offer Meta ads/);
+  await assert.rejects(customer.setupCheck('meta', LINK), /does not offer Meta ads/);
 });
 
 test('the ads client reads the shared Pages, the ad accounts and each one\'s Instagram accounts, and keeps Meta\'s error code', async () => {
@@ -128,8 +128,8 @@ test('the ads client reads the shared Pages, the ad accounts and each one\'s Ins
     '/act_1/connected_instagram_accounts': { data: [{ id: 'ig-1' }] },
   };
   let refuse = false;
-  const { ads } = instagramApp({
-    appId: 'app', appSecret: 'secret', configId: 'cfg', redirectUri: 'https://app.example/instagram/callback', adsConfigId: 'ads-cfg',
+  const ads = metaAdsApp({
+    appId: 'app', appSecret: 'secret', configId: 'ads-cfg', redirectUri: 'https://app.example/instagram/callback',
     fetch: (async (input: string) => {
       const url = new URL(input);
       asked.push(input);
@@ -138,7 +138,7 @@ test('the ads client reads the shared Pages, the ad accounts and each one\'s Ins
       return Response.json(answer ?? { error: { message: 'Not allowed', code: 200 } }, { status: answer ? 200 : 400 });
     }) as typeof fetch,
   });
-  assert.deepEqual(await ads!.assets('system', 'su-1'), {
+  assert.deepEqual(await ads.assets('system', 'su-1'), {
     pages: [{ id: 'page-1', name: 'Acme', instagram: { id: 'ig-1', username: 'acmebrand' } }, { id: 'page-2', name: 'Spare', instagram: null }],
     adAccounts: [
       { id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active', code: 1, disableReason: 0, funded: true, spendCap: '50000', tasks: ['MANAGE'], instagram: ['ig-1'] },
@@ -150,5 +150,5 @@ test('the ads client reads the shared Pages, the ad accounts and each one\'s Ins
   assert.ok(asked.every((a) => new URL(a).searchParams.get('access_token') === 'system'));
 
   refuse = true;
-  await assert.rejects(ads!.assets('system', 'su-1'), (error: unknown) => error instanceof InstagramError && error.code === 190);
+  await assert.rejects(ads.assets('system', 'su-1'), (error: unknown) => error instanceof MetaError && error.code === 190);
 });

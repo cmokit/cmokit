@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Customer, InstagramError, Refusal, aesGcmVault, instagramApp, type InstagramApp, type InstagramAudio } from '../src/index.ts';
+import { Customer, MetaError, Refusal, aesGcmVault, instagramApp, type InstagramApp, type InstagramAudio } from '../src/index.ts';
 import { TOOLS } from '../src/tools.ts';
 import { KEY, T0, eventsStandIn, sqlite } from './fixtures.ts';
 
@@ -16,7 +16,7 @@ function setup(refuse = false) {
     loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '' }), reelComments: async () => ({ reels: 0, comments: [] }), post: async () => null,
     async audio(token, account, search) {
       asked.push(`${token} ${account} ${search.type} ${search.query ?? ''}`);
-      if (refuse) throw new InstagramError('(#10) Application does not have permission for this action', 10);
+      if (refuse) throw new MetaError('(#10) Application does not have permission for this action', 10);
       return TRACKS;
     },
   };
