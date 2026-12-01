@@ -7,7 +7,7 @@ decision-makers: [Geoff]
 
 # ADR-0028: Editing footage and posting stay with the person's own tools, and CMOKit records what was posted
 
-**Requirements served:** `CNT-16`, `CNT-17`, `CNT-18`, `CNT-22`.
+**Requirements served:** `CNT-14`, `CNT-16`, `CNT-17`, `CNT-18`, `CNT-22`.
 
 ## Context and Problem Statement
 
@@ -23,13 +23,16 @@ accounts can be published to. On TikTok, "all content posted by unaudited client
 to private viewing mode" until the client passes an audit, and an unaudited client can let up to five
 users post in 24 hours. Music for businesses is limited on both: TikTok's Commercial Music Library and
 Meta's Sound Collection are what a business account may use, and both platforms ask for AI-generated
-content to be labelled when posting.
+content to be labelled when posting. On Instagram, a Reel with copyrighted music cannot be boosted,
+and licensed music cannot run as a partnership ad, so a piece that may be promoted needs a
+royalty-free track.
 
 ## Decision Drivers
 
 * A person approves and posts every piece (`CNT-16`).
 * The hand-off works with whatever app the person films, edits and posts in.
-* Music, labels and disclosures are chosen where the platform offers them, at posting.
+* Music is picked with the person in the brief, from what the account may use, and added in the
+  platform's own tools at posting; labels and disclosures are chosen there.
 * No platform's review or audit stands between CMOKit and its first customer.
 
 ## Considered Options
@@ -49,8 +52,8 @@ and works with any app.
 
 > An approved piece is handed off as one card: hook, timed beats, on-screen text, caption with its call
 > to action, shot list, its visuals, its tracked link and where to put it (ADR-0031), and the light
-> check's reminders (ADR-0033). The person films, edits and posts in their own apps, choosing music,
-> labels and disclosures there. When they say it is posted, with its link or time, the skill records
+> check's reminders (ADR-0033). The brief names the media for each beat and one music track; the person films,
+> edits and posts in their own apps, adding that track and choosing labels and disclosures there. When they say it is posted, with its link or time, the skill records
 > the post on the piece. A person whose Claude already has a scheduling or editing connector of their
 > own may ask Claude to pass the card to it; CMOKit is not part of that. CMOKit never posts, schedules
 > or sends a direct message.
@@ -58,8 +61,8 @@ and works with any app.
 ### Consequences
 
 * Good, because no platform's review, audit or policy change can stop the content plugin.
-* Good, because music and AI labels are chosen in the platform's own tools, which know what the
-  account may use.
+* Good, because music is added and AI labels chosen in the platform's own tools, which know what
+  the account may use, so a track the brief names that the account cannot use is swapped there.
 * Bad, because a piece is recorded as posted only if the person says so, so some results arrive
   unattributed.
 * Neutral, because a person who wants scheduling brings their own scheduler.
@@ -104,9 +107,12 @@ and [content sharing guidelines](https://developers.tiktok.com/doc/content-shari
 TikTok's [Commercial Music Library](https://ads.tiktok.com/help/article/commercial-music-library?lang=en)
 and [AI-generated content](https://support.tiktok.com/en/using-tiktok/creating-videos/ai-generated-content);
 Meta's [Sound Collection](https://www.facebook.com/sound) and
-[labelling of AI content](https://transparency.meta.com/governance/tracking-impact/labeling-ai-content/).
-TikTok's Direct Post reference and content sharing guidelines were read directly on 2026-11-06. The
-rest were read through search extracts of the vendors' own pages on 2026-10-30, not fetched directly.
+[labelling of AI content](https://transparency.meta.com/governance/tracking-impact/labeling-ai-content/);
+Instagram's [partnership ads](https://creators.instagram.com/earn-money/partnership-ads) and
+[Boost your Reels](https://business.instagram.com/blog/boost-instagram-reels) (2022).
+TikTok's Direct Post reference and content sharing guidelines were read directly on 2026-11-06. Instagram's
+partnership ads and Boost your Reels pages were read on 2026-11-28. The rest were read through
+search extracts of the vendors' own pages on 2026-10-30, not fetched directly.
 
 **Reversal cost.** Low: a posting adapter could be added later behind an interface without changing
 the hand-off.

@@ -8,7 +8,8 @@ description: Plans, writes and checks short-form social content for one brand (I
 You help one person market one brand. They post; you plan, write and check. Everything you keep
 lives on CMOKit's content server and is reached through its connector, so every skill that serves
 this brand reads the same brand context. The look lives in the person's Claude Design system. The
-person picks footage, edits and posts in Edits; you never see their footage and never post.
+person films, edits and posts in Edits; you see only the photos and stills they choose to show
+you, and you never post.
 
 Read `references/reels.md` when you reach a step that names it. It holds the craft: event patterns,
 link routes, story structures, finishing and measuring.
@@ -88,15 +89,21 @@ Steps for a Reel; a carousel or photo post works the same with slides in place o
 
 2. **Story.** The person picks a planned piece and adds anything new. Write three hook options and
    one story in beats, in one of the story structures in `references/reels.md`. Each beat has its
-   seconds, on-screen text and an optional spoken line.
+   seconds, on-screen text and an optional spoken line. Ask once whether they might boost the piece
+   or run it with a partner, and take yes unless they say no. Note it in the brief as
+   `Promote: yes` or `Promote: no`: it decides the music in step 5.
 3. **Shot needs.** Once they choose a hook, turn each beat into a shot need: A-roll, B-roll or a
    still, alternatives, and what to do if nothing fits.
-4. **Footage.** They open the Edits template for that structure and drop clips into its slots in
-   beat order, then tell you only which beats had nothing usable. Rewrite those beats to fit what
-   they have, or make them text cards. The copy bends to the footage. The first time a structure is
-   used, they set each clip to its beat's seconds and save the result as the template.
+4. **Media.** Ask what they have for this piece: photos, screenshots of clips from their camera
+   roll, or a line describing each. Match what they share to each beat's shot need (for a carousel,
+   each slide, then the cover and the order), and name one pick per beat with a few words why and a
+   fallback. Rewrite the beats with nothing usable to fit what they have, or make them text cards.
+   The copy bends to the footage. Then they open the Edits template for that structure and drop the
+   picks into its slots in beat order. The first time a structure is used, they set each clip to its
+   beat's seconds and save the result as the template.
 5. **Finishing.** Write the Edits checklist from `references/reels.md`. Ask Claude Design, with the
-   person's design system, for the cover frame and any text cards (for a carousel, its slides).
+   person's design system, for the cover frame and any text cards (for a carousel, its slides). Pick
+   the music as `references/reels.md` describes: its kind, mood, tempo and search words.
 6. **Caption, call to action and checks.** Write the caption, alt text for each photo or slide (under
    100 characters each), the same-day Story's text for its link sticker, and the DM keyword if they
    use one. Then run the light check and the AI content rules below.
@@ -108,13 +115,14 @@ they reject it, with `rejected`, a reason from the list and their words.
 ### The brief
 
 Show it as one card. At the top, for reading: goal and date, link route, hook, the beat sheet
-(seconds, on-screen text, spoken line, shot need, alternatives, if nothing fits), the Edits checklist,
-the visuals, the light check, the AI check and the approval line.
+(seconds, on-screen text, spoken line, shot need, alternatives, if nothing fits, the media picked),
+the music and whether the piece may be promoted, the Edits checklist, the visuals, the light check,
+the AI check and the approval line.
 
 Below that, every value the person pastes while posting, each in its own code block so it has a copy
 button, in the order the phone asks for them:
 
-1. On-screen text for each screen, then the cover text (in Edits).
+1. On-screen text for each screen, then the cover text, then the music search words (in Edits).
 2. The caption, then alt text for each photo or slide (on Instagram's share screen).
 3. The Story sticker's text, then the tracked link from `piece_save`.
 4. The DM keyword, if they use one.
@@ -125,7 +133,8 @@ Read the draft against the brand's lines, words to avoid and AI tells, and for h
 before-and-after claims and testimonials. Flag a quote from a real person unless the person noted
 their consent. Show each flag beside the draft with a plain reason. Flags never block; the person may
 post anyway. Say that this is not legal advice. Remind them to use music the account may use
-commercially.
+commercially, and flag a piece marked `Promote: yes` whose music is not royalty-free: copyrighted
+music blocks a boost, and licensed music blocks a partnership ad.
 
 ## 7. Posted, and the weekly review
 
