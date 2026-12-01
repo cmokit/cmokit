@@ -5,7 +5,7 @@
 
 import {
   AUDIENCES, AUDIO_TYPES, CERTAINTIES, DECISIONS, EXPERIMENT_STEPS, FORMATS, GOAL_RESULTS, KINDS, NUMBERS, RESULT_LABELS, PATTERNS, REJECTIONS, Refusal, SECTIONS,
-  PAID_PLATFORMS, SIGNALS, SPECIAL_AD_CATEGORIES, VEHICLES, type BoostChangeInput, type BoostInput, type Customer, type ExperimentInput,
+  BOOST_GOALS, PAID_PLATFORMS, SIGNALS, SPECIAL_AD_CATEGORIES, VEHICLES, type BoostChangeInput, type BoostInput, type Customer, type ExperimentInput,
 } from './customer.ts';
 import { PLATFORMS } from './links.ts';
 
@@ -132,6 +132,7 @@ export const TOOLS: Tool[] = [
       + 'experiment it tests, with its hypothesis, metric, win bar and read date, or labels it a plain boost.',
     inputSchema: object({
       platform: choice(PAID_PLATFORMS, 'The ad platform: meta for Instagram and Facebook.'),
+      goal: choice(BOOST_GOALS, 'engagement: likes, comments, shares and saves on the post; visits: clicks through to the piece\'s destination on its tracked link, which needs the piece. Pick it from the offer\'s goal. Engagement when absent.'),
       post: string('The post\'s Instagram link, as Instagram shows it, or its media ID.'),
       piece: string('The piece it promotes, so its results are read with the piece\'s.'),
       experiment: string('The designed experiment it is a test for, such as EXP-002; the piece\'s experiment when absent. Leave out only for a plain boost that tests nothing, which the card labels as such.'),
@@ -191,7 +192,7 @@ export const TOOLS: Tool[] = [
     name: 'boost_results',
     title: 'Read boost results',
     description: 'The brand\'s boosts, newest first, or one piece\'s, each with its proposal and, once running, its '
-      + 'delivery, spend, reach, impressions and clicks read again from its ad platform. The results are kept with the piece, '
+      + 'delivery, spend, reach, impressions, clicks and link clicks read again from its ad platform; a boost for visits is judged by its link clicks. The results are kept with the piece, '
       + 'so results_read shows them beside its organic numbers. Where Claude shows cards, the person sees them on the boost card.',
     inputSchema: object({ piece: string('Only this piece\'s boosts.') }),
     annotations: { ...readOnly('Read boost results'), openWorldHint: true },

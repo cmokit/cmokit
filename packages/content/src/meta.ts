@@ -133,6 +133,8 @@ export interface MetaBoostPlan {
   end: string;
   audience: { countries: string[]; age_min: number; age_max: number };
   special_ad_categories: string[];
+  /** Where a boost for visits sends people: the piece's tracked link. Absent for a boost for engagement. */
+  link?: string;
 }
 
 /** What a running boost has done, as Meta reports it; spend in the currency itself, such as 4.2 for $4.20. */
@@ -142,7 +144,10 @@ export interface BoostNumbers {
   spend: number;
   impressions: number;
   reach: number;
+  /** Every click on the ad, likes and taps on the profile included. */
   clicks: number;
+  /** Clicks on the ad's link, the result a boost for visits is judged by. */
+  link_clicks: number;
 }
 
 /** What the brand shared with CMOKit for ads, as Meta reports it now. */
@@ -253,10 +258,10 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
       await send(`/${account}`, { spend_cap: limit, access_token: token });
     },
     async boost(token: string, plan: MetaBoostPlan, made: (ids: { campaign?: string; ad_set?: string; creative?: string; ad?: string }) => void) {
-      // A boost promotes the post for engagement on Instagram. The campaign starts paused and is
-      // started last, so a refusal partway leaves nothing that spends.
+      // A boost promotes the post on Instagram, for engagement on the post or for visits to its link.
+      // The campaign starts paused and is started last, so a refusal partway leaves nothing that spends.
       const campaign = String((await send(`/${plan.account}/campaigns`, {
-        name: plan.name, objective: 'OUTCOME_ENGAGEMENT', status: 'PAUSED',
+        name: plan.name, objective: plan.link ? 'OUTCOME_TRAFFIC' : 'OUTCOME_ENGAGEMENT', status: 'PAUSED',
         special_ad_categories: plan.special_ad_categories,
         // The budget is the ad set's own, which Meta's v24 change asks to say outright.
         is_adset_budget_sharing_enabled: 'false',
@@ -267,7 +272,10 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
         name: plan.name, campaign_id: campaign, status: 'ACTIVE',
         [plan.per === 'day' ? 'daily_budget' : 'lifetime_budget']: plan.budget,
         start_time: plan.start, end_time: plan.end,
-        billing_event: 'IMPRESSIONS', optimization_goal: 'POST_ENGAGEMENT', destination_type: 'ON_POST',
+        billing_event: 'IMPRESSIONS',
+        ...(plan.link
+          ? { optimization_goal: 'LINK_CLICKS', destination_type: 'WEBSITE' }
+          : { optimization_goal: 'POST_ENGAGEMENT', destination_type: 'ON_POST' }),
         bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
         targeting: {
           geo_locations: { countries: plan.audience.countries },
@@ -281,6 +289,7 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
       made({ ad_set });
       const creative = String((await send(`/${plan.account}/adcreatives`, {
         name: plan.name, object_id: plan.page, instagram_user_id: plan.instagram, source_instagram_media_id: plan.media,
+        ...(plan.link ? { call_to_action: { type: 'LEARN_MORE', value: { link: plan.link } } } : {}),
         access_token: token,
       })).id);
       made({ creative });
@@ -292,12 +301,12 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
     },
     async results(token: string, ad: string) {
       const status = await graph(`/${ad}`, { fields: 'effective_status', access_token: token });
-      const insights = await graph(`/${ad}/insights`, { fields: 'spend,impressions,reach,clicks', date_preset: 'maximum', access_token: token });
+      const insights = await graph(`/${ad}/insights`, { fields: 'spend,impressions,reach,clicks,inline_link_clicks', date_preset: 'maximum', access_token: token });
       const row = ((insights.data ?? []) as Record<string, any>[])[0] ?? {};
       const count = (value: unknown) => Number(value ?? 0) || 0;
       return {
         delivery: String(status.effective_status ?? 'UNKNOWN'),
-        spend: count(row.spend), impressions: count(row.impressions), reach: count(row.reach), clicks: count(row.clicks),
+        spend: count(row.spend), impressions: count(row.impressions), reach: count(row.reach), clicks: count(row.clicks), link_clicks: count(row.inline_link_clicks),
       };
     },
     async change(token: string, made: { campaign: string; ad_set: string }, change: MetaBoostChange) {

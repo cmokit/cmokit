@@ -10,6 +10,9 @@ export interface Boost {
   platform: keyof typeof PLATFORMS;
   status: 'proposed' | 'running' | 'paused' | 'stopped' | 'expired' | 'failed';
   piece: string | null;
+  /** What it is for: engagement on the post, or visits to the piece's destination on its tracked link. */
+  goal: 'engagement' | 'visits';
+  link: string | null;
   /** The experiment it tests; null, or absent on a boost proposed before experiments, for a plain boost. */
   experiment?: { id: string; hypothesis: string; metric: string; win_bar: string; read_on: string } | null;
   post: { id: string; link: string; caption: string; kind: string };
@@ -25,7 +28,7 @@ export interface Boost {
   expires_at: string;
   approved_at?: string;
   failure?: string;
-  results?: { delivery: string; spend: number; impressions: number; reach: number; clicks: number; read_at: string };
+  results?: { delivery: string; spend: number; impressions: number; reach: number; clicks: number; link_clicks?: number; read_at: string };
   /** A change that can raise spend, waiting for the person's approval. */
   change?: { restart?: true; budget?: number; end?: string; most: number; expires_at: string };
 }
@@ -48,6 +51,14 @@ export function money(amount: number, currency: string): string {
   }
 }
 
+const host = (link: string) => {
+  try {
+    return new URL(link).host;
+  } catch {
+    return link;
+  }
+};
+
 const day = (at: string) => new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
 /** The lines the person approves: exactly what runs, and the most it can cost. */
@@ -55,6 +66,7 @@ export function terms(boost: Boost): { label: string; value: string }[] {
   const { currency } = boost.ad_account;
   const { audience } = boost;
   return [
+    { label: 'Goal', value: boost.goal === 'visits' && boost.link ? `Visits to ${host(boost.link)}` : 'Engagement on the post' },
     { label: 'Post', value: boost.post.caption ? `${boost.post.caption.slice(0, 80)}${boost.post.caption.length > 80 ? '…' : ''}` : boost.post.link },
     { label: 'Budget', value: `${money(boost.budget.amount, currency)} ${boost.budget.per === 'day' ? 'a day' : 'in all'}, ${money(boost.most, currency)} at most` },
     { label: 'Dates', value: `${day(boost.start)} to ${day(boost.end)}` },
@@ -98,6 +110,12 @@ export function numbers(boost: Boost): { label: string; value: string }[] {
     { label: 'Spent', value: money(r.spend, boost.ad_account.currency) },
     { label: 'Reach', value: r.reach.toLocaleString('en') },
     { label: 'Impressions', value: r.impressions.toLocaleString('en') },
-    { label: 'Clicks', value: r.clicks.toLocaleString('en') },
+    // A boost for visits is judged by clicks on its link; all clicks include likes and taps on the profile.
+    ...(boost.goal === 'visits'
+      ? [
+          { label: 'Link clicks', value: (r.link_clicks ?? 0).toLocaleString('en') },
+          { label: 'Per link click', value: r.link_clicks ? money(r.spend / r.link_clicks, boost.ad_account.currency) : 'None yet' },
+        ]
+      : [{ label: 'Clicks', value: r.clicks.toLocaleString('en') }]),
   ];
 }
