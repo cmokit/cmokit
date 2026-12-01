@@ -19,6 +19,7 @@ function fakeInstagram() {
     },
     reelComments: async (token, account) => { read.push(`${token} ${account}`); return { reels: 3, comments: [...comments] }; },
     post: async () => null,
+    audio: async () => [],
     ads: {
       loginUrl: (state) => `https://www.facebook.com/dialog/oauth?config_id=ads&state=${encodeURIComponent(state)}`,
       async connect(code) {
