@@ -4,13 +4,14 @@
 // passes through the conversation. No tool's input takes a credential.
 
 import {
-  AUDIENCES, AUDIO_TYPES, FORMATS, KINDS, NUMBERS, PATTERNS, REJECTIONS, Refusal, SECTIONS, SIGNALS, SPECIAL_AD_CATEGORIES, type BoostInput, type Customer,
+  AUDIENCES, AUDIO_TYPES, CERTAINTIES, DECISIONS, EXPERIMENT_STEPS, FORMATS, GOAL_RESULTS, KINDS, NUMBERS, RESULT_LABELS, PATTERNS, REJECTIONS, Refusal, SECTIONS,
+  SIGNALS, SPECIAL_AD_CATEGORIES, VEHICLES, type BoostInput, type Customer, type ExperimentInput,
 } from './customer.ts';
 import { PLATFORMS } from './links.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
-  [K in 'status' | 'disconnect' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostResults' | 'audioSearch' | 'brandRead' | 'brandHistory' | 'brandChange' | 'offersList' | 'pieceSave' | 'piecesList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
+  [K in 'status' | 'disconnect' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostResults' | 'audioSearch' | 'brandRead' | 'brandHistory' | 'brandChange' | 'offersList' | 'pieceSave' | 'piecesList' | 'experimentSave' | 'experimentsList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
 export interface Context {
@@ -56,6 +57,13 @@ const offer = object({
   aliases: { type: 'array', items: { type: 'string' }, description: 'Event titles, past and present, that belong to it, so a new title can be told apart from a known one.' },
   promote: { type: 'boolean', description: 'False for something the person asked never to promote.' },
   notes: string('Anything else the plan needs, such as the rhythm or the usual host and venue.'),
+  goal: object({
+    result: choice(GOAL_RESULTS, 'What its pieces are judged by. joins: to the brand\'s waitlist; registrations or ticket_revenue: on the event '
+      + 'platform; conversions or revenue: from a checkout or booking tool with no adapter, as the person reports them; follows: reaching '
+      + 'new people with nothing to sell yet. Propose it from the pattern and destination, and save it once the person confirms.'),
+    target: { type: 'number', exclusiveMinimum: 0, description: 'The number the person is aiming for, such as 40 seats, when they have one.' },
+    by: string('The date the target is for, as YYYY-MM-DD.'),
+  }, ['result']),
 }, ['id', 'name', 'pattern']);
 
 /** A change to one person on the waitlist answers the whole list, so a card showing it redraws. */
@@ -229,12 +237,14 @@ export const TOOLS: Tool[] = [
       audience: choice(AUDIENCES, 'planned: primary unless it is for the secondary audience.'),
       destination: string('planned: the event page or other page it sends people to; the offer\'s destination when absent.'),
       platforms: { type: 'array', items: { type: 'string', enum: [...PLATFORMS] }, description: 'planned: where it will be posted; instagram when absent.' },
+      experiment: string('planned: the experiment it is planned for, such as EXP-001.'),
       brief: string('drafted, edited or approved: the whole Reel brief, in Markdown.'),
       reason: choice(REJECTIONS, 'rejected.'),
       note: string('rejected: the person\'s words.'),
       platform: { type: 'string', enum: [...PLATFORMS], description: 'posted.' },
       posted_at: string('posted: when, as an ISO date or time; now when absent.'),
       url: string('posted: the post\'s own address, if the person gives it.'),
+      trial: { type: 'boolean', description: 'posted: true when it ran as a trial reel, shown first to people who don\'t follow the account.' },
       numbers: object(Object.fromEntries(NUMBERS.map((n) => [n, { type: 'number', minimum: 0 }]))),
       currency: string('reported: the currency of reported revenue, such as USD.'),
     }, ['signal']),
@@ -252,9 +262,63 @@ export const TOOLS: Tool[] = [
       kind: choice(KINDS, ''),
       audience: choice(AUDIENCES, ''),
       offer: string('An offer\'s id.'),
+      experiment: string('An experiment\'s id, such as EXP-001.'),
     }),
     annotations: readOnly('List pieces'),
     call: (args, { customer }) => customer.piecesList(args),
+  },
+  {
+    name: 'experiment_save',
+    title: 'Save an experiment',
+    description: 'Saves one step of an experiment\'s decision record and returns the record with its pieces. proposed (no id): '
+      + 'the hypothesis, why (the evidence, and why it beat the other candidates now), the options considered and passed over '
+      + 'each with its reason, the offer it is for, and the earlier experiment it supersedes. designed: the design, fixed once it '
+      + 'starts, which copies the offer\'s goal and is refused while the offer has none. started, once the person approves the '
+      + 'plan. analyzed: the result against the prediction and its label. concluded: the next decision and why. abandoned: the '
+      + 'reason. A concluded or abandoned record is never rewritten. Read experiments_list before proposing one.',
+    inputSchema: object({
+      id: string('The experiment, such as EXP-001, for every step but proposed.'),
+      step: choice(EXPERIMENT_STEPS, 'What happened.'),
+      hypothesis: string('proposed: "Because [evidence], we believe [one change] for [audience] will move [metric] to [prediction] by [date]."'),
+      why: string('proposed: the evidence, and why this hypothesis beat the other candidates now.'),
+      options: { type: 'array', items: object({ option: string('A hypothesis or design passed over.'), reason: string('Why.') }, ['option', 'reason']),
+        description: 'proposed or designed: every option considered and passed over; replaces the list until it starts.' },
+      offer: string('proposed or designed: the id of the offer whose goal it is judged by; leave out for a test with nothing to sell.'),
+      supersedes: string('proposed: the earlier experiment it refines or picks up again.'),
+      design: object({
+        variable: string('The one thing changed.'),
+        held: string('What is held the same.'),
+        metric: string('The primary metric, such as joins per dollar or sends per reach.'),
+        prediction: string('The predicted value.'),
+        vehicle: choice(VEHICLES, 'trial_reels: shown first to non-followers; tracked_link: a posted piece\'s link; page_change: a page before and after; paid: a boost.'),
+        read_on: string('The day it is read, as YYYY-MM-DD; no call is made before it.'),
+        detects: string('What the test can and cannot detect at the brand\'s numbers.'),
+        win_bar: string('What counts as a win, set now, such as at least 3 joins and 1.5 times the next piece per dollar.'),
+        tiebreakers: { type: 'array', items: { type: 'string' }, description: 'The signals that decide the direction when results are too few, in order.' },
+        certainty: choice(CERTAINTIES, 'directional for a read that chooses a direction, labelled a lean if it wins; finding when the numbers can support one.'),
+      }, ['variable', 'held', 'metric', 'prediction', 'vehicle', 'read_on', 'detects', 'win_bar', 'certainty']),
+      against_prediction: string('analyzed: the result against the prediction, as rates at the same age.'),
+      label: choice(RESULT_LABELS, 'analyzed: finding, lean or too_early.'),
+      decision: choice(DECISIONS, 'concluded: refine, adopt or new_hypothesis.'),
+      reason: string('concluded: why that decision; abandoned: why it was abandoned.'),
+    }, ['step']),
+    annotations: { title: 'Save an experiment', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    call: (args, { customer, person }) => customer.experimentSave(person, args as ExperimentInput),
+  },
+  {
+    name: 'experiments_list',
+    title: 'List experiments',
+    description: 'The brand\'s experiments and their decision records, oldest first, by status, offer, or words in the variable or '
+      + 'the metric, each with its pieces and whether its read date has come. Read it before proposing an experiment: one '
+      + 'already tested or passed over is proposed again only with new evidence, named in the new one\'s why.',
+    inputSchema: object({
+      status: choice(['proposed', 'running', 'concluded', 'abandoned'], ''),
+      offer: string('An offer\'s id.'),
+      variable: string('Words in the variable changed, such as hook.'),
+      metric: string('Words in the primary metric, such as joins.'),
+    }),
+    annotations: readOnly('List experiments'),
+    call: (args, { customer }) => customer.experimentsList(args),
   },
   {
     name: 'audio_search',
@@ -278,8 +342,9 @@ export const TOOLS: Tool[] = [
     name: 'results_read',
     title: 'Read results',
     description: 'Results for the pieces posted in a period: registrations, check-ins and revenue read from the '
-      + 'event platform per piece, beside the numbers the person reported, and totals by format, audience, kind '
-      + 'and offer with each group\'s count of pieces. Never a guest\'s name or address.',
+      + 'event platform per piece, beside the numbers the person reported and sends per reach, and totals by format, audience, kind '
+      + 'and offer with each group\'s count of pieces. It also lists the running experiments whose read date has come, each '
+      + 'with its goal\'s result per piece, to analyze. Never a guest\'s name or address.',
     inputSchema: object({
       from: string('The first day, as YYYY-MM-DD.'),
       to: string('The last day, as YYYY-MM-DD.'),

@@ -1,6 +1,6 @@
 // One customer's records, as its Durable Object holds them (ADR-0030): its users, its access, its
 // connections with their credentials sealed, the brand context's versions (ADR-0023), and its pieces
-// with their signals (ADR-0025) and result counts, and its waitlist with the sites allowed to join it
+// with their signals (ADR-0025) and result counts, its experiments' decision records (ADR-0056), and its waitlist with the sites allowed to join it
 // (ADR-0043). Events are never stored; they are read from the
 // event platform when a plan is made or results are read (ADR-0032). Written against the SQL
 // interface, so it runs on the Durable Object's storage and on Node's SQLite alike.
@@ -29,8 +29,103 @@ export const REJECTIONS = ['off_voice', 'wrong_offer', 'wrong_audience', 'weak_h
 /** The numbers a person may report from a platform or a destination with no adapter. */
 export const NUMBERS = [
   'views', 'reach', 'likes', 'comments', 'shares', 'saves', 'follows', 'profile_visits', 'link_clicks',
-  'sticker_taps', 'skip_rate', 'average_watch_seconds', 'conversions', 'revenue',
+  'sticker_taps', 'skip_rate', 'average_watch_seconds', 'conversions', 'revenue', 'non_follower_reach',
 ] as const;
+
+/**
+ * The result an offer's pieces are judged by (CNT-32, ADR-0056): joins to the brand's waitlist,
+ * registrations or ticket revenue on the event platform, conversions or revenue from a checkout or
+ * booking tool with no adapter, or follows for reaching new people with nothing to sell yet.
+ */
+export const GOAL_RESULTS = ['joins', 'registrations', 'ticket_revenue', 'conversions', 'revenue', 'follows'] as const;
+export type GoalResult = (typeof GOAL_RESULTS)[number];
+/** Where each result is counted: the waitlist's funnel, the event platform, or the numbers the person reports. */
+export const GOAL_SOURCES: Record<GoalResult, 'waitlist' | 'event_platform' | 'reported'> = {
+  joins: 'waitlist', registrations: 'event_platform', ticket_revenue: 'event_platform',
+  conversions: 'reported', revenue: 'reported', follows: 'reported',
+};
+
+/** What an offer is promoted for: the result counted and, when the person has one, a target and a date. */
+export interface Goal {
+  result: GoalResult;
+  target?: number;
+  /** The date the target is for, as YYYY-MM-DD. */
+  by?: string;
+}
+
+/** How an experiment is run (ADR-0056). */
+export const VEHICLES = ['trial_reels', 'tracked_link', 'page_change', 'paid'] as const;
+/** What an experiment's read can be: directional, for choosing a direction, or a finding. */
+export const CERTAINTIES = ['directional', 'finding'] as const;
+export const RESULT_LABELS = ['finding', 'lean', 'too_early'] as const;
+export const DECISIONS = ['refine', 'adopt', 'new_hypothesis'] as const;
+/** The steps an experiment's decision record is saved at, in order; abandoned ends it at any open step. */
+export const EXPERIMENT_STEPS = ['proposed', 'designed', 'started', 'analyzed', 'concluded', 'abandoned'] as const;
+
+/** How an experiment is designed, fixed once it starts. */
+export interface Design {
+  /** The one thing changed. */
+  variable: string;
+  /** What is held the same. */
+  held: string;
+  /** The primary metric. */
+  metric: string;
+  prediction: string;
+  vehicle: (typeof VEHICLES)[number];
+  /** The day it is read, as YYYY-MM-DD; no call is made before it. */
+  read_on: string;
+  /** What the test can and cannot detect at the brand's numbers. */
+  detects: string;
+  win_bar: string;
+  /** The signals that decide the direction when results are too few, in order. */
+  tiebreakers: string[];
+  certainty: (typeof CERTAINTIES)[number];
+}
+
+/**
+ * One experiment and its decision record (CNT-33, ADR-0056): filled in as the cycle moves, and never
+ * rewritten once concluded or abandoned.
+ */
+export interface Experiment {
+  /** EXP-001 for the brand's first. */
+  id: string;
+  status: 'proposed' | 'running' | 'concluded' | 'abandoned';
+  hypothesis: string;
+  /** The evidence, and why it beat the other candidates now. */
+  why: string;
+  /** The options considered and passed over, each with its reason. */
+  options: { option: string; reason: string }[];
+  /** The earlier record it builds on. */
+  supersedes: string | null;
+  offer: string | null;
+  /** The offer's goal as it stood when the experiment was designed. */
+  goal: Goal | null;
+  design: Design | null;
+  /** The pieces planned for it. */
+  pieces: string[];
+  result: { against_prediction: string; label: (typeof RESULT_LABELS)[number] } | null;
+  next: { decision: (typeof DECISIONS)[number]; why: string } | null;
+  abandoned: string | null;
+  history: { step: (typeof EXPERIMENT_STEPS)[number]; at: string; by: string }[];
+  created_at: string;
+  updated_at: string;
+}
+
+/** What saving a step of an experiment takes; each step uses its own fields. */
+export interface ExperimentInput {
+  id?: string;
+  step: string;
+  hypothesis?: string;
+  why?: string;
+  options?: { option: string; reason: string }[];
+  supersedes?: string;
+  offer?: string;
+  design?: Partial<Record<keyof Design, unknown>>;
+  against_prediction?: string;
+  label?: string;
+  decision?: string;
+  reason?: string;
+}
 
 /** A promotable thing: what `utm_campaign` names on every piece that promotes it. */
 export interface Offer {
@@ -44,6 +139,8 @@ export interface Offer {
   /** False for a thing the person asked never to promote. */
   promote?: boolean;
   notes?: string;
+  /** What it is promoted for, which its pieces' experiments are judged by. */
+  goal?: Goal;
 }
 
 export interface BrandContext {
@@ -75,7 +172,10 @@ export interface Piece {
   brief: string | null;
   approved: string | null;
   rejection: { reason: string; note: string | null } | null;
-  posts: { platform: Platform; at: string; url: string | null }[];
+  /** The experiment it was planned for, if any. */
+  experiment?: string | null;
+  /** trial is true for a post that ran as a trial reel, shown first to people who don't follow the account. */
+  posts: { platform: Platform; at: string; url: string | null; trial?: true }[];
   reported: Partial<Record<(typeof NUMBERS)[number], number>> & { currency?: string };
   results: { registrations: number; check_ins: number; revenue: Money | null; read_at: string } | null;
   links: Partial<Record<Platform, string>>;
@@ -136,10 +236,11 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS claude (person TEXT PRIMARY KEY, first_at INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS invites (hash TEXT PRIMARY KEY, invited_by TEXT NOT NULL, name TEXT, expires_at INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS boosts (id TEXT PRIMARY KEY, at INTEGER NOT NULL, record TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS experiments (id TEXT PRIMARY KEY, record TEXT NOT NULL)',
 ];
 /** Columns added to the waitlist after it was first made; each is added to an older brand's records. */
 const WAITLIST_ADDED = ['instagram TEXT', 'source TEXT', 'instagram_id TEXT', 'engaged INTEGER', 'instagram_user TEXT', 'declined_at INTEGER', 'page TEXT'];
-const TABLES = ['users', 'settings', 'connections', 'links', 'brand', 'pieces', 'signals', 'terms', 'waitlist', 'instagram_starts', 'claude', 'visits', 'invites', 'boosts'];
+const TABLES = ['users', 'settings', 'connections', 'links', 'brand', 'pieces', 'signals', 'terms', 'waitlist', 'instagram_starts', 'claude', 'visits', 'invites', 'boosts', 'experiments'];
 /** The most site addresses a brand's waitlist accepts joins from. */
 const MAX_SITES = 10;
 
@@ -626,8 +727,8 @@ export class Customer {
   async pieceSave(person: string, input: {
     id?: string; signal: (typeof SIGNALS)[number];
     week?: string; offer?: string; format?: string; kind?: string; audience?: string; destination?: string; platforms?: string[];
-    brief?: string; reason?: string; note?: string;
-    platform?: string; posted_at?: string; url?: string;
+    brief?: string; reason?: string; note?: string; experiment?: string;
+    platform?: string; posted_at?: string; url?: string; trial?: boolean;
     numbers?: Record<string, number>; currency?: string;
   }): Promise<Piece> {
     const now = this.#now();
@@ -641,13 +742,17 @@ export class Customer {
       if (!destination) throw new Refusal('Give the piece its destination: the event page or the page it sends people to.');
       const problem = destinationProblem(destination);
       if (problem) throw new Refusal(`The destination ${problem}.`);
+      if (input.experiment !== undefined) {
+        const experiment = this.#experiment(input.experiment);
+        if (experiment.status === 'concluded' || experiment.status === 'abandoned') throw new Refusal(`Experiment ${experiment.id} is closed; plan the piece for an open one.`);
+      }
       const id = this.#newId();
       piece = {
         id, week: week(input.week), offer: offer.id,
         format: oneOf(input.format, FORMATS, 'format'), kind: oneOf(input.kind, KINDS, 'kind'),
         audience: oneOf(input.audience ?? 'primary', AUDIENCES, 'audience'),
         destination, platforms: (input.platforms ?? ['instagram']).map((p) => oneOf(p, PLATFORMS, 'platform')),
-        status: 'planned', brand_version: version || null, brief: null, approved: null, rejection: null,
+        status: 'planned', brand_version: version || null, brief: null, approved: null, rejection: null, experiment: input.experiment ?? null,
         posts: [], reported: {}, results: null, links: {}, created_at: iso(now), updated_at: iso(now),
       };
     } else {
@@ -675,7 +780,7 @@ export class Customer {
         case 'posted': {
           if (piece.status !== 'approved' && piece.status !== 'posted') throw new Refusal('Only an approved piece is posted.');
           const platform = oneOf(input.platform ?? piece.platforms[0], PLATFORMS, 'platform');
-          piece.posts.push({ platform, at: input.posted_at ? isoDate(input.posted_at) : iso(now), url: input.url ?? null });
+          piece.posts.push({ platform, at: input.posted_at ? isoDate(input.posted_at) : iso(now), url: input.url ?? null, ...(input.trial === true ? { trial: true as const } : {}) });
           piece.status = 'posted';
           break;
         }
@@ -708,8 +813,8 @@ export class Customer {
     return JSON.parse(row.record as string) as Piece;
   }
 
-  async piecesList(filter: { week?: string; status?: string; format?: string; audience?: string; offer?: string; kind?: string } = {}): Promise<Piece[]> {
-    return this.#sql.all('SELECT record FROM pieces').map((row) => JSON.parse(row.record as string) as Piece)
+  async piecesList(filter: { week?: string; status?: string; format?: string; audience?: string; offer?: string; kind?: string; experiment?: string } = {}): Promise<Piece[]> {
+    return this.#sql.all('SELECT record FROM pieces').map((row) => ({ experiment: null, ...JSON.parse(row.record as string) }) as Piece)
       .filter((p) => Object.entries(filter).every(([name, value]) => value === undefined || p[name as keyof typeof filter] === value))
       .sort((a, b) => a.created_at.localeCompare(b.created_at));
   }
@@ -778,7 +883,10 @@ export class Customer {
       .filter((b) => b.piece && b.status === 'running');
     const rows = pieces.map((p) => ({
       id: p.id, week: p.week, offer: p.offer, format: p.format, kind: p.kind, audience: p.audience,
-      posted: p.posts.map((post) => post.at), events: p.results, reported: p.reported,
+      experiment: p.experiment ?? null, posted: p.posts.map((post) => post.at), trial: p.posts.some((post) => post.trial === true),
+      events: p.results, reported: p.reported,
+      // Sends per reach, the share rate Instagram ranks discovery by, from the numbers reported.
+      sends_per_reach: rate(p.reported.shares ?? 0, p.reported.reach ?? 0),
       // Each boost's results as boost_results last read them (PAID-06).
       paid: boosted.filter((b) => b.piece === p.id).map((b) => ({ boost: b.id, start: b.start, end: b.end, currency: b.ad_account.currency, results: b.results ?? null })),
     }));
@@ -792,7 +900,141 @@ export class Customer {
       by_kind: group(rows, 'kind'),
       by_offer: group(rows, 'offer'),
       unattributed,
+      // Running experiments whose read date has come, each with its goal's result per piece (ADR-0056).
+      experiments_due: await this.#due(),
     };
+  }
+
+  // Experiments and their decision records (CNT-33, ADR-0056).
+
+  /**
+   * Saves one step of an experiment's decision record: proposed with its hypothesis, the evidence and
+   * the options passed over; designed with how it runs and is judged, copying the offer's goal; started;
+   * analyzed with its result and label; concluded with the next decision; or abandoned with a reason.
+   * A concluded or abandoned record is never rewritten, and a design is fixed once it starts.
+   */
+  async experimentSave(person: string, input: ExperimentInput): Promise<Experiment> {
+    const step = oneOf(input.step, EXPERIMENT_STEPS, 'step');
+    const now = iso(this.#now());
+    let experiment: Experiment;
+    if (step === 'proposed') {
+      if (input.id) throw new Refusal('An experiment is proposed once; leave out its id, or save its design with step designed.');
+      const count = this.#sql.all('SELECT COUNT(*) AS n FROM experiments')[0]?.n as number;
+      experiment = {
+        id: `EXP-${String(count + 1).padStart(3, '0')}`, status: 'proposed',
+        hypothesis: text(input.hypothesis, 'hypothesis').trim(), why: text(input.why, 'evidence and why this one, as why').trim(),
+        options: options(input.options), supersedes: null, offer: null, goal: null, design: null, pieces: [],
+        result: null, next: null, abandoned: null, history: [], created_at: now, updated_at: now,
+      };
+      if (input.supersedes !== undefined) experiment.supersedes = this.#experiment(input.supersedes).id;
+      if (input.offer !== undefined) experiment.offer = (await this.#offer(input.offer)).id;
+    } else {
+      experiment = this.#experiment(input.id);
+      if (experiment.status === 'concluded' || experiment.status === 'abandoned') {
+        throw new Refusal(`Experiment ${experiment.id} is ${experiment.status} and is never rewritten; propose a new one that supersedes it.`);
+      }
+      switch (step) {
+        case 'designed': {
+          if (experiment.status !== 'proposed') throw new Refusal(`Experiment ${experiment.id}'s design is fixed once it starts; abandon it and propose a refinement that supersedes it.`);
+          if (input.offer !== undefined) experiment.offer = (await this.#offer(input.offer)).id;
+          if (input.options !== undefined) experiment.options = options(input.options);
+          experiment.design = design(input.design);
+          if (experiment.offer) {
+            const offer = await this.#offer(experiment.offer);
+            if (!offer.goal) throw new Refusal(`Offer ${offer.id} has no goal yet. Ask the person what it is for, save it with brand_change, then design the experiment.`);
+            experiment.goal = offer.goal;
+          }
+          break;
+        }
+        case 'started':
+          if (experiment.status !== 'proposed' || !experiment.design) throw new Refusal(`Save experiment ${experiment.id}'s design before it starts.`);
+          experiment.status = 'running';
+          break;
+        case 'analyzed':
+          if (experiment.status !== 'running') throw new Refusal(`Experiment ${experiment.id} has not started, so there is nothing to analyze.`);
+          experiment.result = { against_prediction: text(input.against_prediction, 'result against the prediction, as against_prediction').trim(), label: oneOf(input.label, RESULT_LABELS, 'label') };
+          break;
+        case 'concluded':
+          if (!experiment.result) throw new Refusal(`Analyze experiment ${experiment.id} before concluding it.`);
+          experiment.next = { decision: oneOf(input.decision, DECISIONS, 'decision'), why: text(input.reason, 'reason for the decision, as reason').trim() };
+          experiment.status = 'concluded';
+          break;
+        case 'abandoned':
+          experiment.abandoned = text(input.reason, 'reason it is abandoned, as reason').trim();
+          experiment.status = 'abandoned';
+          break;
+      }
+    }
+    experiment.history.push({ step, at: now, by: person });
+    experiment.updated_at = now;
+    const { pieces: _pieces, ...record } = experiment;
+    this.#sql.all('INSERT INTO experiments (id, record) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET record = excluded.record', experiment.id, JSON.stringify(record));
+    return this.#withPieces(experiment);
+  }
+
+  /**
+   * The brand's experiments, oldest first, by status, offer, or words in the variable or the metric,
+   * each with its pieces and whether its read date has come, so earlier decisions are read before a
+   * new experiment is proposed.
+   */
+  async experimentsList(filter: { status?: string; offer?: string; variable?: string; metric?: string } = {}): Promise<{ experiments: (Experiment & { due: boolean })[] }> {
+    const has = (value: string | undefined, words: string | undefined) => !words || (value ?? '').toLowerCase().includes(words.toLowerCase());
+    const today = iso(this.#now()).slice(0, 10);
+    const experiments = this.#experiments()
+      .filter((e) => (!filter.status || e.status === filter.status) && (!filter.offer || e.offer === filter.offer)
+        && has(e.design?.variable, filter.variable) && has(e.design?.metric, filter.metric))
+      .map((e) => ({ ...this.#withPieces(e), due: isDue(e, today) }));
+    return { experiments };
+  }
+
+  #experiments(): Experiment[] {
+    return this.#sql.all('SELECT record FROM experiments ORDER BY id').map((row) => ({ ...JSON.parse(row.record as string), pieces: [] }) as Experiment);
+  }
+
+  #experiment(id: string | undefined): Experiment {
+    const row = id ? this.#sql.all('SELECT record FROM experiments WHERE id = ?', id)[0] : undefined;
+    if (!row) throw new Refusal(`There is no experiment ${id ?? '(no id given)'}.`);
+    return { ...JSON.parse(row.record as string), pieces: [] } as Experiment;
+  }
+
+  #withPieces(experiment: Experiment): Experiment {
+    const pieces = this.#sql.all('SELECT record FROM pieces').map((row) => JSON.parse(row.record as string) as Piece)
+      .filter((p) => p.experiment === experiment.id).sort((a, b) => a.created_at.localeCompare(b.created_at)).map((p) => p.id);
+    return { ...experiment, pieces };
+  }
+
+  async #offer(id: string): Promise<Offer> {
+    const { context } = await this.brandRead();
+    const offer = context.offers.find((o) => o.id === id);
+    if (!offer) throw new Refusal(`No offer ${id} is in the brand context; the offers are ${context.offers.map((o) => o.id).join(', ') || 'none yet'}.`);
+    return offer;
+  }
+
+  /**
+   * Running experiments whose read date has come and that are not yet analyzed, each with its goal's
+   * result for each of its pieces as far as it is counted: joins from the waitlist by utm_content,
+   * registrations and ticket revenue as the event platform was last read, and the rest as reported;
+   * null where nothing is counted yet.
+   */
+  async #due() {
+    const today = iso(this.#now()).slice(0, 10);
+    const due = this.#experiments().filter((e) => isDue(e, today));
+    if (!due.length) return [];
+    const joins = new Map<string, number>();
+    for (const row of this.#sql.all('SELECT source FROM waitlist WHERE source IS NOT NULL')) {
+      const content = (JSON.parse(row.source as string) as Record<string, string>).utm_content;
+      if (content) joins.set(content, (joins.get(content) ?? 0) + 1);
+    }
+    const pieces = await this.piecesList();
+    return due.map((e) => {
+      const own = pieces.filter((p) => p.experiment === e.id);
+      return {
+        id: e.id, hypothesis: e.hypothesis, offer: e.offer, goal: e.goal, read_on: e.design!.read_on,
+        metric: e.design!.metric, win_bar: e.design!.win_bar, tiebreakers: e.design!.tiebreakers,
+        counted_from: e.goal ? GOAL_SOURCES[e.goal.result] : null,
+        pieces: own.map((p) => ({ id: p.id, result: e.goal ? goalResult(e.goal.result, p, joins) : null })),
+      };
+    });
   }
 
   // The waitlist (LEAD-04, ADR-0043). Joining gives no access; a user of the brand activates each person.
@@ -1346,6 +1588,7 @@ export class Customer {
       visits: await this.#visits.counts('0000-01-01', '9999-12-31'),
       pieces: await Promise.all(pieces.map(async (p) => ({ ...p, signals: await this.signals(p.id) }))),
       boosts: this.#sql.all('SELECT record FROM boosts ORDER BY at').map((r) => JSON.parse(r.record as string) as Boost),
+      experiments: (await this.experimentsList()).experiments,
     };
     const lines = [`# Brand context, version ${version}`, ''];
     for (const section of SECTIONS) {
@@ -1354,6 +1597,7 @@ export class Customer {
     lines.push('## offers', '', ...context.offers.map((o) => `- **${o.name}** (\`${o.id}\`, ${o.pattern})${o.destination ? `: ${o.destination}` : ''}`), '');
     lines.push('# History', '', ...record.brand.map((v) => `- Version ${v.version}, ${v.at}, by ${v.approved_by}: ${v.reason}`), '');
     lines.push('# Pieces', '', ...pieces.map((p) => `- ${p.id}: ${p.week}, ${p.offer}, ${p.format} ${p.kind}, ${p.status}`), '');
+    lines.push('# Experiments', '', ...record.experiments.map((e) => `- ${e.id} (${e.status}): ${e.hypothesis}${e.next ? ` Decided: ${e.next.decision}, ${e.next.why}` : ''}`), '');
     return { json: JSON.stringify(record, null, 2), markdown: lines.join('\n') };
   }
 
@@ -1405,8 +1649,54 @@ function offers(list: Offer[]): Offer[] {
       ...(offer.aliases?.length ? { aliases: offer.aliases } : {}),
       ...(offer.promote === false ? { promote: false } : {}),
       ...(offer.notes ? { notes: offer.notes } : {}),
+      ...(offer.goal ? { goal: goal(offer.id, offer.goal) } : {}),
     };
   });
+}
+
+function goal(offer: string, given: Goal): Goal {
+  const result = oneOf(given.result, GOAL_RESULTS, `Offer ${offer}'s goal result`);
+  if (given.target !== undefined && !(typeof given.target === 'number' && Number.isFinite(given.target) && given.target > 0)) {
+    throw new Refusal(`Offer ${offer}'s goal target must be a number above zero.`);
+  }
+  if (given.by !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(given.by)) throw new Refusal(`Offer ${offer}'s goal date must be YYYY-MM-DD.`);
+  if (given.by !== undefined) isoDate(given.by);
+  return { result, ...(given.target !== undefined ? { target: given.target } : {}), ...(given.by !== undefined ? { by: given.by } : {}) };
+}
+
+function options(given: ExperimentInput['options']): Experiment['options'] {
+  if (given === undefined) return [];
+  if (!Array.isArray(given)) throw new Refusal('options must be a list, each with its option and the reason it was passed over.');
+  return given.map((o) => ({ option: text(o?.option, 'option').trim(), reason: text(o?.reason, `reason ${o?.option ?? 'an option'} was passed over`).trim() }));
+}
+
+function design(given: ExperimentInput['design']): Design {
+  if (!given || typeof given !== 'object') throw new Refusal('Give the design: variable, held, metric, prediction, vehicle, read_on, detects, win_bar, tiebreakers and certainty.');
+  const field = (name: keyof Design) => text(typeof given[name] === 'string' ? given[name] as string : undefined, `design's ${name}`).trim();
+  const readOn = field('read_on');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(readOn)) throw new Refusal('read_on must be a date, YYYY-MM-DD.');
+  isoDate(readOn);
+  const tiebreakers = given.tiebreakers ?? [];
+  if (!Array.isArray(tiebreakers) || tiebreakers.some((t) => typeof t !== 'string' || !t.trim())) throw new Refusal('tiebreakers must be a list of signals, in order.');
+  return {
+    variable: field('variable'), held: field('held'), metric: field('metric'), prediction: field('prediction'),
+    vehicle: oneOf(given.vehicle as string, VEHICLES, 'vehicle'), read_on: readOn, detects: field('detects'), win_bar: field('win_bar'),
+    tiebreakers: (tiebreakers as string[]).map((t) => t.trim()), certainty: oneOf(given.certainty as string, CERTAINTIES, 'certainty'),
+  };
+}
+
+function isDue(experiment: Experiment, today: string): boolean {
+  return experiment.status === 'running' && !experiment.result && !!experiment.design && experiment.design.read_on <= today;
+}
+
+/** A piece's count of its goal's result, or null where nothing is counted yet. */
+function goalResult(result: GoalResult, piece: Piece, joins: Map<string, number>): number | null {
+  switch (result) {
+    case 'joins': return joins.get(piece.id) ?? 0;
+    case 'registrations': return piece.results?.registrations ?? null;
+    case 'ticket_revenue': return piece.results ? piece.results.revenue?.amount ?? 0 : null;
+    default: return piece.reported[result] ?? null;
+  }
 }
 
 function group(rows: { [key: string]: unknown; events: Piece['results']; reported: Piece['reported'] }[], by: 'format' | 'audience' | 'kind' | 'offer') {
