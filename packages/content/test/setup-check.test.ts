@@ -18,7 +18,7 @@ const ready = (): MetaAssets => ({
 async function setup(assets: MetaAssets | Error, connect = { meta: true, instagram: true }) {
   const read: string[] = [];
   const app: InstagramApp = {
-    loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '' }), reelComments: async () => ({ reels: 0, comments: [] }),
+    loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '' }), reelComments: async () => ({ reels: 0, comments: [] }), audio: async () => [],
     post: async () => null,
     ads: {
       loginUrl: () => '', connect: async () => ({ token: '', id: '', adAccounts: [] }),

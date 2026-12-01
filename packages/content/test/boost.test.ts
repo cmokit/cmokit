@@ -19,7 +19,7 @@ async function setup(meta: { assets?: MetaAssets; eligible?: boolean; refuse?: '
   const asked = { caps: [] as number[], plans: [] as BoostPlan[], results: [] as string[] };
   const assets = meta.assets ?? { pages: [{ id: 'page-1', name: 'Acme', instagram: { id: 'ig-1', username: 'acmebrand' } }], adAccounts: [account()] };
   const app: InstagramApp = {
-    loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '' }), reelComments: async () => ({ reels: 0, comments: [] }),
+    loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '' }), reelComments: async () => ({ reels: 0, comments: [] }), audio: async () => [],
     post: async (token, ig, post) => (token === 'portfolio-token' && ig === 'ig-1' && (post === POST || post === 'm-1')
       ? { id: 'm-1', link: POST, caption: 'Table night is back', kind: 'Reel' } : null),
     ads: {

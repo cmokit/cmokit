@@ -6,7 +6,7 @@
 // interface, so it runs on the Durable Object's storage and on Node's SQLite alike.
 
 import type { EventSummary, Events, Tally } from './events.ts';
-import { InstagramError, type AdAccount, type BoostNumbers, type InstagramApp, type MetaAdAccount, type MetaAssets, type MetaPage } from './instagram.ts';
+import { InstagramError, type AdAccount, type BoostNumbers, type InstagramApp, type InstagramAudio, type MetaAdAccount, type MetaAssets, type MetaPage } from './instagram.ts';
 import { PLATFORMS, destinationProblem, trackedLink, type Platform } from './links.ts';
 import type { Row, Sql } from './sql.ts';
 import { recordVisits, sourceKey, type VisitStore } from './visits.ts';
@@ -219,6 +219,8 @@ const TOKEN_ERRORS = new Set([10, 102, 190, 200, 294]);
 /** What an ad account's tasks must include to run ads on it. */
 const ADVERTISE = ['ADVERTISE', 'MANAGE'];
 /** The special ad categories Meta asks to be declared on every ad about one of them (PAID-05). */
+/** What Instagram's Audio API lists: music, or the original sounds of other Reels. */
+export const AUDIO_TYPES = ['music', 'original_sound'] as const;
 export const SPECIAL_AD_CATEGORIES = ['HOUSING', 'EMPLOYMENT', 'FINANCIAL_PRODUCTS_SERVICES', 'ISSUES_ELECTIONS_POLITICS'] as const;
 /** How long a proposed boost waits for the person's approval before it must be proposed again. */
 const PROPOSAL_MS = 60 * 60_000;
@@ -1194,6 +1196,22 @@ export class Customer {
       }
     }
     return { boosts };
+  }
+
+  /**
+   * Music or original sounds the brand's Instagram account may use in a Reel, as Instagram's Audio API lists
+   * them through the brand's Instagram connection, read-only (ADR-0055); only those allowed in ads when asked.
+   */
+  async audioSearch(search: { type: string; query?: string; adsEligibleOnly?: boolean }): Promise<{ tracks: InstagramAudio[] }> {
+    const instagram = this.#deps.instagram;
+    const row = this.#sql.all('SELECT identifier, sealed FROM connections WHERE vendor = ?', INSTAGRAM)[0];
+    if (!instagram || !row) throw new Refusal('Connect the brand\'s Instagram account first, so CMOKit can search its music.');
+    if (!(AUDIO_TYPES as readonly string[]).includes(search.type)) throw new Refusal(`Search ${AUDIO_TYPES.join(' or ')}.`);
+    const query = search.query?.trim();
+    const tracks = await instagram.audio(await this.#deps.vault.open(row.sealed as string), row.identifier as string, {
+      type: search.type as (typeof AUDIO_TYPES)[number], ...(query ? { query } : {}),
+    }).catch(meta);
+    return { tracks: search.adsEligibleOnly ? tracks.filter((t) => t.adsEligible) : tracks };
   }
 
   /** One of the brand's Instagram posts, by its link or media ID, as the brand's Instagram connection reads it. */
