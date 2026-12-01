@@ -15,6 +15,14 @@ unfetchable; entries pending alone wait for a person. Before you start, the scri
 `as_of`, each source's hash and `last_checked`, and the `verified_on` of every current entry whose
 sources were all read and unchanged.
 
+The content skill's research references (`channels-and-analytics.md`, `experiments-and-timing.md`,
+`content-marketer-craft.md`, `emotional-connection.md` and `facilitation.md`) are not rules and are not
+monitored page by page; leave them exactly as they are. Each names in its front matter how often it is
+reviewed (`refresh_every`: monthly, quarterly or yearly) and by when (`refresh_after`). The report lists
+those whose date has passed. A person, or Claude when a person asks, redoes that file's research from
+its own sources and the questions it lists as open, sets `as_of` to the day and `refresh_after` one
+period on, and proposes it by pull request like any other change.
+
 ## What to read
 
 * Re-read only the sources the report lists as changed, and the sources of the entries it lists.
@@ -50,5 +58,6 @@ Write it to `policy-refresh-pr.md` at the repository's root, in plain language, 
 * each entry you changed, with the quoted evidence for the change;
 * each source that could not be read, and, as a checklist, each entry the report lists for a person
   to read in a browser before merging.
+* the research references the report lists as due for review, copied as it lists them.
 
 Do not run commands, commit, push or open the pull request yourself; the workflow does that.
