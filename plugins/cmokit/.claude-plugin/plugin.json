@@ -8,6 +8,7 @@
   "homepage": "https://github.com/cmokit/cmokit/tree/main/plugins/cmokit#readme",
   "repository": "https://github.com/cmokit/cmokit",
   "license": "Apache-2.0",
+  "skills": ["./skills/content/", "./skills/brand-sprint/", "./skills/paid/"],
   "mcpServers": {
     "cmokit": {
       "type": "http",
