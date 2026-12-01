@@ -1,6 +1,6 @@
 ---
 name: content
-description: Plans, writes and checks short-form social content for one brand (Instagram Reels, carousels, photo posts and Stories first), from its brand context and event calendar, through CMOKit's connector, and runs the weekly review. Use when onboarding a brand, planning the week, writing a Reel or carousel brief, recording that a piece was posted or its numbers, reviewing results, reviewing the waitlist page's conversion, or when asked whether a platform allows or requires labeling something made with AI.
+description: Plans, writes and checks short-form social content for one brand (Instagram Reels, carousels, photo posts and Stories first), from its brand context and event calendar, through CMOKit's connector, and runs the weekly review. Use when onboarding a brand, planning the week, writing a Reel or carousel brief, recording that a piece was posted or its numbers, designing or reading an experiment, reviewing results, reviewing the waitlist page's conversion, or when asked whether a platform allows or requires labeling something made with AI.
 ---
 
 # Content
@@ -68,7 +68,7 @@ Every path ends with the same closing steps:
    draft; the person approves or rejects each with a reason. Those seed `examples`. Start `ai_tells`
    from the default list in `references/reels.md`; the person adds and removes.
 3. **Links and calendar.** Where the profile link points, whether they reply to a comment keyword
-   by DM, and the first sort of the calendar (step 1, with `past_days`).
+   by DM, and the first sort of the calendar, with each offer's goal (step 1, with `past_days`).
 
 Invent nothing: what neither the material nor the person supplies stays empty. Map the result into
 the sections `brand_read` returns (colours and fonts go nowhere, they are the design system's). Show
@@ -77,28 +77,122 @@ the whole context, and save it with `brand_change` (`approved: true`, the versio
 
 ## 1. Sort the calendar and plan the week (weekly)
 
+Each week runs as experiments: a hypothesis, a design, a run, an analysis and a decision to refine,
+adopt or try a new hypothesis. Every planned piece belongs to one experiment, and each experiment
+keeps a decision record on CMOKit's server, so an old question is checked before it is asked again.
+The person may not know which questions to ask about a test, so you answer them before it runs,
+unasked (the experiment brief, below). `references/experiments-and-timing.md` holds the evidence.
+
 1. Call `offers_list`. The first time, pass `past_days` of 365 and sort past and upcoming events
    into promotable things, as `references/reels.md` describes. Show the grouping; the person confirms
    how events group, each pattern, old names, and what not to promote. Save the list as `offers` with
    `brand_change` once they approve it. After that, ask only about new titles.
    With no event platform connected, `offers_list` returns the offers alone: ask what they sell,
    and save each as an offer, with the pattern `product` for something sold rather than scheduled.
-2. Rebuild the What's on view from the dates open now: the next 14 days, each promotable thing's
+2. **Each offer's goal.** An offer needs a goal before its first experiment: the result its pieces
+   are judged by. Propose one from the offer's pattern and destination, ask for a target and a date
+   only if the person has one ("sell out 40 seats by Jan 15"), and save it on the offer with
+   `brand_change` once they confirm. Never assume one brand's goal for another.
+
+   | The offer is for | Goal | Counted from |
+   |---|---|---|
+   | Building a waitlist | `joins` | The waitlist, by `utm_content` |
+   | Filling an event | `registrations`, or `ticket_revenue` when tickets are paid | The event platform |
+   | Selling or booking through a tool with no adapter | `conversions` or `revenue` | What the person reports by the read date |
+   | Growing an audience, with nothing to sell yet | `follows` | What the person reports |
+
+3. Rebuild the What's on view from the dates open now: the next 14 days, each promotable thing's
    next date and when it last had a piece, and anything with open dates and no recent content.
-3. Plan a few pieces, in order, by pattern (`references/reels.md`), leaning towards what the last
-   review found worked and keeping about one piece in five to try something new. Give each a format
+4. Run the story harvest (below) if this week's has not been run.
+5. **Earlier records first.** Call `experiments_list`. Show what is running and what was concluded
+   or abandoned. Before you propose a hypothesis, check it against them: one already tested or passed
+   over is proposed again only with new evidence (a new result, a platform change, a different
+   audience), named in its `why`. An abandoned or too-early record can be picked up as a refinement
+   that supersedes it.
+6. **Hypotheses.** Propose one or two experiments for the week, each written as "Because [evidence],
+   we believe [one change] for [audience] will move [metric] to [prediction] by [read date]."
+   * Name the evidence, strongest first: the brand's own past results, its customers' words, a
+     story from the harvest, the research references, outliers the person saw. A hypothesis with no
+     evidence is a guess; say so.
+   * Change one thing, and change it boldly: at a small creator's numbers only a large difference
+     can show.
+   * Say why this one beat the other candidates now, and list the candidates passed over, each with
+     its reason.
+   * With no records yet, offer this one first: "Opening on the viewer's tension beats opening on
+     the offer, measured by skip rate and sends per reach, on two trial reels read at 72 hours." It is
+     free, fast and tests the hook, the biggest lever; its winner becomes the default hook style.
+7. **Design.** For each experiment, set before anything runs:
+   * **Vehicle**, by the question. A hook or topic on strangers: two trial reels, read at 72 hours,
+     compared only with trial reels; they say nothing about conversion. Conversion: a posted piece's
+     tracked link, its goal's result counted up to the read date. The waitlist page: a page change
+     (step 8). A paid test: the `paid` skill.
+   * **Primary metric**, by the piece's job: discovery, sends per reach; the bond with followers,
+     likes per reach and saves; a story piece, shares, saves and follows; a direct piece, the result
+     of its offer's goal, per reach (per dollar when paid).
+   * The **prediction**, the **read date**, and what is held the same.
+   * What the test **can and cannot detect** at this brand's numbers, in one sentence.
+   * The **win bar**, set now and changed only before the test starts. For a small test the default
+     is at least 3 of the goal's results and at least 1.5 times the next piece's results per reach
+     (per dollar when paid).
+   * The **tiebreakers**, which decide the direction when every side has fewer than 3 results:
+     hook rate (the share of views not skipped in the first 3 seconds), then completion rate, then
+     link taps per reach (per dollar when paid).
+   * How sure the read will be: `directional` when the numbers can only choose a direction, so a
+     win is a lean, or `finding` when they can support one.
+
+   Save each experiment with `experiment_save`, step `proposed`, then step `designed`. Designing is
+   refused while the experiment's offer has no goal: ask for one (item 2) first.
+8. **The experiment brief.** Before the person approves the plan, show each experiment in about six
+   plain lines, even if they ask nothing:
+   * **What we're testing and why:** the one change, the evidence, and what was passed over.
+   * **How it works:** the vehicle, how long it runs, what it costs, and what stays the same.
+   * **What you'll know at the end:** the primary metric and the win bar. For a direct piece, the
+     result of the offer's goal, counted by `utm_content`.
+   * **When results are too few to decide:** the tiebreakers, in order.
+   * **How sure it will be:** for a directional read, say outright that it chooses a direction and
+     is not a significance test, that a win is a lean, and what it would take to reach a finding.
+   * **What you'll have to show for it:** the reach, the goal's results, the piece that won the
+     read, and the decision record that keeps it from being tested again for no reason.
+9. **Pieces.** Plan a few pieces, in order, by pattern (`references/reels.md`), each for one
+   experiment. Most use what earlier experiments adopted; about one in five tests something new, as
+   a trial reel where the question allows, so a test costs no follower reach. Give each a format
    (teaser, spotlight, recap or community question; a last call is a teaser), a kind, an audience, a
    destination and a link route.
-4. Save each with `piece_save`, signal `planned`, its ISO `week` and its `offer` id. The answer
-   carries its tracked link for each platform; use only that link, never build one.
+10. Save each with `piece_save`, signal `planned`, its ISO `week`, its `offer` id and its
+    `experiment` id. The answer carries its tracked link for each platform; use only that link, never
+    build one. Once the person approves the plan, save each experiment with step `started`: its
+    design is then fixed.
+
+### The story harvest (weekly, before planning)
+
+One moment a week from the person's own life gives the next piece its tension. Ask at most four
+questions, one per message, in 3 to 5 minutes; any can be skipped, by voice or typing:
+
+1. "What happened this week, with a client, a guest or at an event, that you're still thinking about?"
+2. "Take me back to it. Where were you, what did you see or hear, what did they say?"
+3. One follow-up in their exact word: "What kind of [their word] was that?"
+4. "Why did that matter to you?" Once a month, ask one deeper question in its place, from
+   `references/facilitation.md`.
+
+Give no examples until they try and ask for help, never praise an answer, and reflect each answer
+once in their words. Offer any meaning you add as a labelled guess for them to confirm. Stop at the
+first usable moment. Ask whether it is fine to share publicly, and how much; flag anyone else in it
+for consent. Save only their own words, with the date, in `examples` with `brand_change` once they
+confirm; never save your paraphrase as theirs.
 
 ## 2 to 6. Write a piece (per piece)
 
 Steps for a Reel; a carousel or photo post works the same with slides in place of beats.
 
-2. **Story.** The person picks a planned piece and adds anything new. Write three hook options and
-   one story in beats, in one of the story structures in `references/reels.md`. Each beat has its
-   seconds, on-screen text and an optional spoken line. Ask once whether they might boost the piece
+2. **Story.** The person picks a planned piece and adds anything new. Write the hook first: three
+   options, each with its first frame, on-screen text and spoken line, which say the same thing,
+   work with the sound off and promise the payoff within 3 seconds. Where the piece's experiment
+   tests the hook, the options differ only in what it varies. Then one story in beats that pays the
+   chosen hook off, in one of the story structures in `references/reels.md`; by default before, turn,
+   after, with one person, one tension and one turning moment in time order, taken from the week's
+   harvested story where there is one. End on the payoff, with no wind-down. Each beat has its
+   seconds, on-screen text and an optional spoken line. Name the emotion the piece aims at in the
+   brief: awe, delight or relief for a piece meant to be shared. Ask once whether they might boost the piece
    or run it with a partner, and take yes unless they say no. Note it in the brief as
    `Promote: yes` or `Promote: no`: it decides the music in step 5.
 3. **Shot needs.** Once they choose a hook, turn each beat into a shot need: A-roll, B-roll or a
@@ -124,7 +218,7 @@ they reject it, with `rejected`, a reason from the list and their words.
 
 ### The brief
 
-Show it as one card. At the top, for reading: goal and date, link route, hook, the beat sheet
+Show it as one card. At the top, for reading: the experiment, its hypothesis and read date, the goal and date, the emotion, link route, hook, the beat sheet
 (seconds, on-screen text, spoken line, shot need, alternatives, if nothing fits, the media picked),
 the music and whether the piece may be promoted, the Edits checklist, the visuals, the light check,
 the AI check and the approval line.
@@ -141,28 +235,55 @@ button, in the order the phone asks for them:
 ### Light check
 
 Read the draft against the brand's lines, words to avoid and AI tells, and for health or cure claims,
-before-and-after claims and testimonials. Flag a quote from a real person unless the person noted
+before-and-after claims, testimonials, and claims about brain chemistry (dopamine, oxytocin and the
+like) as the reason something works. Flag any part of another account's post reused in any format,
+and more than five hashtags. Flag a quote from a real person unless the person noted
 their consent. Show each flag beside the draft with a plain reason. Flags never block; the person may
 post anyway. Say that this is not legal advice. Remind them to use music the account may use
 commercially, and flag a piece marked `Promote: yes` whose music is not royalty-free: copyrighted
 music blocks a boost, and licensed music blocks a partnership ad.
 
-## 7. Posted, and the weekly review
+## 7. Posted, and the weekly review: analyze and decide
 
 * When the person says a piece is posted, save it with `piece_save`, signal `posted`, and the post's
-  address if they give it. When they report Instagram's numbers, save them with `reported`.
+  address if they give it, with `trial: true` when it ran as a trial reel. When they report
+  Instagram's numbers, save them with `reported`: ask for reach, `non_follower_reach`, shares, likes,
+  saves, skip rate, average watch seconds and link taps, read at the age the design names. Work out
+  completion rate as average watch seconds over the Reel's length, and hook rate as one minus skip
+  rate; `results_read` gives sends per reach.
 * When the person wants to promote a posted piece with paid ads, the `paid` skill does it.
 * Once a week (the person, or a scheduled task they set up), call `results_read` for the last four
-  weeks. Compare by format, by audience, by promoted thing and by hook where pieces share one. Call a
-  difference only when each side has at least four pieces; otherwise say it is too early to tell. Read
-  skip rate and the retention drop as the hook's signals, saves and shares for carousels.
+  weeks. Analyze each experiment in `experiments_due`, and no experiment before its read date:
+  1. Compare rates per reach at the same age (trial reels at 72 hours, other pieces at 7 days), never
+     counts. Compare trial reels only with trial reels, and paid pieces never with organic ones as
+     like for like.
+  2. Hold the result of the offer's goal, per piece, against the prediction and the win bar. When
+     every side has fewer than 3 results, the tiebreakers decide the direction, in order.
+  3. Label it: a **finding** only when the design said `finding` and the win bar was met; a **lean**
+     when it points one way but the numbers are too small to call, which is every win in a
+     directional read; **too early** when nothing separates the sides or the numbers aren't in.
+  4. Before naming why a piece won, compare it with a similar piece that did worse, and name the beat
+     where its retention dropped. Never say a creative works for a segment from an ad's age or gender
+     breakdowns: Meta picks each creative's audience.
+  5. Save it with `experiment_save`, step `analyzed`, the result against the prediction in one line,
+     and the label.
+* **Decide**, with the person, and save the decision with step `concluded` and why: **refine** (the
+  same hypothesis, a better design, next cycle, as a new record that supersedes it), **adopt** (it
+  becomes the plan's default; say when that rests on a lean), or **new hypothesis**. A concluded
+  record is never rewritten.
+* Beyond the experiments, compare pieces by format, audience, offer and hook, by medians per reach.
+  Call any such difference a lean at most, and say how many comparisons you made: the more slices,
+  the likelier one differs by chance. Read skip rate and the retention drop as the hook's signals,
+  saves and shares for carousels.
 * Propose at most three brand context changes, each a difference with the pieces and results behind
-  it. Save an approved one with `brand_change`, its `reason` and `signals`. Propose undoing a change
-  that later results contradict; `brand_history` and `restore` bring back any version.
-* Draft next week's plan (step 1). A scheduled task stops at drafts.
+  it: from results, only findings; from the person's edits and rejections, a pattern across several pieces. Save an
+  approved one with `brand_change`, its `reason` and `signals`. Propose undoing a change that later
+  results contradict; `brand_history` and `restore` bring back any version.
+* Draft next week's plan (step 1). A scheduled task stops at drafts: it analyzes, but leaves every
+  decision and the plan's approval to the person.
 * If the person has no weekly scheduled task, offer once to set one up.
 
-Results count registrations by the piece's `utm_content`, so a shared profile link credits whichever
+Results count each goal by the piece's `utm_content`, so a shared profile link credits whichever
 piece was current. Say so when it matters.
 
 ## 8. Conversion review (weekly)
@@ -182,16 +303,22 @@ same weekly pass as step 7, or whenever the person asks how the page converts.
 3. Find the worst source: among sources with at least 50 visits in the period, the one whose
    `join_rate` is lowest. A source is its tracking tags; name it by `utm_source` and `utm_content`,
    and call visits without tags "direct or untagged".
-4. Judge the change in play, if one is. Ask the person, once, which change went live and on what day,
-   unless this conversation already says. Compare the 7 days after it with the 7 days before it,
-   on the page it changed. Call a result only when each side has at least 100 visits and the
-   difference in join rate is at least twice its standard error,
-   `sqrt(p1(1-p1)/n1 + p2(1-p2)/n2)`, computed with code. Otherwise say it is too early, and keep
-   the change for another week. A visit is counted once per browser session, and bots that run the
-   script count too, so treat a small difference as none.
+4. Judge the change in play, if one is, once, on its read date, never week by week before it:
+   looking again and again until something shows makes a chance difference look real. Its record
+   (`experiments_list`, vehicle `page_change`) says when it went live and when to read it; ask the
+   person, once, only if no record says. Compare the same number of days after it as before it, on
+   the page it changed. Call a result only when each side has at least 100 visits and the difference
+   in join rate is at least twice its standard error, `sqrt(p1(1-p1)/n1 + p2(1-p2)/n2)`, computed
+   with code. When either side has fewer than 10 joins, use Fisher's exact test, with code, in place
+   of the standard error. Otherwise label it too early, and refine it as a new experiment rather than
+   reading it again. A visit is counted once per browser session, and bots that run the script count
+   too, so treat a small difference as none. Save the result as the experiment's analysis.
 5. Propose one change, and only one while another is being judged. It targets the weakest stage or
-   the worst source, names what it changes and what it should move, and is judged in step 4 next
-   week. For the page's stage: the headline's promise, the button's words, proof beside the form, or
+   the worst source, names what it changes and what it should move, and is an experiment like any
+   other (step 1): before it goes live, work out with code the smallest join rate the page's visits
+   can tell apart from today's by the read date, and say it in the brief, so the person knows whether
+   the change is bold enough to show. Fix the read date then; it is the one look.
+   For the page's stage: the headline's promise, the button's words, proof beside the form, or
    the form higher on the page. For the Reels' stage: how the Reel asks people to comment their
    code. For a source: the Reel or link that sends it, so its promise matches the page.
 6. Say the numbers that decided it, in one line each, and what the person does next. They make the
