@@ -359,6 +359,15 @@ export interface BoostInput {
   spend_limit?: number;
 }
 
+/** What the person asks to change on a running boost: pause, restart or stop it, or a new budget or end. */
+export interface BoostChangeInput {
+  action?: string;
+  /** In the ad account's currency, a day or in all as the boost was approved. */
+  budget?: number;
+  /** When it ends, as an ISO date or time. */
+  end?: string;
+}
+
 /** What the boost card shows of the experiment a boost tests. */
 export interface BoostTest {
   id: string;
@@ -373,8 +382,11 @@ export interface Boost {
   id: string;
   /** The ad platform it runs on. */
   platform: PaidPlatform;
-  /** proposed waits for the person's approval on the boost card; running was approved and made at Meta. */
-  status: 'proposed' | 'running' | 'expired' | 'failed';
+  /**
+   * proposed waits for the person's approval on the boost card; running was approved and made at Meta;
+   * paused spends nothing until it is restarted; stopped is ended for good.
+   */
+  status: 'proposed' | 'running' | 'paused' | 'stopped' | 'expired' | 'failed';
   piece: string | null;
   /** The experiment it tests, as designed when proposed; null for a plain boost that tests nothing. */
   experiment: BoostTest | null;
@@ -399,6 +411,13 @@ export interface Boost {
   made?: { campaign?: string; ad_set?: string; creative?: string; ad?: string };
   failure?: string;
   results?: BoostNumbers & { read_at: string };
+  /**
+   * A change that can raise spend, waiting for the person's approval on the boost card (PAID-05): a
+   * restart, or a higher budget or later end, with the most the boost could spend once changed.
+   */
+  change?: { restart?: true; budget?: number; end?: string; most: number; proposed_by: string; proposed_at: string; expires_at: string };
+  /** When a change last took effect, and who asked for it or approved it. */
+  changed?: { by: string; at: string };
 }
 
 /** The brand's own Instagram account, and its last count of comments, as its users see them. */
@@ -1426,6 +1445,7 @@ export class Customer {
    */
   async boostApprove(person: string, id: string): Promise<{ boost: Boost }> {
     const boost = this.#boost(id);
+    if (boost.change) return this.#changeApprove(person, boost);
     if (boost.status !== 'proposed') throw new Refusal(`That boost is ${boost.status}, not waiting for approval.`);
     if (Date.parse(boost.expires_at) <= this.#now()) {
       boost.status = 'expired';
@@ -1469,18 +1489,119 @@ export class Customer {
   async boostResults(filter: { piece?: string } = {}): Promise<{ boosts: Boost[] }> {
     const boosts = this.#sql.all('SELECT record FROM boosts ORDER BY at DESC').map((r) => JSON.parse(r.record as string) as Boost)
       .filter((b) => !filter.piece || b.piece === filter.piece);
-    const running = boosts.filter((b) => b.status === 'running' && b.made?.ad);
+    const running = boosts.filter((b) => (b.status === 'running' || b.status === 'paused') && b.made?.ad);
     if (running.length) {
-      const ads = this.#deps.meta;
-      const row = this.#sql.all('SELECT sealed FROM connections WHERE vendor = ?', META)[0];
-      if (!ads || !row) throw new Refusal('Connect Meta ads again to read the boosts\' results.');
-      const token = await this.#deps.vault.open(row.sealed as string);
+      const { ads, token } = await this.#ads('read the boosts\' results');
       for (const boost of running) {
         boost.results = { ...(await ads.results(token, boost.made!.ad!).catch(meta)), read_at: iso(this.#now()) };
         this.#boostSave(boost);
       }
     }
     return { boosts };
+  }
+
+  /**
+   * Pauses, restarts or stops a running boost, or changes its budget or end. Pausing, stopping, a lower
+   * budget and an earlier end only lower spend, so they take effect at once. A restart, a higher budget or
+   * a later end can raise it, so it waits on the boost card for the person's approval, as a proposal does.
+   */
+  async boostChange(person: string, id: string, input: BoostChangeInput): Promise<{ boost: Boost }> {
+    const boost = this.#boost(id);
+    if ((boost.status !== 'running' && boost.status !== 'paused') || !boost.made?.campaign || !boost.made.ad_set) {
+      throw new Refusal(`That boost is ${boost.status}, so there is nothing running to change.`);
+    }
+    const now = this.#now();
+    if (Date.parse(boost.end) <= now) throw new Refusal('That boost has ended. Propose a new one to run it again.');
+    const action = input.action === undefined ? undefined : oneOf(input.action, ['pause', 'restart', 'stop'] as const, 'action');
+    const asked = input.budget !== undefined || input.end !== undefined;
+    if (action && asked) throw new Refusal('Pause, restart or stop the boost, or change its budget or end: one at a time.');
+    if (!action && !asked) throw new Refusal('Say what to change: pause, restart or stop the boost, or give a new budget or end.');
+    const made = { campaign: boost.made.campaign, ad_set: boost.made.ad_set };
+    const { currency } = boost.ad_account;
+    // A new ask replaces a change still waiting for approval.
+    delete boost.change;
+
+    if (action === 'restart') {
+      if (boost.status !== 'paused') throw new Refusal('That boost is running, not paused.');
+      return this.#changePropose(person, boost, { restart: true, most: boost.most });
+    }
+    if (action) {
+      if (action === 'pause' && boost.status === 'paused') throw new Refusal('That boost is already paused.');
+      const { ads, token } = await this.#ads('change the boost');
+      await ads.change(token, made, { status: action === 'pause' ? 'PAUSED' : 'ARCHIVED' }).catch(meta);
+      boost.status = action === 'pause' ? 'paused' : 'stopped';
+      boost.changed = { by: person, at: iso(now) };
+      this.#boostSave(boost);
+      return { boost };
+    }
+
+    const budget = input.budget === undefined ? boost.budget.amount : Number(input.budget);
+    if (!(budget > 0)) throw new Refusal('Give the budget as an amount above zero, in the ad account\'s currency.');
+    const end = input.end === undefined ? Date.parse(boost.end) : Date.parse(isoDate(text(input.end, 'end')));
+    if (!(end > now + 3_600_000)) throw new Refusal('The end must be at least an hour from now.');
+    const start = Date.parse(boost.start);
+    // Meta's rule: a daily budget runs for more than a day.
+    if (boost.budget.per === 'day' && !(end > start + DAY)) throw new Refusal('A daily budget needs more than a day between the start and the end. Give a later end.');
+    const most = boost.budget.per === 'day' ? round(budget * Math.ceil((end - start) / DAY), currency) : budget;
+    const change = {
+      ...(budget !== boost.budget.amount ? { budget } : {}),
+      ...(end !== Date.parse(boost.end) ? { end: iso(end) } : {}),
+    };
+    if (!('budget' in change) && !('end' in change)) throw new Refusal('That is the budget and end the boost already has.');
+    if (budget > boost.budget.amount || end > Date.parse(boost.end)) return this.#changePropose(person, boost, { ...change, most });
+
+    const { ads, token } = await this.#ads('change the boost');
+    await ads.change(token, made, {
+      ...(change.budget !== undefined ? { budget: { amount: minor(change.budget, currency), per: boost.budget.per } } : {}),
+      ...(change.end ? { end: change.end } : {}),
+    }).catch(meta);
+    Object.assign(boost, { budget: { ...boost.budget, amount: budget }, end: iso(end), most, changed: { by: person, at: iso(now) } });
+    this.#boostSave(boost);
+    return { boost };
+  }
+
+  /** Keeps a change that can raise spend for the boost card to show with its Approve button. */
+  #changePropose(person: string, boost: Boost, change: { restart?: true; budget?: number; end?: string; most: number }): { boost: Boost } {
+    const now = this.#now();
+    boost.change = { ...change, proposed_by: person, proposed_at: iso(now), expires_at: iso(now + PROPOSAL_MS) };
+    this.#boostSave(boost);
+    return { boost };
+  }
+
+  /** Makes a change the person approved on the boost card, exactly as it shows. */
+  async #changeApprove(person: string, boost: Boost): Promise<{ boost: Boost }> {
+    const change = boost.change!;
+    if (Date.parse(change.expires_at) <= this.#now()) {
+      delete boost.change;
+      this.#boostSave(boost);
+      throw new Refusal('That change expired. Ask for it again, so it is read afresh.');
+    }
+    if ((boost.status !== 'running' && boost.status !== 'paused') || !boost.made?.campaign || !boost.made.ad_set) {
+      throw new Refusal(`That boost is ${boost.status}, so there is nothing running to change.`);
+    }
+    const { ads, token } = await this.#ads('change the boost');
+    const { currency } = boost.ad_account;
+    await ads.change(token, { campaign: boost.made.campaign, ad_set: boost.made.ad_set }, {
+      ...(change.restart ? { status: 'ACTIVE' as const } : {}),
+      ...(change.budget !== undefined ? { budget: { amount: minor(change.budget, currency), per: boost.budget.per } } : {}),
+      ...(change.end ? { end: change.end } : {}),
+    }).catch(meta);
+    if (change.restart) boost.status = 'running';
+    if (change.budget !== undefined) boost.budget = { ...boost.budget, amount: change.budget };
+    if (change.end) boost.end = change.end;
+    boost.most = change.most;
+    boost.changed = { by: person, at: iso(this.#now()) };
+    delete boost.change;
+    this.#boostSave(boost);
+    return { boost };
+  }
+
+  /** The Meta ads client and the brand's token, to do `what` with. */
+  async #ads(what: string): Promise<{ ads: MetaAdsApp; token: string }> {
+    const ads = this.#deps.meta;
+    const row = this.#sql.all('SELECT sealed FROM connections WHERE vendor = ?', META)[0];
+    if (!ads || !row) throw new Refusal(`Connect Meta ads again to ${what}.`);
+    return { ads, token: await this.#deps.vault.open(row.sealed as string) };
   }
 
   /**

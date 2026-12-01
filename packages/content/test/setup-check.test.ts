@@ -30,6 +30,7 @@ async function setup(assets: MetaAssets | Error, connect = { meta: true, instagr
     },
     boostable: async () => ({ eligible: true, reasons: [] }), spendCap: async () => {}, boost: async () => {},
     results: async () => ({ delivery: 'ACTIVE', spend: 0, impressions: 0, reach: 0, clicks: 0 }),
+    change: async () => {},
   };
   const customer = new Customer(sqlite(), { vault: aesGcmVault(KEY), events: eventsStandIn().events, instagram: app, meta: ads, now: () => T0 });
   if (connect.meta) await customer.metaSave('ada', 'su-1', 'system-token', []);

@@ -5,13 +5,13 @@
 
 import {
   AUDIENCES, AUDIO_TYPES, CERTAINTIES, DECISIONS, EXPERIMENT_STEPS, FORMATS, GOAL_RESULTS, KINDS, NUMBERS, RESULT_LABELS, PATTERNS, REJECTIONS, Refusal, SECTIONS,
-  PAID_PLATFORMS, SIGNALS, SPECIAL_AD_CATEGORIES, VEHICLES, type BoostInput, type Customer, type ExperimentInput,
+  PAID_PLATFORMS, SIGNALS, SPECIAL_AD_CATEGORIES, VEHICLES, type BoostChangeInput, type BoostInput, type Customer, type ExperimentInput,
 } from './customer.ts';
 import { PLATFORMS } from './links.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
-  [K in 'status' | 'disconnect' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostResults' | 'audioSearch' | 'brandRead' | 'brandHistory' | 'brandChange' | 'offersList' | 'pieceSave' | 'piecesList' | 'experimentSave' | 'experimentsList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
+  [K in 'status' | 'disconnect' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'audioSearch' | 'brandRead' | 'brandHistory' | 'brandChange' | 'offersList' | 'pieceSave' | 'piecesList' | 'experimentSave' | 'experimentsList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
 export interface Context {
@@ -152,8 +152,9 @@ export const TOOLS: Tool[] = [
   {
     name: 'boost_approve',
     title: 'Approve a boost',
-    description: 'Runs a proposed boost on its ad platform, exactly as proposed, by its id. Only the boost card calls it, when the '
-      + 'person taps Approve there: it sets the ad account\'s spend limit and starts spending.',
+    description: 'Runs a proposed boost on its ad platform, exactly as proposed, or makes a change to a running boost waiting '
+      + 'for approval, by its id. Only the boost card calls it, when the person taps Approve there: it can set the ad account\'s '
+      + 'spend limit and start or raise spending.',
     inputSchema: object({ id: string('The boost, as boost_propose gave it.') }, ['id']),
     annotations: { title: 'Approve a boost', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     card: 'boost',
@@ -161,6 +162,29 @@ export const TOOLS: Tool[] = [
     call: (args, { customer, person }) => {
       if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the boost\'s id, as boost_propose gave it.');
       return customer.boostApprove(person, args.id);
+    },
+  },
+  {
+    name: 'boost_change',
+    title: 'Change a boost',
+    description: 'Pauses, restarts or stops one of the brand\'s running boosts, or gives it a new budget or end, by its id, '
+      + 'on the person\'s word. Pausing, stopping, a lower budget and an earlier end only lower spend, so they take effect '
+      + 'at once; stopping ends the boost for good. A restart, a higher budget or a later end can raise spend, so it changes '
+      + 'nothing yet: where Claude shows cards, the person sees the change on the boost card with the most it can spend, and '
+      + 'only their tap on Approve there makes it; otherwise it cannot be made. Change one thing at a time: an action, or '
+      + 'the budget and end.',
+    inputSchema: object({
+      id: string('The boost, as boost_propose or boost_results gave it.'),
+      action: choice(['pause', 'restart', 'stop'], 'pause: stops delivery until restarted; restart: runs a paused boost again; stop: ends it for good.'),
+      budget: { type: 'number', exclusiveMinimum: 0, description: 'The new budget, in the ad account\'s currency, a day or in all as the boost runs.' },
+      end: string('The new end, as an ISO date or time.'),
+    }, ['id']),
+    annotations: { title: 'Change a boost', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    card: 'boost',
+    call: (args, { customer, person }) => {
+      if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the boost\'s id, as boost_propose or boost_results gave it.');
+      const { id: _id, ...change } = args;
+      return customer.boostChange(person, args.id, change as BoostChangeInput);
     },
   },
   {

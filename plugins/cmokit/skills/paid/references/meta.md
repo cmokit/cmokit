@@ -18,6 +18,8 @@ your tool list.
 
 ## Changed
 
+* 2026-12-01: Changing a running boost (M-9), as `boost_change` and the boost card do it. Ad Set
+  and Campaign reference pages read on 2026-12-01.
 * 2026-11-30: How a boost runs (M-8), as `boost_propose`, `boost_results` and the boost card run it,
   and troubleshooting rows for a post that can't be promoted and a budget below Meta's minimum.
   Campaign, Ad Set, Ad Creative, Ad Account, IG Media, Insights and changelog pages read on
@@ -136,6 +138,8 @@ Say this in one line before the change.
 `boost_propose` reads the setup, the post and its `boost_eligibility_info` again, and keeps a
 proposal for an hour; nothing at Meta changes. Only the boost card's **Approve and run** calls
 `boost_approve`, which does M-8's steps in order. `boost_results` reads each running ad's insights.
+`boost_change` pauses, restarts, stops or changes a running boost as M-9 says; a restart, a higher
+budget or a later end waits for the card's **Approve change**, which also calls `boost_approve`.
 
 ### M-8
 - rule: A boost is a campaign (`OUTCOME_ENGAGEMENT`, made `PAUSED`, `special_ad_categories` sent even when empty, `is_adset_budget_sharing_enabled` sent since v24 when the budget is the ad set's), an ad set (`daily_budget` or `lifetime_budget` in the currency's smallest unit, `start_time`, `end_time`, `billing_event` `IMPRESSIONS`, `optimization_goal` `POST_ENGAGEMENT`, `destination_type` `ON_POST`, targeting with countries, ages, `publisher_platforms` `instagram` and `targeting_automation.advantage_audience` set explicitly, since v23), a creative of `object_id`, `instagram_user_id` and `source_instagram_media_id`, and an ad, after which the campaign is set `ACTIVE`. A daily budget needs more than 24 hours between start and end. `advantage_audience` 1 fixes the top age at 65, so CMOKit sends 0 to keep the audience the person approved. The ad account's `spend_cap` reads in the currency's smallest unit and is written in the currency itself; 0 means none. Insights give `spend`, `impressions`, `reach` and `clicks` as numeric strings, `spend` in the currency itself; `date_preset` `maximum` covers the ad's whole life. `boost_eligibility_info` needs Facebook Login (graph.facebook.com); Meta doesn't document its shape.
@@ -144,6 +148,14 @@ proposal for an hour; nothing at Meta changes. Only the boost card's **Approve a
 - evidence: none quoted; read 2026-11-30. The Ad Account page gives `spend_cap` in cents when read and in dollars when updated; CMOKit follows both.
 - verified_on: 2026-11-30
 - status: current
+
+### M-9
+- rule: A running boost is paused by setting its campaign's `status` to `PAUSED`, which pauses its active ad sets and ads (their `effective_status` reads `CAMPAIGN_PAUSED`), and restarted by setting it to `ACTIVE`. Stopping sets it to `ARCHIVED`: an archived object can change only its name and status, and its status only to `DELETED`, so a stopped boost can't run again. A new budget is the ad set's `daily_budget` or `lifetime_budget`, the same one it was made with, in the currency's smallest unit; a new end is its `end_time`. A lifetime budget can't go below about 10% more than the amount already spent. Changing a test's budget or end while it runs can restart Meta's learning, so say so before a change to a test.
+- source_url: https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign ; https://developers.facebook.com/docs/graph-api/reference/adcampaigngroup/
+- source_type: primary
+- evidence: "If this status is PAUSED, all its active ad sets and ads will be paused and have an effective status CAMPAIGN_PAUSED." (Campaign page). The archived and lifetime-budget rules were read in a summary of the Ad Set page, not verbatim; neither page says whether `end_time` can be moved earlier, or says when learning restarts.
+- verified_on: 2026-12-01
+- status: needs_verification
 
 ## Browser guides
 

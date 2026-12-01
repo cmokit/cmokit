@@ -170,6 +170,18 @@ export interface MetaAdsApp {
   boost(token: string, plan: MetaBoostPlan, made: (ids: { campaign?: string; ad_set?: string; creative?: string; ad?: string }) => void): Promise<void>;
   /** What the ad has done since it started. */
   results(token: string, ad: string): Promise<BoostNumbers>;
+  /**
+   * Changes a running boost: the campaign's status (PAUSED stops delivery, ACTIVE restarts it, ARCHIVED
+   * ends it for good), and the ad set's budget, in the currency's smallest unit, or its end.
+   */
+  change(token: string, made: { campaign: string; ad_set: string }, change: MetaBoostChange): Promise<void>;
+}
+
+/** A change to a running boost, in Meta's own terms. */
+export interface MetaBoostChange {
+  status?: 'ACTIVE' | 'PAUSED' | 'ARCHIVED';
+  budget?: { amount: number; per: 'day' | 'total' };
+  end?: string;
 }
 
 export interface MetaAdsOptions extends MetaAppOptions {
@@ -287,6 +299,16 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
         delivery: String(status.effective_status ?? 'UNKNOWN'),
         spend: count(row.spend), impressions: count(row.impressions), reach: count(row.reach), clicks: count(row.clicks),
       };
+    },
+    async change(token: string, made: { campaign: string; ad_set: string }, change: MetaBoostChange) {
+      if (change.budget || change.end) {
+        await send(`/${made.ad_set}`, {
+          ...(change.budget ? { [change.budget.per === 'day' ? 'daily_budget' : 'lifetime_budget']: change.budget.amount } : {}),
+          ...(change.end ? { end_time: change.end } : {}),
+          access_token: token,
+        });
+      }
+      if (change.status) await send(`/${made.campaign}`, { status: change.status, access_token: token });
     },
   };
 }

@@ -66,8 +66,8 @@ does.
 > campaigns there, and runs no ads of its own. A paid skill, in the content plugin, guides every
 > step in the conversation. Each step runs on one of three surfaces. CMOKit's tools do every step a
 > platform's API offers: reading the brand's accounts, roles and setup, creating and assigning a
-> Meta ad account, setting a spend limit the person names, checking and boosting a post, and reading
-> results. They are one set of tools for every platform, each naming the platform it acts on, with
+> Meta ad account, setting a spend limit the person names, checking and boosting a post, changing a
+> running boost, and reading results. They are one set of tools for every platform, each naming the platform it acts on, with
 > each platform's API behind a client of its own, so a platform added later adds a client and no
 > new tools. A card shows what the person looks at or decides: the setup, with each piece ready or
 > missing; a spend to approve; and results. The agent's own browser does every step with no API,
@@ -90,7 +90,9 @@ does.
 > primary metric, win bar and read date (ADR-0056), or a label saying it is a plain boost that tests
 > nothing. Before any test spend the skill says what the budget the person names can show, and what
 > it would take to reach a finding; the person still names the budget. The spend runs by API once
-> they approve.
+> they approve. A running boost is paused or stopped, or given a lower budget or an earlier end, on the
+> person's word, since that only lowers spend; a restart, a higher budget or a later end waits for
+> their approval on the same card, showing the most it can then spend.
 >
 > When the agent has no browser, the card's button opens the same page and the skill gives the same
 > steps one at a time for the person to tap, then checks the result by API.

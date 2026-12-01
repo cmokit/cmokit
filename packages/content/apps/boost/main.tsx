@@ -1,6 +1,6 @@
 // The boost card's connection to Claude, through the MCP Apps SDK (ADR-0049). The host hands the card
-// boost_propose's or boost_results' result. Approve calls the server's card-only tool, which runs the
-// boost on Meta and answers it as it now stands; the model never calls it (PAID-05).
+// boost_propose's, boost_change's or boost_results' result. Approve calls the server's card-only tool, which runs the
+// boost, or the change waiting on it, on Meta and answers it as it now stands; the model never calls it (PAID-05).
 import { type App } from '@modelcontextprotocol/ext-apps';
 import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { StrictMode, useState } from 'react';
@@ -37,6 +37,7 @@ function Root() {
       if (fresh) setShown(fresh);
       if (result.isError) return { tone: 'error', text: textOf(result) };
       const now = fresh && 'boost' in fresh ? fresh.boost : undefined;
+      if (boost.change) return { tone: 'info', text: `Changed. The boost is ${now?.status ?? 'running'} on Meta with the new terms.` };
       return now?.status === 'running'
         ? { tone: 'info', text: 'Approved. The boost is running on Meta, which reviews the ad before it delivers.' }
         : { tone: 'error', text: now?.failure ?? 'The boost did not start.' };
