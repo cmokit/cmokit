@@ -140,7 +140,8 @@ labels it so.
 **Changing a running boost.** Call `boost_change` with the boost's id (`boost_results` lists them)
 and one change: `pause`, `restart` or `stop`, or a new `budget` or `end`, or both. Pausing, stopping,
 a lower budget and an earlier end only lower spend, so they run on the person's word in the chat and
-take effect at once; stopping ends the boost for good, so say so before you stop one. A restart, a
+take effect at once; Meta refuses a lower budget that isn't at least 10% more than the boost has
+already spent. Stopping ends the boost for good, so say so before you stop one. A restart, a
 higher budget or a later end can raise spend, so the card shows the change and the most it can then
 spend, and only the person's tap on **Approve change** makes it. A change asked for later replaces
 one still waiting. For a test, say first that changing its budget or end can restart Meta's learning
