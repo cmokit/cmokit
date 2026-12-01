@@ -81,7 +81,10 @@ published processes where they fit instead of inventing one.
 >   the founder as decider and Claude facilitating, or with a person facilitating the founder in a
 >   half-day session and Claude assisting the facilitator, so the brand reflects that person's own
 >   personality, voice and values. A team runs the same sprint and names a decider, who makes the
->   call wherever its members disagree. The exercises: a 20-year roadmap; what, how and why; three values;
+>   call wherever its members disagree. Values are asked openly, as qualities of how the brand acts,
+>   each with a moment where it showed, never picked from a menu, card sort or archetype. Each saved
+>   section keeps the founder's exact words, dated and marked spoken or typed, apart from Claude's
+>   paraphrase, which is saved only as the result they confirmed. The exercises: a 20-year roadmap; what, how and why; three values;
 >   three audiences, narrowed to one primary and at most one secondary (`CNT-02`); personality
 >   sliders; and the competitive landscape. The press release is
 >   written for the brand's next big moment, such as a flagship event or product: a headline, the
@@ -176,7 +179,9 @@ press release and FAQ; April Dunford, *Obviously Awesome* (2019); Bob Moesta and
 [jobstobedone.org](https://jobstobedone.org/learn/); Margaret Mark and Carol S. Pearson, *The Hero and
 the Outlaw* (2001); Jennifer L. Aaker, "Dimensions of Brand Personality", *Journal of Marketing
 Research* 34 (1997). The workshops' contents were read through search extracts and summaries on
-2026-10-30, not in full; Amazon's page was read on 2026-11-07.
+2026-10-30, not in full; Amazon's page was read on 2026-11-07. The open values, the absence of
+menus and the separate exact words follow CMOKit's facilitation research,
+`plugins/cmokit/skills/content/references/facilitation.md` (2026-11-28).
 
 **Follow-on obligations.** The skill's default list of AI tells, the paths' prompts and the closing
 steps are content of the skill, evaluated like the rest of it. The sprint path's skill maps its result

@@ -81,6 +81,10 @@ rather than smoothing it over, and never keep anything the transcript did not sa
   examples, only after they have tried and asked for help. Examples pull answers toward the same
   place. A skip is not a request for help: the part they skipped stays empty. Never record an answer
   they have not given or confirmed.
+* No menus. Never offer a list to choose from: no archetypes, no values card sort, no list of
+  adjectives or personality types. A menu supplies the words, and no evidence shows that picking an
+  archetype helps a brand. If the founder names an archetype or a framework themselves, keep it as
+  their word and ask what it means to them.
 * This may take two sittings. If they stop, offer to save the sections confirmed so far (as
   below); the rest stays empty, and next time you continue from `brand_read`.
 
@@ -139,8 +143,12 @@ on; come back to drafts at the end, before saving. They can also skip, go back o
    * Why: why it exists. Keep asking "why does that matter?" until the answer stops being about the
      product.
 3. **Three values** (about 30 minutes). Produces three values, each with a line of meaning in the
-   person's words. Collect six to ten candidates, then narrow to three. Each must guide a real
-   decision and set the brand apart.
+   person's words and a moment where it showed. Ask openly: what they will not compromise on in the
+   work, and what the work gives them. Collect six to ten candidates in their own vocabulary, then
+   narrow to three. Each must guide a real decision and set the brand apart. A value is a quality of
+   how the brand acts, not an ideal to live up to: if one reads as a standard they fall short of, ask
+   what it looks like on a good day. A story beats an adjective, so for each value ask for the moment
+   it showed.
 4. **Audiences** (about 30 minutes). Produces one primary audience and at most one secondary, each
    with what they need to believe about the brand. Collect broadly, rank to three, then narrow. Push
    for a specific segment over "everyone".
@@ -178,6 +186,12 @@ Map the result into the sections `brand_read` returns:
 
 Save only what the founder said or confirmed. Your own questions, open issues, notes and readings of
 what they meant stay in the conversation, never in a section.
+
+Keep their exact words apart from yours. Each section holds the result they confirmed, and under it
+a short **In their words** list: the lines they said or wrote that the result rests on, quoted
+exactly, each with the date and whether it was spoken or typed. Your tight version of a spoken answer
+is your paraphrase: once they confirm it, it is saved as the result, never in quotation marks or in
+**In their words**. A quote the transcript does not hold is never saved.
 
 Leave `examples` and `ai_tells` alone, and every other section you did not work on. Colours and fonts
 go nowhere; they are the design system's. Show each section in full, beside what it replaces on a
