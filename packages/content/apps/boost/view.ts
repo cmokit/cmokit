@@ -6,6 +6,8 @@ export interface Boost {
   id: string;
   status: 'proposed' | 'running' | 'expired' | 'failed';
   piece: string | null;
+  /** The experiment it tests; null, or absent on a boost proposed before experiments, for a plain boost. */
+  experiment?: { id: string; hypothesis: string; metric: string; win_bar: string; read_on: string } | null;
   post: { id: string; link: string; caption: string; kind: string };
   ad_account: { id: string; name: string; currency: string };
   budget: { amount: number; per: 'day' | 'total' };
@@ -52,7 +54,19 @@ export function terms(boost: Boost): { label: string; value: string }[] {
     { label: 'Dates', value: `${day(boost.start)} to ${day(boost.end)}` },
     { label: 'Audience', value: `Ages ${audience.age_min} to ${audience.age_max}${audience.age_max === 65 ? '+' : ''} in ${audience.countries.join(', ')}` },
     { label: 'Spend limit', value: `${money(boost.spend_limit.amount, currency)} on ${boost.ad_account.name}${boost.spend_limit.current === boost.spend_limit.amount ? '' : boost.spend_limit.current === null ? ', new' : `, changed from ${money(boost.spend_limit.current, currency)}`}` },
+    ...test(boost),
     ...(boost.special_ad_categories.length ? [{ label: 'Special category', value: boost.special_ad_categories.map((c) => c.toLowerCase().replace(/_/g, ' ')).join(', ') }] : []),
+  ];
+}
+
+/** What the boost tests and how it is judged, or that it is a plain boost that tests nothing. */
+export function test(boost: Boost): { label: string; value: string }[] {
+  const e = boost.experiment;
+  if (!e) return [{ label: 'Test', value: 'None: a plain boost, not an experiment' }];
+  return [
+    { label: 'Testing', value: `${e.id}: ${e.hypothesis.length > 140 ? `${e.hypothesis.slice(0, 140)}…` : e.hypothesis}` },
+    { label: 'Judged by', value: `${e.metric}; a win is ${e.win_bar}` },
+    { label: 'Read on', value: day(`${e.read_on}T00:00:00Z`) },
   ];
 }
 

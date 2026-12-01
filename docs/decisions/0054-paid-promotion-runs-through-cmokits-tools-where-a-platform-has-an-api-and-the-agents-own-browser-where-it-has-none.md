@@ -8,7 +8,7 @@ decision-makers: [Geoff]
 # ADR-0054: Paid promotion is set up and run by the person's agent, through CMOKit's tools where a platform has an API and the agent's own browser where it has none
 
 **Requirements served:** `PAID-01`, `PAID-02`, `PAID-03`, `PAID-04`, `PAID-05`, `HST-04`, `HST-09`,
-`CNT-22`.
+`CNT-22`, `CNT-33`.
 
 ## Context and Problem Statement
 
@@ -84,7 +84,11 @@ does.
 > accounts, and CMOKit keeps the ad accounts it was given, which may be none yet. Card details are typed by the person on the platform's own
 > billing page, which the agent opens for them, and the card waits until the API reports a payment
 > method. Every spend waits for the person's approval on a card showing the post, budget, dates,
-> audience and spend limit (`PAID-05`), and runs by API once they approve.
+> audience and spend limit (`PAID-05`), and the experiment the boost tests, with its hypothesis,
+> primary metric, win bar and read date (ADR-0056), or a label saying it is a plain boost that tests
+> nothing. Before any test spend the skill says what the budget the person names can show, and what
+> it would take to reach a finding; the person still names the budget. The spend runs by API once
+> they approve.
 >
 > When the agent has no browser, the card's button opens the same page and the skill gives the same
 > steps one at a time for the person to tap, then checks the result by API.

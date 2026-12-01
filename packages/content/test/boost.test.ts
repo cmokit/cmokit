@@ -57,7 +57,9 @@ test('a proposal says exactly what runs and the most it can cost, and nothing is
   assert.deepEqual(boost.spend_limit, { amount: 500, current: 500 }, 'the account\'s own limit, read in cents');
   assert.equal(boost.expires_at, new Date(T0 + 3_600_000).toISOString());
   assert.deepEqual(asked, { caps: [], plans: [], results: [] });
-  assert.deepEqual(terms(boost).map((l) => l.label), ['Post', 'Budget', 'Dates', 'Audience', 'Spend limit']);
+  assert.deepEqual(terms(boost).map((l) => l.label), ['Post', 'Budget', 'Dates', 'Audience', 'Spend limit', 'Test']);
+  assert.equal(boost.experiment, null);
+  assert.equal(terms(boost)[5]!.value, 'None: a plain boost, not an experiment');
   assert.equal(terms(boost)[1]!.value, '$5.00 a day, $35.00 at most');
   assert.equal(terms(boost)[3]!.value, 'Ages 18 to 65+ in US');
 });
@@ -169,4 +171,34 @@ test('the Graph client boosts a post with a paused campaign it starts last, and 
   assert.ok(calls.every((c) => c.params.access_token === 't'));
 
   assert.deepEqual(await ads.results('t', 'ad-1'), { delivery: 'IN_PROCESS', spend: 4.2, impressions: 900, reach: 700, clicks: 12 });
+});
+
+test('a boost for an experiment shows its hypothesis, metric, win bar and read date, and a closed or undesigned one is refused', async () => {
+  const { customer } = await setup();
+  const design = {
+    variable: 'the hook', held: 'length, music and caption', metric: 'follows per dollar', prediction: '1.5 times the offer hook',
+    vehicle: 'paid', read_on: '2026-11-16', detects: 'only a large difference at this budget', win_bar: 'at least 3 follows and 1.5 times the next piece per dollar',
+    tiebreakers: ['hook rate'], certainty: 'directional',
+  };
+  const { id } = await customer.experimentSave('ada', { step: 'proposed', hypothesis: 'Because founders reply to the tension, we believe a tension hook wins.', why: 'Replies quote it.' });
+  await assert.rejects(customer.boostPropose('ada', { ...INPUT, experiment: id }), /has no design yet/);
+  await customer.experimentSave('ada', { id, step: 'designed', design });
+
+  const { boost } = await customer.boostPropose('ada', { ...INPUT, experiment: id });
+  assert.deepEqual(boost.experiment, {
+    id, hypothesis: 'Because founders reply to the tension, we believe a tension hook wins.', metric: 'follows per dollar',
+    win_bar: 'at least 3 follows and 1.5 times the next piece per dollar', read_on: '2026-11-16',
+  });
+  assert.deepEqual(terms(boost).slice(5), [
+    { label: 'Testing', value: `${id}: Because founders reply to the tension, we believe a tension hook wins.` },
+    { label: 'Judged by', value: 'follows per dollar; a win is at least 3 follows and 1.5 times the next piece per dollar' },
+    { label: 'Read on', value: 'Nov 16, 2026' },
+  ]);
+
+  await customer.brandChange('ada', { approved: true, base_version: 0, reason: 'The table is promoted', offers: [{ id: 'table', name: 'Table', pattern: 'series' }] });
+  const piece = await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', audience: 'primary', destination: 'https://table.example/', experiment: id } as never);
+  assert.equal((await customer.boostPropose('ada', { ...INPUT, piece: piece.id })).boost.experiment?.id, id, 'the piece\'s experiment when none is named');
+
+  await customer.experimentSave('ada', { id, step: 'abandoned', reason: 'The post was taken down' });
+  await assert.rejects(customer.boostPropose('ada', { ...INPUT, experiment: id }), /is abandoned/);
 });

@@ -332,6 +332,8 @@ export interface BoostInput {
   post: string;
   /** The piece it promotes, so its results are read with the piece's (PAID-06). */
   piece?: string;
+  /** The experiment it is a test for; the piece's experiment when absent. */
+  experiment?: string;
   /** In the ad account's currency, such as 10 for $10. */
   budget: number;
   per: 'day' | 'total';
@@ -348,12 +350,23 @@ export interface BoostInput {
   spend_limit?: number;
 }
 
+/** What the boost card shows of the experiment a boost tests. */
+export interface BoostTest {
+  id: string;
+  hypothesis: string;
+  metric: string;
+  win_bar: string;
+  read_on: string;
+}
+
 /** A boost of one of the brand's Instagram posts, from its proposal to its results (ADR-0054). */
 export interface Boost {
   id: string;
   /** proposed waits for the person's approval on the boost card; running was approved and made at Meta. */
   status: 'proposed' | 'running' | 'expired' | 'failed';
   piece: string | null;
+  /** The experiment it tests, as designed when proposed; null for a plain boost that tests nothing. */
+  experiment: BoostTest | null;
   post: { id: string; link: string; caption: string; kind: string };
   ad_account: { id: string; name: string; currency: string };
   /** In the ad account's currency. */
@@ -1335,6 +1348,12 @@ export class Customer {
     }
     const categories = (input.special_ad_categories ?? []).map((c) => oneOf(c, SPECIAL_AD_CATEGORIES, 'special_ad_categories'));
     const piece = input.piece ? this.#piece(input.piece) : null;
+    const tested = input.experiment || piece?.experiment || null;
+    const experiment = tested ? this.#experiment(tested) : null;
+    if (experiment && (experiment.status === 'concluded' || experiment.status === 'abandoned')) {
+      throw new Refusal(`${experiment.id} is ${experiment.status}. Propose a new experiment that supersedes it, or boost with no experiment.`);
+    }
+    if (experiment && !experiment.design) throw new Refusal(`${experiment.id} has no design yet. Save its design with experiment_save first.`);
 
     const { pieces, ready } = await this.#paidSetup(link);
     const missing = pieces.find((p) => !p.ready && p.piece !== 'spend limit');
@@ -1359,6 +1378,10 @@ export class Customer {
       id: `b${randomToken().replace(/[^a-z0-9]/g, '').slice(0, 9)}`,
       status: 'proposed',
       piece: piece?.id ?? null,
+      experiment: experiment?.design ? {
+        id: experiment.id, hypothesis: experiment.hypothesis, metric: experiment.design.metric,
+        win_bar: experiment.design.win_bar, read_on: experiment.design.read_on,
+      } : null,
       post: { id: post.id, link: post.link, caption: post.caption, kind: post.kind },
       ad_account: { id: account.id, name: account.name, currency },
       budget: { amount: budget, per },

@@ -128,10 +128,12 @@ export const TOOLS: Tool[] = [
       + 'proposal on the boost card, with the most it can spend, and only their tap on Approve there runs it; otherwise '
       + 'it cannot run. Ask the person for each value first, and propose again whenever one changes. Before the brand\'s '
       + 'first boost, suggest a spend limit and give the one the person names. Ask whether the post is about housing, '
-      + 'employment, credit or financial products, or social issues, elections or politics, and declare it.',
+      + 'employment, credit or financial products, or social issues, elections or politics, and declare it. The card shows the '
+      + 'experiment it tests, with its hypothesis, metric, win bar and read date, or labels it a plain boost.',
     inputSchema: object({
       post: string('The post\'s Instagram link, as Instagram shows it, or its media ID.'),
       piece: string('The piece it promotes, so its results are read with the piece\'s.'),
+      experiment: string('The designed experiment it is a test for, such as EXP-002; the piece\'s experiment when absent. Leave out only for a plain boost that tests nothing, which the card labels as such.'),
       budget: { type: 'number', exclusiveMinimum: 0, description: 'In the ad account\'s currency, such as 10 for $10.' },
       per: choice(['day', 'total'], 'Whether the budget is a day\'s or the whole boost\'s.'),
       start: string('When it starts, as an ISO date or time; now when absent.'),
