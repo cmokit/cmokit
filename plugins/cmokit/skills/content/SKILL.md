@@ -14,6 +14,15 @@ you, and you never post.
 Read `references/reels.md` when you reach a step that names it. It holds the craft: event patterns,
 link routes, story structures, finishing and measuring.
 
+The research behind the craft is in five more references, each giving its sources, their dates and
+how strong the evidence is. Read only the one a question needs: `references/experiments-and-timing.md`
+when planning or reading a test, `references/channels-and-analytics.md` for what a platform rewards
+and which numbers to ask for, `references/content-marketer-craft.md` for hooks, story and endings,
+`references/emotional-connection.md` for the emotion a piece aims at, and `references/facilitation.md`
+when drawing out the person's own stories and words. Each file's `refresh_after` is its review date;
+once it has passed, say the file is due for review and give its findings as checked on its `as_of`,
+not as current. A platform's own rule in `references/ai-content-policies.md` outranks them.
+
 ## Before anything
 
 1. Call `account_status`. If CMOKit's tools are missing, the connector is not connected: say so, say

@@ -7,7 +7,7 @@ decision-makers: [Geoff]
 
 # ADR-0037: Platforms' rules on AI-made content are a reviewed file in the content skill, refreshed monthly by a model in CI that proposes a pull request
 
-**Requirements served:** `CNT-18`, `CNT-29`, `CNT-30`, `HST-09`, `NFR-05`.
+**Requirements served:** `CNT-18`, `CNT-29`, `CNT-30`, `CNT-31`, `HST-09`, `NFR-05`.
 
 ## Context and Problem Statement
 
@@ -68,7 +68,16 @@ every change a reviewed diff, and spends a model call only when a source moved.
 >
 > The paid skill's `references/meta.md` and `linkedin.md`, its setup notes and browser guides, use the
 > same entry fields with a `policy-sources.json` of their own, and the same run checks and proposes
-> them (ADR-0054).
+> them (ADR-0054).>
+> The content skill's research references (`channels-and-analytics.md`, `experiments-and-timing.md`,
+> `content-marketer-craft.md`, `emotional-connection.md` and `facilitation.md`) hold findings, not
+> rules, from news, vendors, practitioners and studies whose pages do not change when the finding
+> does, so hashing their sources would show nothing. Each instead names its `as_of`, how often it is
+> reviewed and the date of the next review: monthly for the platforms, quarterly for experiments,
+> yearly for the rest (`CNT-31`). The same run lists, in its pull request, each file whose review date
+> has passed, and the model step leaves them alone; a person, or Claude when asked, redoes that file's
+> research and proposes it by pull request. The skill says a file past its date is due for review and
+> gives its findings as of their date.
 
 A monthly refresh:
 
@@ -113,8 +122,8 @@ sequenceDiagram
 Tests of `scripts/policy-refresh.ts` assert that navigation and scripts do not change a page's
 hash, that a changed main text is detected, that an unreadable page is unfetchable and keeps its
 last hash, that the model step runs only when a source changed or became unfetchable, never for
-pending entries alone, and that a run dates only the current entries whose sources were all read and
-unchanged. The workflow's permissions are checked in review.
+pending entries alone, that a run dates only the current entries whose sources were all read and
+unchanged, and that a research reference past its review date, or naming none, is listed. The workflow's permissions are checked in review.
 
 ## Pros and Cons of the Options
 

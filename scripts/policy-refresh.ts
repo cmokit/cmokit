@@ -8,6 +8,8 @@
 // has no stored hash yet, or could not be fetched where it could last time. Entries still marked
 // needs_verification or unfetchable, and entries resting on a page this run could not read, are listed
 // in the report for a person: re-reading an unchanged page would give the model the same answer.
+// The content skill's research references are not monitored page by page: each names the date by
+// which it is next reviewed, and the report lists those whose date has passed.
 
 import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
@@ -16,9 +18,22 @@ import { fileURLToPath } from 'node:url';
 
 const skills = join(import.meta.dirname, '../plugins/cmokit/skills');
 
-/** Each references folder the refresh keeps current: its sources file, and the rules files resting on them. */
-export const referenceSets = [
-  { references: join(skills, 'content/references'), rules: ['ai-content-policies.md'] },
+/**
+ * Each references folder the refresh keeps current: its sources file, the rules files resting on them,
+ * and the research files a person reviews by the date each names.
+ */
+export const referenceSets: { references: string; rules: string[]; research?: string[] }[] = [
+  {
+    references: join(skills, 'content/references'),
+    rules: ['ai-content-policies.md'],
+    research: [
+      'channels-and-analytics.md',
+      'experiments-and-timing.md',
+      'content-marketer-craft.md',
+      'emotional-connection.md',
+      'facilitation.md',
+    ],
+  },
   { references: join(skills, 'paid/references'), rules: ['meta.md', 'linkedin.md'] },
 ];
 
@@ -136,7 +151,19 @@ export function updated(source: Source, outcome: Outcome, today: string): Source
   };
 }
 
-export function report(outcomes: Outcome[], pending: string[], files = 'ai-content-policies.md'): string {
+/** A research file's review date, from its front matter, or null when it names none. */
+export const refreshAfter = (text: string) => text.match(/^refresh_after: (\d{4}-\d{2}-\d{2})\s*$/m)?.[1] ?? null;
+
+/** The research files due for review: those whose review date has passed or that name none. */
+export function dueForReview(files: { name: string; text: string }[], today: string): string[] {
+  return files.flatMap(({ name, text }) => {
+    const after = refreshAfter(text);
+    if (after === null) return [`${name}: names no refresh_after`];
+    return after < today ? [`${name}: review was due ${after}`] : [];
+  });
+}
+
+export function report(outcomes: Outcome[], pending: string[], files = 'ai-content-policies.md', due?: string[]): string {
   const list = (result: Outcome['result']) =>
     outcomes.filter((o) => o.result === result).map((o) => `* ${o.id}: ${o.url}`);
   const lines = [
@@ -152,6 +179,14 @@ export function report(outcomes: Outcome[], pending: string[], files = 'ai-conte
     'Entries marked needs_verification or unfetchable, and entries resting on a page this run could',
     'not read. Read each source, and update the entry\'s evidence and verified_on, before merging.',
     ...(pending.length ? pending.map((id) => `* ${id}`) : ['* none']),
+    ...(due === undefined
+      ? []
+      : [
+        '',
+        '## Research references due for review',
+        'These are not monitored page by page. Redo each one from its own sources, by pull request.',
+        ...(due.length ? due.map((line) => `* ${line}`) : ['* none']),
+      ]),
   ];
   return `${lines.join('\n')}\n`;
 }
@@ -186,7 +221,8 @@ async function main(args: string[]): Promise<void> {
       const unread = [...entryResults(text, sources, outcomes)].filter(([, r]) => r === 'unread').map(([id]) => id);
       return [...pendingEntries(text), ...unread];
     });
-    texts.push(report(outcomes, [...new Set(pending)], set.rules.join(', ')));
+    const due = set.research?.map((name) => ({ name, text: readFileSync(join(set.references, name), 'utf8') }));
+    texts.push(report(outcomes, [...new Set(pending)], set.rules.join(', '), due && dueForReview(due, today)));
     model ||= needsModel(sources, outcomes);
     if (dryRun) continue;
     writeFileSync(sourcesPath, `${JSON.stringify(sources.map((source, i) => updated(source, outcomes[i], today)), null, 2)}\n`);

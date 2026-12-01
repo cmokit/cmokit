@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  compare, entryResults, entrySources, hashText, mainText, needsModel, pendingEntries, referenceSets, stamp, updated, type Source,
+  compare, dueForReview, entryResults, entrySources, hashText, mainText, needsModel, pendingEntries, referenceSets, report, stamp, updated,
+  type Source,
 } from '../policy-refresh.ts';
 
 const body = 'Creators must label realistic AI-generated content. '.repeat(20);
@@ -122,5 +123,24 @@ test('every paid reference entry rests only on monitored sources, with a status 
       assert.match(entry, /^- status: (current|needs_verification|unfetchable)$/m, `${file} ${id} status`);
       assert.match(entry, /^- verified_on: \d{4}-\d{2}-\d{2}$/m, `${file} ${id} verified_on`);
     }
+  }
+});
+
+test('a research file is due for review once its refresh_after has passed, or when it names none', () => {
+  const file = (name: string, after?: string) => ({ name, text: `---\nschema_version: 1\n${after ? `refresh_after: ${after}\n` : ''}---\n# ${name}\n` });
+  const due = dueForReview([file('a.md', '2026-12-28'), file('b.md', '2026-11-30'), file('c.md')], '2026-12-01');
+  assert.deepEqual(due, ['b.md: review was due 2026-11-30', 'c.md: names no refresh_after']);
+  assert.match(report([], [], 'x.md', due), /## Research references due for review\n.*\n\* b\.md: review was due 2026-11-30\n\* c\.md/);
+  assert.doesNotMatch(report([], [], 'x.md'), /Research references/);
+});
+
+test('every content research reference exists and names when it is next reviewed', () => {
+  const content = referenceSets.find((set) => set.references.endsWith(join('content', 'references')));
+  assert.ok(content?.research?.length);
+  for (const name of content.research) {
+    const text = readFileSync(join(content.references, name), 'utf8');
+    assert.match(text, /^as_of: \d{4}-\d{2}-\d{2}$/m, `${name} as_of`);
+    assert.match(text, /^refresh_every: (monthly|quarterly|yearly)$/m, `${name} refresh_every`);
+    assert.match(text, /^refresh_after: \d{4}-\d{2}-\d{2}$/m, `${name} refresh_after`);
   }
 });
