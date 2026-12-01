@@ -3,12 +3,12 @@
 The content server, as a Cloudflare Worker. It is the remote MCP server behind the `cmokit`
 plugin: it serves the plugin's one hosted address at `/mcp`, as the customer chosen at sign-in, and
 each customer's own path, `/customers/<slug>/mcp`; each customer has a Durable Object of its own
-that keeps the brand context's versions, the promotable things, the pieces with their tracked links
-and signals, and the customer's sealed connections. It runs no model; every model step runs in the
+that keeps the brand context's versions, the promotable things with their goals, the pieces with their tracked links
+and signals, the experiments' decision records, and the customer's sealed connections. It runs no model; every model step runs in the
 person's own Claude.
 
 - **Tools:** `account_status`, `brand_read`, `brand_change`, `brand_history`, `offers_list`,
-  `piece_save`, `pieces_list`, `results_read`, `funnel_read`, `waitlist_list`, `waitlist_activate` and
+  `piece_save`, `pieces_list`, `experiment_save`, `experiments_list`, `results_read`, `funnel_read`, `waitlist_list`, `waitlist_activate` and
   `waitlist_decline`, over Streamable HTTP with no session.
 - **Cards:** with the pages the package's build writes to `dist/apps/` passed in as `apps`, the
   waitlist tools show the waitlist as an MCP Apps card in Claude: the five most engaged waiting
