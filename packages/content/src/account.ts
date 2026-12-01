@@ -16,7 +16,8 @@
 // HST-21).
 
 import { Refusal, SECTIONS } from './customer.ts';
-import { InstagramError, type InstagramApp } from './instagram.ts';
+import type { InstagramApp } from './instagram.ts';
+import { MetaError, type MetaAdsApp } from './meta.ts';
 import { joinSnippet } from './join.ts';
 import { deletedPage, invitePage, portalPage, portalScript, signedOutPage, type AccountTab, type AccountView, type Portal } from './pages.ts';
 import { accepted, type Billing, type CustomerPages, type Terms, type Tokens } from './index.ts';
@@ -75,6 +76,8 @@ export interface AccountContext {
   terms?: Terms;
   /** The Instagram app and the slug-carrying value Meta hands back, when one is set up (ADR-0045). */
   instagram?: { app: InstagramApp; state(slug: string, token: string): string };
+  /** The Meta app's ads configuration, which uses the Instagram app's callback and state (ADR-0054). */
+  meta?: MetaAdsApp;
   /** The account page the package's build makes (ADR-0051); without it, the page is not served. */
   portal?: Portal;
 }
@@ -308,7 +311,7 @@ export async function handleAccount(request: Request, url: URL, account: Account
   if (route === 'POST /instagram/count') {
     if (!customer || !context.instagram) return new Response('Not found', { status: 404 });
     const counted = await customer.instagramCount().then(() => true, (error) => {
-      if (error instanceof Refusal || error instanceof InstagramError || (error as Error).name === 'Refusal') return false;
+      if (error instanceof Refusal || error instanceof MetaError || (error as Error).name === 'Refusal') return false;
       throw error;
     });
     return seeOther(`/waitlist?instagram=${counted ? 'counted' : 'failed'}`);
@@ -321,14 +324,14 @@ export async function handleAccount(request: Request, url: URL, account: Account
   }
 
   if (route === 'POST /meta/connect') {
-    const { instagram } = context;
-    if (!customer || slug === undefined || !instagram?.app.ads) return new Response('Not found', { status: 404 });
+    const { instagram, meta } = context;
+    if (!customer || slug === undefined || !instagram || !meta) return new Response('Not found', { status: 404 });
     const token = await customer.instagramStart(checked.person, 'ads');
-    return seeOther(instagram.app.ads.loginUrl(instagram.state(slug, token)));
+    return seeOther(meta.loginUrl(instagram.state(slug, token)));
   }
 
   if (route === 'POST /meta/disconnect') {
-    if (!customer || !context.instagram?.app.ads) return new Response('Not found', { status: 404 });
+    if (!customer || !context.meta) return new Response('Not found', { status: 404 });
     await customer.metaDisconnect();
     return seeOther('/?meta=disconnected');
   }
@@ -365,7 +368,7 @@ export async function handleAccount(request: Request, url: URL, account: Account
     const base = `${account.origin}/customers/${slug}`;
     const status = await customer.status(checked.person, base, {
       ...(context.instagram ? { instagram: `${account.origin}/waitlist` } : {}),
-      ...(context.instagram?.app.ads ? { meta: `${account.origin}/` } : {}),
+      ...(context.meta ? { meta: `${account.origin}/` } : {}),
     });
     const brand = await customer.brandRead();
     const today = new Date().toISOString().slice(0, 10);
@@ -399,7 +402,7 @@ export async function handleAccount(request: Request, url: URL, account: Account
         invites: (await customer.invites()).map((i) => ({ id: i.id, by: labels.get(i.invitedBy) ?? 'Someone no longer here', expires: i.expires })),
       };
     }
-    if (context.instagram?.app.ads) customerView.meta = await customer.metaAds();
+    if (context.meta) customerView.meta = await customer.metaAds();
     view.customer = customerView;
     customerView.waitlist = {
       people: await customer.waitlistList(),

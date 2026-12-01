@@ -67,7 +67,9 @@ does.
 > step in the conversation. Each step runs on one of three surfaces. CMOKit's tools do every step a
 > platform's API offers: reading the brand's accounts, roles and setup, creating and assigning a
 > Meta ad account, setting a spend limit the person names, checking and boosting a post, and reading
-> results. A card shows what the person looks at or decides: the setup, with each piece ready or
+> results. They are one set of tools for every platform, each naming the platform it acts on, with
+> each platform's API behind a client of its own, so a platform added later adds a client and no
+> new tools. A card shows what the person looks at or decides: the setup, with each piece ready or
 > missing; a spend to approve; and results. The agent's own browser does every step with no API,
 > such as switching Instagram to a professional account, creating a business portfolio or a Page,
 > linking Instagram to the Page, and granting a role in the admin's own session. CMOKit builds no

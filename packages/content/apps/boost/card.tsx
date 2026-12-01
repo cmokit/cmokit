@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
 import { Notice } from '../ui/notice.tsx';
-import { money, numbers, terms, test, type Boost, type Shown } from './view.ts';
+import { PLATFORMS, money, numbers, terms, test, type Boost, type Shown } from './view.ts';
 
 export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
 
@@ -18,7 +18,7 @@ const STATES: Record<Boost['status'], { text: string; variant: 'accent' | 'quiet
 
 export function BoostCard({ shown, approve }: {
   shown: Shown | null;
-  /** Runs the proposed boost on Meta, and answers what to tell the person. */
+  /** Runs the proposed boost on its ad platform, and answers what to tell the person. */
   approve(boost: Boost): Promise<Outcome>;
 }) {
   const [busy, setBusy] = useState(false);
@@ -26,6 +26,7 @@ export function BoostCard({ shown, approve }: {
 
   if (shown === null) return <Skeleton />;
   const list = 'boost' in shown ? [shown.boost] : shown.boosts;
+  const platforms = [...new Set(list.map((b) => PLATFORMS[b.platform]))].join(' and ');
   const run = async (boost: Boost) => {
     setBusy(true);
     setNotice(await approve(boost));
@@ -36,7 +37,7 @@ export function BoostCard({ shown, approve }: {
     <div className="flex flex-col gap-3 p-3 sm:p-4">
       <header className="flex flex-col gap-0.5">
         <h2 className="m-0 font-display text-lg font-semibold tracking-tight">{'boost' in shown ? 'Boost' : 'Boosts'}</h2>
-        {'boosts' in shown && <p className="m-0 text-xs text-muted">{list.length} on Meta</p>}
+        {'boosts' in shown && <p className="m-0 text-xs text-muted">{list.length}{platforms ? ` on ${platforms}` : ''}</p>}
       </header>
       {notice && <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.text}</Notice>}
       {list.length === 0 && <p className="m-0 text-sm text-muted">No boosts yet.</p>}
@@ -59,7 +60,7 @@ export function BoostCard({ shown, approve }: {
               ))}
             </dl>
             {boost.status === 'running' && !boost.results && <p className="m-0 text-xs text-muted">No results read yet.</p>}
-            {boost.results && <p className="m-0 text-xs text-muted">Meta shows it as {boost.results.delivery.toLowerCase().replace(/_/g, ' ')}.</p>}
+            {boost.results && <p className="m-0 text-xs text-muted">{PLATFORMS[boost.platform]} shows it as {boost.results.delivery.toLowerCase().replace(/_/g, ' ')}.</p>}
             {boost.failure && <p className="m-0 text-xs text-problem">{boost.failure}</p>}
             {boost.status === 'proposed' && (
               <div className="flex flex-col gap-1.5">

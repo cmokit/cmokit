@@ -37,7 +37,7 @@ codes or spend state to check against.
    CMOKit.
 2. Call `brand_read` for the brand's audiences: an ad aims at the same people as its content.
 3. CMOKit's paid tools arrive one by one. Use each only when it is in your tool list:
-   * Without `check_setup`, check the setup by reading each piece's state from the setup chain in
+   * Without `setup_check`, check the setup by reading each piece's state from the setup chain in
      the references, in your browser.
    * Without `boost_propose`, set up and fix everything, then stop before any spend and say that
      CMOKit can't run the ad from here yet. Never spend from a browser page.
@@ -60,14 +60,15 @@ the goal needs and which it leaves alone.
 
 ## 2. The setup check
 
-Run it before every spend and whenever the person says something isn't working: `check_setup` where
-you have it, otherwise the chain in the references, read piece by piece. Show one list: each piece
+Run it before every spend and whenever the person says something isn't working: `setup_check` with
+the platform (`meta` for Instagram and Facebook) where you have it, otherwise the chain in the
+references, read piece by piece. Show one list: each piece
 ready or missing. Then fix the missing pieces in the chain's order.
 
-`check_setup` reads Meta again each time and changes nothing. Each piece that isn't ready has Meta's
+`setup_check` reads Meta again each time and changes nothing. Each piece that isn't ready has Meta's
 state in `detail` and, where a browser guide fixes it, that guide's id in `guide`, such as `MG-4`; a
 missing Meta ads connection has its `link` instead. A piece can be missing only because an earlier one
-is, so fix the first, then run `check_setup` again rather than working down the list.
+is, so fix the first, then run `setup_check` again rather than working down the list.
 
 ## 3. Fixing a piece
 
@@ -122,10 +123,11 @@ labels it so.
    testing and why, how it works (including what it costs), what you'll know at the end (the metric
    and the win bar), the tiebreakers when results are too few (hook rate, then completion rate, then
    link taps per dollar), how sure it will be, and what you'll have to show for it.
-5. If `check_setup` shows no spend limit on the ad account, suggest one and give the amount the
+5. If `setup_check` shows no spend limit on the ad account, suggest one and give the amount the
    person names as `spend_limit`. Give `spend_limit` too when they want the account's limit changed.
-6. Call `boost_propose` with the post's Instagram link, its `piece` where the post is a saved piece,
-   and the `experiment` it tests; a piece planned for an experiment carries it already. It reads the setup and the post again, and refuses with the reason when a piece is
+6. Call `boost_propose` with the platform (`meta`), the post's Instagram link, its `piece` where the
+   post is a saved piece, and the `experiment` it tests; a piece planned for an experiment carries it
+   already. It reads the setup and the post again, and refuses with the reason when a piece is
    missing, the post can't be boosted (copyrighted music, filters and IGTV can't be), or there is no
    spend limit. Fix what it names and propose again.
 7. The card shows the post, budget, the most it can spend, dates, audience, spend limit, and the

@@ -233,7 +233,7 @@ configuration, so it works while the ads permissions wait for App Review.
    of the account page then shows **Meta ads**, with **Connect Meta ads**: log in, pick the business
    portfolio, and its ad accounts, Pages and Instagram accounts. The tab lists each ad account with its
    status, and **Disconnect Meta ads** forgets the token and the list; nothing changes at Meta. The
-   tool `check_setup` reads the same assets again for the paid skill's setup check, and
+   tool `setup_check` reads the same assets again for the paid skill's setup check, and
    `boost_propose` boosts a post once the person approves it on the boost card.
 
 Your own brand needs no App Review, since you have a role on the app. Before another brand connects,

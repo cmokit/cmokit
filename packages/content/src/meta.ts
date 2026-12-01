@@ -1,0 +1,292 @@
+// Meta's Graph API, which the brand's Instagram (ADR-0045) and its paid promotion on Instagram and
+// Facebook (ADR-0054) both call through the same Meta app. Ads have a Facebook Login for Business
+// configuration of their own, which shares the brand's ad accounts, Pages and Instagram accounts with
+// CMOKit as a system user's. It uses fetch alone.
+
+/** The Graph API version CMOKit calls, as in Meta's Unified Login guide. */
+export const GRAPH_VERSION = 'v27.0';
+
+const LOGIN = 'https://www.facebook.com/dialog/oauth';
+const GRAPH = `https://graph.facebook.com/${GRAPH_VERSION}`;
+
+/** A refusal by Meta, with what it said and its error code. */
+export class MetaError extends Error {
+  override name = 'MetaError';
+  /** Meta's error code, where it gave one. */
+  readonly code?: number;
+  constructor(message: string, code?: number) {
+    super(message);
+    if (code !== undefined) this.code = code;
+  }
+}
+
+/** The Meta app every connection logs in through. */
+export interface MetaAppOptions {
+  /** The Meta app's ID, from App settings > Basic. */
+  appId: string;
+  /** The Meta app's secret, from the same page. */
+  appSecret: string;
+  /** Where Meta sends the brand back, as saved in the app's login configurations: https://app.cmokit.ai/instagram/callback. */
+  redirectUri: string;
+  fetch?: typeof fetch;
+}
+
+/** Graph reads and writes, and the app's login and code exchange, for Instagram and ads alike. */
+export function metaGraph(options: MetaAppOptions) {
+  const get = options.fetch ?? fetch;
+  const graph = async (path: string, params: Record<string, string>) => {
+    const url = new URL(`${GRAPH}${path}`);
+    for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
+    const response = await get(url.toString());
+    const body = await response.json().catch(() => ({})) as Record<string, any>;
+    if (!response.ok || body.error) {
+      throw new MetaError(String(body.error?.message ?? `Meta answered ${response.status}`), typeof body.error?.code === 'number' ? body.error.code : undefined);
+    }
+    return body;
+  };
+
+  const send = async (path: string, params: Record<string, string | number | object>) => {
+    const body = new URLSearchParams();
+    for (const [name, value] of Object.entries(params)) body.set(name, typeof value === 'object' ? JSON.stringify(value) : String(value));
+    const response = await get(`${GRAPH}${path}`, { method: 'POST', body });
+    const answer = await response.json().catch(() => ({})) as Record<string, any>;
+    if (!response.ok || answer.error) {
+      const error = answer.error ?? {};
+      // Meta's error_user_msg says what to change, where it gives one.
+      const message = String(error.error_user_msg ?? error.message ?? `Meta answered ${response.status}`);
+      throw new MetaError(message, typeof error.code === 'number' ? error.code : undefined);
+    }
+    return answer;
+  };
+
+  const login = (configId: string, state: string, systemUser = false) => {
+    const url = new URL(LOGIN);
+    url.searchParams.set('client_id', options.appId);
+    url.searchParams.set('config_id', configId);
+    url.searchParams.set('redirect_uri', options.redirectUri);
+    url.searchParams.set('response_type', 'code');
+    url.searchParams.set('state', state);
+    // Meta's guide: a login for a system-user access token must override the default response type.
+    if (systemUser) url.searchParams.set('override_default_response_type', 'true');
+    return url.toString();
+  };
+  const exchange = async (code: string): Promise<string> => {
+    const granted = await graph('/oauth/access_token', {
+      client_id: options.appId, client_secret: options.appSecret, redirect_uri: options.redirectUri, code,
+    });
+    if (typeof granted.access_token !== 'string') throw new MetaError('Meta gave no token');
+    return granted.access_token;
+  };
+
+  return { graph, send, login, exchange };
+}
+
+/** What Meta's account_status numbers mean, in the words the setup shows. */
+export const AD_ACCOUNT_STATUS: Record<number, string> = {
+  1: 'active', 2: 'disabled', 3: 'unsettled', 7: 'pending risk review', 8: 'pending settlement',
+  9: 'in grace period', 100: 'pending closure', 101: 'closed',
+};
+
+/** One ad account the brand shared with CMOKit, as Meta reports it. */
+export interface AdAccount {
+  /** Meta's ID, with its act_ prefix. */
+  id: string;
+  name: string;
+  currency: string;
+  /** In AD_ACCOUNT_STATUS's words. */
+  status: string;
+}
+
+/** A Page the brand shared with CMOKit, and the Instagram account linked to it, if any. */
+export interface MetaPage {
+  id: string;
+  name: string;
+  instagram: { id: string; username: string } | null;
+}
+
+/** An ad account the brand shared, with what the setup check reads on it. */
+export interface MetaAdAccount extends AdAccount {
+  /** Meta's account_status number. */
+  code: number;
+  /** Meta's disable_reason number; 0 is none. */
+  disableReason: number;
+  /** Whether it has a payment method. Meta hides it on a disabled account. */
+  funded: boolean;
+  /** Meta's spend_cap, in the currency's smallest unit; '0' is none. */
+  spendCap: string;
+  /** What the token may do on it, such as ADVERTISE or MANAGE. */
+  tasks: string[];
+  /** The IDs of the Instagram accounts it can run ads as. */
+  instagram: string[];
+}
+
+/** Everything a boost runs with, in Meta's own terms; amounts in the currency's smallest unit. */
+export interface MetaBoostPlan {
+  account: string;
+  page: string;
+  instagram: string;
+  media: string;
+  name: string;
+  budget: number;
+  per: 'day' | 'total';
+  start: string;
+  end: string;
+  audience: { countries: string[]; age_min: number; age_max: number };
+  special_ad_categories: string[];
+}
+
+/** What a running boost has done, as Meta reports it; spend in the currency itself, such as 4.2 for $4.20. */
+export interface BoostNumbers {
+  /** The ad's effective_status, such as ACTIVE, IN_PROCESS or PAUSED. */
+  delivery: string;
+  spend: number;
+  impressions: number;
+  reach: number;
+  clicks: number;
+}
+
+/** What the brand shared with CMOKit for ads, as Meta reports it now. */
+export interface MetaAssets {
+  pages: MetaPage[];
+  adAccounts: MetaAdAccount[];
+}
+
+/** The brand's ad accounts, through the ads configuration (ADR-0054). */
+export interface MetaAdsApp {
+  /** Meta's login page for the brand's ad accounts, which comes back to the same redirect address. */
+  loginUrl(state: string): string;
+  /** Trades the code for the portfolio's token, and the ad accounts it was given, which may be none. */
+  connect(code: string): Promise<{ token: string; id: string; adAccounts: AdAccount[] }>;
+  /** The Pages and ad accounts the system user `user` was given, read again with its token. */
+  assets(token: string, user: string): Promise<MetaAssets>;
+  /** Whether Meta can boost the post now, and if not, why. */
+  boostable(token: string, media: string): Promise<{ eligible: boolean; reasons: string[] }>;
+  /** Sets the ad account's spend limit, written in the currency itself, such as 23.5 for $23.50, as Meta takes it. */
+  spendCap(token: string, account: string, limit: number): Promise<void>;
+  /**
+   * Runs the plan: a paused campaign, its ad set, the post's creative and its ad, then starts the
+   * campaign. `made` hears each ID as it is made, so a failure partway still says what exists.
+   */
+  boost(token: string, plan: MetaBoostPlan, made: (ids: { campaign?: string; ad_set?: string; creative?: string; ad?: string }) => void): Promise<void>;
+  /** What the ad has done since it started. */
+  results(token: string, ad: string): Promise<BoostNumbers>;
+}
+
+export interface MetaAdsOptions extends MetaAppOptions {
+  /**
+   * The Facebook Login for Business configuration for ads: a system-user token with ads_management,
+   * ads_read, business_management, pages_show_list, pages_read_engagement and instagram_basic, and the
+   * brand's ad accounts, Pages and Instagram accounts as assets.
+   */
+  configId: string;
+}
+
+export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
+  const { graph, send, login, exchange } = metaGraph(options);
+  return {
+    loginUrl: (state: string) => login(options.configId, state, true),
+    async connect(code: string) {
+      const token = await exchange(code);
+      // The token is the portfolio's system user's, whose ad accounts are those the brand picked.
+      const me = await graph('/me', { fields: 'id', access_token: token });
+      if (typeof me.id !== 'string') throw new MetaError('Meta gave no user for the token');
+      const assigned = await graph(`/${me.id}/assigned_ad_accounts`, { fields: 'id,name,currency,account_status', limit: '100', access_token: token });
+      const adAccounts = ((assigned.data ?? []) as { id?: string; name?: string; currency?: string; account_status?: number }[])
+        .filter((a) => typeof a.id === 'string')
+        .map((a) => ({
+          id: a.id!, name: a.name ?? a.id!, currency: a.currency ?? '',
+          status: AD_ACCOUNT_STATUS[a.account_status ?? 0] ?? `status ${a.account_status}`,
+        }));
+      return { token, id: me.id, adAccounts };
+    },
+    async assets(token: string, user: string) {
+      const pages = await graph(`/${user}/assigned_pages`, { fields: 'id,name,instagram_business_account{id,username}', limit: '100', access_token: token });
+      const accounts = await graph(`/${user}/assigned_ad_accounts`, {
+        fields: 'id,name,currency,account_status,disable_reason,funding_source,spend_cap,user_tasks', limit: '100', access_token: token,
+      });
+      const adAccounts: MetaAdAccount[] = [];
+      for (const a of (accounts.data ?? []) as Record<string, any>[]) {
+        if (typeof a.id !== 'string') continue;
+        // A refusal here, such as on a disabled account, reads as no Instagram account it can use.
+        const connected = await graph(`/${a.id}/connected_instagram_accounts`, { fields: 'id', limit: '100', access_token: token })
+          .catch((error) => { if (error instanceof MetaError) return { data: [] }; throw error; });
+        const code = Number(a.account_status ?? 0);
+        adAccounts.push({
+          id: a.id, name: a.name ?? a.id, currency: a.currency ?? '', status: AD_ACCOUNT_STATUS[code] ?? `status ${code}`,
+          code, disableReason: Number(a.disable_reason ?? 0), funded: Boolean(a.funding_source),
+          spendCap: String(a.spend_cap ?? '0'), tasks: Array.isArray(a.user_tasks) ? a.user_tasks.map(String) : [],
+          instagram: ((connected.data ?? []) as { id?: string }[]).flatMap((i) => (i.id ? [String(i.id)] : [])),
+        });
+      }
+      return {
+        pages: ((pages.data ?? []) as Record<string, any>[]).filter((p) => typeof p.id === 'string').map((p) => ({
+          id: p.id, name: p.name ?? p.id,
+          instagram: p.instagram_business_account?.id
+            ? { id: String(p.instagram_business_account.id), username: String(p.instagram_business_account.username ?? '').toLowerCase() }
+            : null,
+        })),
+        adAccounts,
+      };
+    },
+    async boostable(token: string, media: string) {
+      const read = await graph(`/${media}`, { fields: 'boost_eligibility_info', access_token: token });
+      const info = (read.boost_eligibility_info ?? {}) as Record<string, any>;
+      const reason = info.boost_ineligible_reason;
+      return {
+        eligible: info.eligible_to_boost !== false,
+        reasons: (Array.isArray(reason) ? reason : reason ? [reason] : []).map(String),
+      };
+    },
+    async spendCap(token: string, account: string, limit: number) {
+      await send(`/${account}`, { spend_cap: limit, access_token: token });
+    },
+    async boost(token: string, plan: MetaBoostPlan, made: (ids: { campaign?: string; ad_set?: string; creative?: string; ad?: string }) => void) {
+      // A boost promotes the post for engagement on Instagram. The campaign starts paused and is
+      // started last, so a refusal partway leaves nothing that spends.
+      const campaign = String((await send(`/${plan.account}/campaigns`, {
+        name: plan.name, objective: 'OUTCOME_ENGAGEMENT', status: 'PAUSED',
+        special_ad_categories: plan.special_ad_categories,
+        // The budget is the ad set's own, which Meta's v24 change asks to say outright.
+        is_adset_budget_sharing_enabled: 'false',
+        access_token: token,
+      })).id);
+      made({ campaign });
+      const ad_set = String((await send(`/${plan.account}/adsets`, {
+        name: plan.name, campaign_id: campaign, status: 'ACTIVE',
+        [plan.per === 'day' ? 'daily_budget' : 'lifetime_budget']: plan.budget,
+        start_time: plan.start, end_time: plan.end,
+        billing_event: 'IMPRESSIONS', optimization_goal: 'POST_ENGAGEMENT', destination_type: 'ON_POST',
+        bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
+        targeting: {
+          geo_locations: { countries: plan.audience.countries },
+          age_min: plan.audience.age_min, age_max: plan.audience.age_max,
+          publisher_platforms: ['instagram'],
+          // The audience the person approved, not one Meta widens.
+          targeting_automation: { advantage_audience: 0 },
+        },
+        access_token: token,
+      })).id);
+      made({ ad_set });
+      const creative = String((await send(`/${plan.account}/adcreatives`, {
+        name: plan.name, object_id: plan.page, instagram_user_id: plan.instagram, source_instagram_media_id: plan.media,
+        access_token: token,
+      })).id);
+      made({ creative });
+      const ad = String((await send(`/${plan.account}/ads`, {
+        name: plan.name, adset_id: ad_set, creative: { creative_id: creative }, status: 'ACTIVE', access_token: token,
+      })).id);
+      made({ ad });
+      await send(`/${campaign}`, { status: 'ACTIVE', access_token: token });
+    },
+    async results(token: string, ad: string) {
+      const status = await graph(`/${ad}`, { fields: 'effective_status', access_token: token });
+      const insights = await graph(`/${ad}/insights`, { fields: 'spend,impressions,reach,clicks', date_preset: 'maximum', access_token: token });
+      const row = ((insights.data ?? []) as Record<string, any>[])[0] ?? {};
+      const count = (value: unknown) => Number(value ?? 0) || 0;
+      return {
+        delivery: String(status.effective_status ?? 'UNKNOWN'),
+        spend: count(row.spend), impressions: count(row.impressions), reach: count(row.reach), clicks: count(row.clicks),
+      };
+    },
+  };
+}

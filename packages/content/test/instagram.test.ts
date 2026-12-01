@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Customer, aesGcmVault, createContentServer, instagramApp, type InstagramApp, type ReelComment, type Tokens } from '../src/index.ts';
+import { Customer, aesGcmVault, createContentServer, instagramApp, metaAdsApp, type InstagramApp, type MetaAdsApp, type ReelComment, type Tokens } from '../src/index.ts';
 import { KEY, T0, eventsStandIn, sqlite, portal } from './fixtures.ts';
 
 const APP = 'https://app.example';
@@ -14,35 +14,35 @@ function fakeInstagram() {
   const app: InstagramApp = {
     loginUrl: (state) => `https://www.facebook.com/dialog/oauth?config_id=cfg&state=${encodeURIComponent(state)}`,
     async connect(code) {
-      if (code !== 'brand-code') throw Object.assign(new Error('Invalid code'), { name: 'InstagramError' });
+      if (code !== 'brand-code') throw Object.assign(new Error('Invalid code'), { name: 'MetaError' });
       return { token: 'portfolio-token', id: '999', username: 'acmebrand' };
     },
     reelComments: async (token, account) => { read.push(`${token} ${account}`); return { reels: 3, comments: [...comments] }; },
     post: async () => null,
     audio: async () => [],
-    ads: {
-      loginUrl: (state) => `https://www.facebook.com/dialog/oauth?config_id=ads&state=${encodeURIComponent(state)}`,
-      async connect(code) {
-        if (code !== 'ads-code') throw Object.assign(new Error('Invalid code'), { name: 'InstagramError' });
-        return { token: 'system-token', id: 'su-1', adAccounts: [{ id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active' }] };
-      },
-      assets: async () => ({ pages: [], adAccounts: [] }),
-      boostable: async () => ({ eligible: true, reasons: [] }), spendCap: async () => {}, boost: async () => {},
-      results: async () => ({ delivery: 'ACTIVE', spend: 0, impressions: 0, reach: 0, clicks: 0 }),
-    },
   };
-  return { app, comments, read };
+  const ads: MetaAdsApp = {
+    loginUrl: (state) => `https://www.facebook.com/dialog/oauth?config_id=ads&state=${encodeURIComponent(state)}`,
+    async connect(code) {
+      if (code !== 'ads-code') throw Object.assign(new Error('Invalid code'), { name: 'MetaError' });
+      return { token: 'system-token', id: 'su-1', adAccounts: [{ id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active' }] };
+    },
+    assets: async () => ({ pages: [], adAccounts: [] }),
+    boostable: async () => ({ eligible: true, reasons: [] }), spendCap: async () => {}, boost: async () => {},
+    results: async () => ({ delivery: 'ACTIVE', spend: 0, impressions: 0, reach: 0, clicks: 0 }),
+  };
+  return { app, ads, comments, read };
 }
 
 function setup(withApp = true) {
   let now = T0;
-  const { app, comments, read } = fakeInstagram();
-  const customer = new Customer(sqlite(), { vault: aesGcmVault(KEY), events: eventsStandIn().events, instagram: app, now: () => now });
+  const { app, ads, comments, read } = fakeInstagram();
+  const customer = new Customer(sqlite(), { vault: aesGcmVault(KEY), events: eventsStandIn().events, instagram: app, meta: ads, now: () => now });
   const handle = createContentServer({
     issuer: 'https://auth.example', audience: 'https://mcp.example', tokens, portal,
     customer: () => customer,
     account: { origin: APP, exchange: async () => undefined, email: async () => 'ada@example.com' },
-    ...(withApp ? { instagram: app } : {}),
+    ...(withApp ? { instagram: app, meta: ads } : {}),
   });
   const join = async (fields: Record<string, string>) => (await handle(new Request(`${APP}/join/acme`, {
     method: 'POST', body: new URLSearchParams(fields), headers: { origin: SITE, accept: 'application/json' },
@@ -172,14 +172,13 @@ test('the brand connects its Meta ad accounts through Meta\'s login with the ads
 
 test('without the ads configuration, Meta ads are not offered', async () => {
   const { app } = fakeInstagram();
-  const { ads: _ads, ...withoutAds } = app;
-  const customer = new Customer(sqlite(), { vault: aesGcmVault(KEY), events: eventsStandIn().events, instagram: withoutAds });
+  const customer = new Customer(sqlite(), { vault: aesGcmVault(KEY), events: eventsStandIn().events, instagram: app });
   await customer.addUser('ada');
   const handle = createContentServer({
     issuer: 'https://auth.example', audience: 'https://mcp.example', tokens, portal,
     customer: () => customer,
     account: { origin: APP, exchange: async () => undefined, email: async () => 'ada@example.com' },
-    instagram: withoutAds,
+    instagram: app,
   });
   const started = await handle(new Request(`${APP}/meta/connect`, {
     method: 'POST', body: new URLSearchParams(), headers: { cookie: '__Host-cmokit-session=ada-token', origin: APP, 'content-type': 'application/x-www-form-urlencoded' },
@@ -206,14 +205,13 @@ test('the ads client logs in with the ads configuration and reads the ad account
       return Response.json(answer ?? { error: { message: 'unknown' } }, { status: answer ? 200 : 400 });
     }) as typeof fetch,
   };
-  assert.equal(instagramApp(options).ads, undefined, 'no ads configuration, no ads');
-  const { ads } = instagramApp({ ...options, adsConfigId: 'ads-cfg' });
-  const login = new URL(ads!.loginUrl('acme.state'));
+  const ads = metaAdsApp({ ...options, configId: 'ads-cfg' });
+  const login = new URL(ads.loginUrl('acme.state'));
   assert.equal(login.searchParams.get('config_id'), 'ads-cfg');
   assert.equal(login.searchParams.get('override_default_response_type'), 'true', 'as Meta asks of a system-user login');
   assert.equal(login.searchParams.get('response_type'), 'code');
   assert.equal(login.searchParams.get('redirect_uri'), `${APP}/instagram/callback`);
-  assert.deepEqual(await ads!.connect('the-code'), {
+  assert.deepEqual(await ads.connect('the-code'), {
     token: 'system', id: 'su-1',
     adAccounts: [{ id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active' }, { id: 'act_2', name: 'Old', currency: 'EUR', status: 'closed' }],
   });
@@ -254,7 +252,7 @@ test('the Instagram client logs in with the configuration, trades the code on th
   assert.deepEqual(await app.reelComments('portfolio', '17841'), {
     reels: 2, comments: [{ reel: 'r1', username: 'a', text: 'code1' }, { reel: 'r1', username: 'b', text: '' }, { reel: 'r2', username: 'a', text: 'again' }],
   });
-  await assert.rejects(app.reelComments('portfolio', 'nobody'), { name: 'InstagramError' });
+  await assert.rejects(app.reelComments('portfolio', 'nobody'), { name: 'MetaError' });
 });
 
 test('an activated person who proved their handle is let in by the Instagram account that signs in with it, which keeps their place by its ID', async () => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Customer, InstagramError, aesGcmVault, instagramApp, type BoostPlan, type InstagramApp, type MetaAdAccount, type MetaAssets } from '../src/index.ts';
+import { Customer, MetaError, aesGcmVault, metaAdsApp, type InstagramApp, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaBoostPlan } from '../src/index.ts';
 import { numbers, terms } from '../apps/boost/view.ts';
 import { KEY, T0, eventsStandIn, sqlite } from './fixtures.ts';
 
@@ -16,41 +16,42 @@ const account = (change: Partial<MetaAdAccount> = {}): MetaAdAccount => ({
 /** A customer with Meta ads and Instagram connected, whose Meta answers as `meta` says, and what it was asked. */
 async function setup(meta: { assets?: MetaAssets; eligible?: boolean; refuse?: 'ad set' } = {}) {
   let now = T0;
-  const asked = { caps: [] as number[], plans: [] as BoostPlan[], results: [] as string[] };
+  const asked = { caps: [] as number[], plans: [] as MetaBoostPlan[], results: [] as string[] };
   const assets = meta.assets ?? { pages: [{ id: 'page-1', name: 'Acme', instagram: { id: 'ig-1', username: 'acmebrand' } }], adAccounts: [account()] };
   const app: InstagramApp = {
     loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '' }), reelComments: async () => ({ reels: 0, comments: [] }), audio: async () => [],
     post: async (token, ig, post) => (token === 'portfolio-token' && ig === 'ig-1' && (post === POST || post === 'm-1')
       ? { id: 'm-1', link: POST, caption: 'Table night is back', kind: 'Reel' } : null),
-    ads: {
-      loginUrl: () => '', connect: async () => ({ token: '', id: '', adAccounts: [] }),
-      assets: async () => assets,
-      boostable: async () => (meta.eligible === false ? { eligible: false, reasons: ['It uses copyrighted music'] } : { eligible: true, reasons: [] }),
-      async spendCap(token, id, limit) { assert.equal(token, 'system-token'); assert.equal(id, 'act_1'); asked.caps.push(limit); },
-      async boost(token, plan, made) {
-        asked.plans.push(plan);
-        made({ campaign: 'c-1' });
-        if (meta.refuse === 'ad set') throw new InstagramError('The daily budget is below the minimum.', 100);
-        made({ ad_set: 's-1', creative: 'cr-1', ad: 'ad-1' });
-      },
-      async results(token, ad) {
-        asked.results.push(`${token} ${ad}`);
-        return { delivery: 'ACTIVE', spend: 4.2, impressions: 900, reach: 700, clicks: 12 };
-      },
+  };
+  const ads: MetaAdsApp = {
+    loginUrl: () => '', connect: async () => ({ token: '', id: '', adAccounts: [] }),
+    assets: async () => assets,
+    boostable: async () => (meta.eligible === false ? { eligible: false, reasons: ['It uses copyrighted music'] } : { eligible: true, reasons: [] }),
+    async spendCap(token, id, limit) { assert.equal(token, 'system-token'); assert.equal(id, 'act_1'); asked.caps.push(limit); },
+    async boost(token, plan, made) {
+      asked.plans.push(plan);
+      made({ campaign: 'c-1' });
+      if (meta.refuse === 'ad set') throw new MetaError('The daily budget is below the minimum.', 100);
+      made({ ad_set: 's-1', creative: 'cr-1', ad: 'ad-1' });
+    },
+    async results(token, ad) {
+      asked.results.push(`${token} ${ad}`);
+      return { delivery: 'ACTIVE', spend: 4.2, impressions: 900, reach: 700, clicks: 12 };
     },
   };
-  const customer = new Customer(sqlite(), { vault: aesGcmVault(KEY), events: eventsStandIn().events, instagram: app, now: () => now });
+  const customer = new Customer(sqlite(), { vault: aesGcmVault(KEY), events: eventsStandIn().events, instagram: app, meta: ads, now: () => now });
   await customer.metaSave('ada', 'su-1', 'system-token', []);
   await customer.instagramSave('ada', 'ig-1', 'acmebrand', 'portfolio-token');
   return { customer, asked, wait: (ms: number) => { now += ms; } };
 }
 
-const INPUT = { post: POST, budget: 5, per: 'day' as const, end: later(7), countries: ['us'] };
+const INPUT = { platform: 'meta', post: POST, budget: 5, per: 'day' as const, end: later(7), countries: ['us'] };
 
 test('a proposal says exactly what runs and the most it can cost, and nothing is spent yet', async () => {
   const { customer, asked } = await setup();
   const { boost } = await customer.boostPropose('ada', INPUT);
   assert.equal(boost.status, 'proposed');
+  assert.equal(boost.platform, 'meta');
   assert.deepEqual(boost.post, { id: 'm-1', link: POST, caption: 'Table night is back', kind: 'Reel' });
   assert.deepEqual(boost.audience, { countries: ['US'], age_min: 18, age_max: 65 });
   assert.equal(boost.most, 35, '$5 a day for seven days');
@@ -67,13 +68,14 @@ test('a proposal says exactly what runs and the most it can cost, and nothing is
 test('a proposal is refused for bad terms, a setup gap, a post Meta can\'t boost, or no spend limit', async () => {
   const { customer } = await setup();
   await assert.rejects(customer.boostPropose('ada', { ...INPUT, budget: 0 }), /above zero/);
+  await assert.rejects(customer.boostPropose('ada', { ...INPUT, platform: 'linkedin' }), /platform must be one of meta/);
   await assert.rejects(customer.boostPropose('ada', { ...INPUT, end: later(0.5) }), /daily budget needs more than a day/);
   await assert.rejects(customer.boostPropose('ada', { ...INPUT, countries: ['USA'] }), /two-letter codes/);
   await assert.rejects(customer.boostPropose('ada', { ...INPUT, age_min: 16 }), /18 to 65/);
   await assert.rejects(customer.boostPropose('ada', { ...INPUT, post: 'https://www.instagram.com/p/OTHER/' }), /not among the brand's recent/);
 
   const unfunded = await setup({ assets: { pages: [{ id: 'page-1', name: 'Acme', instagram: { id: 'ig-1', username: 'acmebrand' } }], adAccounts: [account({ funded: false })] } });
-  await assert.rejects(unfunded.customer.boostPropose('ada', INPUT), /Not ready to boost: payment method: .*Run check_setup/);
+  await assert.rejects(unfunded.customer.boostPropose('ada', INPUT), /Not ready to boost: payment method: .*Run setup_check/);
 
   const music = await setup({ eligible: false });
   await assert.rejects(music.customer.boostPropose('ada', INPUT), /Meta can't boost that post: It uses copyrighted music/);
@@ -128,9 +130,22 @@ test('results are read again from Meta for each running boost and kept with it',
   assert.deepEqual(asked.results, ['system-token ad-1'], 'only the running one is read');
   const running = boosts.find((b) => b.id === boost.id)!;
   assert.deepEqual(running.results, { delivery: 'ACTIVE', spend: 4.2, impressions: 900, reach: 700, clicks: 12, read_at: new Date(T0).toISOString() });
+  assert.deepEqual(running.made, { campaign: 'c-1', ad_set: 's-1', creative: 'cr-1', ad: 'ad-1' });
   assert.deepEqual(numbers(running), [
     { label: 'Spent', value: '$4.20' }, { label: 'Reach', value: '700' }, { label: 'Impressions', value: '900' }, { label: 'Clicks', value: '12' },
   ]);
+});
+
+test('a boost kept before boosts named their platform is a Meta boost, with what it made kept', async () => {
+  const sql = sqlite();
+  const deps = { vault: aesGcmVault(KEY), events: eventsStandIn().events, now: () => T0 };
+  new Customer(sql, deps);
+  const old = { id: 'bold1', status: 'failed', piece: null, proposed_at: new Date(T0).toISOString(), meta: { campaign: 'c-9' } };
+  sql.all('INSERT INTO boosts (id, at, record) VALUES (?, ?, ?)', old.id, T0, JSON.stringify(old));
+  const { boosts } = await new Customer(sql, deps).boostResults();
+  assert.equal(boosts[0]!.platform, 'meta');
+  assert.deepEqual(boosts[0]!.made, { campaign: 'c-9' });
+  assert.equal('meta' in boosts[0]!, false, 'nothing is left under the old name');
 });
 
 test('the Graph client boosts a post with a paused campaign it starts last, and reads its results', async () => {
@@ -146,7 +161,7 @@ test('the Graph client boosts a post with a paused campaign it starts last, and 
     if (path === '/ad-1/insights') return Response.json({ data: [{ spend: '4.20', impressions: '900', reach: '700', clicks: '12' }] });
     return Response.json(ids[path] ? { id: ids[path] } : { success: true });
   };
-  const ads = instagramApp({ appId: 'app', appSecret: 'shh', configId: 'cfg', adsConfigId: 'ads', redirectUri: 'https://app.example/cb', fetch: fetch as typeof globalThis.fetch }).ads!;
+  const ads = metaAdsApp({ appId: 'app', appSecret: 'shh', configId: 'ads', redirectUri: 'https://app.example/cb', fetch: fetch as typeof globalThis.fetch });
 
   assert.deepEqual(await ads.boostable('t', 'm-1'), { eligible: false, reasons: ['copyrighted music'] });
   await ads.spendCap('t', 'act_1', 60);

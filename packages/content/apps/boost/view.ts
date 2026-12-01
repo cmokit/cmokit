@@ -1,9 +1,13 @@
 // The boost card's view of a boost (ADR-0049, ADR-0054), kept apart from the card so a test reads it:
 // the spend the person approves, line by line, and a running boost's results.
 
+/** Each ad platform a boost runs on, by the name the card shows. */
+export const PLATFORMS = { meta: 'Meta' } as const;
+
 /** A boost as boost_propose, boost_approve and boost_results answer it. */
 export interface Boost {
   id: string;
+  platform: keyof typeof PLATFORMS;
   status: 'proposed' | 'running' | 'expired' | 'failed';
   piece: string | null;
   /** The experiment it tests; null, or absent on a boost proposed before experiments, for a plain boost. */
