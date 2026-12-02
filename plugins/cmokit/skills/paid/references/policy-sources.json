@@ -234,6 +234,33 @@
     "fetch_status": "not_checked"
   },
   {
+    "id": "meta-basic-targeting",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/reference/basic-targeting",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-advanced-targeting",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/reference/advanced-targeting",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-targeting-search",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/reference/targeting-search",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
     "id": "meta-instagram-media-current",
     "platform": "meta",
     "url": "https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media",

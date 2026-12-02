@@ -123,7 +123,7 @@ export const TOOLS: Tool[] = [
     name: 'boost_propose',
     title: 'Propose a boost',
     description: 'Proposes running one of the brand\'s posts as an ad on one ad platform, in the brand\'s own ad account '
-      + 'there; on Meta, an Instagram post run on Instagram. It gives the post, the budget, the dates, the audience '
+      + 'there; on Meta, an Instagram post run on Instagram. It gives the post, the budget, the dates, the brand\'s audience it aims at '
       + 'and the ad account\'s spend limit. It checks the setup and that the platform can boost the post, and changes '
       + 'nothing there. Where Claude shows cards, the person sees the proposal on the boost card, with the most it can '
       + 'spend, and only their tap on Approve there runs it; otherwise it cannot run. Ask the person for each value first, and propose again whenever one changes. Before the brand\'s '
@@ -140,12 +140,15 @@ export const TOOLS: Tool[] = [
       per: choice(['day', 'total'], 'Whether the budget is a day\'s or the whole boost\'s.'),
       start: string('When it starts, as an ISO date or time; now when absent.'),
       end: string('When it ends, as an ISO date or time.'),
-      countries: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'Where the people it reaches are, as two-letter country codes, such as US.' },
-      age_min: { type: 'integer', minimum: 18, maximum: 65, description: '18 when absent.' },
-      age_max: { type: 'integer', minimum: 18, maximum: 65, description: '65, meaning 65 and over, when absent.' },
+      audience: choice(AUDIENCES, 'The brand\'s audience it aims at, by the targeting brand_change saved for it; primary when absent.'),
+      countries: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'Only for a one-off test aimed elsewhere: countries in place of the audience\'s own location, as two-letter codes, such as US.' },
+      age_min: { type: 'integer', minimum: 18, maximum: 65, description: 'Only for a one-off test: in place of the audience\'s own; 18 when neither gives one.' },
+      age_max: { type: 'integer', minimum: 18, maximum: 65, description: 'Only for a one-off test: in place of the audience\'s own; 65, meaning 65 and over, when neither gives one.' },
+      payor: string('For an ad aimed at the EU: who pays for it, such as the business\'s legal name, as the person gives it. The ad account\'s own default when absent.'),
+      beneficiary: string('For an ad aimed at the EU: who it benefits, such as the brand, as the person gives it. The ad account\'s own default when absent.'),
       special_ad_categories: { type: 'array', items: { type: 'string', enum: [...SPECIAL_AD_CATEGORIES] }, description: 'Each that the post is about; empty for none.' },
       spend_limit: { type: 'number', exclusiveMinimum: 0, description: 'The ad account\'s spend limit to set, in its currency. Needed when it has none; its current limit when absent.' },
-    }, ['platform', 'post', 'budget', 'per', 'end', 'countries']),
+    }, ['platform', 'post', 'budget', 'per', 'end']),
     annotations: { title: 'Propose a boost', readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     card: 'boost',
     call: (args, { customer, person, meta }) => customer.boostPropose(person, args as BoostInput, meta),
@@ -214,7 +217,7 @@ export const TOOLS: Tool[] = [
     title: 'Save a brand context change',
     description: 'Saves a change to the brand context as a new version, with its reason and the signals behind it. '
       + 'Call it only after showing the person the difference and their approving it. A section given as an '
-      + 'empty string is cleared; offers, when given, replace the whole list. Or restore an earlier version, '
+      + 'empty string is cleared; offers, when given, replace the whole list; an audience\'s targeting, when given, replaces its own. Or restore an earlier version, '
       + 'which saves it again as a new one.',
     inputSchema: object({
       approved: { type: 'boolean', description: 'True only once the person has approved this change.' },
@@ -223,6 +226,22 @@ export const TOOLS: Tool[] = [
       signals: { type: 'array', items: { type: 'string' }, description: 'Ids of the pieces, and short notes of the edits or results, that support the change.' },
       sections: object(Object.fromEntries(SECTIONS.map((s) => [s, string(`The new text of ${s}, in Markdown.`)]))),
       offers: { type: 'array', items: offer, description: 'The whole new list of offers.' },
+      targeting: object(Object.fromEntries(AUDIENCES.map((a) => [a, {
+        type: ['object', 'null'],
+        description: `Where the ${a} audience is and who is in it, for the brand's ads; null clears it. Countries or a place, not both.`,
+        properties: {
+          countries: { type: 'array', items: { type: 'string' }, description: 'Two-letter country codes, such as US.' },
+          place: object({
+            address: string('A street address, such as 1 Main St, Hudson, NY, US; no postal code, and no PO box alone.'),
+            country: string('Its two-letter country code.'),
+            radius_km: { type: 'number', minimum: 1, maximum: 80, description: 'How far around it, in kilometres.' },
+          }, ['address', 'country', 'radius_km']),
+          age_min: { type: 'integer', minimum: 18, maximum: 65, description: '18 when absent.' },
+          age_max: { type: 'integer', minimum: 18, maximum: 65, description: '65, meaning 65 and over, when absent.' },
+          languages: { type: 'array', items: { type: 'string' }, description: 'Languages by Meta\'s names, such as English (US); any language when absent.' },
+        },
+        additionalProperties: false,
+      }]))),
       restore: { type: 'integer', minimum: 1, description: 'An earlier version to restore, with no other change.' },
     }, ['approved', 'base_version', 'reason']),
     annotations: { title: 'Save a brand context change', readOnlyHint: false, destructiveHint: false, openWorldHint: false },

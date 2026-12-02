@@ -35,7 +35,9 @@ codes or spend state to check against.
    the person taps **Connect Meta ads** and signs in with Meta, picking the business portfolio and
    its ad accounts, Pages and Instagram accounts. Signing in is theirs; the token goes from Meta to
    CMOKit.
-2. Call `brand_read` for the brand's audiences: an ad aims at the same people as its content.
+2. Call `brand_read` for the brand's audiences: an ad aims at the same people as its content. Each
+   audience's `targeting` says where it is (countries, or a street address and the kilometres around
+   it), its ages and its languages.
 3. CMOKit's paid tools arrive one by one. Use each only when it is in your tool list:
    * Without `setup_check`, check the setup by reading each piece's state from the setup chain in
      the references, in your browser.
@@ -106,11 +108,21 @@ labels it so.
 1. Ask about special ad categories when the post is about housing, employment, credit, financial
    products, social issues, elections or politics: they are declared on every such ad and limit its
    targeting.
-2. Ask the person for the budget (a day or in all), the end date and the countries, and the ages if
-   they want fewer than 18 to 65 and over. Suggest no figure they haven't named. A daily budget needs
+2. **The audience.** A boost aims at the primary audience's saved targeting unless the person names
+   the secondary one. If the audience has none, ask where its people are and their ages, and save it
+   with `brand_change` once they approve: countries, or a street address (no PO box alone) with its
+   country and 1 to 80 km around it, never both; ages
+   from 18 to 65 and over; and languages only when the person names them, by Meta's names such as
+   English (US). Give `countries` or ages to `boost_propose` only for a one-off test aimed elsewhere.
+   An ad aimed at the EU, by a country or a place there, must say who pays for it and who it
+   benefits: ask the person for both, such as the business that pays and the brand it promotes, and
+   give them as `payor` and `beneficiary`. The ad account's own defaults count, and `boost_propose`
+   says when neither gives them.
+3. Ask the person for the budget (a day or in all) and the end date. Suggest no figure they haven't
+   named. A daily budget needs
    more than a day to run. A test runs at least 7 days, and changing its budget, audience or creative
    while it runs restarts Meta's learning, so set the end date on or after the read date.
-3. **What the budget can show.** For a test, work out with code what the budget the person named
+4. **What the budget can show.** For a test, work out with code what the budget the person named
    buys: its results are the budget divided by the cost per result, taken from the brand's earlier
    boosts (`boost_results`) or the person's own estimate, never invented. To see a 2 times difference
    between variants takes about 25 to 50 results each; a 1.5 times difference, about 80 to 120 each
@@ -118,28 +130,29 @@ labels it so.
    the question. If it can't, say so plainly: it is a directional read that chooses a direction, a
    win is a lean, and a finding would take about the results needed times the cost per result. Then
    offer a bolder change or a lean, and let the person choose; the budget stays theirs.
-4. **The experiment brief.** Before you propose a test boost, show the brief in about six plain
+5. **The experiment brief.** Before you propose a test boost, show the brief in about six plain
    lines, even if the person asks nothing, as the content skill's step 1 sets it out: what we're
    testing and why, how it works (including what it costs), what you'll know at the end (the metric
    and the win bar), the tiebreakers when results are too few (hook rate, then completion rate, then
    link taps per dollar), how sure it will be, and what you'll have to show for it.
-5. If `setup_check` shows no spend limit on the ad account, suggest one and give the amount the
+6. If `setup_check` shows no spend limit on the ad account, suggest one and give the amount the
    person names as `spend_limit`. Give `spend_limit` too when they want the account's limit changed.
-6. **The goal.** Pick the boost's `goal` from the offer's goal, so the boost is judged by what the
+7. **The goal.** Pick the boost's `goal` from the offer's goal, so the boost is judged by what the
    brand is after: `visits` when the offer's result is counted at its destination (joins,
    registrations, ticket revenue, conversions or revenue), and `engagement` when it is follows or the
    person wants reach on the post itself. A boost for visits sends people to the piece's tracked link
    with a Learn more button, so it needs the piece. Say which goal and why in a line.
-7. Call `boost_propose` with the platform (`meta`), the `goal`, the post's Instagram link, its `piece` where the
+8. Call `boost_propose` with the platform (`meta`), the `goal`, the `audience`, the post's Instagram link, its `piece` where the
    post is a saved piece, and the `experiment` it tests; a piece planned for an experiment carries it
    already. It reads the setup and the post again, and refuses with the reason when a piece is
    missing, the post can't be boosted (copyrighted music, filters and IGTV can't be), or there is no
    spend limit. Fix what it names and propose again.
-8. The card shows the goal, the post, budget, the most it can spend, dates, audience, spend limit, and the
+9. The card shows the goal, the post, budget, the most it can spend, dates, audience, spend limit, who
+   pays for an ad aimed at the EU, and the
    experiment's hypothesis, metric, win bar and read date, or that it is a plain boost. Tell the
    person to check them and tap **Approve and run**. A proposal lasts an hour; anything changed needs
    a new proposal.
-9. On approval, CMOKit sets the spend limit where it changes and runs the boost on Meta, which
+10. On approval, CMOKit sets the spend limit where it changes and runs the boost on Meta, which
    reviews the ad before it delivers. If Meta refuses partway, the card says why and nothing spends.
 
 **Changing a running boost.** Call `boost_change` with the boost's id (`boost_results` lists them)

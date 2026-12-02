@@ -144,9 +144,38 @@ export interface Offer {
   goal?: Goal;
 }
 
+/**
+ * Where an audience is and who is in it, for the brand's ads (CNT-03): countries, or a place and the
+ * distance around it, the ages, and the languages they use.
+ */
+export interface Targeting {
+  /** Two-letter country codes, such as US. */
+  countries?: string[];
+  /** A street address, its country and the kilometres around it, for an audience near one place. */
+  place?: Place;
+  age_min?: number;
+  /** 65 means 65 and over. */
+  age_max?: number;
+  /** Languages by the ad platform's own names, such as English (US); any language when absent. */
+  languages?: string[];
+}
+
+/** A place an audience lives near, for the brand's ads. */
+export interface Place {
+  address: string;
+  /** Its two-letter country code. */
+  country: string;
+  radius_km: number;
+}
+
+/** The EU's member states, whose ads Meta runs only once they say who pays and who benefits (the DSA). */
+export const EU = ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE'] as const;
+
 export interface BrandContext {
   sections: Partial<Record<Section, string>>;
   offers: Offer[];
+  /** Each audience's targeting for ads, by its name in AUDIENCES. */
+  targeting?: Partial<Record<(typeof AUDIENCES)[number], Targeting>>;
 }
 
 export interface BrandVersion {
@@ -356,10 +385,16 @@ export interface BoostInput {
   start?: string;
   /** When it ends, as an ISO date or time. */
   end: string;
-  /** Where the people it reaches are, as two-letter country codes. */
-  countries: string[];
+  /** The brand's audience it aims at, as the brand context's targeting has it; primary when absent. */
+  audience?: string;
+  /** Countries in place of the audience's own location, as two-letter codes, for a one-off test. */
+  countries?: string[];
+  /** Ages in place of the audience's own. */
   age_min?: number;
   age_max?: number;
+  /** For an ad aimed at the EU, who pays for it and who it benefits; the ad account's own defaults when absent. */
+  payor?: string;
+  beneficiary?: string;
   special_ad_categories?: string[];
   /** The ad account's spend limit to set, in its currency; needed when it has none. */
   spend_limit?: number;
@@ -372,6 +407,18 @@ export interface BoostChangeInput {
   budget?: number;
   /** When it ends, as an ISO date or time. */
   end?: string;
+}
+
+/** Who a boost reaches: the brand's audience it was aimed at, if any, and its targeting as sent. */
+export interface BoostAudience {
+  /** The brand's audience it came from; null when it names its own countries and ages. */
+  name: (typeof AUDIENCES)[number] | null;
+  countries: string[];
+  place: Place | null;
+  age_min: number;
+  age_max: number;
+  /** Each language by the platform's name and key. */
+  languages: { key: number; name: string }[];
 }
 
 /** What the boost card shows of the experiment a boost tests. */
@@ -408,7 +455,9 @@ export interface Boost {
   most: number;
   start: string;
   end: string;
-  audience: { countries: string[]; age_min: number; age_max: number };
+  audience: BoostAudience;
+  /** Who pays for the ad and who it benefits, for an ad aimed at the EU; null otherwise. */
+  dsa: { payor: string; beneficiary: string } | null;
   special_ad_categories: string[];
   /** The ad account's spend limit once approved, and the one it had when proposed; null for none. */
   spend_limit: { amount: number; current: number | null };
@@ -471,9 +520,15 @@ export class Customer {
     // and boosts kept before each named its goal were all for engagement.
     for (const row of sql.all('SELECT id, record FROM boosts')) {
       const { meta, ...boost } = JSON.parse(row.record as string) as Boost & { meta?: Boost['made'] };
-      if (boost.platform && boost.goal) continue;
+      // Boosts kept before each named its audience aimed at countries and ages alone, and none at the EU.
+      if (boost.platform && boost.goal && 'dsa' in boost && (!boost.audience || 'languages' in boost.audience)) continue;
+      const audience = boost.audience as (Partial<BoostAudience> & { countries: string[]; age_min: number; age_max: number }) | undefined;
       sql.all('UPDATE boosts SET record = ? WHERE id = ?', JSON.stringify({
         ...boost, platform: boost.platform ?? 'meta', goal: boost.goal ?? 'engagement', link: boost.link ?? null,
+        ...(audience ? {
+          audience: { name: audience.name ?? null, countries: audience.countries, place: audience.place ?? null, age_min: audience.age_min, age_max: audience.age_max, languages: audience.languages ?? [] },
+        } : {}),
+        dsa: boost.dsa ?? null,
         ...(meta ? { made: meta } : {}),
       }), row.id);
     }
@@ -731,6 +786,7 @@ export class Customer {
   async brandChange(person: string, change: {
     approved: boolean; reason: string; base_version: number; signals?: string[];
     sections?: Partial<Record<Section, string>>; offers?: Offer[]; restore?: number;
+    targeting?: Partial<Record<string, Targeting | null>>;
   }): Promise<{ version: number }> {
     if (change.approved !== true) throw new Refusal('A brand context change is saved only after the person approves it; set approved once they have.');
     if (!change.reason?.trim()) throw new Refusal('Give the reason for the change.');
@@ -741,20 +797,29 @@ export class Customer {
     let context: BrandContext;
     let restoredFrom: number | null = null;
     if (change.restore !== undefined) {
-      if (change.sections || change.offers) throw new Refusal('A restore takes no other change.');
+      if (change.sections || change.offers || change.targeting) throw new Refusal('A restore takes no other change.');
       const earlier = this.#versions().find((v) => v.version === change.restore);
       if (!earlier) throw new Refusal(`There is no version ${change.restore}.`);
       context = earlier.context;
       restoredFrom = earlier.version;
     } else {
-      if (!change.sections && !change.offers) throw new Refusal('Name the sections or the offers that change.');
+      if (!change.sections && !change.offers && !change.targeting) throw new Refusal('Name the sections, the offers or the targeting that change.');
       const sections = { ...current.context.sections };
       for (const [name, text] of Object.entries(change.sections ?? {})) {
         if (!(SECTIONS as readonly string[]).includes(name)) throw new Refusal(`There is no section ${name}; the sections are ${SECTIONS.join(', ')}.`);
         if (text.trim() === '') delete sections[name as Section];
         else sections[name as Section] = text;
       }
-      context = { sections, offers: change.offers ? offers(change.offers) : current.context.offers };
+      const targets = { ...current.context.targeting };
+      for (const [name, aim] of Object.entries(change.targeting ?? {})) {
+        const audience = oneOf(name, AUDIENCES, 'targeting');
+        if (!aim) delete targets[audience];
+        else targets[audience] = targeting(aim);
+      }
+      context = {
+        sections, offers: change.offers ? offers(change.offers) : current.context.offers,
+        ...(Object.keys(targets).length ? { targeting: targets } : {}),
+      };
     }
     const version = current.version + 1;
     this.#sql.all(
@@ -1391,13 +1456,17 @@ export class Customer {
     if (!(end > start + 3_600_000)) throw new Refusal('The end must come at least an hour after the start.');
     // Meta's rule: a daily budget runs for more than a day.
     if (input.per === 'day' && !(end > start + DAY)) throw new Refusal('A daily budget needs more than a day between the start and the end. Give a later end, or a total budget.');
-    const countries = (input.countries ?? []).map((c) => String(c).toUpperCase());
-    if (!countries.length || countries.some((c) => !/^[A-Z]{2}$/.test(c))) throw new Refusal('Give the audience\'s countries as two-letter codes, such as US.');
-    const ageMin = input.age_min ?? 18;
-    const ageMax = input.age_max ?? 65;
-    if (!(Number.isInteger(ageMin) && Number.isInteger(ageMax) && ageMin >= 18 && ageMax <= 65 && ageMin <= ageMax)) {
-      throw new Refusal('Ages run from 18 to 65, where 65 means 65 and over.');
+    const name = oneOf(input.audience ?? 'primary', AUDIENCES, 'audience');
+    const saved = (await this.brandRead()).context.targeting?.[name];
+    const given = input.countries?.length ? { countries: input.countries } : {};
+    if (!saved && !given.countries) {
+      throw new Refusal(`The ${name} audience has no targeting saved. Ask the person where it is and its ages, and save it with brand_change, or give countries for a one-off test.`);
     }
+    const aim = targeting({
+      ...(given.countries ? given : { countries: saved?.countries, place: saved?.place }),
+      age_min: input.age_min ?? saved?.age_min, age_max: input.age_max ?? saved?.age_max, languages: saved?.languages,
+    });
+    const own = !given.countries && input.age_min === undefined && input.age_max === undefined;
     const categories = (input.special_ad_categories ?? []).map((c) => oneOf(c, SPECIAL_AD_CATEGORIES, 'special_ad_categories'));
     const piece = input.piece ? this.#piece(input.piece) : null;
     const goal = oneOf(input.goal ?? 'engagement', BOOST_GOALS, 'goal');
@@ -1421,6 +1490,26 @@ export class Customer {
       throw new Refusal(`Not ready to boost: ${first.piece}: ${first.detail}${first.guide ? ` The paid skill's guide ${first.guide} fixes it.` : ''} Run setup_check after fixing it.`);
     }
     const { token, account } = ready;
+    const languages: BoostAudience['languages'] = [];
+    for (const language of aim.languages ?? []) {
+      const found = await this.#deps.meta!.locales(token, language).catch(meta);
+      const match = found.find((l) => l.name.toLowerCase() === language.toLowerCase());
+      if (!match) {
+        throw new Refusal(`Meta has no language named ${language}.${found.length ? ` Its closest: ${found.slice(0, 5).map((l) => l.name).join(', ')}.` : ''} Save the audience's languages by Meta's names.`);
+      }
+      languages.push({ key: match.key, name: match.name });
+    }
+    // Meta runs an ad aimed at the EU only once it says who pays for it and who it benefits, both together.
+    const eu = (aim.countries ?? []).some((c) => (EU as readonly string[]).includes(c)) || (aim.place ? (EU as readonly string[]).includes(aim.place.country) : false);
+    let dsa: Boost['dsa'] = null;
+    if (eu) {
+      const payor = input.payor?.trim() || account.dsa?.payor || '';
+      const beneficiary = input.beneficiary?.trim() || account.dsa?.beneficiary || '';
+      if (!payor || !beneficiary) {
+        throw new Refusal('An ad aimed at the EU must say who pays for it and who it benefits. Ask the person, and give both as payor and beneficiary, such as the business that pays and the brand it promotes.');
+      }
+      dsa = { payor, beneficiary };
+    }
     const post = await this.#post(input.post || piece?.posts.find((p) => p.platform === 'instagram' && p.url)?.url || '');
     const can = await this.#deps.meta!.boostable(token, post.id).catch(meta);
     if (!can.eligible) throw new Refusal(`Meta can't boost that post: ${can.reasons.join('; ') || 'it gave no reason'}.`);
@@ -1450,7 +1539,11 @@ export class Customer {
       most,
       start: iso(start),
       end: iso(end),
-      audience: { countries, age_min: ageMin, age_max: ageMax },
+      audience: {
+        name: own ? name : null, countries: aim.countries ?? [], place: aim.place ?? null,
+        age_min: aim.age_min ?? 18, age_max: aim.age_max ?? 65, languages,
+      },
+      dsa,
       special_ad_categories: categories,
       spend_limit: { amount: limit, current },
       proposed_by: person,
@@ -1493,7 +1586,14 @@ export class Customer {
         account: account.id, page: page.id, instagram: page.instagram.id, media: boost.post.id,
         name: `CMOKit boost ${boost.id}${boost.piece ? ` (${boost.piece})` : ''}`,
         budget: minor(boost.budget.amount, boost.ad_account.currency), per: boost.budget.per,
-        start: boost.start, end: boost.end, audience: boost.audience, special_ad_categories: boost.special_ad_categories,
+        start: boost.start, end: boost.end,
+        audience: {
+          countries: boost.audience.countries,
+          place: boost.audience.place ? { address: boost.audience.place.address, radius_km: boost.audience.place.radius_km } : null, age_min: boost.audience.age_min,
+          age_max: boost.audience.age_max, locales: boost.audience.languages.map((l) => l.key),
+        },
+        ...(boost.dsa ? { dsa: boost.dsa } : {}),
+        special_ad_categories: boost.special_ad_categories,
         ...(boost.goal === 'visits' && boost.link ? { link: boost.link } : {}),
       }, (made) => { Object.assign(boost.made!, made); });
       boost.status = 'running';
@@ -1818,6 +1918,36 @@ function siteOrigin(site: string): string {
   const url = new URL(typed);
   if (url.protocol !== 'https:' || url.username || url.password) throw new Refusal(`${site} must be an https address.`);
   return url.origin;
+}
+
+/** An audience's targeting, checked: countries or a place, not both, ages from 18 to 65, and languages by name. */
+function targeting(input: Targeting): Targeting {
+  const countries = (input.countries ?? []).map((c) => String(c).toUpperCase());
+  if (countries.some((c) => !/^[A-Z]{2}$/.test(c))) throw new Refusal('Give the audience\'s countries as two-letter codes, such as US.');
+  const place = input.place;
+  if (countries.length && place) throw new Refusal('Aim the audience at countries or at a place, not both.');
+  if (!countries.length && !place) throw new Refusal('Give the audience\'s countries, or a place and the distance around it.');
+  let near: Place | undefined;
+  if (place) {
+    const country = String(place.country ?? '').toUpperCase();
+    const radius = Number(place.radius_km);
+    if (!String(place.address ?? '').trim()) throw new Refusal('Give the place as a street address, such as 1 Main St, Hudson, NY, US. Meta takes no PO box alone.');
+    if (!/^[A-Z]{2}$/.test(country)) throw new Refusal('Give the place\'s country as a two-letter code, such as US.');
+    // Meta's range for a radius around an address.
+    if (!(radius >= 1 && radius <= 80)) throw new Refusal('The distance around a place runs from 1 to 80 km.');
+    near = { address: String(place.address).trim(), country, radius_km: radius };
+  }
+  const ageMin = input.age_min ?? 18;
+  const ageMax = input.age_max ?? 65;
+  if (!(Number.isInteger(ageMin) && Number.isInteger(ageMax) && ageMin >= 18 && ageMax <= 65 && ageMin <= ageMax)) {
+    throw new Refusal('Ages run from 18 to 65, where 65 means 65 and over.');
+  }
+  const languages = (input.languages ?? []).map((l) => String(l).trim()).filter(Boolean);
+  if (languages.length > 50) throw new Refusal('An audience takes at most 50 languages.');
+  return {
+    ...(countries.length ? { countries } : {}), ...(near ? { place: near } : {}),
+    age_min: ageMin, age_max: ageMax, ...(languages.length ? { languages } : {}),
+  };
 }
 
 function offers(list: Offer[]): Offer[] {
