@@ -10,7 +10,7 @@ const later = (days: number) => new Date(T0 + days * DAY).toISOString();
 
 const account = (change: Partial<MetaAdAccount> = {}): MetaAdAccount => ({
   id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active', code: 1, disableReason: 0,
-  funded: true, spendCap: '50000', tasks: ['MANAGE', 'ADVERTISE', 'ANALYZE'], instagram: ['ig-1'], ...change,
+  funded: true, spendCap: '50000', tasks: ['MANAGE', 'ADVERTISE', 'ANALYZE'], instagram: ['ig-1'], dsa: null, ...change,
 });
 
 /** A customer with Meta ads and Instagram connected, whose Meta answers as `meta` says, and what it was asked. */
@@ -26,6 +26,7 @@ async function setup(meta: { assets?: MetaAssets; eligible?: boolean; refuse?: '
   const ads: MetaAdsApp = {
     loginUrl: () => '', connect: async () => ({ token: '', id: '', adAccounts: [] }),
     assets: async () => assets,
+    locales: async (_token, q) => [{ key: 6, name: 'English (US)' }, { key: 24, name: 'English (UK)' }].filter((l) => l.name.toLowerCase().startsWith(q.toLowerCase())),
     boostable: async () => (meta.eligible === false ? { eligible: false, reasons: ['It uses copyrighted music'] } : { eligible: true, reasons: [] }),
     async spendCap(token, id, limit) { assert.equal(token, 'system-token'); assert.equal(id, 'act_1'); asked.caps.push(limit); },
     async boost(token, plan, made) {
@@ -58,7 +59,8 @@ test('a proposal says exactly what runs and the most it can cost, and nothing is
   assert.equal(boost.status, 'proposed');
   assert.equal(boost.platform, 'meta');
   assert.deepEqual(boost.post, { id: 'm-1', link: POST, caption: 'Table night is back', kind: 'Reel' });
-  assert.deepEqual(boost.audience, { countries: ['US'], age_min: 18, age_max: 65 });
+  assert.deepEqual(boost.audience, { name: null, countries: ['US'], place: null, age_min: 18, age_max: 65, languages: [] }, 'countries given name no audience of the brand\'s');
+  assert.equal(boost.dsa, null);
   assert.equal(boost.most, 35, '$5 a day for seven days');
   assert.deepEqual(boost.spend_limit, { amount: 500, current: 500 }, 'the account\'s own limit, read in cents');
   assert.equal(boost.expires_at, new Date(T0 + 3_600_000).toISOString());
@@ -104,7 +106,7 @@ test('approving sets the spend limit where it changes, then runs the plan as pro
   assert.deepEqual(asked.plans, [{
     account: 'act_1', page: 'page-1', instagram: 'ig-1', media: 'm-1', name: `CMOKit boost ${boost.id}`,
     budget: 500, per: 'day', start: boost.start, end: boost.end,
-    audience: { countries: ['US'], age_min: 18, age_max: 65 }, special_ad_categories: [],
+    audience: { countries: ['US'], place: null, age_min: 18, age_max: 65, locales: [] }, special_ad_categories: [],
   }]);
   await assert.rejects(customer.boostApprove('ada', boost.id), /running, not waiting for approval/, 'one approval runs once');
 
@@ -178,7 +180,7 @@ test('the Graph client boosts a post with a paused campaign it starts last, and 
   const made: object[] = [];
   await ads.boost('t', {
     account: 'act_1', page: 'page-1', instagram: 'ig-1', media: 'm-1', name: 'CMOKit boost b1', budget: 500, per: 'day',
-    start: later(0), end: later(7), audience: { countries: ['US'], age_min: 18, age_max: 65 }, special_ad_categories: [],
+    start: later(0), end: later(7), audience: { countries: ['US'], place: null, age_min: 18, age_max: 65, locales: [] }, special_ad_categories: [],
   }, (ids) => made.push(ids));
   const posts = calls.filter((c) => c.method === 'POST');
   assert.deepEqual(posts.map((c) => c.path), ['/act_1', '/act_1/campaigns', '/act_1/adsets', '/act_1/adcreatives', '/act_1/ads', '/c-1']);
@@ -187,6 +189,7 @@ test('the Graph client boosts a post with a paused campaign it starts last, and 
   assert.equal(posts[1]!.params.objective, 'OUTCOME_ENGAGEMENT');
   assert.deepEqual([posts[2]!.params.optimization_goal, posts[2]!.params.destination_type], ['POST_ENGAGEMENT', 'ON_POST']);
   assert.equal(posts[3]!.params.call_to_action, undefined, 'a boost for engagement adds no link');
+  assert.equal(posts[2]!.params.dsa_payor, undefined, 'no payor outside the EU');
   assert.equal(posts[1]!.params.special_ad_categories, '[]');
   assert.equal(posts[2]!.params.daily_budget, '500');
   assert.deepEqual(JSON.parse(posts[2]!.params.targeting!), {
@@ -265,7 +268,7 @@ test('the Graph client runs a boost for visits as a traffic campaign for link cl
   const ads = metaAdsApp({ appId: 'app', appSecret: 'shh', configId: 'ads', redirectUri: 'https://app.example/cb', fetch: fetch as typeof globalThis.fetch });
   await ads.boost('t', {
     account: 'act_1', page: 'page-1', instagram: 'ig-1', media: 'm-1', name: 'CMOKit boost b1', budget: 500, per: 'day',
-    start: later(0), end: later(7), audience: { countries: ['US'], age_min: 18, age_max: 65 }, special_ad_categories: [],
+    start: later(0), end: later(7), audience: { countries: ['US'], place: null, age_min: 18, age_max: 65, locales: [] }, special_ad_categories: [],
     link: 'https://table.example/join?utm_content=p1',
   }, () => {});
   const at = (path: string) => calls.find((c) => c.path === path)!.params;
@@ -365,4 +368,97 @@ test('the Graph client changes the ad set\'s budget and end, and the campaign\'s
     { path: '/s-1', params: { lifetime_budget: '800', end_time: later(10), access_token: 't' } },
     { path: '/c-1', params: { status: 'PAUSED', access_token: 't' } },
   ]);
+});
+
+test('an audience\'s targeting is saved with the brand context: countries or a place, ages and languages', async () => {
+  const { customer } = await setup();
+  const change = (targeting: object, base = 0) => customer.brandChange('ada', { approved: true, base_version: base, reason: 'Ads aim at our people', targeting } as never);
+  await assert.rejects(change({ primary: { countries: ['US'], place: { address: '1 Main St, Hudson, NY, US', country: 'US', radius_km: 30 } } }), /countries or at a place, not both/);
+  await assert.rejects(change({ primary: { place: { address: '1 Main St, Hudson, NY, US', country: 'US', radius_km: 90 } } }), /1 to 80 km/);
+  await assert.rejects(change({ primary: { countries: ['USA'] } }), /two-letter codes/);
+  await assert.rejects(change({ primary: { countries: ['US'], age_min: 16 } }), /18 to 65/);
+  await assert.rejects(change({ tertiary: { countries: ['US'] } }), /targeting/);
+  await change({ primary: { place: { address: '1 Main St, Hudson, NY, US', country: 'us', radius_km: 30 }, age_min: 25, age_max: 45, languages: ['English (US)'] } });
+  assert.deepEqual((await customer.brandRead()).context.targeting, {
+    primary: { place: { address: '1 Main St, Hudson, NY, US', country: 'US', radius_km: 30 }, age_min: 25, age_max: 45, languages: ['English (US)'] },
+  });
+  await change({ secondary: { countries: ['ca'] } }, 1);
+  await change({ primary: null }, 2);
+  assert.deepEqual((await customer.brandRead()).context.targeting, { secondary: { countries: ['CA'], age_min: 18, age_max: 65 } }, 'null clears one audience and keeps the other');
+});
+
+test('a boost aims at the brand\'s primary audience unless it names another, and runs as saved', async () => {
+  const { customer, asked } = await setup();
+  const { platform, post, budget, per, end } = INPUT;
+  await assert.rejects(customer.boostPropose('ada', { platform, post, budget, per, end }), /primary audience has no targeting saved/);
+  await customer.brandChange('ada', {
+    approved: true, base_version: 0, reason: 'Ads aim at our people',
+    targeting: { primary: { place: { address: '1 Main St, Hudson, NY, US', country: 'US', radius_km: 30 }, age_min: 25, age_max: 45, languages: ['english (us)'] }, secondary: { countries: ['CA'] } },
+  } as never);
+  const { boost } = await customer.boostPropose('ada', { platform, post, budget, per, end });
+  assert.deepEqual(boost.audience, {
+    name: 'primary', countries: [], place: { address: '1 Main St, Hudson, NY, US', country: 'US', radius_km: 30 },
+    age_min: 25, age_max: 45, languages: [{ key: 6, name: 'English (US)' }],
+  });
+  assert.equal(terms(boost)[4]!.value, 'Primary audience: ages 25 to 45 within 30 km of 1 Main St, Hudson, NY, US, in English (US)');
+  await customer.boostApprove('ada', boost.id);
+  assert.deepEqual(asked.plans[0]!.audience, { countries: [], place: { address: '1 Main St, Hudson, NY, US', radius_km: 30 }, age_min: 25, age_max: 45, locales: [6] });
+  assert.equal(asked.plans[0]!.dsa, undefined, 'nothing to say outside the EU');
+
+  const second = (await customer.boostPropose('ada', { platform, post, budget, per, end, audience: 'secondary' })).boost;
+  assert.equal(terms(second)[4]!.value, 'Secondary audience: ages 18 to 65+ in CA');
+  const test = (await customer.boostPropose('ada', { platform, post, budget, per, end, age_min: 30 })).boost;
+  assert.equal(test.audience.name, null, 'a one-off test names no audience of the brand\'s');
+  assert.equal(test.audience.age_min, 30);
+});
+
+test('a boost refuses a language Meta doesn\'t name, and offers its closest', async () => {
+  const { customer } = await setup();
+  await customer.brandChange('ada', { approved: true, base_version: 0, reason: 'Ads aim at our people', targeting: { primary: { countries: ['US'], languages: ['English'] } } } as never);
+  const { platform, post, budget, per, end } = INPUT;
+  await assert.rejects(customer.boostPropose('ada', { platform, post, budget, per, end }), /Meta has no language named English\. Its closest: English \(US\), English \(UK\)\./);
+});
+
+test('a boost aimed at the EU says who pays for it and who it benefits, from the person or the ad account', async () => {
+  const eu = { ...INPUT, countries: ['de', 'us'] };
+  const { customer, asked } = await setup();
+  await assert.rejects(customer.boostPropose('ada', eu), /aimed at the EU must say who pays for it and who it benefits/);
+  await assert.rejects(customer.boostPropose('ada', { ...eu, payor: 'Acme LLC' }), /payor and beneficiary/, 'both, never one');
+  const { boost } = await customer.boostPropose('ada', { ...eu, payor: 'Acme LLC', beneficiary: 'Acme' });
+  assert.deepEqual(boost.dsa, { payor: 'Acme LLC', beneficiary: 'Acme' });
+  assert.deepEqual(terms(boost).find((l) => l.label === 'Paid for by'), { label: 'Paid for by', value: 'Acme LLC, for Acme' });
+  await customer.boostApprove('ada', boost.id);
+  assert.deepEqual(asked.plans[0]!.dsa, { payor: 'Acme LLC', beneficiary: 'Acme' });
+
+  const defaults = await setup({ assets: { pages: [{ id: 'page-1', name: 'Acme', instagram: { id: 'ig-1', username: 'acmebrand' } }], adAccounts: [account({ dsa: { payor: 'Acme Holdings', beneficiary: 'Acme' } })] } });
+  assert.deepEqual((await defaults.customer.boostPropose('ada', eu)).boost.dsa, { payor: 'Acme Holdings', beneficiary: 'Acme' }, 'the ad account\'s own defaults');
+  await defaults.customer.brandChange('ada', { approved: true, base_version: 0, reason: 'Our people', targeting: { primary: { place: { address: '1 Rue de Rivoli, Paris, FR', country: 'FR', radius_km: 10 } } } } as never);
+  const { platform, post, budget, per, end } = INPUT;
+  assert.ok((await defaults.customer.boostPropose('ada', { platform, post, budget, per, end })).boost.dsa, 'a place in the EU counts too');
+});
+
+test('the Graph client aims at a place, in languages, and says who pays for an ad aimed at the EU', async () => {
+  const calls: { path: string; params: Record<string, string> }[] = [];
+  const fetch = async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    const path = url.pathname.replace(/^\/v[\d.]+/, '');
+    calls.push({ path, params: init?.method === 'POST' ? Object.fromEntries(new URLSearchParams(String(init.body))) : Object.fromEntries(url.searchParams) });
+    if (path === '/search') return Response.json({ data: [{ key: 6, name: 'English (US)' }, { key: 24, name: 'English (UK)' }, { name: 'no key' }] });
+    return Response.json({ id: `${path.split('/').pop()}-1` });
+  };
+  const ads = metaAdsApp({ appId: 'app', appSecret: 'shh', configId: 'ads', redirectUri: 'https://app.example/cb', fetch: fetch as typeof globalThis.fetch });
+  assert.deepEqual(await ads.locales('t', 'English'), [{ key: 6, name: 'English (US)' }, { key: 24, name: 'English (UK)' }]);
+  assert.deepEqual([calls[0]!.params.type, calls[0]!.params.q], ['adlocale', 'English']);
+  await ads.boost('t', {
+    account: 'act_1', page: 'page-1', instagram: 'ig-1', media: 'm-1', name: 'CMOKit boost b1', budget: 500, per: 'day',
+    start: later(0), end: later(7), special_ad_categories: [],
+    audience: { countries: [], place: { address: '1 Rue de Rivoli, Paris, FR', radius_km: 10 }, age_min: 25, age_max: 45, locales: [6] },
+    dsa: { payor: 'Acme LLC', beneficiary: 'Acme' },
+  }, () => {});
+  const set = calls.find((c) => c.path === '/act_1/adsets')!.params;
+  assert.deepEqual(JSON.parse(set.targeting!), {
+    geo_locations: { custom_locations: [{ address_string: '1 Rue de Rivoli, Paris, FR', radius: 10, distance_unit: 'kilometer' }] },
+    age_min: 25, age_max: 45, locales: [6], publisher_platforms: ['instagram'], targeting_automation: { advantage_audience: 0 },
+  });
+  assert.deepEqual([set.dsa_payor, set.dsa_beneficiary], ['Acme LLC', 'Acme']);
 });

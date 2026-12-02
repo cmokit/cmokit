@@ -22,7 +22,13 @@ export interface Boost {
   most: number;
   start: string;
   end: string;
-  audience: { countries: string[]; age_min: number; age_max: number };
+  /** The brand's audience it aims at, and its targeting as sent. */
+  audience: {
+    name?: 'primary' | 'secondary' | null; countries: string[]; place?: { address: string; country: string; radius_km: number } | null;
+    age_min: number; age_max: number; languages?: { key: number; name: string }[];
+  };
+  /** Who pays and who benefits, for an ad aimed at the EU. */
+  dsa?: { payor: string; beneficiary: string } | null;
   special_ad_categories: string[];
   spend_limit: { amount: number; current: number | null };
   expires_at: string;
@@ -61,6 +67,14 @@ const host = (link: string) => {
 
 const day = (at: string) => new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
+/** Who a boost reaches, in a line: the brand's audience it is, if any, where, the ages and the languages. */
+function reach(audience: Boost['audience']): string {
+  const where = audience.place ? `within ${audience.place.radius_km} km of ${audience.place.address}` : `in ${audience.countries.join(', ')}`;
+  const languages = audience.languages?.length ? `, in ${audience.languages.map((l) => l.name).join(', ')}` : '';
+  const ages = `ages ${audience.age_min} to ${audience.age_max}${audience.age_max === 65 ? '+' : ''}`;
+  return `${audience.name ? `${audience.name[0]!.toUpperCase()}${audience.name.slice(1)} audience: ${ages}` : `${ages[0]!.toUpperCase()}${ages.slice(1)}`} ${where}${languages}`;
+}
+
 /** The lines the person approves: exactly what runs, and the most it can cost. */
 export function terms(boost: Boost): { label: string; value: string }[] {
   const { currency } = boost.ad_account;
@@ -70,8 +84,9 @@ export function terms(boost: Boost): { label: string; value: string }[] {
     { label: 'Post', value: boost.post.caption ? `${boost.post.caption.slice(0, 80)}${boost.post.caption.length > 80 ? '…' : ''}` : boost.post.link },
     { label: 'Budget', value: `${money(boost.budget.amount, currency)} ${boost.budget.per === 'day' ? 'a day' : 'in all'}, ${money(boost.most, currency)} at most` },
     { label: 'Dates', value: `${day(boost.start)} to ${day(boost.end)}` },
-    { label: 'Audience', value: `Ages ${audience.age_min} to ${audience.age_max}${audience.age_max === 65 ? '+' : ''} in ${audience.countries.join(', ')}` },
+    { label: 'Audience', value: reach(audience) },
     { label: 'Spend limit', value: `${money(boost.spend_limit.amount, currency)} on ${boost.ad_account.name}${boost.spend_limit.current === boost.spend_limit.amount ? '' : boost.spend_limit.current === null ? ', new' : `, changed from ${money(boost.spend_limit.current, currency)}`}` },
+    ...(boost.dsa ? [{ label: 'Paid for by', value: `${boost.dsa.payor}, for ${boost.dsa.beneficiary}` }] : []),
     ...test(boost),
     ...(boost.special_ad_categories.length ? [{ label: 'Special category', value: boost.special_ad_categories.map((c) => c.toLowerCase().replace(/_/g, ' ')).join(', ') }] : []),
   ];

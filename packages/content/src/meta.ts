@@ -118,6 +118,8 @@ export interface MetaAdAccount extends AdAccount {
   tasks: string[];
   /** The IDs of the Instagram accounts it can run ads as. */
   instagram: string[];
+  /** Its default payor and beneficiary for ads aimed at the EU, which Meta fills in for itself; null for none. */
+  dsa: { payor: string; beneficiary: string } | null;
 }
 
 /** Everything a boost runs with, in Meta's own terms; amounts in the currency's smallest unit. */
@@ -131,7 +133,10 @@ export interface MetaBoostPlan {
   per: 'day' | 'total';
   start: string;
   end: string;
-  audience: { countries: string[]; age_min: number; age_max: number };
+  /** Countries, or a street address and the kilometres around it; locales are Meta's language keys. */
+  audience: { countries: string[]; place: { address: string; radius_km: number } | null; age_min: number; age_max: number; locales: number[] };
+  /** Who pays for the ad and who it benefits, which an ad aimed at the EU must say. */
+  dsa?: { payor: string; beneficiary: string };
   special_ad_categories: string[];
   /** Where a boost for visits sends people: the piece's tracked link. Absent for a boost for engagement. */
   link?: string;
@@ -164,6 +169,8 @@ export interface MetaAdsApp {
   connect(code: string): Promise<{ token: string; id: string; adAccounts: AdAccount[] }>;
   /** The Pages and ad accounts the system user `user` was given, read again with its token. */
   assets(token: string, user: string): Promise<MetaAssets>;
+  /** Meta's languages for ads whose names start with `q`, each with its key. */
+  locales(token: string, q: string): Promise<{ key: number; name: string }[]>;
   /** Whether Meta can boost the post now, and if not, why. */
   boostable(token: string, media: string): Promise<{ eligible: boolean; reasons: string[] }>;
   /** Sets the ad account's spend limit, written in the currency itself, such as 23.5 for $23.50, as Meta takes it. */
@@ -219,7 +226,7 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
     async assets(token: string, user: string) {
       const pages = await graph(`/${user}/assigned_pages`, { fields: 'id,name,instagram_business_account{id,username}', limit: '100', access_token: token });
       const accounts = await graph(`/${user}/assigned_ad_accounts`, {
-        fields: 'id,name,currency,account_status,disable_reason,funding_source,spend_cap,user_tasks', limit: '100', access_token: token,
+        fields: 'id,name,currency,account_status,disable_reason,funding_source,spend_cap,user_tasks,default_dsa_payor,default_dsa_beneficiary', limit: '100', access_token: token,
       });
       const adAccounts: MetaAdAccount[] = [];
       for (const a of (accounts.data ?? []) as Record<string, any>[]) {
@@ -233,6 +240,7 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
           code, disableReason: Number(a.disable_reason ?? 0), funded: Boolean(a.funding_source),
           spendCap: String(a.spend_cap ?? '0'), tasks: Array.isArray(a.user_tasks) ? a.user_tasks.map(String) : [],
           instagram: ((connected.data ?? []) as { id?: string }[]).flatMap((i) => (i.id ? [String(i.id)] : [])),
+          dsa: a.default_dsa_payor && a.default_dsa_beneficiary ? { payor: String(a.default_dsa_payor), beneficiary: String(a.default_dsa_beneficiary) } : null,
         });
       }
       return {
@@ -244,6 +252,12 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
         })),
         adAccounts,
       };
+    },
+    async locales(token: string, q: string) {
+      const found = await graph('/search', { type: 'adlocale', q, limit: '25', access_token: token });
+      return ((found.data ?? []) as { key?: unknown; name?: unknown }[])
+        .filter((l) => typeof l.name === 'string' && Number.isInteger(Number(l.key)))
+        .map((l) => ({ key: Number(l.key), name: String(l.name) }));
     },
     async boostable(token: string, media: string) {
       const read = await graph(`/${media}`, { fields: 'boost_eligibility_info', access_token: token });
@@ -278,12 +292,18 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
           : { optimization_goal: 'POST_ENGAGEMENT', destination_type: 'ON_POST' }),
         bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
         targeting: {
-          geo_locations: { countries: plan.audience.countries },
+          // A place is a street address and the kilometres around it; countries alongside it would add to it.
+          geo_locations: plan.audience.place
+            ? { custom_locations: [{ address_string: plan.audience.place.address, radius: plan.audience.place.radius_km, distance_unit: 'kilometer' }] }
+            : { countries: plan.audience.countries },
           age_min: plan.audience.age_min, age_max: plan.audience.age_max,
+          ...(plan.audience.locales.length ? { locales: plan.audience.locales } : {}),
           publisher_platforms: ['instagram'],
           // The audience the person approved, not one Meta widens.
           targeting_automation: { advantage_audience: 0 },
         },
+        // Sent together for an ad aimed at the EU; Meta keeps neither for anywhere else.
+        ...(plan.dsa ? { dsa_payor: plan.dsa.payor, dsa_beneficiary: plan.dsa.beneficiary } : {}),
         access_token: token,
       })).id);
       made({ ad_set });
