@@ -206,6 +206,30 @@ export function invitePage(page: { kind: 'link'; name: string | null; link: stri
   return response;
 }
 
+/**
+ * The step a connection's link opens: one button that starts Meta's login for the brand. Meta's login
+ * for ad accounts gives a system user's token, which Meta does not support on phones (ADR-0054).
+ */
+export function connectPage(page: { vendor: 'instagram' | 'meta'; name: string | null }, setCookie: string): Response {
+  const brand = page.name ? ` for ${escape(page.name)}` : '';
+  const response = page.vendor === 'meta'
+    ? html(`<h1>Connect Meta ads${brand}</h1>
+<p>Meta asks you to pick your business portfolio, its ad accounts, Pages and Instagram accounts. No ad runs without your approval.</p>
+<p><strong>Use a computer.</strong> Meta connects ad accounts only in a computer's web browser, and on a phone it answers that you don't have access. If you are on your phone, open this page on your computer.</p>
+<form method="post" action="/meta/connect">
+  <button type="submit" class="primary">Connect Meta ads</button>
+</form>
+<p><a href="/">Not now</a></p>`, 200)
+    : html(`<h1>Connect Instagram${brand}</h1>
+<p>Connect your brand's Instagram business or creator account. People on your waitlist then comment their code on your Reels, and each Reel they comment on moves them up.</p>
+<form method="post" action="/instagram/connect">
+  <button type="submit" class="primary">Connect Instagram</button>
+</form>
+<p><a href="/waitlist">Not now</a></p>`, 200);
+  response.headers.append('set-cookie', setCookie);
+  return response;
+}
+
 export function signedOutPage(): Response {
   return html('<h1>You are signed out</h1><p><a href="/">Sign in again</a></p>', 200);
 }

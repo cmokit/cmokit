@@ -77,13 +77,15 @@ does.
 > or fill, what the page shows when it is done, and the API read that confirms it, and the skill
 > checks that read before it moves on.
 >
-> Signing in starts from a Connect button on the setup card, which opens the account page, where the
-> signed-in person is sent to Meta's or LinkedIn's own authorization; the token goes from the
+> Signing in starts from a Connect button on the setup card, which opens that connection's connect
+> step on the account page for the brand, through the person's sign-in if they are not signed in
+> there yet; its one button sends them to Meta's or LinkedIn's own authorization; the token goes from the
 > platform to CMOKit, sealed with the brand's connections. On Meta it is Facebook Login for Business
 > with the Meta app's own ads configuration, kept apart from the Instagram connection's (ADR-0045) so
 > that connection keeps working while the ads permissions wait for App Review. It asks for a
 > system-user token that does not expire and the portfolio's ad accounts, Pages and Instagram
-> accounts, and CMOKit keeps the ad accounts it was given, which may be none yet. Card details are typed by the person on the platform's own
+> accounts, and CMOKit keeps the ad accounts it was given, which may be none yet. Meta does not
+> support that login on phones, so the step and the Home tab say to connect from a computer. Card details are typed by the person on the platform's own
 > billing page, which the agent opens for them, and the card waits until the API reports a payment
 > method. A boost is for engagement on the post or for visits to the piece's destination through its
 > tracked link (ADR-0031), chosen from the offer's goal. It aims at one of the brand's audiences, by

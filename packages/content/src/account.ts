@@ -19,7 +19,7 @@ import { Refusal, SECTIONS } from './customer.ts';
 import type { InstagramApp } from './instagram.ts';
 import { MetaError, type MetaAdsApp } from './meta.ts';
 import { joinSnippet } from './join.ts';
-import { deletedPage, invitePage, portalPage, portalScript, signedOutPage, type AccountTab, type AccountView, type Portal } from './pages.ts';
+import { connectPage, deletedPage, invitePage, portalPage, portalScript, signedOutPage, type AccountTab, type AccountView, type Portal } from './pages.ts';
 import { accepted, type Billing, type CustomerPages, type Terms, type Tokens } from './index.ts';
 import type { CustomerCalls } from './tools.ts';
 
@@ -91,6 +91,11 @@ const BRAND_SECONDS = 365 * 86_400;
 /** An invite the person opened, kept while they sign in to accept it. */
 const INVITE = '__Host-cmokit-invite';
 const INVITE_SECONDS = 3600;
+/** The connect step a link opened before signing in: the vendor and brand, kept to go back to after it. */
+const CONNECT = '__Host-cmokit-connect';
+/** The connections a link opens a step for: Instagram and the brand's Meta ad accounts (ADR-0045, ADR-0054). */
+const CONNECTS = ['instagram', 'meta'] as const;
+type Connects = typeof CONNECTS[number];
 const PATHS = new Set(['/portal.js', '/', '/waitlist', '/account', '/client.json', '/signin', '/callback', '/signout', '/export', '/brands', '/brands/name', '/brands/switch', '/brands/invite', '/brands/invite/cancel', '/brands/remove', '/invite', '/waitlist/activate', '/waitlist/sites', '/instagram/connect', '/instagram/count', '/instagram/disconnect', '/meta/connect', '/meta/disconnect', '/account/delete', '/ways']);
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const TOKEN = /^[A-Za-z0-9_-]{32}$/;
@@ -127,7 +132,7 @@ export async function handleAccount(request: Request, url: URL, account: Account
   }
 
   /** Sends the browser to the issuer's sign-in; `link` makes the way in chosen there one more into the person's account. */
-  const signIn = async (link?: string): Promise<Response> => {
+  const signIn = async (link?: string, also?: string): Promise<Response> => {
     const state = random(16);
     const verifier = random(32);
     const authorize = new URL(`${context.issuer.replace(/\/$/, '')}/oauth2/authorize`);
@@ -136,7 +141,9 @@ export async function handleAccount(request: Request, url: URL, account: Account
       code_challenge: await challenge(verifier), code_challenge_method: 'S256', resource: context.audience,
       ...(link ? { link } : {}),
     })) authorize.searchParams.set(name, value);
-    return redirect(authorize.toString(), cookie(SIGNIN, `${state}.${verifier}`, SIGNIN_SECONDS));
+    const response = redirect(authorize.toString(), cookie(SIGNIN, `${state}.${verifier}`, SIGNIN_SECONDS));
+    if (also) response.headers.append('set-cookie', also);
+    return response;
   };
 
   if (route === 'GET /signin') return signIn();
@@ -149,9 +156,11 @@ export async function handleAccount(request: Request, url: URL, account: Account
       grant_type: 'authorization_code', code, redirect_uri: redirectUri, client_id: clientId, code_verifier: verifier, resource: context.audience,
     }));
     if (!token) return redirect('/signin', cookie(SIGNIN, '', 0));
-    // A person who opened an invite before signing in goes back to it.
-    const headers = new Headers({ location: readCookie(request, INVITE) ? '/invite' : '/' });
+    // A person who opened an invite, or a connect step, before signing in goes back to it.
+    const step = connectStep(readCookie(request, CONNECT));
+    const headers = new Headers({ location: readCookie(request, INVITE) ? '/invite' : step ? connectPath(step.vendor, step.slug) : '/' });
     headers.append('set-cookie', cookie(SIGNIN, '', 0));
+    if (step) headers.append('set-cookie', cookie(CONNECT, '', 0));
     headers.append('set-cookie', cookie(SESSION, token.access_token, token.expires_in ?? 3600));
     return new Response(null, { status: 302, headers });
   }
@@ -170,7 +179,9 @@ export async function handleAccount(request: Request, url: URL, account: Account
 
   const changes = ['POST /brands', 'POST /brands/name', 'POST /brands/switch', 'POST /brands/invite', 'POST /brands/invite/cancel', 'POST /brands/remove', 'POST /invite', 'POST /waitlist/activate', 'POST /waitlist/sites', 'POST /instagram/connect', 'POST /instagram/count', 'POST /instagram/disconnect', 'POST /meta/connect', 'POST /meta/disconnect', 'POST /account/delete', 'POST /ways'].includes(route);
   const tab = ({ 'GET /': 'home', 'GET /waitlist': 'waitlist', 'GET /account': 'account' } as Record<string, AccountTab>)[route];
-  if (!tab && route !== 'GET /export' && route !== 'GET /invite' && !changes) return new Response('Not found', { status: 404 });
+  // A connect step: the link account_status gives for a connection the account page makes, naming the brand.
+  const connecting = ({ 'GET /instagram/connect': 'instagram', 'GET /meta/connect': 'meta' } as Record<string, Connects>)[route];
+  if (!tab && !connecting && route !== 'GET /export' && route !== 'GET /invite' && !changes) return new Response('Not found', { status: 404 });
   // A change comes only from the account page's own forms; the session cookie is SameSite=Lax too. The
   // pages' referrer policy is same-origin, because under no-referrer Safari sends a form's Origin as
   // "null", which refused every change made from an iPhone.
@@ -182,7 +193,12 @@ export async function handleAccount(request: Request, url: URL, account: Account
 
   const session = readCookie(request, SESSION);
   const checked = session ? await context.tokens.check(session) : undefined;
-  if (!checked || checked.audience !== context.audience) return redirect('/signin', cookie(SESSION, '', 0));
+  if (!checked || checked.audience !== context.audience) {
+    // A connect step opened before signing in is kept, so that signing in comes back to it.
+    const step = connecting ? connectStep(`${connecting}.${url.searchParams.get('b') ?? ''}`) : undefined;
+    if (step) return signIn(undefined, cookie(CONNECT, `${step.vendor}.${step.slug}`, SIGNIN_SECONDS));
+    return redirect('/signin', cookie(SESSION, '', 0));
+  }
 
   // Adding a way in goes through the sign-in, which adds the way chosen to this person's account (ADR-0018).
   if (route === 'POST /ways') {
@@ -231,6 +247,14 @@ export async function handleAccount(request: Request, url: URL, account: Account
     const to = String((await request.formData()).get('brand') ?? '');
     if (!mine?.some((b) => b.slug === to) || !(await context.customer(to).isUser(checked.person))) return seeOther('/account?brand=unknown');
     return switchTo(to, '/?brand=switched');
+  }
+  // The connect step shows the brand its link names, while it is the person's, and makes it the one shown.
+  if (connecting) {
+    const to = url.searchParams.get('b') ?? '';
+    const offered = connecting === 'meta' ? context.instagram && context.meta : context.instagram;
+    const theirs = SLUG.test(to) && (mine ? mine.some((b) => b.slug === to) : (await context.served(checked)) === to);
+    if (!offered || !theirs || !(await context.customer(to).isUser(checked.person))) return seeOther('/');
+    return connectPage({ vendor: connecting, name: mine?.find((b) => b.slug === to)?.name ?? null }, cookie(BRAND, to, BRAND_SECONDS));
   }
   const picked = readCookie(request, BRAND);
   const slug = picked && mine?.some((b) => b.slug === picked) ? picked : await context.served(checked);
@@ -367,15 +391,17 @@ export async function handleAccount(request: Request, url: URL, account: Account
   if (customer && slug !== undefined) {
     const base = `${account.origin}/customers/${slug}`;
     const status = await customer.status(checked.person, base, {
-      ...(context.instagram ? { instagram: `${account.origin}/waitlist` } : {}),
-      ...(context.meta ? { meta: `${account.origin}/` } : {}),
+      ...(context.instagram ? { instagram: `${account.origin}${connectPath('instagram', slug)}` } : {}),
+      ...(context.meta ? { meta: `${account.origin}${connectPath('meta', slug)}` } : {}),
     });
     const brand = await customer.brandRead();
     const today = new Date().toISOString().slice(0, 10);
     const customerView: NonNullable<AccountView['customer']> = {
       access: status.access,
       connections: status.connections.map((c) => ({ vendor: c.vendor, name: c.calendar })),
-      missing: (status.missing as { label: string; link: string; optional?: boolean }[]).map((m) => ({ label: m.label, link: m.link, optional: m.optional === true })),
+      // Meta ads has a section of its own on Home, with its Connect button, so it is not listed twice.
+      missing: (status.missing as { vendor?: string; label: string; link: string; optional?: boolean }[]).filter((m) => m.vendor !== 'meta')
+        .map((m) => ({ label: m.label, link: m.link, optional: m.optional === true })),
       brand: {
         version: brand.version,
         at: brand.at,
@@ -472,6 +498,17 @@ function notice(url: URL): AccountView['notice'] {
 }
 
 /** Whether a value names a brand and an invite's token, as an invite link carries them. */
+/** The account page's path for a connect step: the link account_status gives for that connection. */
+export function connectPath(vendor: Connects, slug: string): string {
+  return `/${vendor}/connect?b=${slug}`;
+}
+
+/** A connect step's vendor and brand, from the kept value, when well formed. */
+function connectStep(value: string | undefined): { vendor: Connects; slug: string } | undefined {
+  const [vendor, slug, more] = (value ?? '').split('.');
+  return more === undefined && (CONNECTS as readonly string[]).includes(vendor ?? '') && SLUG.test(slug ?? '') ? { vendor: vendor as Connects, slug: slug! } : undefined;
+}
+
 function invited(value: string): boolean {
   const [slug, token, more] = value.split('.');
   return more === undefined && SLUG.test(slug ?? '') && TOKEN.test(token ?? '');

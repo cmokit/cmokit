@@ -31,10 +31,12 @@ codes or spend state to check against.
 
 1. Call `account_status`. If CMOKit's tools are missing, the connector is not connected: say so and
    how to add it, and stop. If `missing` lists a connection you need, give its one-time link and say
-   what it is for. For Meta that is **Meta ads**: its link opens the account page's Home tab, where
-   the person taps **Connect Meta ads** and signs in with Meta, picking the business portfolio and
-   its ad accounts, Pages and Instagram accounts. Signing in is theirs; the token goes from Meta to
-   CMOKit.
+   what it is for. For Meta that is **Meta ads**: its link opens the brand's Meta ads connect step
+   on the account page, signing the person in first if needed, where they tap **Connect Meta ads**
+   and sign in with Meta, picking the business portfolio and its ad accounts, Pages and Instagram
+   accounts. Meta connects ad accounts only in a computer's web browser and tells a phone it has no
+   access, so a person on their phone opens the link on a computer. Signing in is theirs; the token
+   goes from Meta to CMOKit.
 2. Call `brand_read` for the brand's audiences: an ad aims at the same people as its content. Each
    audience's `targeting` says where it is (countries, or a street address and the kilometres around
    it), its ages and its languages.

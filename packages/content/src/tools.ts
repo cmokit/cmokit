@@ -82,7 +82,7 @@ export const TOOLS: Tool[] = [
     description: 'What this customer has connected and what is missing, with a one-time link for each missing '
       + 'connection. Give the person the link to open in a browser; they enter any key there, never in the '
       + 'conversation. A link works once and expires within minutes. The event platform, marked optional, is '
-      + 'needed only by a brand that sells events; Instagram and Meta ads, also optional, link to the account page, and Meta ads is needed only to promote posts. When the beta terms are missing, no other '
+      + 'needed only by a brand that sells events; Instagram and Meta ads, also optional, link to their connect step on the account page, which signs the person in first, and Meta ads is needed only to promote posts. Meta connects ad accounts only in a computer\'s web browser, so tell a person on their phone to open the Meta ads link on a computer. When the beta terms are missing, no other '
       + 'tool works until the person opens their link and accepts them there. Where Claude shows cards, the '
       + 'person sees the status as a card, with Connect on each missing connection and Disconnect on each one there.',
     inputSchema: object({}),
