@@ -16,7 +16,7 @@
 // waitlist at /join/<slug>, with no Worker of the site's own (ADR-0043). Handlers use the web-standard Request and Response only (ADR-0003); the Worker that
 // wires the customer's Durable Object, the vault and the event platform's adapter is worker.ts.
 
-import { handleAccount, isAccountPath, type AccountOptions } from './account.ts';
+import { connectPath, handleAccount, isAccountPath, type AccountOptions } from './account.ts';
 import { Refusal, type InstagramAccount, type InstagramStart, type MetaAds, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
 import type { InstagramApp } from './instagram.ts';
 import type { AdAccount, MetaAdsApp } from './meta.ts';
@@ -274,7 +274,7 @@ export function createContentServer(options: ContentServerOptions) {
       }
       if (message.id === undefined) return new Response(null, { status: 202 });
       const back = (state: string) => `${url.origin}${SUBSCRIPTION}?s=${state}`;
-      if (!customer) return Response.json(await respondUnsubscribed(message, checked.person, options.billing, back));
+      if (!customer || chosen === undefined) return Response.json(await respondUnsubscribed(message, checked.person, options.billing, back));
       const { billing } = options;
       const manage = billing ? async () => {
         const held = await customer.billing();
@@ -288,8 +288,11 @@ export function createContentServer(options: ContentServerOptions) {
         return { what: 'terms', label: 'CMOKit beta terms', terms: terms.url, link: `${base}/terms?t=${token}`, expires };
       } : undefined;
       // Instagram and the ad accounts are connected on the account page, where the Meta app's redirect
-      // goes (ADR-0045, ADR-0054).
-      const connect = instagram ? { instagram: `${account!.origin}/waitlist`, ...(meta ? { meta: `${account!.origin}/` } : {}) } : {};
+      // goes (ADR-0045, ADR-0054): each link opens its connect step there, for this brand.
+      const connect = instagram ? {
+        instagram: `${account!.origin}${connectPath('instagram', chosen)}`,
+        ...(meta ? { meta: `${account!.origin}${connectPath('meta', chosen)}` } : {}),
+      } : {};
       const answer = await respond(message, { person: checked.person, base, customer, ...connect }, manage, unaccepted, options.apps);
       return Response.json(answer);
     }

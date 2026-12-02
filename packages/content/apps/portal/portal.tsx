@@ -411,6 +411,7 @@ function MetaAds({ ads }: { ads: Customer['meta'] }) {
     return (
       <>
         <p>Connect Meta to promote your posts on Instagram and Facebook. Meta asks you to pick your business portfolio, its ad accounts, Pages and Instagram accounts. No ad runs without your approval.</p>
+        <p>Use a computer: Meta connects ad accounts only in a computer's web browser, and on a phone it answers that you don't have access.</p>
         <Post action="/meta/connect"><Wide primary>Connect Meta ads</Wide></Post>
       </>
     );

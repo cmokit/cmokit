@@ -43,7 +43,10 @@ function setup(withApp = true) {
   const handle = createContentServer({
     issuer: 'https://auth.example', audience: 'https://mcp.example', tokens, portal,
     customer: () => customer,
-    account: { origin: APP, exchange: async () => undefined, email: async () => 'ada@example.com' },
+    account: {
+      origin: APP, email: async () => 'ada@example.com',
+      exchange: async (form) => (form.get('code') === 'good-code' ? { access_token: 'ada-token', expires_in: 3600 } : undefined),
+    },
     ...(withApp ? { instagram: app, meta: ads } : {}),
   });
   const join = async (fields: Record<string, string>) => (await handle(new Request(`${APP}/join/acme`, {
@@ -170,6 +173,39 @@ test('the brand connects its Meta ad accounts through Meta\'s login with the ads
   assert.equal((await back((await post('/meta/connect')).headers.get('location')!, 'wrong')).headers.get('location'), `${APP}/?meta=failed`);
   assert.equal((await post('/meta/disconnect')).headers.get('location'), '/?meta=disconnected');
   assert.equal(await customer.metaAds(), null);
+});
+
+test('the Meta ads link opens its connect step for the brand, after signing in, and Home lists Meta ads once', async () => {
+  const { handle, customer } = setup();
+  await customer.addUser('ada');
+  const get = (path: string, cookie?: string) => handle(new Request(`${APP}${path}`, cookie ? { headers: { cookie } } : {}));
+  const cookies = (response: Response) => response.headers.getSetCookie().map((c) => c.split(';')[0]!);
+
+  // Signed out, the link goes to the sign-in and keeps the step, and the callback comes back to it.
+  const out = await get('/meta/connect?b=acme');
+  assert.equal(new URL(out.headers.get('location')!).pathname, '/oauth2/authorize');
+  const kept = cookies(out);
+  assert.ok(kept.includes('__Host-cmokit-connect=meta.acme'));
+  const state = new URL(out.headers.get('location')!).searchParams.get('state')!;
+  const callback = await get(`/callback?code=good-code&state=${state}`, kept.join('; '));
+  assert.equal(callback.headers.get('location'), '/meta/connect?b=acme');
+  assert.ok(cookies(callback).includes('__Host-cmokit-connect='), 'the kept step is cleared');
+  assert.equal((await get('/meta/connect?b=../evil')).headers.getSetCookie().some((c) => c.startsWith('__Host-cmokit-connect=')), false, 'a malformed brand is never kept');
+
+  // Signed in, it is one button that starts Meta's login, for the brand the link names.
+  const step = await get('/meta/connect?b=acme', '__Host-cmokit-session=ada-token');
+  assert.equal(step.status, 200);
+  assert.ok(cookies(step).includes('__Host-cmokit-brand=acme'));
+  const page = await step.text();
+  assert.match(page, /<form method="post" action="\/meta\/connect">/);
+  assert.match(page, /Use a computer\./);
+  assert.equal((await get('/meta/connect?b=other', '__Host-cmokit-session=ada-token')).headers.get('location'), '/', 'not a brand of theirs');
+  assert.match(await (await get('/instagram/connect?b=acme', '__Host-cmokit-session=ada-token')).text(), /action="\/instagram\/connect"/);
+
+  // Home offers Meta ads in its own section, not again under Not connected yet, while Instagram links to its step.
+  const home = (await (await get('/', '__Host-cmokit-session=ada-token')).text()).replace(/<!-- -->/g, '');
+  assert.equal(home.match(/Connect Meta ads/g)?.length, 1);
+  assert.match(home, /Instagram \(optional\): <a[^>]*href="https:\/\/app\.example\/instagram\/connect\?b=acme"/);
 });
 
 test('without the ads configuration, Meta ads are not offered', async () => {
