@@ -123,7 +123,7 @@ export const TOOLS: Tool[] = [
     name: 'boost_propose',
     title: 'Propose a boost',
     description: 'Proposes running one of the brand\'s posts as an ad on one ad platform, in the brand\'s own ad account '
-      + 'there; on Meta, an Instagram post run on Instagram. It gives the post, the budget, the dates, the brand\'s audience it aims at '
+      + 'there; on Meta, an Instagram post run on Instagram, the brand\'s own or a creator\'s as a partnership ad by the code they shared. It gives the post, the budget, the dates, the brand\'s audience it aims at '
       + 'and the ad account\'s spend limit. It checks the setup and that the platform can boost the post, and changes '
       + 'nothing there. Where Claude shows cards, the person sees the proposal on the boost card, with the most it can '
       + 'spend, and only their tap on Approve there runs it; otherwise it cannot run. Ask the person for each value first, and propose again whenever one changes. Before the brand\'s '
@@ -133,7 +133,8 @@ export const TOOLS: Tool[] = [
     inputSchema: object({
       platform: choice(PAID_PLATFORMS, 'The ad platform: meta for Instagram and Facebook.'),
       goal: choice(BOOST_GOALS, 'engagement: likes, comments, shares and saves on the post; visits: clicks through to the piece\'s destination on its tracked link, which needs the piece. Pick it from the offer\'s goal. Engagement when absent.'),
-      post: string('The post\'s Instagram link, as Instagram shows it, or its media ID.'),
+      post: string('The brand\'s post: its Instagram link, as Instagram shows it, or its media ID. Leave out with ad_code.'),
+      ad_code: string('For a partnership ad of a creator\'s post: the partnership ad code the creator shared with the brand, in place of post. It runs for engagement, with the brand as sponsor and both names on the ad.'),
       piece: string('The piece it promotes, so its results are read with the piece\'s.'),
       experiment: string('The designed experiment it is a test for, such as EXP-002; the piece\'s experiment when absent. Leave out only for a plain boost that tests nothing, which the card labels as such.'),
       budget: { type: 'number', exclusiveMinimum: 0, description: 'In the ad account\'s currency, such as 10 for $10.' },
@@ -148,7 +149,7 @@ export const TOOLS: Tool[] = [
       beneficiary: string('For an ad aimed at the EU: who it benefits, such as the brand, as the person gives it. The ad account\'s own default when absent.'),
       special_ad_categories: { type: 'array', items: { type: 'string', enum: [...SPECIAL_AD_CATEGORIES] }, description: 'Each that the post is about; empty for none.' },
       spend_limit: { type: 'number', exclusiveMinimum: 0, description: 'The ad account\'s spend limit to set, in its currency. Needed when it has none; its current limit when absent.' },
-    }, ['platform', 'post', 'budget', 'per', 'end']),
+    }, ['platform', 'budget', 'per', 'end']),
     annotations: { title: 'Propose a boost', readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     card: 'boost',
     call: (args, { customer, person, meta }) => customer.boostPropose(person, args as BoostInput, meta),

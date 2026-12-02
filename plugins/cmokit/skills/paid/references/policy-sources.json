@@ -72,6 +72,33 @@
     "fetch_status": "not_checked"
   },
   {
+    "id": "meta-partnership-content-discovery",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/ad-creative/partnership-ads/content-discovery-api.md",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-partnership-ads-creation",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/ad-creative/partnership-ads/ads-creation.md",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-partnership-account-permissioning",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/ad-creative/partnership-ads/account-level-permissioning.md",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
     "id": "instagram-help-797201308253238",
     "platform": "meta",
     "url": "https://help.instagram.com/797201308253238",
