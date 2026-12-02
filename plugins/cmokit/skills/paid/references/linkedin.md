@@ -1,6 +1,6 @@
 ---
 schema_version: 1
-as_of: 2026-11-29
+as_of: 2026-12-02
 last_full_review: 2026-11-29
 ---
 
@@ -19,6 +19,11 @@ Tool names are CMOKit's paid tools, used only when they are in your tool list.
 
 ## Changed
 
+* 2026-12-02: Refresh. L-3: the claim that the Boost status call says whether member boosting is
+  available is removed; the page says only that it is being released gradually. L-1 is
+  `needs_verification` because no page says the Page can't be changed. L-4 is `unfetchable`: the boosting
+  guide's PDF could not be read.
+
 * 2026-11-29: First version, from LinkedIn's API documentation on Microsoft Learn and its business
   pages, read on 2026-11-28 and 2026-11-29.
 
@@ -36,48 +41,48 @@ Tool names are CMOKit's paid tools, used only when they are in your tool list.
 - rule: A member's profile and a company Page are separate. An ad account belongs to one Page, and the Page it belongs to can't be changed. Page roles and ad account roles are separate grants. No API creates a Page or adds a payment method.
 - source_url: https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-accounts?view=li-lms-2026-03 ; https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/account-access-controls
 - source_type: primary
-- evidence: "There should be exactly one user with this role per account." (the billing admin)
-- verified_on: 2026-11-29
-- status: current
+- evidence: "There should be exactly one user with this role in an account." (the billing admin, on the Account Access Controls page, read 2026-12-02). The Create and Manage Ad Accounts page shows an ad account created through `reference` with `urn:li:organization:{id}` and no API for creating a Page or adding payment, but does not say the Page can't be changed afterwards, so that claim is not confirmed.
+- verified_on: 2026-12-02
+- status: needs_verification
 
 ### L-2
 - rule: Ad account roles, from least to most: viewer, creative manager (ads), campaign manager (campaigns and ads), account manager (also account data and users), billing admin (also billing, one per account). Page roles include super admin, content admin (posts and boosts) and analyst.
 - source_url: https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/account-access-controls ; https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-access-control-by-role
 - source_type: primary
-- evidence: "There should be exactly one user with this role per account."
-- verified_on: 2026-11-29
+- evidence: "There should be exactly one user with this role in an account." Organization Access Control by Role page: `CONTENT_ADMINISTRATOR` has "Access to create and manage Page content, including updates, pinned posts, boosting updates, events, jobs etc."; `ADMINISTRATOR` can "add other admins"; `ANALYST` is listed. The page calls the super admin role `ADMINISTRATOR`. Read 2026-12-02.
+- verified_on: 2026-12-02
 - status: current
 
 ### L-3
-- rule: The Boost API boosts a Page's or a member's post. It finds the ad account, or creates one, and returns a `billingUrl`: billing is set up only on that LinkedIn page. Member boosting is rolling out gradually; its status call says whether the person has it. Scopes `rw_member_boost` and `rw_organization_boost`. CMOKit can't list a member's posts, so the person pastes the post's link.
+- rule: The Boost API boosts a Page's or a member's post. It finds the ad account, or creates one, and returns a `billingUrl`: billing is set up only on that LinkedIn page. Member boosting is rolling out gradually. Scopes `rw_member_boost` and `rw_organization_boost`. CMOKit can't list a member's posts, so the person pastes the post's link.
 - source_url: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/boost/boost-overview?view=li-lms-2026-11 ; https://learn.microsoft.com/en-us/linkedin/marketing/community-management/boost/member-post-boost?view=li-lms-2026-11
 - source_type: primary
-- evidence: none quoted; read 2026-11-28.
-- verified_on: 2026-11-28
+- evidence: Member post boost page, read 2026-12-02: "Member Post Boosting is gradually being released." The page does not say the status call tells a person whether they have it, so that claim was removed. Boost overview: "If `billingConfigured` is `false`, open the returned `billingUrl` without rebuilding it or removing query parameters."; "Your application never collects payment details."; the scopes are `rw_member_boost` and `rw_organization_boost`; Init "resolve[s] or create[s] the sponsored account"; fetching member posts is restricted under a product with "closed access". The status call takes `ugcPost` or `share` URNs, not links.
+- verified_on: 2026-12-02
 - status: current
 
 ### L-4
 - rule: Boosting from a Page needs at least the content admin role on it, and campaign manager or above to charge an existing ad account. Carousel or multi-image posts, polls and document posts can't be boosted, and a post can be boosted from the Page once.
 - source_url: https://business.linkedin.com/content/dam/lem/business/en/advertise/ads/boosting/lms-boosting-getting-started-guide.pdf
 - source_type: primary
-- evidence: "at least a 'content admin' of the company page."
+- evidence: "at least a 'content admin' of the company page." The PDF could not be read on 2026-12-02 (only its file structure came back), so this rests on the earlier reading. The Organization Access Control page says the content administrator role covers "boosting updates".
 - verified_on: 2026-11-29
-- status: needs_verification
+- status: unfetchable
 
 ### L-5
 - rule: Thought Leader Ads run a member's post as the Page's ad. LinkedIn sends the member a notification to approve or decline; only image and video posts qualify, and the advertiser can't edit the text. No API.
 - source_url: https://business.linkedin.com/advertise/ads/sponsored-content/thought-leader-ads ; https://business.linkedin.com/advertise/ads/sponsored-content/thought-leader-ads/specs
 - source_type: primary
-- evidence: "LinkedIn sends the member a notification asking them to approve or decline."
-- verified_on: 2026-11-29
+- evidence: "LinkedIn sends the member a notification asking them to approve or decline." Specs page: "You cannot add any headline or introductory text; edits to the post must come from the original author of the post." It says posts with a single image or a video qualify and posts with multiple images, polls or documents can't be promoted. Neither page mentions an API. Read 2026-12-02.
+- verified_on: 2026-12-02
 - status: current
 
 ### L-6
 - rule: Access tokens last 60 days; refresh tokens, for approved partners only, last 365 days. API versions are retired about a year after release.
 - source_url: https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow ; https://learn.microsoft.com/en-us/linkedin/shared/authentication/programmatic-refresh-tokens
 - source_type: primary
-- evidence: none quoted; read 2026-11-28.
-- verified_on: 2026-11-28
+- evidence: "Currently, all access tokens are issued with a 60-day lifespan."; "By default, access tokens are valid for 60 days and programmatic refresh tokens are valid for a year."; programmatic refresh tokens are for "all approved Marketing Developer Platform (MDP) partners". The Create and Manage Ad Accounts page warns that the January 2026 version "will be sunset on January 15, 2027". Read 2026-12-02.
+- verified_on: 2026-12-02
 - status: current
 
 ## Troubleshooting
@@ -97,8 +102,8 @@ Tool names are CMOKit's paid tools, used only when they are in your tool list.
 - rule: The fields and states in the troubleshooting table.
 - source_url: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/boost/boost-overview?view=li-lms-2026-11 ; https://learn.microsoft.com/en-us/linkedin/marketing/usecases/foundations/statuses?view=li-lms-2026-07
 - source_type: primary
-- evidence: none quoted; read 2026-11-28.
-- verified_on: 2026-11-28
+- evidence: Statuses page: `BILLING_HOLD` is a serving status, "pending completion or correction of billing-related metadata". Boost status values are `ELIGIBLE`, `INELIGIBLE`, `IN_REVIEW`, `SCHEDULED`, `CURRENTLY_BOOSTED` and `PREVIOUSLY_BOOSTED`, with an `ineligibleReason` when ineligible. Init returns `billingConfigured`. Read 2026-12-02. The `INELIGIBLE` reason "not public" in the troubleshooting table was not checked against the list of reasons.
+- verified_on: 2026-12-02
 - status: current
 
 ## Browser guides
@@ -114,8 +119,8 @@ Do the desktop web flow in your browser, signed in as the person.
 - note: LinkedIn may ask for a profile at least 7 days old, with the organization as employer and a confirmed email on its domain.
 - source_url: https://nonprofit.linkedin.com/resource-hub/getting-started/create-a-page
 - source_type: primary
-- evidence: none quoted; the Help Center article could not be read.
-- verified_on: 2026-11-29
+- evidence: none quoted. LinkedIn's nonprofit guide, read 2026-12-02 (not the Help Center), gives the same steps: go to `linkedin.com/company/setup/new`, select Company, enter the name and size, tick the box confirming authority to act for the organization, click "Create page", which makes the person super admin; the profile must be at least seven days old with the organization as employer and a confirmed email on its domain.
+- verified_on: 2026-12-02
 - status: needs_verification
 
 ### LG-2
@@ -126,8 +131,8 @@ Do the desktop web flow in your browser, signed in as the person.
 - confirm: `organizationAcls` shows the role `APPROVED`.
 - source_url: https://nonprofit.linkedin.com/blog/2022/05/how-to-grant-admin-access-to-your-nonprofits-linkedin-page
 - source_type: primary
-- evidence: "Employees and volunteers at your organization can also request admin access."
-- verified_on: 2026-11-29
+- evidence: "Employees and volunteers at your organization can also request admin access." The 2022 nonprofit blog, read 2026-12-02, gives "Admin tools", "Manage admins", the "Page admins" tab, "Add admin", choose a role, and approving requests from the "Activity" tab.
+- verified_on: 2026-12-02
 - status: needs_verification
 
 ### LG-3
@@ -138,8 +143,8 @@ Do the desktop web flow in your browser, signed in as the person.
 - confirm: The ad account's Page reference is the brand's Page.
 - source_url: https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-accounts?view=li-lms-2026-03
 - source_type: primary
-- evidence: none quoted; the Help Center article could not be read.
-- verified_on: 2026-11-29
+- evidence: none quoted; the Help Center article could not be read. The Create and Manage Ad Accounts page, read 2026-12-02, takes a name, a currency and a `reference` Page for an ad account, but describes no Campaign Manager screen.
+- verified_on: 2026-12-02
 - status: needs_verification
 
 ### LG-4
@@ -150,8 +155,8 @@ Do the desktop web flow in your browser, signed in as the person.
 - confirm: `adAccountUsers` shows the role.
 - source_url: https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/account-access-controls
 - source_type: primary
-- evidence: none quoted; the Help Center article could not be read.
-- verified_on: 2026-11-29
+- evidence: none quoted; the Help Center article could not be read. The Account Access Controls page, read 2026-12-02, lists the roles but describes no "Manage access" screen.
+- verified_on: 2026-12-02
 - status: needs_verification
 
 ### LG-5
@@ -162,8 +167,8 @@ Do the desktop web flow in your browser, signed in as the person.
 - confirm: `billingConfigured` is true and no campaign shows `BILLING_HOLD`.
 - source_url: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/boost/boost-overview?view=li-lms-2026-11
 - source_type: primary
-- evidence: none quoted; the Help Center article could not be read.
-- verified_on: 2026-11-29
+- evidence: none quoted; the Help Center article could not be read. The Boost overview, read 2026-12-02: "open the returned `billingUrl` without rebuilding it or removing query parameters."; "Your application never collects payment details."
+- verified_on: 2026-12-02
 - status: needs_verification
 
 ### LG-6
@@ -174,8 +179,8 @@ Do the desktop web flow in your browser, signed in as the person.
 - confirm: The Boost status call accepts the post.
 - source_url: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/boost/member-post-boost?view=li-lms-2026-11
 - source_type: primary
-- evidence: none quoted; whether the Boost API accepts an ID taken from the link is untested.
-- verified_on: 2026-11-29
+- evidence: none quoted; whether the Boost API accepts an ID taken from the link is untested. The Member post boost page, read 2026-12-02, takes `urn:li:ugcPost:{id}` or `urn:li:share:{id}` URNs and says nothing about a copied link.
+- verified_on: 2026-12-02
 - status: needs_verification
 
 ### LG-7
@@ -186,6 +191,6 @@ Do the desktop web flow in your browser, signed in as the person.
 - confirm: The post appears as approved in Campaign Manager's thought leader posts.
 - source_url: https://business.linkedin.com/advertise/ads/sponsored-content/thought-leader-ads
 - source_type: primary
-- evidence: "LinkedIn sends the member a notification asking them to approve or decline."
-- verified_on: 2026-11-29
+- evidence: "LinkedIn sends the member a notification asking them to approve or decline." Read 2026-12-02; the page does not mention Campaign Manager's thought leader posts view.
+- verified_on: 2026-12-02
 - status: needs_verification

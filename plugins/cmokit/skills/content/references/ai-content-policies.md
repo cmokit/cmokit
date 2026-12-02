@@ -1,6 +1,6 @@
 ---
 schema_version: 1
-as_of: 2026-11-06
+as_of: 2026-12-02
 last_full_review: 2026-11-06
 ---
 
@@ -24,6 +24,10 @@ Each entry has:
 * `status`: `current`, `needs_verification` or `unfetchable`.
 
 ## Changed
+
+* 2026-12-02: No rule changed. TT-1, TT-2, TT-3, TT-5 and GEN-1 are `unfetchable`: TikTok's support page
+  redirected and then showed only a title, so the entries keep their 2026-11-06 reading until a person
+  reads the page.
 
 * 2026-11-06: Every entry's source was read directly. IG-3, IG-5, LI-4, LI-5 and EU-1 are now `current`, from
   Meta's, LinkedIn's and the Commission's own pages and the text of the regulation. TT-1: TikTok
@@ -56,7 +60,7 @@ Each entry has:
 - source_url: https://creators.instagram.com/blog/ai-generated-profile-label
 - source_type: primary
 - evidence: "We will also limit the reach of profiles that feature an AI-generated person and do not add this label."
-- verified_on: 2026-11-06
+- verified_on: 2026-12-02
 - status: current
 
 ### IG-2
@@ -66,7 +70,7 @@ Each entry has:
 - source_url: https://creators.instagram.com/blog/ai-generated-profile-label
 - source_type: primary
 - evidence: "Creators who simply use AI tools as part of their creative process don't need to add the label."
-- verified_on: 2026-11-06
+- verified_on: 2026-12-02
 - status: current
 
 ### IG-3
@@ -86,7 +90,7 @@ Each entry has:
 - source_url: https://techcrunch.com/2026/04/30/instagram-restricts-reach-of-content-aggregators-in-new-crackdown/
 - source_type: news
 - evidence: "Instagram announced on Thursday that accounts that regularly repost content they didn't create, or primarily share other people's work as photos and carousels, will no longer be eligible for recommendations across the app."
-- verified_on: 2026-11-06
+- verified_on: 2026-12-02
 - status: current
 
 ### IG-5
@@ -109,7 +113,7 @@ Each entry has:
 - source_type: primary
 - evidence: "We also require creators to label all AI-generated content that contains realistic images, audio, and video, as explained in our Community Guidelines."
 - verified_on: 2026-11-06
-- status: current
+- status: unfetchable
 
 ### TT-2
 - rule: TikTok labels content made with its own AI effects, or carrying C2PA Content Credentials, automatically, and a creator cannot remove an automatic label. AI edits made outside TikTok's effects still need the creator's own label.
@@ -119,7 +123,7 @@ Each entry has:
 - source_type: primary
 - evidence: "Note: Once your content is labeled as AI-generated with an auto label, you won't be able to remove the label from your post."
 - verified_on: 2026-11-06
-- status: current
+- status: unfetchable
 
 ### TT-3
 - rule: Prohibited whatever the label: fake authoritative sources or crisis events; false depictions of public figures in certain contexts, such as bullying or endorsements; and the likeness of anyone under 18, or of a private adult without their permission. The list is on TikTok's support page; the Community Guidelines say only that labeled AI content can still be harmful.
@@ -129,7 +133,7 @@ Each entry has:
 - source_type: primary
 - evidence: "Some AI-generated content or edited media can still cause harm, even if properly labeled."
 - verified_on: 2026-11-06
-- status: current
+- status: unfetchable
 
 ### TT-4
 - rule: Viewers can turn AI-generated content up or down in Settings, Content Preferences, Manage Topics (announced 2025-11-18), and TikTok is testing invisible watermarking. TikTok does not state any effect on creators' reach, so a reach effect is an inference, not a rule.
@@ -138,7 +142,7 @@ Each entry has:
 - source_url: https://techcrunch.com/2025/11/18/tiktok-now-lets-you-choose-how-much-ai-generated-content-you-want-to-see/
 - source_type: news
 - evidence: "You can access the new capability by going into Settings > Content Preferences > Manage Topics."
-- verified_on: 2026-11-06
+- verified_on: 2026-12-02
 - status: current
 
 ### TT-5
@@ -149,7 +153,7 @@ Each entry has:
 - source_type: primary
 - evidence: "Note: Turning on the AI-generated content setting won't affect the distribution of your video as long as it doesn't violate our Community Guidelines."
 - verified_on: 2026-11-06
-- status: current
+- status: unfetchable
 
 ## LinkedIn
 
@@ -160,7 +164,7 @@ Each entry has:
 - source_url: https://fortune.com/2026/07/31/linkedin-seems-like-ai-slop-button-billions-automated-comments-attempts/
 - source_type: news
 - evidence: "At the same time, he clarified that using AI isn't always bad, noting that many people refine their thoughts with AI"
-- verified_on: 2026-11-06
+- verified_on: 2026-12-02
 - status: current
 
 ### LI-2
@@ -170,7 +174,7 @@ Each entry has:
 - source_url: https://fortune.com/2026/07/31/linkedin-seems-like-ai-slop-button-billions-automated-comments-attempts/
 - source_type: news
 - evidence: "Srinivasan said the company detects and blocks hundreds of thousands of automated slop comment attempts every day"
-- verified_on: 2026-11-06
+- verified_on: 2026-12-02
 - status: current
 
 ### LI-3
@@ -190,7 +194,7 @@ Each entry has:
 - source_url: https://www.linkedin.com/legal/professional-community-policies ; https://www.linkedin.com/help/linkedin/answer/a1340752
 - source_type: primary
 - evidence: "Do not share synthetic or manipulated media that depicts a person saying something they did not say or doing something they did not do without clearly disclosing the fake or altered nature of the material."
-- verified_on: 2026-11-06
+- verified_on: 2026-12-02
 - status: current
 
 ### LI-5
@@ -200,7 +204,7 @@ Each entry has:
 - source_url: https://www.linkedin.com/help/linkedin/answer/a1481496
 - source_type: primary
 - evidence: "In your posts or other content on LinkedIn, we recommend that you let others know (if it isn't obvious from the context) if you've relied heavily on AI to help create or modify the content."
-- verified_on: 2026-11-06
+- verified_on: 2026-12-02
 - status: current
 
 ## EU (only when the audience includes people in the EU; never legal advice)
@@ -225,4 +229,4 @@ Each entry has:
 - source_type: primary
 - evidence: "Content Credentials attach metadata to content that we can use to recognize and label AIGC instantly."
 - verified_on: 2026-11-06
-- status: current
+- status: unfetchable

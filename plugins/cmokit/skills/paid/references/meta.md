@@ -18,6 +18,13 @@ your tool list.
 
 ## Changed
 
+* 2026-12-02: Refresh. M-4: the limit of 10 `spend_cap` changes a day was not found and is removed, and
+  the API limit of 5 ad accounts is stated. M-2: the note that `instagram_actor_id` was the former name
+  is removed. M-3: the tappable elements and GIF stickers are removed, since the page names copyrighted
+  music and interactive elements such as filters. M-5, M-7, M-8, M-12 and M-4 are now
+  `needs_verification` where a quote or claim was not found again; MG-1 to MG-9 are `unfetchable`
+  because Meta's Help Center pages showed only a title.
+
 * 2026-12-02: Partnership ads (M-5) run a creator's post by the ad code they share, found with the
   Advertisable Content Discovery API, as `boost_propose` and `boost_approve` do; the brand shares its
   own code with a creator by MG-9. Partnership ads overview, creation, boost an existing post,
@@ -60,48 +67,48 @@ Check in this order, and fix the first missing piece first.
 - rule: Only professional Instagram accounts (Creator or Business) reach Meta's API; a personal account is invisible to it. Publishing Stories by API needs a Business account. No API switches an account's type.
 - source_url: https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-facebook-login
 - source_type: primary
-- evidence: none quoted; read 2026-11-28.
-- verified_on: 2026-11-28
+- evidence: "The Instagram API with Facebook Login cannot access Instagram consumer accounts" (the page defines these as non-Business or non-Creator accounts); Content Publishing is for professional accounts "except Stories, which are only available to business accounts." Read 2026-12-02. The page's wording is "consumer accounts"; "No API switches an account's type" is not stated on it.
+- verified_on: 2026-12-02
 - status: current
 
 ### M-2
-- rule: An ad needs a Facebook Page even when it runs only on Instagram. The creative carries the Page's ID (`object_id`) and the Instagram account's ID (`instagram_user_id`, formerly `instagram_actor_id`); the Page is not shown on the ad.
+- rule: An ad needs a Facebook Page even when it runs only on Instagram. The creative carries the Page's ID (`object_id`) and the Instagram account's ID (`instagram_user_id`); the Page is not shown on the ad.
 - source_url: https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/instagramads/get-started
 - source_type: primary
-- evidence: none quoted; read 2026-11-28.
-- verified_on: 2026-11-28
+- evidence: "you need to supply your Instagram account ID and your Facebook Page ID."; "Your page information does not appear anywhere on your Instagram ad." Read 2026-12-02. Use Posts as Instagram Ads sets `object_id` to the Page ID and `instagram_user_id` to the Instagram user ID. The Get Started page does not name those two fields, and no page read says `instagram_actor_id` was their former name, so that note was removed.
+- verified_on: 2026-12-02
 - status: current
 
 ### M-3
-- rule: A posted Instagram post is boosted by API with a creative of `object_id`, `instagram_user_id` and `source_instagram_media_id`. Before boosting, read the media's `boost_eligibility_info` and `copyright_check_information`: copyrighted music, some filters, tappable elements and GIF stickers block a boost.
+- rule: A posted Instagram post is boosted by API with a creative of `object_id`, `instagram_user_id` and `source_instagram_media_id`. Before boosting, read the media's `boost_eligibility_info` and `copyright_check_information`: copyrighted music and interactive elements such as filters block a boost.
 - source_url: https://developers.facebook.com/documentation/ads-commerce/instagram/ads-api/guides/use-posts-as-ads ; https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/v21.0/
 - source_type: primary
-- evidence: none quoted; read 2026-11-28.
-- verified_on: 2026-11-28
+- evidence: "You can use the `boost_eligibility_info` field to determine whether media is eligible to be boosted as an ad."; "Media posts containing copyrighted musics or interactive elements such as filters can not be boosted." Instagram Media page: `boost_eligibility_info` is "Available for Instagram API with Facebook Login only."; `copyright_check_information.status` is listed. Read 2026-12-02. The earlier mention of tappable elements and GIF stickers was not found on these pages and was removed.
+- verified_on: 2026-12-02
 - status: current
 
 ### M-4
-- rule: An ad account can be created by API for a business portfolio whose admin the person is, up to Meta's limit per portfolio. No API adds a payment method: `funding_source` is read-only. `spend_cap` can be set by API, at most 10 changes a day.
+- rule: An ad account can be created by API for a business portfolio whose admin the person is, up to a limit of 5 by API. No API adds a payment method: `funding_source` is listed only among readable fields. `spend_cap` can be set by API.
 - source_url: https://developers.facebook.com/docs/business-management-apis/business-asset-management/guides/ad-accounts/ ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account
 - source_type: primary
-- evidence: none quoted; read 2026-11-28.
-- verified_on: 2026-11-28
-- status: current
+- evidence: "You must be an admin for a business to create new ad accounts."; "Ad account creation using the API is limited to 5 ad accounts." The Ad Account page lists `funding_source` as "ID of the payment method." among readable fields only. Read 2026-12-02. The earlier limit of 10 `spend_cap` changes a day was not found on the Ad Account page and was removed, and the Business Asset page does not say whether the limit of 5 is per portfolio.
+- verified_on: 2026-12-02
+- status: needs_verification
 
 ### M-5
 - rule: Partnership ads run a creator's post as the brand's ad, from an ad code the creator shares or from permission they give the brand. CMOKit uses the code. It finds the post with the Advertisable Content Discovery API, `GET /{business-id}/partnership-ads-advertisable-content` with the brand's `ig_user_id` and `ad_codes`, which replaced `branded_content_advertisable_medias` (removed on 2026-12-01); it runs only a post whose `partnership_info.ad_eligibility` is `AD_READY`, and passes on its `eligibility_errors` otherwise. The creative is made on `/act_{ad-account-id}/adcreatives` with `object_id` the brand's Page, `branded_content` holding the code as `instagram_boost_post_access_token` and `ad_format` 1 (both names shown), `facebook_branded_content.sponsor_page_id` the brand's Page and `instagram_branded_content.sponsor_id` the brand's Instagram account; the rest of the boost runs as M-8. Meta's guide gives a call to action only for messages, so CMOKit runs a creator's post for engagement. An ad published without the creator's permission waits in a pending delivery state while the creator gets a permission request. The brand's permission is `instagram_branded_content_ads_brand`, with `business_management` and `instagram_basic`. A creator's code can be used by up to 2 partners; turning it off stops new ads, but running ones continue.
 - source_url: https://developers.facebook.com/documentation/ads-commerce/marketing-api/ad-creative/partnership-ads/ads-creation/boost-existing-post.md ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/ad-creative/partnership-ads/content-discovery-api.md ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/ad-creative/partnership-ads/ads-creation.md ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/ad-creative/partnership-ads/account-level-permissioning.md ; https://developers.facebook.com/blog/post/2025/03/25/instagram-partnership-ads/ ; https://help.instagram.com/797201308253238
 - source_type: primary
-- evidence: Read 2026-12-02. Boost page: "Migrate to the Advertisable Content Discovery API before December 1, 2026."; "the instagram_boost_post_access_token provided by the creator"; "object_id field set to your brand's Facebook Page ID". Content Discovery page: "At least one of fb_page_id or ig_user_id is required."; "Look up by partnership ad codes. Max 50." Creation page: "Meta publishes the ad in a pending delivery state". Blog: "Branded content ads are now called partnership ads." No page shows how a list such as `ad_codes` is written in a request; CMOKit sends a JSON array, as Graph API list parameters take. The 2-partner limit is from the Help Center article read on 2026-11-29.
+- evidence: Read 2026-12-02. Content Discovery page: "At least one of `fb_page_id` or `ig_user_id` is required."; "Look up by partnership ad codes. Max 50."; the endpoint is `GET /{business-id}/partnership-ads-advertisable-content`. Creation page: "Meta publishes the ad in a pending delivery state". Boost page: the deprecated `branded_content_advertisable_medias` endpoint is removed on December 1, 2026, and the page names the replacement "Content Discovery API", not "Advertisable Content Discovery API"; the creative takes the creator's code in `branded_content.instagram_boost_post_access_token`, `ad_format`, `facebook_branded_content.sponsor_page_id` and `instagram_branded_content.sponsor_id`. Account-level permissioning page: the permissions are `instagram_branded_content_ads_brand`, `instagram_basic` and `business_management`. The blog post of 2025-03-25 no longer contains "Branded content ads are now called partnership ads."; that sentence, the 2-partner limit and the ad code steps rest on the Help Center articles, which could not be read on 2026-12-02. No page shows how a list such as `ad_codes` is written in a request; CMOKit sends a JSON array, as Graph API list parameters take.
 - verified_on: 2026-12-02
-- status: current
+- status: needs_verification
 
 ### M-6
 - rule: Every campaign declares its special ad categories (housing, employment, credit or financial products, and social issues, elections or politics), or none. A declared category limits targeting.
 - source_url: https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/special-ad-category
 - source_type: primary
-- evidence: none quoted; read 2026-11-28.
-- verified_on: 2026-11-28
+- evidence: "All campaign creations require the `special_ad_categories` field."; "If your campaign does not need a Special Ad Category, you can pass in an empty array or use `NONE` as the value." Read 2026-12-02.
+- verified_on: 2026-12-02
 - status: current
 
 ## What each change does
@@ -143,9 +150,9 @@ Say this in one line before the change.
 - rule: The codes in the troubleshooting table and their meanings.
 - source_url: https://developers.facebook.com/docs/marketing-api/error-reference/ ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account
 - source_type: primary
-- evidence: none quoted; read 2026-11-28.
-- verified_on: 2026-11-28
-- status: current
+- evidence: Error reference, read 2026-12-02: 10 "Application does not have permission for this action."; 17 "User request limit reached."; 1815199 "Ad account has no access to this Instagram account."; 3867105 "This content can't be used for your partnership ad."; 1487472 "You are using {msg}, which can't be promoted in an ad."; 1885557 "Your ad is promoting an unavailable post."; 2654 "Failed to create custom audience." with subcode 1713092 "No write permission for this ad account." Code 613 is not on the page, and 2654 and 1713092 are listed for creating a custom audience, not for a missing task on an ad account. The Ad Account page gives `account_status` 1, 2, 3, 7 and 101 and a `disable_reason`.
+- verified_on: 2026-12-02
+- status: needs_verification
 
 ## How a boost runs
 
@@ -159,31 +166,31 @@ budget or a later end waits for the card's **Approve change**, which also calls 
 - rule: A boost is a campaign (`OUTCOME_ENGAGEMENT`, made `PAUSED`, `special_ad_categories` sent even when empty, `is_adset_budget_sharing_enabled` sent since v24 when the budget is the ad set's), an ad set (`daily_budget` or `lifetime_budget` in the currency's smallest unit, `start_time`, `end_time`, `billing_event` `IMPRESSIONS`, `optimization_goal` `POST_ENGAGEMENT`, `destination_type` `ON_POST`, targeting with countries or a place, ages and languages (M-11), `publisher_platforms` `instagram` and `targeting_automation.advantage_audience` set explicitly, since v23), a creative of `object_id`, `instagram_user_id` and `source_instagram_media_id`, and an ad, after which the campaign is set `ACTIVE`. A daily budget needs more than 24 hours between start and end. `advantage_audience` 1 fixes the top age at 65, so CMOKit sends 0 to keep the audience the person approved. The ad account's `spend_cap` reads in the currency's smallest unit and is written in the currency itself; 0 means none. Insights give `spend`, `impressions`, `reach`, `clicks` (all clicks) and `inline_link_clicks` (clicks on the ad's link, the number a boost for visits is judged by) as numeric strings, `spend` in the currency itself; `date_preset` `maximum` covers the ad's whole life. `boost_eligibility_info` needs Facebook Login (graph.facebook.com); Meta doesn't document its shape.
 - source_url: https://developers.facebook.com/docs/graph-api/reference/adcampaigngroup/ ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign ; https://developers.facebook.com/documentation/ads-commerce/graph-api/reference/adgroup/insights ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/marketing-api-changelog/version24.0 ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/reference/targeting-expansion/advantage-audience ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account ; https://developers.facebook.com/docs/graph-api/reference/adgroup/insights/ ; https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media
 - source_type: primary
-- evidence: Ad Insights reference (v25.0 examples), read 2026-12-01: `clicks` is "The number of clicks on your ads."; `cost_per_inline_link_click` is "The average cost of each inline link click." Its description of `inline_link_clicks`, clicks on links to destinations on or off Meta with a fixed 1-day-click window, was read only in a summary. Other fields read 2026-11-30, none quoted. The Ad Account page gives `spend_cap` in cents when read and in dollars when updated; CMOKit follows both.
-- verified_on: 2026-11-30
-- status: current
+- evidence: Ad Insights reference, read 2026-12-02: `clicks` is "The number of clicks on your ads."; `inline_link_clicks` is "The number of clicks on links to select destinations or experiences, on or off Facebook-owned properties."; `cost_per_inline_link_click` is "The average cost of each inline link click."; `spend` is "The estimated total amount of money you've spent on your campaign, ad set or ad during its schedule." The page does not describe `date_preset` `maximum` separately, and does not give a click window. Advantage Audience page: "When Advantage+ audience is enabled, you cannot set `age_max` values. `age_max` is fixed at 65."; since v23.0 it "requires an explicit value of either `1` or `0`" on creating an ad set. Version 24.0 changelog: `is_adset_budget_sharing_enabled` "is now required" for a budget on the ad set. Campaign page: `special_ad_categories` "is required and accepts an array." Ad Set page: a daily budget is "allowed only for ad sets with a duration (difference between `end_time` and `start_time`) longer than 24 hours." The Ad Account page gives `spend_cap` in the currency's basic unit when read ("cents" for USD) and in "standard denomination of the currency" when updated; "A value of `0` means no spending-cap." The Ad Set page says the `ON_AD`, `ON_POST`, `ON_VIDEO`, `ON_PAGE` and `ON_EVENT` destination types "are currently in limited beta testing", which a person should weigh against `ON_POST`. The older Insights page at `docs/graph-api/reference/adgroup/insights/` returned not found on 2026-12-02; the current one is cited above.
+- verified_on: 2026-12-02
+- status: needs_verification
 
 ### M-9
 - rule: A running boost is paused by setting its campaign's `status` to `PAUSED`, which pauses its active ad sets and ads (their `effective_status` reads `CAMPAIGN_PAUSED`), and restarted by setting it to `ACTIVE`; status values other than `ACTIVE` and `PAUSED` are for updates only. Stopping sets it to `ARCHIVED`: an archived ad set can change only its name and status, and its status only to `DELETED`, so a stopped boost can't run again. A new budget is the ad set's `daily_budget` or `lifetime_budget`, the same one it was made with, in the currency's smallest unit; a new end is its `end_time`, in ISO-8601. A lower budget, daily or lifetime, must be at least 10% more than the amount already spent, and no lower than the ad set's minimum budget; Meta refuses one that isn't, and `boost_change` passes the refusal on.
 - source_url: https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign ; https://developers.facebook.com/docs/graph-api/reference/adcampaigngroup/
 - source_type: primary
-- evidence: Campaign page (v26.0): "If this status is PAUSED, all its active ad sets and ads will be paused and have an effective status CAMPAIGN_PAUSED." Ad Set page (updated Nov 11, 2026): "Only ACTIVE and PAUSED are valid for creation. The other statuses can be used for update."; "When updating a set's lifetime or daily budget to a lower value, the new value must be at least 10% greater than the current amount spent already."; "if an ad set has a $1000 lifetime budget and has spend $300 so far, the lowest new lifetime budget would be $330."; "Since v2.4, ad sets have a minimum required budget. Any update must take that into consideration."; "An archived ad set can only update two fields: name and campaign_status."; "The campaign_status field can only be changed to DELETED."; "To update the end_time of an ad set, using ISO-8601 date-time format". Neither page says whether `end_time` can be moved earlier or must be in the future, so CMOKit asks for an end at least an hour away and passes on any refusal. The Campaign page's own archived rule was read only in a summary.
-- verified_on: 2026-12-01
+- evidence: Campaign page, read 2026-12-02: "If it is set to `PAUSED`, its active child objects will be paused and have an effective status `CAMPAIGN_PAUSED`."; "Only `ACTIVE` and `PAUSED` are valid during creation. Other statuses can be used for update." Ad Set page, read 2026-12-02: "the new value must be at least 10% greater than the current amount spent already."; "the lowest new lifetime budget would be $330."; "Since `v2.4`, ad sets have a minimum required budget."; "An archived ad set can only update two fields: `name` and `campaign_status`."; "The `campaign_status` field can only be changed to `DELETED`."; "To update the `end_time` of an ad set, using ISO-8601 date-time format". Neither page says whether `end_time` can be moved earlier or must be in the future, so CMOKit asks for an end at least an hour away and passes on any refusal. The Campaign page's own archived rule was not read.
+- verified_on: 2026-12-02
 - status: current
 
 ### M-10
 - rule: A boost for visits runs M-8's steps with three differences: the campaign's `objective` is `OUTCOME_TRAFFIC`, the ad set's `optimization_goal` is `LINK_CLICKS` with `destination_type` `WEBSITE` (`billing_event` stays `IMPRESSIONS`), and the creative of the brand's own post adds a `call_to_action` of type `LEARN_MORE` whose `value.link` is the piece's tracked link for Instagram. Posts with copyrighted music or interactive elements such as filters can't be boosted either way. `LANDING_PAGE_VIEWS` is also allowed for traffic to a website, but CMOKit uses `LINK_CLICKS`, which needs no pixel.
 - source_url: https://developers.facebook.com/documentation/ads-commerce/instagram/ads-api/guides/use-posts-as-ads ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign ; https://developers.facebook.com/docs/graph-api/reference/adcampaigngroup/
 - source_type: primary
-- evidence: Use Posts as Instagram Ads: "If you would like, you can update the `call_to_action` field for your promotion.", with the example `call_to_action="{'type':'LEARN_MORE','value':{'link': '<YOUR_LINK>'}}"`; "Media posts containing copyrighted musics or interactive elements such as filters can not be boosted." Ad Set page (updated Nov 11, 2026), its objective table's Traffic and Website row: "{OFFSITE_CONVERSIONS, ONSITE_CONVERSIONS, LANDING_PAGE_VIEWS, LINK_CLICKS, IMPRESSIONS, REACH}"; "LINK_CLICKS: Optimize for people more likely to click in the link of the ad."; `destination_type` lists `WEBSITE`. Campaign page (v26.0) lists `OUTCOME_TRAFFIC` among the objectives and maps the old `LINK_CLICKS` objective to it. No page says whether a pixel is needed for `LANDING_PAGE_VIEWS`.
-- verified_on: 2026-12-01
+- evidence: Use Posts as Instagram Ads: "If you would like, you can update the `call_to_action` field for your promotion.", with the example `call_to_action="{'type':'LEARN_MORE','value':{'link': '<YOUR_LINK>'}}"`; "Media posts containing copyrighted musics or interactive elements such as filters can not be boosted." Ad Set page, read 2026-12-02, its objective table's Traffic and Website row: "Website | N/A | Landing Page Views, Link Clicks, Impressions, Daily Unique Reach"; "Optimize for people more likely to click in the link of the ad."; `destination_type` lists `WEBSITE`; `OUTCOME_TRAFFIC` is in its objective list. The Campaign page names `OUTCOME_ENGAGEMENT` and `OUTCOME_TRAFFIC` among the newer objectives. No page says whether a pixel is needed for `LANDING_PAGE_VIEWS`.
+- verified_on: 2026-12-02
 - status: current
 
 ### M-11
 - rule: A boost aims at one of the brand's audiences, by its saved targeting. `geo_locations` takes `countries` (two-letter codes), or `custom_locations` with an `address_string` (a street address, no postal code, no PO box alone), a `radius` of 1 to 80 kilometres and `distance_unit` `kilometer`. CMOKit sends one or the other, never both, since no page says how Meta reads the two together. `age_min` defaults to 18 and must be 13 or higher; `age_max` must be 65 or lower; CMOKit keeps ages from 18 to 65. `locales` takes up to 50 of Meta's numeric language keys, which `GET /search` with `type=adlocale` and `q` finds by name, answering each `key` and `name`; CMOKit saves languages by Meta's names and looks each up when it proposes a boost.
 - source_url: https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/reference/basic-targeting ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/reference/advanced-targeting ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/audiences/reference/targeting-search
 - source_type: primary
-- evidence: Basic Targeting (updated Feb 19, 2026): custom locations take a radius "from .63 to 50 miles, or 1 to 80 kilometers"; `address_string` is an "Address at latitude/longitude, such as 1601 Willow Rd, Menlo Park, CA. Suggested format: street number street name, city, state/province, country. Exclude postal codes."; "PO Box alone is not supported in address_string."; `age_min`: "Minimum age. Defaults to 18. If used, must be 13 or higher."; `age_max`: "Maximum age. If used, must be 65 or lower." Advanced Targeting, Locales: "Provide an ID for the language, such as 5 for German.", limit 50. Targeting Search: the `adlocale` example answers `{"key": 6, "name": "English (US)"}`. No page says what Meta does with `countries` and `custom_locations` together; Basic Targeting's custom location example sends no countries, and the page also says "You must specify at least one country in targeting, unless you use a Custom Audience", in its demographics section.
+- evidence: Basic Targeting, read 2026-12-02: custom locations take a radius "from .63 to 50 miles, or 1 to 80 kilometers"; `address_string` is an "Address at latitude/longitude, such as 1601 Willow Rd, Menlo Park, CA. Suggested format: street number street name, city, state/province, country. Exclude postal codes."; "PO Box alone is not supported in address_string."; `age_min`: "Minimum age. Defaults to 18. If used, must be 13 or higher."; `age_max`: "Maximum age. If used, must be 65 or lower." Advanced Targeting, Locales: "Provide an ID for the language, such as 5 for German.", limit 50. Targeting Search: the `adlocale` example answers `{"key": 6, "name": "English (US)"}`. No page says what Meta does with `countries` and `custom_locations` together; Basic Targeting's custom location example sends no countries, and the page also says "You must specify at least one country in targeting, unless you use a Custom Audience", in its demographics section.
 - verified_on: 2026-12-02
 - status: current
 
@@ -191,9 +198,9 @@ budget or a later end waits for the card's **Approve change**, which also calls 
 - rule: An ad set aimed at the EU says who pays for its ads and who they benefit, in `dsa_payor` and `dsa_beneficiary`, both strings, sent together. Without them, and without the ad account's `default_dsa_payor` and `default_dsa_beneficiary`, which Meta fills in for itself, Meta refuses the ad set. Meta keeps neither for an ad set aimed elsewhere. CMOKit counts a boost as aimed at the EU when any of its countries, or its place's country, is a member state; Meta's list of associated territories, which count too, is on a page CMOKit hasn't read, so its refusal there is answered by giving both.
 - source_url: https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account
 - source_type: primary
-- evidence: Ad Set page (updated Nov 11, 2026), Targeting European Union Ads: "Ad sets targeted to the EU and/or associated territories ... are required to provide beneficiary information (who benefits from the ad running), and payer information (who pays for the ad)."; "without the required information, the API will respond with a wrong parameter error."; "For ad sets targeting regions other than the EU and/or associated territories, that information will not be saved even if it is provided."; "Do not pass only one of them and expect the API to set the other one to be the same value." Fields: `dsa_payor` "The payor of all ads in this ad set.", `dsa_beneficiary` "The beneficiary of all ads in this ad set." Ad Account page: `default_dsa_payor` "This is the default value for creating L2 object of dsa_payor". The page's error subcodes and any length limit were read only in a summary, so CMOKit names neither.
+- evidence: Ad Set page, read 2026-12-02: "For ad sets targeting the EU and/or associated territories, the `dsa_payor` and `dsa_beneficiary` fields are required." The page also says that without them the ad will not be published, where this entry says Meta answers with a wrong parameter error. The earlier quotes about a wrong parameter error, ad sets aimed elsewhere not saving the fields, and not passing only one of them were not found again in the part of the page read. Ad Account page: `default_dsa_payor` "This is the default value for creating L2 object of dsa_payor."; "The `default_dsa_payor` and `default_dsa_beneficiary` values can be set to both of them or none of them." CMOKit names no error subcode or length limit.
 - verified_on: 2026-12-02
-- status: current
+- status: needs_verification
 
 ## Browser guides
 
@@ -212,7 +219,7 @@ app-only are given to the person to do in the Instagram app, one at a time.
 - source_type: primary
 - evidence: "If your personal account is private, switching to a professional account will make it public."
 - verified_on: 2026-11-29
-- status: current
+- status: unfetchable
 
 ### MG-2
 - step: Create a business portfolio.
@@ -224,7 +231,7 @@ app-only are given to the person to do in the Instagram app, one at a time.
 - source_type: primary
 - evidence: "The name of your business portfolio cannot contain special characters."
 - verified_on: 2026-11-29
-- status: current
+- status: unfetchable
 
 ### MG-3
 - step: Create a Facebook Page.
@@ -236,7 +243,7 @@ app-only are given to the person to do in the Instagram app, one at a time.
 - source_type: primary
 - evidence: "Select Public page, then click Next."
 - verified_on: 2026-11-29
-- status: current
+- status: unfetchable
 
 ### MG-4
 - step: Add the Instagram account to the portfolio, and link it to the Page.
@@ -249,7 +256,7 @@ app-only are given to the person to do in the Instagram app, one at a time.
 - source_type: primary
 - evidence: "Your professional account is now connected to a Facebook Page."
 - verified_on: 2026-11-29
-- status: current
+- status: unfetchable
 
 ### MG-5
 - step: Add a payment method to the ad account. The person types the card.
@@ -261,7 +268,7 @@ app-only are given to the person to do in the Instagram app, one at a time.
 - source_type: primary
 - evidence: "You need to add a payment method to your Meta ad account before you can publish an ad in Meta Ads Manager or Meta Business Suite."
 - verified_on: 2026-11-29
-- status: current
+- status: unfetchable
 
 ### MG-6
 - step: Give a person a task on the ad account or the Page, where the API refuses.
@@ -273,7 +280,7 @@ app-only are given to the person to do in the Instagram app, one at a time.
 - source_type: primary
 - evidence: "Assign only the level of access that people need to complete their work."
 - verified_on: 2026-11-29
-- status: current
+- status: unfetchable
 
 ### MG-7
 - step: A disabled or restricted ad account.
@@ -285,7 +292,7 @@ app-only are given to the person to do in the Instagram app, one at a time.
 - source_type: primary
 - evidence: "To request a review, you must be an admin on the account."
 - verified_on: 2026-11-29
-- status: current
+- status: unfetchable
 
 ### MG-8
 - step: A creator shares a partnership ad code for their post. App-only: give these to the creator.
@@ -296,7 +303,7 @@ app-only are given to the person to do in the Instagram app, one at a time.
 - source_type: primary
 - evidence: "Branded content ads are now called partnership ads."
 - verified_on: 2026-11-29
-- status: current
+- status: unfetchable
 
 ### MG-9
 - step: The brand shares a partnership ad code for its own post, so a creator can run it as their ad. App-only: the brand does this in its own Instagram app.
@@ -307,4 +314,4 @@ app-only are given to the person to do in the Instagram app, one at a time.
 - source_type: primary
 - evidence: "Branded content ads are now called partnership ads." The same steps as MG-8, done by the post's owner, which here is the brand.
 - verified_on: 2026-12-02
-- status: current
+- status: unfetchable
