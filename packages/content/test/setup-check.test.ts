@@ -7,7 +7,7 @@ const LINK = 'https://app.example/';
 
 const account = (change: Partial<MetaAdAccount> = {}): MetaAdAccount => ({
   id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active', code: 1, disableReason: 0,
-  funded: true, spendCap: '50000', tasks: ['MANAGE', 'ADVERTISE', 'ANALYZE'], instagram: ['ig-1'], dsa: null, ...change,
+  funded: true, spendCap: '50000', tasks: ['MANAGE', 'ADVERTISE', 'ANALYZE'], instagram: ['ig-1'], dsa: null, business: 'biz-1', ...change,
 });
 const ready = (): MetaAssets => ({
   pages: [{ id: 'page-1', name: 'Acme', instagram: { id: 'ig-1', username: 'acmebrand' } }],
@@ -23,7 +23,7 @@ async function setup(assets: MetaAssets | Error, connect = { meta: true, instagr
   };
   const ads: MetaAdsApp = {
     loginUrl: () => '', connect: async () => ({ token: '', id: '', adAccounts: [] }),
-    locales: async () => [],
+    locales: async () => [], partnership: async () => null,
     async assets(token, user) {
       read.push(`${token} ${user}`);
       if (assets instanceof Error) throw assets;
@@ -124,7 +124,7 @@ test('the ads client reads the shared Pages, the ad accounts and each one\'s Ins
   const answers: Record<string, unknown> = {
     '/su-1/assigned_pages': { data: [{ id: 'page-1', name: 'Acme', instagram_business_account: { id: 'ig-1', username: 'AcmeBrand' } }, { id: 'page-2', name: 'Spare' }] },
     '/su-1/assigned_ad_accounts': { data: [
-      { id: 'act_1', name: 'Acme ads', currency: 'USD', account_status: 1, disable_reason: 0, funding_source: '123', spend_cap: '50000', user_tasks: ['MANAGE'], default_dsa_payor: 'Acme LLC', default_dsa_beneficiary: 'Acme' },
+      { id: 'act_1', name: 'Acme ads', currency: 'USD', account_status: 1, disable_reason: 0, funding_source: '123', spend_cap: '50000', user_tasks: ['MANAGE'], default_dsa_payor: 'Acme LLC', default_dsa_beneficiary: 'Acme', business: { id: 'biz-1', name: 'Acme' } },
       { id: 'act_2', name: 'Old', currency: 'EUR', account_status: 2, disable_reason: 3 },
     ] },
     '/act_1/connected_instagram_accounts': { data: [{ id: 'ig-1' }] },
@@ -143,12 +143,12 @@ test('the ads client reads the shared Pages, the ad accounts and each one\'s Ins
   assert.deepEqual(await ads.assets('system', 'su-1'), {
     pages: [{ id: 'page-1', name: 'Acme', instagram: { id: 'ig-1', username: 'acmebrand' } }, { id: 'page-2', name: 'Spare', instagram: null }],
     adAccounts: [
-      { id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active', code: 1, disableReason: 0, funded: true, spendCap: '50000', tasks: ['MANAGE'], instagram: ['ig-1'], dsa: { payor: 'Acme LLC', beneficiary: 'Acme' } },
-      { id: 'act_2', name: 'Old', currency: 'EUR', status: 'disabled', code: 2, disableReason: 3, funded: false, spendCap: '0', tasks: [], instagram: [], dsa: null },
+      { id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active', code: 1, disableReason: 0, funded: true, spendCap: '50000', tasks: ['MANAGE'], instagram: ['ig-1'], dsa: { payor: 'Acme LLC', beneficiary: 'Acme' }, business: 'biz-1' },
+      { id: 'act_2', name: 'Old', currency: 'EUR', status: 'disabled', code: 2, disableReason: 3, funded: false, spendCap: '0', tasks: [], instagram: [], dsa: null, business: null },
     ],
   });
   assert.equal(new URL(asked[0]!).searchParams.get('fields'), 'id,name,instagram_business_account{id,username}');
-  assert.equal(new URL(asked[1]!).searchParams.get('fields'), 'id,name,currency,account_status,disable_reason,funding_source,spend_cap,user_tasks,default_dsa_payor,default_dsa_beneficiary');
+  assert.equal(new URL(asked[1]!).searchParams.get('fields'), 'id,name,currency,account_status,disable_reason,funding_source,spend_cap,user_tasks,default_dsa_payor,default_dsa_beneficiary,business');
   assert.ok(asked.every((a) => new URL(a).searchParams.get('access_token') === 'system'));
 
   refuse = true;

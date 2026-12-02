@@ -120,6 +120,20 @@ export interface MetaAdAccount extends AdAccount {
   instagram: string[];
   /** Its default payor and beneficiary for ads aimed at the EU, which Meta fills in for itself; null for none. */
   dsa: { payor: string; beneficiary: string } | null;
+  /** The business portfolio that owns it, which finds a creator's post by its partnership ad code; null for none. */
+  business: string | null;
+}
+
+/** A creator's post that a partnership ad code points to, as Meta's Advertisable Content Discovery API reads it. */
+export interface MetaPartnershipPost {
+  id: string;
+  link: string;
+  caption: string;
+  kind: string;
+  /** AD_READY when Meta can run it as an ad now; otherwise INELIGIBLE, NEEDS_ATTENTION or EXCLUDED. */
+  eligibility: string;
+  /** Why it can't run now, in Meta's words. */
+  errors: string[];
 }
 
 /** Everything a boost runs with, in Meta's own terms; amounts in the currency's smallest unit. */
@@ -140,6 +154,8 @@ export interface MetaBoostPlan {
   special_ad_categories: string[];
   /** Where a boost for visits sends people: the piece's tracked link. Absent for a boost for engagement. */
   link?: string;
+  /** The creator's partnership ad code, for a partnership ad of their post; `media` is then unused. */
+  code?: string;
 }
 
 /** What a running boost has done, as Meta reports it; spend in the currency itself, such as 4.2 for $4.20. */
@@ -171,6 +187,8 @@ export interface MetaAdsApp {
   assets(token: string, user: string): Promise<MetaAssets>;
   /** Meta's languages for ads whose names start with `q`, each with its key. */
   locales(token: string, q: string): Promise<{ key: number; name: string }[]>;
+  /** The creator's post that a partnership ad code points to, through the brand's portfolio and Instagram account; null when none. */
+  partnership(token: string, business: string, instagram: string, code: string): Promise<MetaPartnershipPost | null>;
   /** Whether Meta can boost the post now, and if not, why. */
   boostable(token: string, media: string): Promise<{ eligible: boolean; reasons: string[] }>;
   /** Sets the ad account's spend limit, written in the currency itself, such as 23.5 for $23.50, as Meta takes it. */
@@ -199,7 +217,8 @@ export interface MetaBoostChange {
 export interface MetaAdsOptions extends MetaAppOptions {
   /**
    * The Facebook Login for Business configuration for ads: a system-user token with ads_management,
-   * ads_read, business_management, pages_show_list, pages_read_engagement and instagram_basic, and the
+   * ads_read, business_management, pages_show_list, pages_read_engagement, instagram_basic and, for
+   * partnership ads, instagram_branded_content_ads_brand, and the
    * brand's ad accounts, Pages and Instagram accounts as assets.
    */
   configId: string;
@@ -226,7 +245,7 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
     async assets(token: string, user: string) {
       const pages = await graph(`/${user}/assigned_pages`, { fields: 'id,name,instagram_business_account{id,username}', limit: '100', access_token: token });
       const accounts = await graph(`/${user}/assigned_ad_accounts`, {
-        fields: 'id,name,currency,account_status,disable_reason,funding_source,spend_cap,user_tasks,default_dsa_payor,default_dsa_beneficiary', limit: '100', access_token: token,
+        fields: 'id,name,currency,account_status,disable_reason,funding_source,spend_cap,user_tasks,default_dsa_payor,default_dsa_beneficiary,business', limit: '100', access_token: token,
       });
       const adAccounts: MetaAdAccount[] = [];
       for (const a of (accounts.data ?? []) as Record<string, any>[]) {
@@ -241,6 +260,7 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
           spendCap: String(a.spend_cap ?? '0'), tasks: Array.isArray(a.user_tasks) ? a.user_tasks.map(String) : [],
           instagram: ((connected.data ?? []) as { id?: string }[]).flatMap((i) => (i.id ? [String(i.id)] : [])),
           dsa: a.default_dsa_payor && a.default_dsa_beneficiary ? { payor: String(a.default_dsa_payor), beneficiary: String(a.default_dsa_beneficiary) } : null,
+          business: a.business?.id ? String(a.business.id) : null,
         });
       }
       return {
@@ -258,6 +278,24 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
       return ((found.data ?? []) as { key?: unknown; name?: unknown }[])
         .filter((l) => typeof l.name === 'string' && Number.isInteger(Number(l.key)))
         .map((l) => ({ key: Number(l.key), name: String(l.name) }));
+    },
+    async partnership(token: string, business: string, instagram: string, code: string) {
+      // The Advertisable Content Discovery API, which replaced branded_content_advertisable_medias on 2026-12-01.
+      const found = await graph(`/${business}/partnership-ads-advertisable-content`, {
+        ig_user_id: instagram, ad_codes: JSON.stringify([code]),
+        fields: 'content_id,platform,media_type,caption,permalink,partnership_info{ad_eligibility,eligibility_errors}',
+        access_token: token,
+      });
+      const row = ((found.data ?? []) as Record<string, any>[]).find((r) => typeof r.content_id === 'string' && r.platform !== 'FACEBOOK');
+      if (!row) return null;
+      const info = (row.partnership_info ?? {}) as Record<string, any>;
+      return {
+        id: row.content_id, link: String(row.permalink ?? ''), caption: String(row.caption ?? ''), kind: String(row.media_type ?? '').toLowerCase(),
+        eligibility: String(info.ad_eligibility ?? 'INELIGIBLE'),
+        errors: ((info.eligibility_errors ?? []) as Record<string, any>[])
+          .filter((e) => e.severity === undefined || e.severity === 'error' || e.severity === 'warning')
+          .map((e) => String(e.message ?? e.code ?? '')).filter(Boolean),
+      };
     },
     async boostable(token: string, media: string) {
       const read = await graph(`/${media}`, { fields: 'boost_eligibility_info', access_token: token });
@@ -292,7 +330,7 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
           : { optimization_goal: 'POST_ENGAGEMENT', destination_type: 'ON_POST' }),
         bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
         targeting: {
-          // A place is a street address and the kilometres around it; countries alongside it would add to it.
+          // A place is a street address and the kilometres around it; CMOKit sends a place or countries, never both.
           geo_locations: plan.audience.place
             ? { custom_locations: [{ address_string: plan.audience.place.address, radius: plan.audience.place.radius_km, distance_unit: 'kilometer' }] }
             : { countries: plan.audience.countries },
@@ -308,7 +346,15 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
       })).id);
       made({ ad_set });
       const creative = String((await send(`/${plan.account}/adcreatives`, {
-        name: plan.name, object_id: plan.page, instagram_user_id: plan.instagram, source_instagram_media_id: plan.media,
+        name: plan.name, object_id: plan.page,
+        // A partnership ad runs the creator's post by the code they shared, with the brand as its sponsor and both names shown.
+        ...(plan.code
+          ? {
+            branded_content: { instagram_boost_post_access_token: plan.code, ad_format: 1 },
+            facebook_branded_content: { sponsor_page_id: plan.page },
+            instagram_branded_content: { sponsor_id: plan.instagram },
+          }
+          : { instagram_user_id: plan.instagram, source_instagram_media_id: plan.media }),
         ...(plan.link ? { call_to_action: { type: 'LEARN_MORE', value: { link: plan.link } } } : {}),
         access_token: token,
       })).id);

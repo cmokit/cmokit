@@ -28,7 +28,7 @@ function fakeInstagram() {
       return { token: 'system-token', id: 'su-1', adAccounts: [{ id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active' }] };
     },
     assets: async () => ({ pages: [], adAccounts: [] }),
-    locales: async () => [],
+    locales: async () => [], partnership: async () => null,
     boostable: async () => ({ eligible: true, reasons: [] }), spendCap: async () => {}, boost: async () => {},
     results: async () => ({ delivery: 'ACTIVE', spend: 0, impressions: 0, reach: 0, clicks: 0, link_clicks: 0 }),
     change: async () => {},

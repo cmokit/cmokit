@@ -29,6 +29,8 @@ export interface Boost {
   };
   /** Who pays and who benefits, for an ad aimed at the EU. */
   dsa?: { payor: string; beneficiary: string } | null;
+  /** Set for a partnership ad of a creator's post. */
+  partnership?: { code: string } | null;
   special_ad_categories: string[];
   spend_limit: { amount: number; current: number | null };
   expires_at: string;
@@ -81,7 +83,8 @@ export function terms(boost: Boost): { label: string; value: string }[] {
   const { audience } = boost;
   return [
     { label: 'Goal', value: boost.goal === 'visits' && boost.link ? `Visits to ${host(boost.link)}` : 'Engagement on the post' },
-    { label: 'Post', value: boost.post.caption ? `${boost.post.caption.slice(0, 80)}${boost.post.caption.length > 80 ? '…' : ''}` : boost.post.link },
+    { label: boost.partnership ? 'Creator\'s post' : 'Post', value: boost.post.caption ? `${boost.post.caption.slice(0, 80)}${boost.post.caption.length > 80 ? '…' : ''}` : boost.post.link },
+    ...(boost.partnership ? [{ label: 'Partnership ad', value: 'Shows the creator and the brand, with the brand as sponsor' }] : []),
     { label: 'Budget', value: `${money(boost.budget.amount, currency)} ${boost.budget.per === 'day' ? 'a day' : 'in all'}, ${money(boost.most, currency)} at most` },
     { label: 'Dates', value: `${day(boost.start)} to ${day(boost.end)}` },
     { label: 'Audience', value: reach(audience) },

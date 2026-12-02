@@ -372,8 +372,10 @@ export interface BoostInput {
   platform: string;
   /** What it is for, one of BOOST_GOALS; engagement when absent. */
   goal?: string;
-  /** The post's Instagram link, or its media ID. */
-  post: string;
+  /** The post's Instagram link, or its media ID; absent for a partnership ad, which names the post by its code. */
+  post?: string;
+  /** A creator's partnership ad code, to run their post as the brand's partnership ad (PAID-07). */
+  ad_code?: string;
   /** The piece it promotes, so its results are read with the piece's (PAID-06). */
   piece?: string;
   /** The experiment it is a test for; the piece's experiment when absent. */
@@ -458,6 +460,8 @@ export interface Boost {
   audience: BoostAudience;
   /** Who pays for the ad and who it benefits, for an ad aimed at the EU; null otherwise. */
   dsa: { payor: string; beneficiary: string } | null;
+  /** For a partnership ad of a creator's post, the ad code they shared; null for the brand's own post. */
+  partnership: { code: string } | null;
   special_ad_categories: string[];
   /** The ad account's spend limit once approved, and the one it had when proposed; null for none. */
   spend_limit: { amount: number; current: number | null };
@@ -521,7 +525,8 @@ export class Customer {
     for (const row of sql.all('SELECT id, record FROM boosts')) {
       const { meta, ...boost } = JSON.parse(row.record as string) as Boost & { meta?: Boost['made'] };
       // Boosts kept before each named its audience aimed at countries and ages alone, and none at the EU.
-      if (boost.platform && boost.goal && 'dsa' in boost && (!boost.audience || 'languages' in boost.audience)) continue;
+      // Every boost kept before partnership ads ran the brand's own post.
+      if (boost.platform && boost.goal && 'dsa' in boost && 'partnership' in boost && (!boost.audience || 'languages' in boost.audience)) continue;
       const audience = boost.audience as (Partial<BoostAudience> & { countries: string[]; age_min: number; age_max: number }) | undefined;
       sql.all('UPDATE boosts SET record = ? WHERE id = ?', JSON.stringify({
         ...boost, platform: boost.platform ?? 'meta', goal: boost.goal ?? 'engagement', link: boost.link ?? null,
@@ -529,6 +534,7 @@ export class Customer {
           audience: { name: audience.name ?? null, countries: audience.countries, place: audience.place ?? null, age_min: audience.age_min, age_max: audience.age_max, languages: audience.languages ?? [] },
         } : {}),
         dsa: boost.dsa ?? null,
+        partnership: boost.partnership ?? null,
         ...(meta ? { made: meta } : {}),
       }), row.id);
     }
@@ -1470,6 +1476,9 @@ export class Customer {
     const categories = (input.special_ad_categories ?? []).map((c) => oneOf(c, SPECIAL_AD_CATEGORIES, 'special_ad_categories'));
     const piece = input.piece ? this.#piece(input.piece) : null;
     const goal = oneOf(input.goal ?? 'engagement', BOOST_GOALS, 'goal');
+    const code = input.ad_code?.trim() || null;
+    // Meta's partnership ad guide gives a call to action only for messages, so a creator's post runs for engagement.
+    if (code && goal === 'visits') throw new Refusal('A partnership ad of a creator\'s post runs for engagement on the post. Boost the brand\'s own post for visits.');
     const tracked = goal === 'visits' ? piece?.links.instagram ?? null : null;
     if (goal === 'visits' && !tracked) {
       throw new Refusal(piece
@@ -1510,9 +1519,18 @@ export class Customer {
       }
       dsa = { payor, beneficiary };
     }
-    const post = await this.#post(input.post || piece?.posts.find((p) => p.platform === 'instagram' && p.url)?.url || '');
-    const can = await this.#deps.meta!.boostable(token, post.id).catch(meta);
-    if (!can.eligible) throw new Refusal(`Meta can't boost that post: ${can.reasons.join('; ') || 'it gave no reason'}.`);
+    let post: { id: string; link: string; caption: string; kind: string };
+    if (code) {
+      if (!account.business) throw new Refusal(`${account.name} belongs to no business portfolio, which Meta needs to find a creator's post by its partnership ad code. The paid skill's guide MG-2 fixes it.`);
+      const found = await this.#deps.meta!.partnership(token, account.business, ready.page.instagram.id, code).catch(meta);
+      if (!found) throw new Refusal('Meta found no Instagram post for that partnership ad code. Ask the creator to copy it again from the post (the paid skill\'s guide MG-8).');
+      if (found.eligibility !== 'AD_READY') throw new Refusal(`Meta can't run that post as an ad now (${found.eligibility}): ${found.errors.join('; ') || 'it gave no reason'}.`);
+      post = { id: found.id, link: found.link, caption: found.caption, kind: found.kind };
+    } else {
+      post = await this.#post(input.post || piece?.posts.find((p) => p.platform === 'instagram' && p.url)?.url || '');
+      const can = await this.#deps.meta!.boostable(token, post.id).catch(meta);
+      if (!can.eligible) throw new Refusal(`Meta can't boost that post: ${can.reasons.join('; ') || 'it gave no reason'}.`);
+    }
 
     const currency = account.currency;
     const current = account.spendCap === '0' ? null : major(Number(account.spendCap), currency);
@@ -1544,6 +1562,7 @@ export class Customer {
         age_min: aim.age_min ?? 18, age_max: aim.age_max ?? 65, languages,
       },
       dsa,
+      partnership: code ? { code } : null,
       special_ad_categories: categories,
       spend_limit: { amount: limit, current },
       proposed_by: person,
@@ -1595,6 +1614,7 @@ export class Customer {
         ...(boost.dsa ? { dsa: boost.dsa } : {}),
         special_ad_categories: boost.special_ad_categories,
         ...(boost.goal === 'visits' && boost.link ? { link: boost.link } : {}),
+        ...(boost.partnership ? { code: boost.partnership.code } : {}),
       }, (made) => { Object.assign(boost.made!, made); });
       boost.status = 'running';
     } catch (error) {

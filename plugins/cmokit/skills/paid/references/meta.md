@@ -1,6 +1,6 @@
 ---
 schema_version: 1
-as_of: 2026-11-29
+as_of: 2026-12-02
 last_full_review: 2026-11-29
 ---
 
@@ -18,6 +18,10 @@ your tool list.
 
 ## Changed
 
+* 2026-12-02: Partnership ads (M-5) run a creator's post by the ad code they share, found with the
+  Advertisable Content Discovery API, as `boost_propose` and `boost_approve` do; the brand shares its
+  own code with a creator by MG-9. Partnership ads overview, creation, boost an existing post,
+  Content Discovery API, account-level and post-level permissioning pages read on 2026-12-02.
 * 2026-12-02: A boost aims at the brand's audience (M-11): countries or a place and radius, ages and
   languages; and an ad aimed at the EU says who pays and who benefits (M-12). Basic and Advanced
   Targeting, Targeting Search, Ad Set and Ad Account pages read on 2026-12-02.
@@ -85,11 +89,11 @@ Check in this order, and fix the first missing piece first.
 - status: current
 
 ### M-5
-- rule: Partnership ads run a creator's post as the brand's ad, from an ad code the creator shares or from permission they give the brand. The old discovery endpoint, `branded_content_advertisable_medias`, is removed on 2026-12-01; use its replacement, the Advertisable Content Discovery API. The brand's permission is `instagram_branded_content_ads_brand`. A creator's code can be used by up to 2 partners; turning it off stops new ads, but running ones continue.
-- source_url: https://developers.facebook.com/blog/post/2025/03/25/instagram-partnership-ads/ ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/ad-creative/partnership-ads/ads-creation/boost-existing-post.md ; https://help.instagram.com/797201308253238
+- rule: Partnership ads run a creator's post as the brand's ad, from an ad code the creator shares or from permission they give the brand. CMOKit uses the code. It finds the post with the Advertisable Content Discovery API, `GET /{business-id}/partnership-ads-advertisable-content` with the brand's `ig_user_id` and `ad_codes`, which replaced `branded_content_advertisable_medias` (removed on 2026-12-01); it runs only a post whose `partnership_info.ad_eligibility` is `AD_READY`, and passes on its `eligibility_errors` otherwise. The creative is made on `/act_{ad-account-id}/adcreatives` with `object_id` the brand's Page, `branded_content` holding the code as `instagram_boost_post_access_token` and `ad_format` 1 (both names shown), `facebook_branded_content.sponsor_page_id` the brand's Page and `instagram_branded_content.sponsor_id` the brand's Instagram account; the rest of the boost runs as M-8. Meta's guide gives a call to action only for messages, so CMOKit runs a creator's post for engagement. An ad published without the creator's permission waits in a pending delivery state while the creator gets a permission request. The brand's permission is `instagram_branded_content_ads_brand`, with `business_management` and `instagram_basic`. A creator's code can be used by up to 2 partners; turning it off stops new ads, but running ones continue.
+- source_url: https://developers.facebook.com/documentation/ads-commerce/marketing-api/ad-creative/partnership-ads/ads-creation/boost-existing-post.md ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/ad-creative/partnership-ads/content-discovery-api.md ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/ad-creative/partnership-ads/ads-creation.md ; https://developers.facebook.com/documentation/ads-commerce/marketing-api/ad-creative/partnership-ads/account-level-permissioning.md ; https://developers.facebook.com/blog/post/2025/03/25/instagram-partnership-ads/ ; https://help.instagram.com/797201308253238
 - source_type: primary
-- evidence: "Branded content ads are now called partnership ads."
-- verified_on: 2026-11-29
+- evidence: Read 2026-12-02. Boost page: "Migrate to the Advertisable Content Discovery API before December 1, 2026."; "the instagram_boost_post_access_token provided by the creator"; "object_id field set to your brand's Facebook Page ID". Content Discovery page: "At least one of fb_page_id or ig_user_id is required."; "Look up by partnership ad codes. Max 50." Creation page: "Meta publishes the ad in a pending delivery state". Blog: "Branded content ads are now called partnership ads." No page shows how a list such as `ad_codes` is written in a request; CMOKit sends a JSON array, as Graph API list parameters take. The 2-partner limit is from the Help Center article read on 2026-11-29.
+- verified_on: 2026-12-02
 - status: current
 
 ### M-6
@@ -125,6 +129,9 @@ Say this in one line before the change.
 | No payment method | `funding_source` empty: ads save but don't deliver | MG-5 |
 | Post can't be boosted | `boost_eligibility_info`, `copyright_check_information` | Swap the music for licensed audio, remove stickers or filters, or pick another post |
 | No partnership permission | Error 3867105, or the post isn't returned | MG-8: the creator shares a code |
+| Partnership code finds no post | `boost_propose` says Meta found no post for it | The creator copies the code again (MG-8); a code turned off finds nothing |
+| Partnership ad waits to deliver | The ad's delivery stays pending | The creator accepts the permission request in Instagram (M-5) |
+| Missing partnership permission | Error 403 on the content lookup | The ads configuration lacks `instagram_branded_content_ads_brand`; connect again once it has it |
 | Token missing a permission or expired | `/me/permissions`, `debug_token`; errors 200, 10, 294 | Connect again with the setup card's button |
 | Wrong Page on the ad | Error 1885029 | Use the Page linked to the Instagram account |
 | Too many calls | Error 17 or 613 | Wait, then try once |
@@ -289,4 +296,15 @@ app-only are given to the person to do in the Instagram app, one at a time.
 - source_type: primary
 - evidence: "Branded content ads are now called partnership ads."
 - verified_on: 2026-11-29
+- status: current
+
+### MG-9
+- step: The brand shares a partnership ad code for its own post, so a creator can run it as their ad. App-only: the brand does this in its own Instagram app.
+- do: On a new post, "Partnership label & ads", turn on "Get partnership ad code", "Share", then copy the code. On a posted one: the post's three dots, "Partnership label & ads", the toggle, "Copy". Send the code to the creator.
+- done_when: The creator has the code.
+- confirm: The creator says their ad runs.
+- source_url: https://help.instagram.com/797201308253238 ; https://help.instagram.com/1168446653551639
+- source_type: primary
+- evidence: "Branded content ads are now called partnership ads." The same steps as MG-8, done by the post's owner, which here is the brand.
+- verified_on: 2026-12-02
 - status: current

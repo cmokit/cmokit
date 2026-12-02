@@ -10,13 +10,13 @@ const later = (days: number) => new Date(T0 + days * DAY).toISOString();
 
 const account = (change: Partial<MetaAdAccount> = {}): MetaAdAccount => ({
   id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active', code: 1, disableReason: 0,
-  funded: true, spendCap: '50000', tasks: ['MANAGE', 'ADVERTISE', 'ANALYZE'], instagram: ['ig-1'], dsa: null, ...change,
+  funded: true, spendCap: '50000', tasks: ['MANAGE', 'ADVERTISE', 'ANALYZE'], instagram: ['ig-1'], dsa: null, business: 'biz-1', ...change,
 });
 
 /** A customer with Meta ads and Instagram connected, whose Meta answers as `meta` says, and what it was asked. */
 async function setup(meta: { assets?: MetaAssets; eligible?: boolean; refuse?: 'ad set' | 'change' } = {}) {
   let now = T0;
-  const asked = { caps: [] as number[], plans: [] as MetaBoostPlan[], results: [] as string[], changes: [] as (MetaBoostChange & { made: object })[] };
+  const asked = { caps: [] as number[], plans: [] as MetaBoostPlan[], results: [] as string[], changes: [] as (MetaBoostChange & { made: object })[], lookups: [] as string[] };
   const assets = meta.assets ?? { pages: [{ id: 'page-1', name: 'Acme', instagram: { id: 'ig-1', username: 'acmebrand' } }], adAccounts: [account()] };
   const app: InstagramApp = {
     loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '' }), reelComments: async () => ({ reels: 0, comments: [] }), audio: async () => [],
@@ -27,6 +27,12 @@ async function setup(meta: { assets?: MetaAssets; eligible?: boolean; refuse?: '
     loginUrl: () => '', connect: async () => ({ token: '', id: '', adAccounts: [] }),
     assets: async () => assets,
     locales: async (_token, q) => [{ key: 6, name: 'English (US)' }, { key: 24, name: 'English (UK)' }].filter((l) => l.name.toLowerCase().startsWith(q.toLowerCase())),
+    async partnership(token, business, ig, code) {
+      asked.lookups.push(`${token} ${business} ${ig} ${code}`);
+      if (code === 'GOOD-CODE') return { id: 'cm-9', link: 'https://www.instagram.com/reel/CRE8/', caption: 'My night at Table', kind: 'video', eligibility: 'AD_READY', errors: [] };
+      if (code === 'MUSIC-CODE') return { id: 'cm-8', link: '', caption: '', kind: 'video', eligibility: 'INELIGIBLE', errors: ['This reel uses copyrighted music'] };
+      return null;
+    },
     boostable: async () => (meta.eligible === false ? { eligible: false, reasons: ['It uses copyrighted music'] } : { eligible: true, reasons: [] }),
     async spendCap(token, id, limit) { assert.equal(token, 'system-token'); assert.equal(id, 'act_1'); asked.caps.push(limit); },
     async boost(token, plan, made) {
@@ -64,7 +70,8 @@ test('a proposal says exactly what runs and the most it can cost, and nothing is
   assert.equal(boost.most, 35, '$5 a day for seven days');
   assert.deepEqual(boost.spend_limit, { amount: 500, current: 500 }, 'the account\'s own limit, read in cents');
   assert.equal(boost.expires_at, new Date(T0 + 3_600_000).toISOString());
-  assert.deepEqual(asked, { caps: [], plans: [], results: [], changes: [] });
+  assert.deepEqual(asked, { caps: [], plans: [], results: [], changes: [], lookups: [] });
+  assert.equal(boost.partnership, null);
   assert.deepEqual(terms(boost).map((l) => l.label), ['Goal', 'Post', 'Budget', 'Dates', 'Audience', 'Spend limit', 'Test']);
   assert.equal(boost.goal, 'engagement', 'engagement when no goal is named');
   assert.equal(boost.link, null);
@@ -461,4 +468,58 @@ test('the Graph client aims at a place, in languages, and says who pays for an a
     age_min: 25, age_max: 45, locales: [6], publisher_platforms: ['instagram'], targeting_automation: { advantage_audience: 0 },
   });
   assert.deepEqual([set.dsa_payor, set.dsa_beneficiary], ['Acme LLC', 'Acme']);
+});
+
+test('a partnership ad runs a creator\'s post by the code they shared, with the brand as sponsor', async () => {
+  const { customer, asked } = await setup();
+  const { post: _post, ...rest } = INPUT;
+  const { boost } = await customer.boostPropose('ada', { ...rest, ad_code: ' GOOD-CODE ' });
+  assert.deepEqual(asked.lookups, ['system-token biz-1 ig-1 GOOD-CODE'], 'found through the brand\'s portfolio and Instagram account');
+  assert.deepEqual(boost.post, { id: 'cm-9', link: 'https://www.instagram.com/reel/CRE8/', caption: 'My night at Table', kind: 'video' });
+  assert.deepEqual(boost.partnership, { code: 'GOOD-CODE' });
+  assert.deepEqual(terms(boost).slice(1, 3), [
+    { label: 'Creator\'s post', value: 'My night at Table' },
+    { label: 'Partnership ad', value: 'Shows the creator and the brand, with the brand as sponsor' },
+  ]);
+  await customer.boostApprove('ada', boost.id);
+  assert.equal(asked.plans[0]!.code, 'GOOD-CODE');
+
+  await assert.rejects(customer.boostPropose('ada', { ...rest, ad_code: 'GOOD-CODE', goal: 'visits' }), /runs for engagement/);
+  await assert.rejects(customer.boostPropose('ada', { ...rest, ad_code: 'OLD-CODE' }), /found no Instagram post for that partnership ad code/);
+  await assert.rejects(customer.boostPropose('ada', { ...rest, ad_code: 'MUSIC-CODE' }), /can't run that post as an ad now \(INELIGIBLE\): This reel uses copyrighted music/);
+  const loose = await setup({ assets: { pages: [{ id: 'page-1', name: 'Acme', instagram: { id: 'ig-1', username: 'acmebrand' } }], adAccounts: [account({ business: null })] } });
+  await assert.rejects(loose.customer.boostPropose('ada', { ...rest, ad_code: 'GOOD-CODE' }), /belongs to no business portfolio/);
+});
+
+test('the Graph client finds a creator\'s post by its ad code and runs it with the code on the creative', async () => {
+  const calls: { path: string; params: Record<string, string> }[] = [];
+  const fetch = async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    const path = url.pathname.replace(/^\/v[\d.]+/, '');
+    calls.push({ path, params: init?.method === 'POST' ? Object.fromEntries(new URLSearchParams(String(init.body))) : Object.fromEntries(url.searchParams) });
+    if (path === '/biz-1/partnership-ads-advertisable-content') {
+      return Response.json({ data: [{
+        content_id: 'cm-9', platform: 'INSTAGRAM', media_type: 'VIDEO', caption: 'My night', permalink: 'https://www.instagram.com/reel/CRE8/',
+        partnership_info: { ad_eligibility: 'NEEDS_ATTENTION', eligibility_errors: [{ code: 'X', message: 'Remove the GIF sticker', severity: 'error' }, { code: 'Y', message: 'Fine', severity: 'info' }] },
+      }] });
+    }
+    return Response.json({ id: `${path.split('/').pop()}-1` });
+  };
+  const ads = metaAdsApp({ appId: 'app', appSecret: 'shh', configId: 'ads', redirectUri: 'https://app.example/cb', fetch: fetch as typeof globalThis.fetch });
+  assert.deepEqual(await ads.partnership('t', 'biz-1', 'ig-1', 'CODE'), {
+    id: 'cm-9', link: 'https://www.instagram.com/reel/CRE8/', caption: 'My night', kind: 'video', eligibility: 'NEEDS_ATTENTION', errors: ['Remove the GIF sticker'],
+  });
+  assert.deepEqual([calls[0]!.params.ig_user_id, calls[0]!.params.ad_codes], ['ig-1', '["CODE"]']);
+  await ads.boost('t', {
+    account: 'act_1', page: 'page-1', instagram: 'ig-1', media: 'cm-9', code: 'CODE', name: 'CMOKit boost b1', budget: 500, per: 'day',
+    start: later(0), end: later(7), special_ad_categories: [],
+    audience: { countries: ['US'], place: null, age_min: 18, age_max: 65, locales: [] },
+  }, () => {});
+  const creative = calls.find((c) => c.path === '/act_1/adcreatives')!.params;
+  assert.equal(creative.object_id, 'page-1');
+  assert.deepEqual(JSON.parse(creative.branded_content!), { instagram_boost_post_access_token: 'CODE', ad_format: 1 });
+  assert.deepEqual(JSON.parse(creative.facebook_branded_content!), { sponsor_page_id: 'page-1' });
+  assert.deepEqual(JSON.parse(creative.instagram_branded_content!), { sponsor_id: 'ig-1' });
+  assert.equal(creative.source_instagram_media_id, undefined, 'the code names the post');
+  assert.equal(creative.instagram_user_id, undefined);
 });

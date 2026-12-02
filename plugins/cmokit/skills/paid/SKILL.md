@@ -165,9 +165,14 @@ spend, and only the person's tap on **Approve change** makes it. A change asked 
 one still waiting. For a test, say first that changing its budget or end can restart Meta's learning
 and weaken the read.
 
-**Partnership ads** run a creator's post as an ad, or the brand's post with a creator: the post's
-owner gives the other an ad code or permission in their own account (see the references). The brand
-pays.
+**Partnership ads** run a creator's post as the brand's ad, with both their names on it and the
+brand as sponsor. The creator shares the post's partnership ad code (guide MG-8), and you call
+`boost_propose` with it as `ad_code` in place of the post, for engagement. It finds the post through
+the brand's business portfolio and refuses with Meta's reason when the post can't run as an ad.
+Everything else, the audience, budget, dates, spend limit and the card, is as for the brand's own
+post, and the brand pays. If the ad shows as waiting to deliver, the creator has a permission request
+to accept in Instagram. For the brand's own post with a creator as partner, the brand boosts it as
+usual; for the creator to boost it, the brand shares its own code with them (guide MG-9).
 
 ## 5. Results
 
