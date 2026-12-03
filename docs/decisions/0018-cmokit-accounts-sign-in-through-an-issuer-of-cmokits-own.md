@@ -98,9 +98,12 @@ no password, and leaves accounts, ways in, codes, sessions and the protocol to a
 > the account that already proved that address, and adds the provider to it; Facebook's and
 > Instagram's addresses are never taken as verified, so they join no account by themselves. Otherwise
 > a signed-in person adds another way in themselves, on the account page, and from then on it signs
-> them in to that same account. A way in that reached an account with nothing in it moves over, with
-> its address when the account has none, and that empty account is deleted; one that reaches an
-> account with brands, or a second address, is not added. A proven email address lets them back in
+> them in to that same account. A person whose new sign-in made an account nobody activated joins it,
+> from that account's page, to the account they already use, by signing in with one of its ways in.
+> Either way, of the two accounts, the one with no brands gives up its ways in to the other, with its
+> address when the other has none, and is deleted; a person who joined from the new account's page
+> goes on signed in to the account they already use. Two accounts that both have brands, or a second
+> address, are not joined. A proven email address lets them back in
 > when a provider fails them. The first sign-in creates the account, which becomes
 > a user of a customer at that customer's first checkout (ADR-0017), by invitation, or, for a person
 > activated without a checkout, at their first call (ADR-0017). Activation is decided by the email
@@ -170,7 +173,9 @@ Tests sign in through stand-ins for each provider and for the messaging interfac
 scopes asked for are exactly those above; a code expires, locks after five attempts, and is limited
 per address and network, and is sent outside every unsubscribe group; the page answers alike for
 known and unknown addresses; Google at an address a code proved reaches the same account; a second
-address is not added to an account; and a client naming any other redirect is refused.
+address is not added to an account; a new sign-in joined to an account with brands moves to it and
+goes on as that account, and two accounts with brands are not joined; and a client naming any other
+redirect is refused.
 
 ## Pros and Cons of the Options
 

@@ -181,7 +181,12 @@ function NotActivated({ view }: { view: AccountView }) {
       {view.join && <p><Link href={view.join}>Join the waitlist</Link></p>}
       <SignedIn view={view} />
       {view.handle && <p>To use CMOKit with Instagram, comment your waitlist code on one of CMOKit's Reels from @{view.handle}. Once you're activated, signing in with Instagram lets you in.</p>}
-      <p>If you joined with another account, sign out and sign in with that one.</p>
+      {view.addWay ? (
+        <Post action="/ways">
+          <p>Already use CMOKit with another way in? Sign in with it, and this sign-in joins that account.</p>
+          <Wide primary>I already use CMOKit</Wide>
+        </Post>
+      ) : <p>If you joined with another account, sign out and sign in with that one.</p>}
       <SignOut />
       {view.deletable && <DeleteAccount from="home" />}
     </div>

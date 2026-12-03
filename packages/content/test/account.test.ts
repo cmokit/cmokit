@@ -390,6 +390,17 @@ test('Account lists the ways in to this account, and adding one goes to the sign
   assert.deepEqual(links, ['ada']);
 });
 
+test('a new sign-in nobody activated can join the account its person already uses, through the same link', async () => {
+  const { get, post, links } = await server({ ways: true, cmokit: 'acme' });
+  const page = await (await get('/', session('new-token'))).text();
+  assert.match(page, /<h1[^>]*>You&#x27;re not activated yet<\/h1>/);
+  assert.match(page, /action="\/ways"/);
+  assert.match(words(page), /Already use CMOKit with another way in\? Sign in with it, and this sign-in joins that account\. I already use CMOKit/);
+  const away = await post('/ways', {}, session('new-token'));
+  assert.equal(new URL(away.headers.get('location')!).searchParams.get('link'), 'link-for-new');
+  assert.deepEqual(links, ['new']);
+});
+
 test('there are no ways in to add where the account page is not given them', async () => {
   const { get, post } = await server();
   assert.doesNotMatch(words(await (await get('/account', session('ada-token'))).text()), /Ways in/);
