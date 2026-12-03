@@ -124,6 +124,8 @@ export class Lead {
       });
     } catch (error) {
       console.error(`sequence ${held.sequence}, message ${message.template}: ${(error as Error).message}`);
+      // The lead is read again after the send, so one stopped or unsubscribed meanwhile stays stopped (ADR-0030).
+      if (this.held()?.state !== (following ? 'active' : 'done')) return null;
       const attempts = held.attempts + 1;
       if (attempts >= TRIES) {
         await this.stop('undeliverable', undefined);
