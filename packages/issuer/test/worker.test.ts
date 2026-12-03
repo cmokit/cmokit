@@ -656,7 +656,7 @@ async function addEmail(worker: any, link: string, address: string, mail: any[])
   const opened = await open(worker, undefined, `${APP}/callback`, { link });
   const codePage = await (await opened.go('/sign-in', { form: { oauth_query: hidden(opened.html, 'oauth_query'), way: 'email', address } })).text();
   const done = await opened.go('/code', { form: { oauth_query: hidden(codePage, 'oauth_query'), address, code: mail.at(-1).subject.slice(0, 6) } });
-  return { signIn: opened.html, done };
+  return { ...opened, signIn: opened.html, done };
 }
 
 test('a way in added from the account page reaches the same account, and an empty account that held it is deleted', async () => {
@@ -696,20 +696,22 @@ test('a way in added from the account page reaches the same account, and an empt
   }
 });
 
-test('a way in that reaches an account with brands is not added, and a link works once and not after it expires', async () => {
+test('two accounts that both have brands are not joined, and a link works once and not after it expires', async () => {
   const { worker, personBy, db } = setup({ ...META_APP, APP_URL: APP });
   const net = outside();
   try {
     const signedIn = await instagramSignIn(worker, { id: '17841400000000001', username: 'ada.makes' });
     const ada = (await worker.validateToken(AUDIENCE, await tokenFor(worker, signedIn.back.headers.get('location')!, signedIn.clientId, signedIn.verifier)))!.userId;
+    await worker.addCustomer(ada, 'acme');
     await emailSignIn(worker, 'bea@example.com', net.mail);
     const bea = personBy('bea@example.com')!;
     await worker.addCustomer(bea, 'globex');
 
     const refused = await addEmail(worker, await worker.startLink(ada), 'bea@example.com', net.mail);
     assert.equal(refused.done.status, 409);
-    assert.match(await refused.done.text(), /already reaches another CMOKit account that has brands/);
+    assert.match(await refused.done.text(), /already reaches another CMOKit account that has brands, so the two were not joined/);
     assert.equal(personBy('bea@example.com'), bea);
+    assert.deepEqual(await worker.waysIn(ada), ['instagram:meta-ada']);
 
     const link = await worker.startLink(ada);
     await addEmail(worker, link, 'ada@example.com', net.mail);
@@ -722,6 +724,66 @@ test('a way in that reaches an account with brands is not added, and a link work
     const expired = await addEmail(worker, stale, 'ada@late.example', net.mail);
     assert.match(await expired.done.text(), /This page expired/);
     assert.notEqual(personBy('ada@late.example'), ada);
+  } finally {
+    net.restore();
+  }
+});
+
+test('a new sign-in that asks to join the account its person already uses joins it, and the sign-in goes on as that account', async () => {
+  const { worker, personBy, db } = setup({ ...META_APP, ...TERMS, APP_URL: APP });
+  const net = outside(TERMS_PAGE);
+  try {
+    // Ada uses CMOKit by email, with a brand, and accepted the terms.
+    const first = await emailSignIn(worker, 'ada@example.com', net.mail);
+    const asked = await first.done.text();
+    await first.go('/terms', { form: { oauth_query: hidden(asked, 'oauth_query'), version: hidden(asked, 'version'), terms: 'yes' } });
+    const ada = personBy('ada@example.com')!;
+    await worker.addCustomer(ada, 'acme');
+
+    // Signing in with Instagram, which is not one of her ways in, makes an account with nothing in it.
+    const fresh = await instagramSignIn(worker, { id: '17841400000000001', username: 'ada.makes' });
+    assert.equal(fresh.back.status, 200, 'the new account is asked for the terms');
+    const stray = (db.prepare(`SELECT "userId" FROM "account" WHERE "providerId" = 'instagram'`).get() as { userId: string }).userId;
+    assert.notEqual(stray, ada);
+
+    // From its page she signs in the way she already uses; the new account joins hers.
+    const joined = await addEmail(worker, await worker.startLink(stray), 'ada@example.com', net.mail);
+    assert.equal(joined.done.status, 302, await joined.done.clone().text());
+    const token = await tokenFor(worker, joined.done.headers.get('location')!, joined.clientId, joined.verifier, `${APP}/callback`);
+    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, { person: ada, customer: 'acme', terms: '2026-11-11' });
+    assert.deepEqual(await worker.waysIn(ada), ['email:ada@example.com', 'instagram:meta-ada']);
+    assert.deepEqual(await worker.waysIn(stray), []);
+    assert.deepEqual(await worker.instagram(ada), { id: '17841400000000001', handle: 'ada.makes' });
+
+    // Instagram now signs in to her account and its brand.
+    const again = await instagramSignIn(worker, { id: '17841400000000001', username: 'ada.makes' });
+    assert.deepEqual((await worker.validateToken(AUDIENCE, await tokenFor(worker, again.back.headers.get('location')!, again.clientId, again.verifier)))!.props, { person: ada, customer: 'acme', terms: '2026-11-11' });
+  } finally {
+    net.restore();
+  }
+});
+
+test('an account asked for the terms while joining accepts them and goes on, with the link already used', async () => {
+  const { worker, personBy, db } = setup({ ...META_APP, ...TERMS, APP_URL: APP });
+  const net = outside(TERMS_PAGE);
+  try {
+    const first = await emailSignIn(worker, 'ada@example.com', net.mail);
+    const asked = await first.done.text();
+    await first.go('/terms', { form: { oauth_query: hidden(asked, 'oauth_query'), version: hidden(asked, 'version'), terms: 'yes' } });
+    const ada = personBy('ada@example.com')!;
+    await worker.addCustomer(ada, 'acme');
+    db.prepare('UPDATE "user" SET terms = ? WHERE id = ?').run('2026-01-01', ada);
+    await instagramSignIn(worker, { id: '17841400000000001', username: 'ada.makes' });
+    const stray = (db.prepare(`SELECT "userId" FROM "account" WHERE "providerId" = 'instagram'`).get() as { userId: string }).userId;
+
+    const joining = await addEmail(worker, await worker.startLink(stray), 'ada@example.com', net.mail);
+    const terms = await joining.done.text();
+    assert.match(terms, /name="terms" value="yes" required/);
+    const accepted = await joining.go('/terms', { form: { oauth_query: hidden(terms, 'oauth_query'), version: hidden(terms, 'version'), terms: 'yes' } });
+    assert.equal(accepted.status, 302, await accepted.clone().text());
+    const token = await tokenFor(worker, accepted.headers.get('location')!, joining.clientId, joining.verifier, `${APP}/callback`);
+    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, { person: ada, customer: 'acme', terms: '2026-11-11' });
+    assert.deepEqual(await worker.waysIn(ada), ['email:ada@example.com', 'instagram:meta-ada']);
   } finally {
     net.restore();
   }

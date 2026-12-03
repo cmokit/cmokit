@@ -333,20 +333,25 @@ export function createIssuer(options: IssuerOptions) {
 
   /**
    * After signing in: asks for the beta terms when the account has not accepted the current version
-   * (ADR-0047), then picks the brand, or asks for it when there are several. Adding a way in asks for
-   * no terms: the account it joins already accepted them.
+   * (ADR-0047), then picks the brand, or asks for it when there are several. Adding a way in from the
+   * account page asks for no terms: the account it joins already accepted them.
    */
   async function chooseBrand(request: Request): Promise<Response> {
     const signedIn = await session(request);
     if (!signedIn) return problemPage('This page expired.');
     const query = new URL(request.url).searchParams;
     const link = query.get('link');
-    if (link && redirects.includes(query.get('redirect_uri') ?? '')) return addWay(request, signedIn.user, link);
+    if (link && redirects.includes(query.get('redirect_uri') ?? '')) return addWay(request, signedIn, link, query.toString());
+    return goOn(request, signedIn, query.toString());
+  }
+
+  /** Asks for the terms when they are due, then picks the brand, or asks for it when there are several. */
+  async function goOn(request: Request, signedIn: { session: SessionRow; user: UserRow }, query: string): Promise<Response> {
     const asked = await terms();
-    if (asked && signedIn.user.terms !== asked.version) return termsPage({ terms: asked, query: query.toString() });
+    if (asked && signedIn.user.terms !== asked.version) return termsPage({ terms: asked, query });
     const choices = await brands(signedIn.user.id);
-    if (choices.length > 1) return choosePage({ brands: choices, query: query.toString() });
-    return proceed(request, signedIn.session, choices[0]?.slug ?? '', query.toString());
+    if (choices.length > 1) return choosePage({ brands: choices, query });
+    return proceed(request, signedIn.session, choices[0]?.slug ?? '', query);
   }
 
   /** Keeps the version the person accepted with their account, then goes on to the brand. */
@@ -362,8 +367,10 @@ export function createIssuer(options: IssuerOptions) {
         return termsPage({ terms: asked, query, problem: form.get('terms') === 'yes' ? 'The beta terms changed while this page was open. Read them again.' : 'Tick the box to accept the beta terms.' });
       }
       await (await adapter()).update({ model: 'user', where: [{ field: 'id', value: signedIn.user.id }], update: { terms: asked.version } });
+      signedIn.user.terms = asked.version;
     }
-    return redirect(`${issuer}/choose?${query}`);
+    // Goes on here, not back through /choose: a way in just joined carries a link already used.
+    return goOn(request, signedIn, query);
   }
 
   async function choseBrand(request: Request): Promise<Response> {
@@ -401,28 +408,43 @@ export function createIssuer(options: IssuerOptions) {
   }
 
   /**
-   * Adds the way in just used to the account of the person the value names (ADR-0018): an account
-   * the way in reached that has no brands gives it up, with every way in it had, and is deleted; one
-   * that has brands keeps it. The person goes back to their account page.
+   * Joins the account a person signed in to with the account that asked to add a way in (ADR-0018):
+   * one person, one account. Whichever of the two has no brands gives up its ways in to the other and
+   * is deleted. When the account page asked, the person goes back to it; when the account that asked
+   * is the one with no brands, as when someone new to a way in already uses CMOKit another way, the
+   * sign-in goes on as the account it joined. Two accounts that both have brands are not joined.
    */
-  async function addWay(request: Request, signedIn: UserRow, link: string): Promise<Response> {
-    const headers = await signOut(request);
+  async function addWay(request: Request, signedIn: { session: SessionRow; user: UserRow }, link: string, query: string): Promise<Response> {
     const owner = await redeemLink(link);
-    if (!owner || !(await user(owner))) return problemPage('This page expired. Go back to your account page and add the way in again.', 400, headers);
-    if (signedIn.id !== owner) {
-      if ((await brands(signedIn.id)).length > 0) return problemPage('That sign-in already reaches another CMOKit account that has brands, so it was not added to yours.', 409, headers);
-      const db = await adapter();
-      const kept = (await user(owner))!;
-      // An account keeps one email address, so a second one, with nothing else to sign in with, is not added.
-      if (signedIn.emailVerified && kept.emailVerified && (await accounts(signedIn.id)).length === 0) {
-        return problemPage('Your CMOKit account already signs in with an email address, so a second one was not added. Add another way in instead.', 409, headers);
-      }
-      await db.updateMany({ model: 'account', where: [{ field: 'userId', value: signedIn.id }], update: { userId: owner } });
-      await forget(signedIn.id);
-      // An account keeps one email address: the one proved first.
-      if (signedIn.emailVerified && !kept.emailVerified) await db.update({ model: 'user', where: [{ field: 'id', value: owner }], update: { email: signedIn.email, emailVerified: true } });
+    if (!owner || !(await user(owner))) return problemPage('This page expired. Go back to your account page and add the way in again.', 400, await signOut(request));
+    const kept = (await user(owner))!;
+    if (signedIn.user.id === owner || (await brands(signedIn.user.id)).length === 0) {
+      // The account page asked: the browser forgets this sign-in before it is joined, and goes back there.
+      const headers = await signOut(request);
+      const refused = signedIn.user.id === owner ? undefined : await join(signedIn.user, kept);
+      if (refused) return problemPage(refused, 409, headers);
+      return redirect(options.appUrl ? new URL('/', options.appUrl).toString() : `${issuer}/sign-in`, headers);
     }
-    return redirect(options.appUrl ? new URL('/', options.appUrl).toString() : `${issuer}/sign-in`, headers);
+    if ((await brands(owner)).length > 0) return problemPage('That sign-in already reaches another CMOKit account that has brands, so the two were not joined.', 409, await signOut(request));
+    const refused = await join(kept, signedIn.user);
+    if (refused) return problemPage(refused, 409, await signOut(request));
+    return goOn(request, signedIn, query);
+  }
+
+  /**
+   * Moves every way in of an account with no brands to the account it joins, and deletes it. An
+   * account keeps one email address, the one proved first; an account whose only way in is a second
+   * address is not joined.
+   */
+  async function join(from: UserRow, into: UserRow): Promise<string | undefined> {
+    if (from.emailVerified && into.emailVerified && (await accounts(from.id)).length === 0) {
+      return 'That CMOKit account already signs in with an email address, so a second one was not added. Add another way in instead.';
+    }
+    const db = await adapter();
+    await db.updateMany({ model: 'account', where: [{ field: 'userId', value: from.id }], update: { userId: into.id } });
+    await forget(from.id);
+    if (from.emailVerified && !into.emailVerified) await db.update({ model: 'user', where: [{ field: 'id', value: into.id }], update: { email: from.email, emailVerified: true } });
+    return undefined;
   }
 
   // ---- Routes ----

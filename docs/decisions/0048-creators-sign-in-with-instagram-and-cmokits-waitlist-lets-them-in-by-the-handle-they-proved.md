@@ -78,7 +78,8 @@ what Meta grants is the configuration's to say, and CMOKit uses it for that one 
 * Bad, because creators sign in only as testers until Meta's App Review and Business Verification
   pass.
 * Neutral, because a person who signs in with Instagram and with GitHub reaches one account once they
-  add one as a way in from the account page, as ADR-0018 has it for any two ways in.
+  add one as a way in from the account page, or join a new Instagram sign-in to the account they
+  already use from that sign-in's own page, as ADR-0018 has it for any two ways in.
 
 ### Confirmation
 

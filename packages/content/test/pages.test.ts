@@ -60,4 +60,9 @@ test('a person signed in with Instagram who is not activated is shown their hand
   assert.match(page, /Signed in<!-- --> as <strong[^>]*>@cy\.makes<\/strong>/);
   assert.match(page, /comment your waitlist code on one of CMOKit&#x27;s Reels from @<!-- -->cy\.makes/);
   assert.doesNotMatch(renderPortal({ email: 'ada@example.com', join: null }, 'home'), /Reels/);
+  assert.doesNotMatch(page, /I already use CMOKit/, 'no join without a way to add one');
+  assert.match(page, /sign out and sign in with that one/);
+  const joinable = renderPortal({ email: null, handle: 'cy.makes', join: null, addWay: true }, 'home');
+  assert.match(joinable, /action="\/ways"/);
+  assert.match(joinable, /I already use CMOKit/);
 });

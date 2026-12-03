@@ -43,7 +43,7 @@ export function signInPage(options: {
   ways: { name: string; label: string }[];
   email: boolean;
   problem?: string;
-  /** Set when a person signed in to the account page is adding a way in to their account (ADR-0018). */
+  /** Set when a signed-in person is adding a way in, or joining this account to the one they already use (ADR-0018). */
   link?: boolean;
   headers?: Headers;
 }): Response {
@@ -52,7 +52,7 @@ export function signInPage(options: {
     ? `<strong>${escape(client.clientName)}</strong>, from ${escape(client.clientDomain)},`
     : `<strong>${escape(client.clientName)}</strong> (this app named itself, so its name isn't verified)`;
   const intro = options.link
-    ? '<p>Choose the way in to add to the CMOKit account you are signed in to. After this, it signs you in to that same account.</p>'
+    ? '<p>Choose another way you sign in to CMOKit. After this, both sign you in to one CMOKit account: the one with your brands.</p>'
     : options.own
     ? '<p>Sign in to see your CMOKit account.</p>'
     : `<p>Sign in to connect ${who} to your CMOKit account. Access goes to <strong>${escape(client.redirectHost)}</strong>.</p>`;
