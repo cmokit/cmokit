@@ -52,7 +52,9 @@ and works with any app.
 
 > An approved piece is handed off as one card: hook, timed beats, on-screen text, caption with its call
 > to action, shot list, its visuals, its tracked link and where to put it (ADR-0031), and the light
-> check's reminders (ADR-0033). The brief names the media for each beat and one music track; the person films,
+> check's reminders (ADR-0033). The brief names the media for each beat and one music track, and every option considered for each
+> beat, slide, frame or image is kept on the piece in CMOKit: which the person saw, the one picked and those
+> dropped, each with why, never in a file of the skill's own. The person films,
 > edits and posts in their own apps, adding that track and choosing labels and disclosures there. When they say it is posted, with its link or time, the skill records
 > the post on the piece. A person whose Claude already has a scheduling or editing connector of their
 > own may ask Claude to pass the card to it; CMOKit is not part of that. CMOKit never posts, schedules

@@ -153,6 +153,33 @@ test('a trial reel is marked as one, and sends per reach comes from the shares a
   assert.equal(row.reported.non_follower_reach, 1700);
 });
 
+test('a piece planned before its experiment links to it later, until the experiment is analyzed', async () => {
+  const { customer } = await withGoal();
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel' });
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel' });
+  await customer.experimentSave('ada', { step: 'proposed', offer: 'table', hypothesis: 'h', why: 'w' });
+  await assert.rejects(customer.pieceSave('ada', { id: 'p1', signal: 'linked', experiment: 'EXP-009' }), /no experiment EXP-009/);
+  const linked = await customer.pieceSave('ada', { id: 'p1', signal: 'linked', experiment: 'EXP-001' });
+  assert.equal(linked.experiment, 'EXP-001');
+  assert.deepEqual((await customer.experimentsList()).experiments[0].pieces, ['p1']);
+  assert.deepEqual((await customer.piecesList({ experiment: 'EXP-001' })).map((p) => p.id), ['p1']);
+
+  await customer.experimentSave('ada', { id: 'EXP-001', step: 'designed', design: DESIGN });
+  await customer.experimentSave('ada', { id: 'EXP-001', step: 'started' });
+  await customer.pieceSave('ada', { id: 'p2', signal: 'drafted', brief: 'b' });
+  await customer.pieceSave('ada', { id: 'p2', signal: 'approved' });
+  await customer.pieceSave('ada', { id: 'p2', signal: 'posted' });
+  await customer.pieceSave('ada', { id: 'p2', signal: 'linked', experiment: 'EXP-001' });
+  assert.deepEqual((await customer.experimentsList()).experiments[0].pieces, ['p1', 'p2'], 'a running experiment still takes a piece posted before it was linked');
+
+  await customer.experimentSave('ada', { id: 'EXP-001', step: 'analyzed', against_prediction: '2 joins against 0', label: 'too_early' });
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel' });
+  await assert.rejects(customer.pieceSave('ada', { id: 'p3', signal: 'linked', experiment: 'EXP-001' }), /analyzed or closed/);
+  await customer.experimentSave('ada', { step: 'proposed', offer: 'table', hypothesis: 'h2', why: 'w2' });
+  await assert.rejects(customer.pieceSave('ada', { id: 'p1', signal: 'linked', experiment: 'EXP-002' }), /stays there/);
+  assert.equal((await customer.signals('p1')).at(-1)?.kind, 'linked', 'the link is kept as a signal');
+});
+
 test('experiments are exported and erased with the rest', async () => {
   const { customer, sql } = await withGoal();
   await customer.experimentSave('ada', { step: 'proposed', hypothesis: 'Tension hook', why: 'w' });
