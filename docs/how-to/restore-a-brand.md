@@ -22,7 +22,8 @@ when, and the run keeps its result.
 A restore touches only the brand named. After it, every account deleted since the moment restored
 to is deleted again, so no deleted person comes back; the result says how many (`deletionsRedone`).
 A person who was removed from the brand, or invited to it, after that moment is back as they were then.
-A moment is found to within a few seconds, so restore to a time a little before the mistake. A brand
+Cloudflare finds a moment only approximately, and can land earlier than asked, so restore to a time
+before the mistake, check the brand, and undo if it went back too far. A brand
 made minutes ago has no history to restore to yet.
 
 `rebuild` reads `<night>/brands/<slug>.json` from the bucket `cmokit-backups`. Each night's
