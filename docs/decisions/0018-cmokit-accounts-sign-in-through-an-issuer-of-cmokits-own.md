@@ -98,11 +98,13 @@ no password, and leaves accounts, ways in, codes, sessions and the protocol to a
 > the account that already proved that address, and adds the provider to it; Facebook's and
 > Instagram's addresses are never taken as verified, so they join no account by themselves. Otherwise
 > a signed-in person adds another way in themselves, on the account page, and from then on it signs
-> them in to that same account. A person whose new sign-in made an account nobody activated joins it,
-> from that account's page, to the account they already use, by signing in with one of its ways in.
+> them in to that same account. A sign-in that just made an account asks the person, before anything
+> else, whether they are new to CMOKit; one who already uses it signs in the way they did before, and
+> the new account joins that one. A person whose new sign-in made an account nobody activated can also
+> join it, from that account's page, to the account they already use, by signing in with one of its ways in.
 > Either way, of the two accounts, the one with no brands gives up its ways in to the other, with its
-> address when the other has none, and is deleted; a person who joined from the new account's page
-> goes on signed in to the account they already use. Two accounts that both have brands, or a second
+> address when the other has none, and is deleted; a person who joined at sign-in or from the new
+> account's page goes on signed in to the account they already use. Two accounts that both have brands, or a second
 > address, are not joined. A proven email address lets them back in
 > when a provider fails them. The first sign-in creates the account, which becomes
 > a user of a customer at that customer's first checkout (ADR-0017), by invitation, or, for a person

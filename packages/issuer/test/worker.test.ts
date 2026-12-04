@@ -62,8 +62,12 @@ function namespace(Class: new (ctx: any, env: unknown) => { fetch(r: Request): P
 const call = async (ns: ReturnType<typeof namespace>, name: string, method: string, ...args: unknown[]) =>
   ((await (await ns.get(name).fetch(`https://object/${method}`, { method: 'POST', body: JSON.stringify(args) })).json()) as { result: unknown }).result;
 
-/** A browser: keeps the issuer's cookies, posts forms from the issuer's pages, and follows redirects within the issuer. */
-function browser(worker: { fetch(r: Request): Promise<Response> }, agent?: string) {
+/**
+ * A browser: keeps the issuer's cookies, posts forms from the issuer's pages, and follows redirects
+ * within the issuer. Asked whether they are new to CMOKit after a sign-in makes an account, it says yes,
+ * unless told to stop there so a test can answer.
+ */
+function browser(worker: { fetch(r: Request): Promise<Response> }, agent?: string, newcomer: 'yes' | 'ask' = 'yes') {
   const jar = new Map<string, string>();
   return async (path: string, init: { form?: Record<string, string>; origin?: string } = {}) => {
     let url = new URL(path, ISSUER).toString();
@@ -84,6 +88,11 @@ function browser(worker: { fetch(r: Request): Promise<Response> }, agent?: strin
         else jar.set(name, value);
       }
       const location = response.headers.get('location');
+      if (newcomer === 'yes' && response.status === 200 && /action="\/new"/.test(await response.clone().text())) {
+        url = `${ISSUER}/new`;
+        form = { oauth_query: hidden(await response.text(), 'oauth_query'), answer: 'new' };
+        continue;
+      }
       if (response.status !== 302 || !location || !new URL(location, ISSUER).toString().startsWith(`${ISSUER}/`)) return response;
       url = new URL(location, ISSUER).toString();
       form = undefined;
@@ -620,6 +629,7 @@ test('Instagram leads the sign-in screen, goes through the Unified Login configu
   const first = await instagramSignIn(worker, { id: '17841400000000001', username: 'Ada.Makes' });
   assert.ok(first.html.indexOf('value="instagram" class="primary"') < first.html.indexOf('value="github"'), 'Instagram is the first, primary button');
   assert.match(first.html, /<button name="way" value="github">Continue with GitHub<\/button>/);
+  assert.match(first.html, /Instagram signs in through Meta, which asks you to pick a business portfolio/);
   assert.equal(first.location.origin + first.location.pathname, 'https://www.facebook.com/dialog/oauth');
   assert.equal(first.location.searchParams.get('config_id'), 'ig-config');
   assert.equal(first.location.searchParams.get('client_id'), 'ig-app');
@@ -784,6 +794,79 @@ test('an account asked for the terms while joining accepts them and goes on, wit
     const token = await tokenFor(worker, accepted.headers.get('location')!, joining.clientId, joining.verifier, `${APP}/callback`);
     assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, { person: ada, customer: 'acme', terms: '2026-11-11' });
     assert.deepEqual(await worker.waysIn(ada), ['email:ada@example.com', 'instagram:meta-ada']);
+  } finally {
+    net.restore();
+  }
+});
+
+test('a sign-in that makes an account asks whether its person is new; one who already uses CMOKit signs in that way, and the new account joins theirs', async () => {
+  const { worker, personBy, db } = setup({ ...META_APP, ...TERMS });
+  const net = outside(TERMS_PAGE);
+  try {
+    // Ada uses CMOKit by email, with a brand, and accepted the terms.
+    const first = await emailSignIn(worker, 'ada@example.com', net.mail);
+    const asked = await first.done.text();
+    await first.go('/terms', { form: { oauth_query: hidden(asked, 'oauth_query'), version: hidden(asked, 'version'), terms: 'yes' } });
+    const ada = personBy('ada@example.com')!;
+    await worker.addCustomer(ada, 'acme');
+
+    // Her first Instagram sign-in, from Claude, makes an account and asks before anything else.
+    const fresh = await instagramSignIn(worker, { id: '17841400000000001', username: 'ada.makes' }, 'meta-ada', browser(worker, undefined, 'ask'));
+    const question = await fresh.back.text();
+    assert.equal(fresh.back.status, 200);
+    assert.match(question, /Are you new to CMOKit\?/);
+    assert.doesNotMatch(question, /name="terms"/, 'the terms wait for the answer');
+
+    // She already uses CMOKit: she signs in the way she did before, and the new account joins hers.
+    const before = await (await fresh.go('/new', { form: { oauth_query: hidden(question, 'oauth_query'), answer: 'existing' } })).text();
+    assert.match(before, /Sign in the way you did before/);
+    const codePage = await (await fresh.go('/sign-in', { form: { oauth_query: hidden(before, 'oauth_query'), way: 'email', address: 'ada@example.com' } })).text();
+    const done = await fresh.go('/code', { form: { oauth_query: hidden(codePage, 'oauth_query'), address: 'ada@example.com', code: net.mail.at(-1).subject.slice(0, 6) } });
+    assert.equal(done.status, 302, await done.clone().text());
+    const token = await tokenFor(worker, done.headers.get('location')!, fresh.clientId, fresh.verifier);
+    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, { person: ada, customer: 'acme', terms: '2026-11-11' });
+    assert.deepEqual(await worker.waysIn(ada), ['email:ada@example.com', 'instagram:meta-ada']);
+    assert.deepEqual(await worker.instagram(ada), { id: '17841400000000001', handle: 'ada.makes' });
+    assert.equal((db.prepare('SELECT count(*) AS n FROM "user"').get() as { n: number }).n, 1, 'the new account is gone');
+
+    // Instagram now reaches her account and its brand, and asks nothing.
+    const again = await instagramSignIn(worker, { id: '17841400000000001', username: 'ada.makes' }, 'meta-ada', browser(worker, undefined, 'ask'));
+    assert.equal(again.back.status, 302, await again.back.clone().text());
+    assert.deepEqual((await worker.validateToken(AUDIENCE, await tokenFor(worker, again.back.headers.get('location')!, again.clientId, again.verifier)))!.props, { person: ada, customer: 'acme', terms: '2026-11-11' });
+  } finally {
+    net.restore();
+  }
+});
+
+test('a person new to CMOKit says so and goes on to the terms, and choosing the same new sign-in again asks for the earlier way', async () => {
+  const { worker } = setup({ ...META_APP, ...TERMS });
+  const net = outside({ ...TERMS_PAGE, ...meta({ id: '17841400000000002', username: 'bea.bakes' }, 'meta-bea') });
+  try {
+    const opened = await open(worker, browser(worker, undefined, 'ask'));
+    const choose = async (go: Go, page: string) => {
+      const away = await go('/sign-in', { form: { oauth_query: hidden(page, 'oauth_query'), way: 'instagram' } });
+      return go(`/callback?${new URLSearchParams({ state: new URL(away.headers.get('location')!).searchParams.get('state')!, code: 'ig-code' })}`);
+    };
+    const question = await (await choose(opened.go, opened.html)).text();
+    assert.match(question, /Are you new to CMOKit\?/);
+
+    // Saying she already uses CMOKit, then choosing the same new sign-in, asks again for the earlier way.
+    const before = await (await opened.go('/new', { form: { oauth_query: hidden(question, 'oauth_query'), answer: 'existing' } })).text();
+    const same = await choose(opened.go, before);
+    assert.equal(same.status, 400);
+    const sameHtml = await same.text();
+    assert.match(sameHtml, /That&#39;s the sign-in you just used/);
+
+    // Cancel goes back to Claude and forgets the join.
+    const cancelled = await opened.go('/sign-in', { form: { oauth_query: hidden(sameHtml, 'oauth_query'), way: 'cancel' } });
+    assert.equal(new URL(cancelled.headers.get('location')!).searchParams.get('error'), 'access_denied');
+    assert.ok(cancelled.headers.getSetCookie().some((c) => c.startsWith('__Host-cmokit-join=;') && /Max-Age=0/.test(c)));
+
+    // A person new to CMOKit says so and is asked for the terms.
+    const next = await open(worker, browser(worker, undefined, 'ask'));
+    const asked = await choose(next.go, next.html);
+    const terms = await (await next.go('/new', { form: { oauth_query: hidden(await asked.text(), 'oauth_query'), answer: 'new' } })).text();
+    assert.match(terms, /name="terms" value="yes" required/);
   } finally {
     net.restore();
   }

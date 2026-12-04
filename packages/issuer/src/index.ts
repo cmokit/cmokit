@@ -12,14 +12,16 @@
 // and Response alone (ADR-0003).
 //
 // A sign-in goes: Better Auth's authorize sends the browser to /sign-in with the request signed; the
-// person picks a way in; Better Auth signs them in and sends them to /choose, which asks for the beta
-// terms when their account has not accepted the current version, then has them pick the brand this
-// connection serves when they have more than one; /consent finishes
+// person picks a way in; Better Auth signs them in and sends them to /choose. When that sign-in just
+// made the account, /choose first asks whether the person is new to CMOKit; one who already uses it
+// signs in the way they did before, and the new account joins theirs (HST-02). /choose then asks for
+// the beta terms when the account has not accepted the current version, and has them pick the brand
+// this connection serves when they have more than one; /consent finishes
 // the authorization and ends the sign-in's session, so the next connection starts at /sign-in again.
 
 import { oauthProviderAuthServerMetadata } from '@better-auth/oauth-provider';
 import { createAuth, sha256, type Adapter, type AuthOptions } from './auth.ts';
-import { choosePage, codePage, problemPage, signInPage, termsPage, type ClientFacts } from './pages.ts';
+import { choosePage, codePage, newPage, problemPage, signInPage, termsPage, type ClientFacts } from './pages.ts';
 import { NO_EMAIL, WAYS, type InstagramAccount, type Way } from './providers.ts';
 import { SCHEMA } from './schema.ts';
 
@@ -96,6 +98,10 @@ const ADDRESS = /^[^\s@<>()",;:\\[\]]+@[^\s@<>()",;:\\[\]]+\.[^\s@<>()",;:\\[\]]
 
 /** The issuer's own cookie: the way in under way, for the one callback. */
 const WAY_COOKIE = '__Host-cmokit-way';
+/** Holds, through a second sign-in, the link of a new account its person said joins the one they already use. */
+const JOIN_COOKIE = '__Host-cmokit-join';
+/** How close a session's start is to its account's for the account to count as made by that sign-in. */
+const NEW_ACCOUNT = 60_000;
 
 function cookie(name: string, value: string, seconds: number): string {
   return `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${seconds}`;
@@ -136,8 +142,8 @@ function ensureSchema(database: unknown): Promise<void> {
   return ready;
 }
 
-interface UserRow { id: string; email: string; emailVerified: boolean; name: string; terms?: string | null }
-interface SessionRow { token: string; userId: string; brand?: string | null }
+interface UserRow { id: string; email: string; emailVerified: boolean; name: string; terms?: string | null; createdAt: Date | string }
+interface SessionRow { token: string; userId: string; brand?: string | null; createdAt: Date | string }
 interface AccountRow { id: string; providerId: string; accountId: string; userId: string; createdAt: Date | string }
 
 /** How a way in is named to the content server, as the identities it was named by before (ADR-0018). */
@@ -198,6 +204,17 @@ export function createIssuer(options: IssuerOptions) {
     return row.expiresAt > now() ? row.person : undefined;
   }
 
+  /**
+   * A one-time value that names a person for LINK_LIFETIME, sent through a sign-in so the way in
+   * chosen there joins their account (ADR-0018). The issuer keeps only its hash, with the person.
+   */
+  async function makeLink(person: string): Promise<string> {
+    const bytes = crypto.getRandomValues(new Uint8Array(24));
+    const value = `${now() + LINK_LIFETIME}.${btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+    await (await adapter()).create({ model: 'wayLink', data: { hash: await sha256(value), person, expiresAt: now() + LINK_LIFETIME } });
+    return value;
+  }
+
   /** Forgets everything the issuer holds about a person, and every token issued to them (ADR-0053). */
   async function forget(person: string): Promise<void> {
     const db = await adapter();
@@ -229,7 +246,7 @@ export function createIssuer(options: IssuerOptions) {
   }
 
   /** The sign-in screen; `from` is the browser's own request, which says whether Google can work there. */
-  async function signIn(from: Request, query: URLSearchParams, problem?: string, headers?: Headers): Promise<Response> {
+  async function signIn(from: Request, query: URLSearchParams, problem?: string, headers?: Headers, joining = false): Promise<Response> {
     const client = await clientFacts(query);
     if (!client) return problemPage('This page expired.', 400, headers);
     const own = redirects.includes(query.get('redirect_uri') ?? '');
@@ -238,6 +255,7 @@ export function createIssuer(options: IssuerOptions) {
       ways: ways.filter((w) => !(w.name === 'google' && inAppBrowser(from))),
       email: Boolean(options.mail), problem,
       ...(own && query.get('link') ? { link: true } : {}),
+      ...(joining ? { joining: true } : {}),
       headers,
     });
   }
@@ -254,7 +272,7 @@ export function createIssuer(options: IssuerOptions) {
       const back = new URL(to);
       back.searchParams.set('error', 'access_denied');
       if (query.get('state')) back.searchParams.set('state', query.get('state')!);
-      return redirect(back.toString());
+      return redirect(back.toString(), new Headers({ 'set-cookie': cookie(JOIN_COOKIE, '', 0) }));
     }
 
     const headers = new Headers();
@@ -342,7 +360,55 @@ export function createIssuer(options: IssuerOptions) {
     const query = new URL(request.url).searchParams;
     const link = query.get('link');
     if (link && redirects.includes(query.get('redirect_uri') ?? '')) return addWay(request, signedIn, link, query.toString());
+    const joining = readCookie(request, JOIN_COOKIE);
+    if (joining) return joinNew(request, signedIn, joining, query);
+    if (await isNew(signedIn)) return newPage({ query: query.toString() });
     return goOn(request, signedIn, query.toString());
+  }
+
+  /**
+   * Whether this sign-in just made the account, which has nothing in it yet: the person may already
+   * use CMOKit another way, which only they can say (HST-02).
+   */
+  async function isNew(signedIn: { session: SessionRow; user: UserRow }): Promise<boolean> {
+    const made = new Date(signedIn.user.createdAt).getTime();
+    if (Math.abs(new Date(signedIn.session.createdAt).getTime() - made) > NEW_ACCOUNT) return false;
+    return !signedIn.user.terms && (await brands(signedIn.user.id)).length === 0;
+  }
+
+  /**
+   * The answer to whether a new account's person is new to CMOKit. New goes on; already using it
+   * sends them to sign in the way they did before, and that sign-in's account takes this one's ways in.
+   */
+  async function answerNew(request: Request): Promise<Response> {
+    const signedIn = await session(request);
+    if (!signedIn) return problemPage('This page expired.');
+    const form = await request.formData();
+    const query = String(form.get('oauth_query') ?? '');
+    if (form.get('answer') !== 'existing' || !(await isNew(signedIn))) return goOn(request, signedIn, query);
+    const headers = await signOut(request);
+    headers.append('set-cookie', cookie(JOIN_COOKIE, await makeLink(signedIn.user.id), LINK_LIFETIME / 1000));
+    return signIn(request, new URLSearchParams(query), undefined, headers, true);
+  }
+
+  /** Joins the new account a link names to the account the person just signed in to, then goes on as it. */
+  async function joinNew(request: Request, signedIn: { session: SessionRow; user: UserRow }, link: string, query: URLSearchParams): Promise<Response> {
+    const owner = await redeemLink(link);
+    const headers = new Headers({ 'set-cookie': cookie(JOIN_COOKIE, '', 0) });
+    const made = owner ? await user(owner) : null;
+    if (!made) return problemPage('This page expired. Sign in again.', 400, await signOut(request, headers));
+    if (made.id === signedIn.user.id) {
+      // The same new sign-in again: ask once more for the way they used before.
+      const again = await signOut(request, headers);
+      again.append('set-cookie', cookie(JOIN_COOKIE, await makeLink(made.id), LINK_LIFETIME / 1000));
+      return signIn(request, query, "That's the sign-in you just used. Choose the way you signed in to CMOKit before.", again, true);
+    }
+    if ((await brands(made.id)).length > 0) return problemPage('That sign-in already reaches another CMOKit account that has brands, so the two were not joined.', 409, await signOut(request, headers));
+    const refused = await join(made, signedIn.user);
+    if (refused) return problemPage(refused, 409, await signOut(request, headers));
+    const response = await goOn(request, signedIn, query.toString());
+    for (const value of headers.getSetCookie()) response.headers.append('set-cookie', value);
+    return response;
   }
 
   /** Asks for the terms when they are due, then picks the brand, or asks for it when there are several. */
@@ -460,6 +526,7 @@ export function createIssuer(options: IssuerOptions) {
     'GET /choose': chooseBrand,
     'POST /choose': choseBrand,
     'POST /terms': acceptTerms,
+    'POST /new': answerNew,
     'GET /consent': consent,
     'GET /oauth2/authorize': async (request) => {
       const url = new URL(request.url);
@@ -571,12 +638,7 @@ export function createIssuer(options: IssuerOptions) {
      * they choose is added to their own account (ADR-0018). It names when it expires, and the issuer
      * keeps only its hash, with the person.
      */
-    async startLink(person: string): Promise<string> {
-      const bytes = crypto.getRandomValues(new Uint8Array(24));
-      const value = `${now() + LINK_LIFETIME}.${btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
-      await (await adapter()).create({ model: 'wayLink', data: { hash: await sha256(value), person, expiresAt: now() + LINK_LIFETIME } });
-      return value;
-    },
+    startLink: makeLink,
 
     /** Forgets a person's sign-in records and every token issued to them (ADR-0053). Safe to repeat. */
     deletePerson: forget,
