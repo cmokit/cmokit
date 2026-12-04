@@ -35,8 +35,18 @@ test('pieces kept before beats were recorded gain an empty list of beats, and an
   sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p2', JSON.stringify({ ...old, id: 'p2', experiment: 'EXP-001' }));
   new Customer(sql, deps());
   const records = sql.all('SELECT record FROM pieces ORDER BY id').map((r) => JSON.parse(r.record as string));
-  assert.deepEqual(records[0], { ...old, experiment: null, beats: [] });
+  assert.deepEqual(records[0], { ...old, experiment: null, beats: [], handoff: null, made: {} });
   assert.equal(records[1].experiment, 'EXP-001', 'an experiment already recorded is kept');
+});
+
+test('pieces kept before the make card gain no hand-off values, no steps made, and no on-screen text on their beats', () => {
+  const sql = sqlite();
+  migrate(sql, MIGRATIONS.slice(0, 4));
+  const old = { id: 'p1', status: 'approved', experiment: null, beats: [{ beat: 1, need: 'a room', options: [] }] };
+  sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p1', JSON.stringify(old));
+  new Customer(sql, deps());
+  const [record] = sql.all('SELECT record FROM pieces').map((r) => JSON.parse(r.record as string));
+  assert.deepEqual(record, { ...old, beats: [{ beat: 1, need: 'a room', options: [], text: null }], handoff: null, made: {} });
 });
 
 test('a migration that fails is rolled back and the store stays at the last version that finished', () => {

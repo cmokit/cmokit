@@ -8,10 +8,11 @@ import {
   BOOST_GOALS, MEDIA_SOURCES, MEDIA_STATES, PAID_PLATFORMS, SIGNALS, SPECIAL_AD_CATEGORIES, VEHICLES, type BoostChangeInput, type BoostInput, type Customer, type ExperimentInput,
 } from './customer.ts';
 import { PLATFORMS } from './links.ts';
+import { MAKE_STEPS } from './make.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
-  [K in 'status' | 'disconnect' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'audioSearch' | 'brandRead' | 'brandHistory' | 'brandChange' | 'offersList' | 'pieceSave' | 'piecesList' | 'experimentSave' | 'experimentsList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
+  [K in 'status' | 'disconnect' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'audioSearch' | 'brandRead' | 'brandHistory' | 'brandChange' | 'offersList' | 'pieceSave' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'experimentSave' | 'experimentsList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
 export interface Context {
@@ -37,7 +38,7 @@ export interface Tool {
   inputSchema: Record<string, unknown>;
   annotations: { title: string; readOnlyHint: boolean; destructiveHint: boolean; idempotentHint?: boolean; openWorldHint: boolean };
   /** The card Claude shows with the tool's result, when the server has it built (ADR-0049). */
-  card?: 'waitlist' | 'setup' | 'boost';
+  card?: 'waitlist' | 'setup' | 'boost' | 'make';
   /** Called only by its card, never by the model, so listed only where cards are (ADR-0049). */
   cardOnly?: true;
   call(args: Record<string, any>, context: Context): Promise<unknown>;
@@ -278,7 +279,8 @@ export const TOOLS: Tool[] = [
       + 'Save the media considered for each beat, slide, frame or image with signal media as it comes up: '
       + 'what the person has seen, the one picked and those dropped, each with why. This is the only place '
       + 'media options and picks are kept; never keep them in a file. Link a piece planned before its '
-      + 'experiment existed with signal linked.',
+      + 'experiment existed with signal linked. Save the hand-off values with the brief on drafted, edited and approved: '
+      + 'every value the person pastes while making and posting it, which the make card shows them step by step.',
     inputSchema: object({
       id: string('The piece, for every signal but planned.'),
       signal: choice(SIGNALS, 'What happened.'),
@@ -291,6 +293,25 @@ export const TOOLS: Tool[] = [
       platforms: { type: 'array', items: { type: 'string', enum: [...PLATFORMS] }, description: 'planned: where it will be posted; instagram when absent.' },
       experiment: string('planned or linked: the experiment it is for, such as EXP-001. linked works until the experiment is analyzed.'),
       brief: string('drafted, edited or approved: the whole brief, in Markdown.'),
+      handoff: object({
+        hooks: { type: 'array', description: 'The hook of each version to make, the chosen one first; one unless the experiment tests the hook.', items: object({
+          text: string('Its on-screen text.'), line: string('Its spoken line, if any.'),
+        }, ['text']) },
+        screens: { type: 'array', description: 'Each beat\'s (or slide\'s or frame\'s) on-screen text, by its number.', items: object({
+          beat: { type: 'integer', minimum: 1 }, text: string('Its on-screen text.'),
+        }, ['beat', 'text']) },
+        script: string('The voiceover, as it is read.'),
+        cover: string('The cover\'s text.'),
+        caption: string('The whole caption, with its call to action.'),
+        alt_text: { type: 'array', items: { type: 'string', maxLength: 100 }, description: 'Alt text for each photo or slide, in order, under 100 characters each.' },
+        story: string('The text on the same-day Story\'s link sticker.'),
+        comment_word: string('The word people comment to get a message, if the person uses one.'),
+        music: object({
+          search: string('The search words for Instagram\'s audio.'),
+          title: string('The track\'s title, once one is picked.'),
+          artist: string('The track\'s artist, once one is picked.'),
+        }, ['search']),
+      }),
       beats: {
         type: 'array',
         description: 'media: the beats (or slides, frames or images) to save, each replacing that beat with all its options; beats not named are kept.',
@@ -321,6 +342,39 @@ export const TOOLS: Tool[] = [
     }, ['signal']),
     annotations: { title: 'Save a piece', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     call: (args, { customer, person }) => customer.pieceSave(person, args as Parameters<Customer['pieceSave']>[1]),
+  },
+  {
+    name: 'piece_make',
+    title: 'Make and post a piece',
+    description: 'The steps to make and post one approved piece, worked out from what was saved on it: find the track, film what is '
+      + 'still to film, put it together, record the voiceover, add the track, make each hook\'s version, post it and share it to the '
+      + 'Story, each with the values to paste and whether the person has marked it done. Call it once the person approves the piece, '
+      + 'and whenever they come back to make it. Where Claude shows cards, the person sees the make card, one step at a time, '
+      + 'and taps Done on each there; Done on the post step records the piece as posted. Otherwise give the steps one message at a time.',
+    inputSchema: object({ id: string('The piece.') }, ['id']),
+    annotations: readOnly('Make and post a piece'),
+    card: 'make',
+    call: (args, { customer }) => {
+      if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the piece\'s id.');
+      return customer.pieceMake(args.id);
+    },
+  },
+  {
+    name: 'piece_step',
+    title: 'Mark a step done',
+    description: 'Marks one step of making and posting a piece done, by the piece\'s id and the step, and answers the steps as they '
+      + 'now stand. Only the make card calls it, when the person taps Done there; Done on the post step records the piece as posted.',
+    inputSchema: object({
+      id: string('The piece.'),
+      step: choice(MAKE_STEPS, 'The step, as piece_make gives it.'),
+    }, ['id', 'step']),
+    annotations: { title: 'Mark a step done', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    card: 'make',
+    cardOnly: true,
+    call: (args, { customer, person }) => {
+      if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the piece\'s id.');
+      return customer.pieceStep(person, args.id, String(args.step ?? ''));
+    },
   },
   {
     name: 'pieces_list',
