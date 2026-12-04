@@ -121,6 +121,9 @@ export async function latestCopy(bucket: RestoreBucket, slug: string): Promise<s
   return days.sort().at(-1);
 }
 
+/** How far the drill's moment sits from the writes before and after it. */
+const GAP_MS = 10_000;
+
 /** What a drill reports. */
 export interface DrillResult {
   at: string;
@@ -150,9 +153,10 @@ export async function drill(deps: DrillDeps): Promise<DrillResult> {
   try {
     await deps.erase(deps.drill);
     await deps.addUser(deps.drill, 'drill-first');
-    await deps.wait(1000);
+    // A moment is found only approximately: a second either side landed before the first write.
+    await deps.wait(GAP_MS);
     const moment = deps.now();
-    await deps.wait(1000);
+    await deps.wait(GAP_MS);
     await deps.addUser(deps.drill, 'drill-second');
     const { undo } = await restoreToTime(deps, deps.drill, moment);
     const restored = await deps.users(deps.drill);
