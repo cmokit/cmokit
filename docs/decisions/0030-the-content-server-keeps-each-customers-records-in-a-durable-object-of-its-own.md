@@ -100,13 +100,16 @@ already relies on, and keeps the least.
 >
 > **Restores.** The restore workflow, run by a maintainer from the Actions tab, calls the content
 > server's `/operator/` path with the deploy's Cloudflare token, which the server checks can manage
-> the account's Workers before doing anything. It restores one customer to a moment with its
+> the account's Workers before doing anything. It restores one customer to a restore point with its
 > object's point-in-time recovery and returns the bookmark that undoes it, or rebuilds one customer
 > from a night's copy: every table dropped, made again at the copy's schema version, filled, then
-> migrated to the latest. Each restore then deletes again every account deleted since the restored
-> moment, from the deletion records ADR-0053 writes to the same bucket. A drill, quarterly and on
-> demand, restores a store of its own to a moment, undoes it and rebuilds the latest copy of CMOKit's
+> migrated to the latest. Each restore then deletes again every account deleted since the restore
+> point, from the deletion records ADR-0053 writes to the same bucket. A drill, quarterly and on
+> demand, restores a store of its own to a point, undoes it and rebuilds the latest copy of CMOKit's
 > own brand into it, checks each step, then empties it; its result is kept with the workflow run.
+> A restore point is the object's exact bookmark, recorded in the locked bucket at
+> `points/<slug>/<at>.json` each night before the copy and before each deploy. Restores go to
+> recorded points, not to a time, because the store's lookup of a time can land minutes before it.
 > How to run each is in `docs/how-to/restore-a-brand.md`.
 >
 > Export writes the customer's object as Markdown and JSON. Closing an account deletes the customer's
@@ -136,7 +139,7 @@ code are refused. Tests assert that a customer's backup holds every table with c
 sealed, that the nightly run copies the issuer and every customer it lists, and that one customer
 failing leaves the others copied and the run failed. Tests assert that a rebuild holds exactly what
 was copied at the latest version, from a copy at an older version too, that a copy newer than the code
-is refused, that a restore deletes again only the accounts deleted after the restored moment, that the
+is refused, that a restore deletes again only the accounts deleted after the restore point, that the
 drill checks each way back and empties its store, and that the restore path answers nothing to a
 token that cannot manage the account. The boundary check fails the build if any package depends
 on a database client.

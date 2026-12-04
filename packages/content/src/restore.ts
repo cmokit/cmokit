@@ -1,10 +1,14 @@
-// The operator's restore path (NFR-07, ADR-0030): one brand back to a minute in the last 30 days with
-// its store's point-in-time recovery, or rebuilt from a nightly copy in the locked bucket, and a drill
-// that proves both work. It runs from the restore workflow, never from a page.
+// The operator's restore path (NFR-07, ADR-0030): one brand back to a restore point in the last 30 days
+// with its store's point-in-time recovery, or rebuilt from a nightly copy in the locked bucket, and a
+// drill that proves both work. It runs from the restore workflow, never from a page.
+//
+// A restore point is the store's exact bookmark, recorded in the locked bucket each night and before
+// each deploy, at `points/<slug>/<at>.json`. Restores go to recorded points, not to a time, because
+// the store's lookup of a time can land minutes before it.
 //
 // A restore must not bring back a person who deleted their account (ADR-0053). Deleting an account
 // writes a deletion record to the same locked bucket, kept as long as the copies it overrides, and
-// every restore does again what each record since the restored moment did. A record holds the
+// every restore does again what each record since the restored point did. A record holds the
 // person's id, their brands, and hashes of the address and Instagram account they were forgotten by.
 
 import { forgottenHash, type StoreBackup } from './customer.ts';
@@ -27,12 +31,22 @@ export interface Deletion {
   forgotten: string[];
 }
 
+/** A brand's exact place in its store's history, recorded so a restore can go back to it. */
+export interface RestorePoint {
+  brand: string;
+  /** When it was recorded, as an ISO time; it names the point. */
+  at: string;
+  /** What it was recorded for: the nightly backup, a deploy, the drill. */
+  reason: string;
+  bookmark: string;
+}
+
 /** What the restore path does to one brand's store. */
 export interface BrandStore {
-  /** Sets the store to come back at a moment, as milliseconds or a bookmark, when it next starts; returns the bookmark that undoes it. */
-  pointInTime(to: number | string): Promise<string>;
-  /** The bookmark for a moment, as milliseconds, or for now. Bookmarks sort in the order of the history. */
-  bookmark(at?: number): Promise<string>;
+  /** Sets the store to come back at a bookmark when it next starts; returns the bookmark that undoes it. */
+  pointInTime(bookmark: string): Promise<string>;
+  /** The store's bookmark now. */
+  bookmark(): Promise<string>;
   /** Stops the store, so it starts again restored. */
   restart(): Promise<void>;
   restore(copy: StoreBackup): Promise<{ rows: Record<string, number> }>;
@@ -87,11 +101,36 @@ export async function forgetAgain(deps: RestoreDeps, slug: string, since: number
   return records.length;
 }
 
-/** Puts a brand back as it was at a moment in the last 30 days, and returns the bookmark that undoes it. */
-export async function restoreToTime(deps: RestoreDeps, slug: string, at: number): Promise<{ undo: string; deletionsRedone: number }> {
-  const undo = await deps.brand(slug).pointInTime(at);
+/** Records where a brand's store is now, as a restore point in the bucket. */
+export async function markPoint(deps: RestoreDeps, slug: string, reason: string, at: Date): Promise<RestorePoint> {
+  const point: RestorePoint = { brand: slug, at: at.toISOString(), reason, bookmark: await deps.brand(slug).bookmark() };
+  await deps.bucket.put(`points/${slug}/${point.at}.json`, JSON.stringify(point), json);
+  return point;
+}
+
+/** A brand's restore points, newest first. */
+export async function restorePoints(bucket: RestoreBucket, slug: string): Promise<RestorePoint[]> {
+  const found: RestorePoint[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await bucket.list({ prefix: `points/${slug}/`, ...(cursor ? { cursor } : {}) });
+    for (const { key } of page.objects) {
+      const object = await bucket.get(key);
+      if (object) found.push(JSON.parse(await object.text()) as RestorePoint);
+    }
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return found.sort((a, b) => b.at.localeCompare(a.at));
+}
+
+/** Puts a brand back as it was at one of its restore points in the last 30 days, and returns the bookmark that undoes it. */
+export async function restoreToPoint(deps: RestoreDeps, slug: string, at: string): Promise<{ point: RestorePoint; undo: string; deletionsRedone: number }> {
+  const object = await deps.bucket.get(`points/${slug}/${at}.json`);
+  if (!object) throw new Error(`${slug} has no restore point at ${at}; list them with the points action.`);
+  const point = JSON.parse(await object.text()) as RestorePoint;
+  const undo = await deps.brand(slug).pointInTime(point.bookmark);
   await deps.brand(slug).restart();
-  return { undo, deletionsRedone: await forgetAgain(deps, slug, at) };
+  return { point, undo, deletionsRedone: await forgetAgain(deps, slug, Date.parse(point.at)) };
 }
 
 /** Puts a brand back as it was before a restore, with the bookmark that restore returned. */
@@ -123,12 +162,6 @@ export async function latestCopy(bucket: RestoreBucket, slug: string): Promise<s
   return days.sort().at(-1);
 }
 
-/** How far the drill's moment sits from the writes before and after it. */
-const GAP_MS = 30_000;
-/** How long the drill waits for its moment to be found, and how often it asks. */
-const LAG_LIMIT_MS = 300_000;
-const LAG_STEP_MS = 15_000;
-
 /** What a drill reports. */
 export interface DrillResult {
   at: string;
@@ -142,12 +175,11 @@ export interface DrillDeps extends RestoreDeps {
   users(slug: string): Promise<string[]>;
   addUser(slug: string, person: string): Promise<void>;
   erase(slug: string): Promise<void>;
-  wait(ms: number): Promise<void>;
   now(): number;
 }
 
 /**
- * The restore drill (NFR-07): in a store of its own, it restores to a moment and undoes it, then
+ * The restore drill (NFR-07): in a store of its own, it restores to a restore point and undoes it, then
  * rebuilds the latest nightly copy of the waitlist brand and checks every row came back. It empties
  * its store after.
  */
@@ -158,28 +190,11 @@ export async function drill(deps: DrillDeps): Promise<DrillResult> {
   try {
     await deps.erase(deps.drill);
     await deps.addUser(deps.drill, 'drill-first');
-    const first = await deps.brand(deps.drill).bookmark();
-    await deps.wait(GAP_MS);
-    // A Worker's clock moves only when it does I/O, so read the store before taking the moment.
-    await deps.users(deps.drill);
-    const moment = deps.now();
-    await deps.wait(GAP_MS);
+    const point = await markPoint(deps, deps.drill, 'drill', new Date(deps.now()));
     await deps.addUser(deps.drill, 'drill-second');
-    const second = await deps.brand(deps.drill).bookmark();
-    // Point-in-time recovery can find a moment as before a write made well before it, at first: ask until it does not.
-    let found = await deps.brand(deps.drill).bookmark(moment);
-    let waited = 0;
-    while (found < first && waited < LAG_LIMIT_MS) {
-      await deps.wait(LAG_STEP_MS);
-      waited += LAG_STEP_MS;
-      await deps.users(deps.drill);
-      found = await deps.brand(deps.drill).bookmark(moment);
-    }
-    const where = found < first ? 'before the first write' : found >= second ? 'at or after the second write' : 'between the writes';
-    const { undo } = await restoreToTime(deps, deps.drill, moment);
+    const { undo } = await restoreToPoint(deps, deps.drill, point.at);
     const restored = await deps.users(deps.drill);
-    check('Restore to a moment', restored.join() === 'drill-first',
-      `users after: ${restored.join(', ') || 'none'}; ${new Date(moment).toISOString()} found a bookmark ${where} after ${waited / 1000}s`);
+    check('Restore to a point', restored.join() === 'drill-first', `users after: ${restored.join(', ') || 'none'}`);
     await undoRestore(deps, deps.drill, undo);
     const undone = await deps.users(deps.drill);
     check('Undo the restore', undone.join() === 'drill-first,drill-second', `users after: ${undone.join(', ') || 'none'}`);

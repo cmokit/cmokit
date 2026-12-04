@@ -103,6 +103,21 @@ jobs:
           npx wrangler r2 bucket lock list "$bucket" | grep -qw nightly || npx wrangler r2 bucket lock add "$bucket" nightly "" --retention-days 90 --force
           npx wrangler r2 bucket lifecycle list "$bucket" | grep -q backups-expire || npx wrangler r2 bucket lifecycle add "$bucket" backups-expire "" --expire-days 91 --force
 
+      # Before the content server changes, every brand's place in its store's history is recorded as a
+      # restore point, so a deploy that harms records can be undone (docs/how-to/restore-a-brand.md).
+      # The content server deployed before restore points has no mark action; only its replacement's
+      # deploy goes on without one.
+      - name: Mark a restore point for every brand
+        run: |
+          body=$(jq -n --arg reason "deploy ${GITHUB_SHA::7}" '{reason: $reason}')
+          status=$(curl -sS -o mark.json -w '%{http_code}' -X POST https://mcp.cmokit.ai/operator/mark \
+            -H "authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "x-operator: deploy run $GITHUB_RUN_ID" -H 'content-type: application/json' --data "$body")
+          cat mark.json
+          [ "$status" = 200 ] && exit 0
+          if grep -q 'Unknown action' mark.json; then echo "::warning::The deployed content server has no restore points yet; this deploy adds them."; exit 0; fi
+          echo "::error::Marking restore points answered $status, so the deploy stops."
+          exit 1
+
       - name: Deploy the content server
         run: |
           secrets="$RUNNER_TEMP/content-secrets.json"
