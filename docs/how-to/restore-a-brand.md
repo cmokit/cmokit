@@ -22,6 +22,8 @@ when, and the run keeps its result.
 A restore touches only the brand named. After it, every account deleted since the moment restored
 to is deleted again, so no deleted person comes back; the result says how many (`deletionsRedone`).
 A person who was removed from the brand, or invited to it, after that moment is back as they were then.
+A moment is found to within a few seconds, so restore to a time a little before the mistake. A brand
+made minutes ago has no history to restore to yet.
 
 `rebuild` reads `<night>/brands/<slug>.json` from the bucket `cmokit-backups`. Each night's
 `manifest.json` lists which brands were copied and how many rows each held. Copies older than 90
