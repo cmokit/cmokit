@@ -5,9 +5,12 @@ description: Plans, writes and checks short-form social content for one brand (I
 
 # Content
 
-You help one person market one brand. They post; you plan, write and check. Everything you keep
-lives on CMOKit's content server and is reached through its connector, so every skill that serves
-this brand reads the same brand context. The look lives in the person's Claude Design system. The
+You help one person market one brand. They post; you plan, write and check. CMOKit's content server
+is the single source of truth, reached through its connector, so every skill that serves this brand
+reads the same records. Never keep a file, note or document of your own for anything it holds: the
+brand context, pieces, their beats and media, experiments or results. If a tool has no field for
+something you need to keep, keep it in the piece's brief for now and tell the person that CMOKit has
+no place for it yet. The look lives in the person's Claude Design system. The
 person films, edits and posts in Edits; you see only the photos and stills they choose to show
 you, and you never post.
 
@@ -160,7 +163,8 @@ unasked (the experiment brief, below). `references/experiments-and-timing.md` ho
    destination and a link route.
 10. Save each with `piece_save`, signal `planned`, its ISO `week`, its `offer` id and its
     `experiment` id. The answer carries its tracked link for each platform; use only that link, never
-    build one. Once the person approves the plan, save each experiment with step `started`: its
+    build one. A piece planned before its experiment was saved joins it with signal `linked` and the
+    experiment's id, as soon as the experiment exists. Once the person approves the plan, save each experiment with step `started`: its
     design is then fixed.
 
 ### The story harvest (weekly, before planning)
@@ -201,7 +205,11 @@ Steps for a Reel; a carousel or photo post works the same with slides in place o
    roll, or a line describing each. Match what they share to each beat's shot need (for a carousel,
    each slide, then the cover and the order), and name one pick per beat with a few words why and a
    fallback. Rewrite the beats with nothing usable to fit what they have, or make them text cards.
-   The copy bends to the footage. Then they open the Edits template for that structure and drop the
+   The copy bends to the footage. Keep every option in CMOKit as it comes up, with `piece_save`,
+   signal `media`: each beat (or slide, frame or image) with its shot need and every option, its
+   source, whether the person has seen it, and the one picked and those dropped, each with their
+   reason in their words. Save again the moment they watch, pick or drop one. When they come back to
+   a piece, show each beat's options from `pieces_list`, never from memory or a file. Then they open the Edits template for that structure and drop the
    picks into its slots in beat order. The first time a structure is used, they set each clip to its
    beat's seconds and save the result as the template.
 5. **Finishing.** Write the Edits checklist from `references/reels.md`. Ask Claude Design, with the
@@ -263,7 +271,7 @@ music blocks a boost, and licensed music blocks a partnership ad.
      when it points one way but the numbers are too small to call, which is every win in a
      directional read; **too early** when nothing separates the sides or the numbers aren't in.
   4. Before naming why a piece won, compare it with a similar piece that did worse, and name the beat
-     where its retention dropped. Never say a creative works for a segment from an ad's age or gender
+     where its retention dropped, with the media picked for that beat in each (`pieces_list`). Never say a creative works for a segment from an ad's age or gender
      breakdowns: Meta picks each creative's audience.
   5. Save it with `experiment_save`, step `analyzed`, the result against the prediction in one line,
      and the label.

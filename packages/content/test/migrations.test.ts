@@ -27,6 +27,18 @@ test('a store made before migrations were recorded upgrades and keeps every reco
   assert.deepEqual({ ...row }, { email: 'ada@example.com', instagram: null, page: null });
 });
 
+test('pieces kept before beats were recorded gain an empty list of beats, and an experiment of null where they had none', () => {
+  const sql = sqlite();
+  migrate(sql, MIGRATIONS.slice(0, 3));
+  const old = { id: 'p1', week: '2026-W46', offer: 'table', status: 'approved', brief: 'b' };
+  sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p1', JSON.stringify(old));
+  sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p2', JSON.stringify({ ...old, id: 'p2', experiment: 'EXP-001' }));
+  new Customer(sql, deps());
+  const records = sql.all('SELECT record FROM pieces ORDER BY id').map((r) => JSON.parse(r.record as string));
+  assert.deepEqual(records[0], { ...old, experiment: null, beats: [] });
+  assert.equal(records[1].experiment, 'EXP-001', 'an experiment already recorded is kept');
+});
+
 test('a migration that fails is rolled back and the store stays at the last version that finished', () => {
   const sql = sqlite();
   const migrations: Migration[] = [

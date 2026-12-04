@@ -26,7 +26,11 @@ export const PATTERNS = ['launch', 'series', 'event', 'format', 'product'] as co
 export const FORMATS = ['teaser', 'spotlight', 'recap', 'community_question'] as const;
 export const KINDS = ['reel', 'carousel', 'photo', 'story'] as const;
 export const AUDIENCES = ['primary', 'secondary'] as const;
-export const SIGNALS = ['planned', 'drafted', 'shown', 'edited', 'approved', 'rejected', 'posted', 'reported'] as const;
+export const SIGNALS = ['planned', 'drafted', 'shown', 'edited', 'approved', 'rejected', 'posted', 'reported', 'media', 'linked'] as const;
+/** Where a beat's media comes from: the person's own, stock, still to be filmed, or a text card. */
+export const MEDIA_SOURCES = ['own', 'stock', 'film', 'card'] as const;
+/** Where a media option stands: still an option, the one picked for its beat, or dropped. */
+export const MEDIA_STATES = ['option', 'picked', 'dropped'] as const;
 export const REJECTIONS = ['off_voice', 'wrong_offer', 'wrong_audience', 'weak_hook', 'inaccurate', 'other'] as const;
 /** The numbers a person may report from a platform or a destination with no adapter. */
 export const NUMBERS = [
@@ -203,8 +207,10 @@ export interface Piece {
   brief: string | null;
   approved: string | null;
   rejection: { reason: string; note: string | null } | null;
-  /** The experiment it was planned for, if any. */
-  experiment?: string | null;
+  /** The experiment it was planned for or linked to, if any. */
+  experiment: string | null;
+  /** Its beats (a Reel's beats, a carousel's slides, a Story's frames, a photo post's images), each with the media considered for it, in order. */
+  beats: Beat[];
   /** trial is true for a post that ran as a trial reel, shown first to people who don't follow the account. */
   posts: { platform: Platform; at: string; url: string | null; trial?: true }[];
   reported: Partial<Record<(typeof NUMBERS)[number], number>> & { currency?: string };
@@ -212,6 +218,28 @@ export interface Piece {
   links: Partial<Record<Platform, string>>;
   created_at: string;
   updated_at: string;
+}
+
+/**
+ * One beat, slide, frame or image of a piece, and every piece of media considered for it (CNT-14):
+ * which the person has seen, the one picked and those dropped, each with why.
+ */
+export interface Beat {
+  beat: number;
+  /** The shot need, in a line. */
+  need: string | null;
+  options: MediaOption[];
+}
+
+export interface MediaOption {
+  /** What it is: a link, a file name from the person's camera roll, or a line describing it. */
+  media: string;
+  source: (typeof MEDIA_SOURCES)[number];
+  /** True once the person has seen it. */
+  watched: boolean;
+  state: (typeof MEDIA_STATES)[number];
+  /** Why it was picked or dropped, in the person's words where they gave them. */
+  why: string | null;
 }
 
 export interface Money {
@@ -316,6 +344,18 @@ export const MIGRATIONS: readonly Migration[] = [
           partnership: boost.partnership ?? null,
           ...(meta ? { made: meta } : {}),
         }), row.id);
+      }
+    },
+  },
+  {
+    version: 4,
+    name: 'pieces name their experiment and keep their beats',
+    up(sql) {
+      // Pieces kept before either was recorded had no experiment field when planned without one, and no beats.
+      for (const row of sql.all('SELECT id, record FROM pieces')) {
+        const piece = JSON.parse(row.record as string) as Partial<Piece>;
+        if ('experiment' in piece && Array.isArray(piece.beats)) continue;
+        sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, experiment: piece.experiment ?? null, beats: piece.beats ?? [] }), row.id);
       }
     },
   },
@@ -898,6 +938,7 @@ export class Customer {
     brief?: string; reason?: string; note?: string; experiment?: string;
     platform?: string; posted_at?: string; url?: string; trial?: boolean;
     numbers?: Record<string, number>; currency?: string;
+    beats?: { beat?: unknown; need?: unknown; options?: unknown }[];
   }): Promise<Piece> {
     const now = this.#now();
     let piece: Piece;
@@ -921,7 +962,7 @@ export class Customer {
         audience: oneOf(input.audience ?? 'primary', AUDIENCES, 'audience'),
         destination, platforms: (input.platforms ?? ['instagram']).map((p) => oneOf(p, PLATFORMS, 'platform')),
         status: 'planned', brand_version: version || null, brief: null, approved: null, rejection: null, experiment: input.experiment ?? null,
-        posts: [], reported: {}, results: null, links: {}, created_at: iso(now), updated_at: iso(now),
+        beats: [], posts: [], reported: {}, results: null, links: {}, created_at: iso(now), updated_at: iso(now),
       };
     } else {
       piece = this.#piece(input.id);
@@ -963,6 +1004,23 @@ export class Customer {
             piece.reported.currency = input.currency.toUpperCase();
           }
           break;
+        case 'media': {
+          // The beats named replace those beats; every other beat is kept as it was.
+          const given = beats(input.beats);
+          const kept = piece.beats.filter((b) => !given.some((g) => g.beat === b.beat));
+          piece.beats = [...kept, ...given].sort((a, b) => a.beat - b.beat);
+          break;
+        }
+        case 'linked': {
+          const experiment = this.#experiment(input.experiment);
+          const unreadable = (e: Experiment) => e.status === 'concluded' || e.status === 'abandoned' || e.result !== null;
+          if (unreadable(experiment)) throw new Refusal(`Experiment ${experiment.id} has been analyzed or closed, so no piece joins it now; link the piece to an open one.`);
+          if (piece.experiment && piece.experiment !== experiment.id && unreadable(this.#experiment(piece.experiment))) {
+            throw new Refusal(`Piece ${piece.id} belongs to experiment ${piece.experiment}, which has been analyzed or closed, so it stays there.`);
+          }
+          piece.experiment = experiment.id;
+          break;
+        }
         default:
           throw new Refusal(`signal must be one of ${SIGNALS.join(', ')}`);
       }
@@ -982,7 +1040,7 @@ export class Customer {
   }
 
   async piecesList(filter: { week?: string; status?: string; format?: string; audience?: string; offer?: string; kind?: string; experiment?: string } = {}): Promise<Piece[]> {
-    return this.#sql.all('SELECT record FROM pieces').map((row) => ({ experiment: null, ...JSON.parse(row.record as string) }) as Piece)
+    return this.#sql.all('SELECT record FROM pieces').map((row) => JSON.parse(row.record as string) as Piece)
       .filter((p) => Object.entries(filter).every(([name, value]) => value === undefined || p[name as keyof typeof filter] === value))
       .sort((a, b) => a.created_at.localeCompare(b.created_at));
   }
@@ -2093,6 +2151,32 @@ function options(given: ExperimentInput['options']): Experiment['options'] {
   if (given === undefined) return [];
   if (!Array.isArray(given)) throw new Refusal('options must be a list, each with its option and the reason it was passed over.');
   return given.map((o) => ({ option: text(o?.option, 'option').trim(), reason: text(o?.reason, `reason ${o?.option ?? 'an option'} was passed over`).trim() }));
+}
+
+/** A piece's beats as given to `piece_save`'s media signal: each numbered once, at most one pick each, and a why on every pick and drop. */
+function beats(given: unknown): Beat[] {
+  if (!Array.isArray(given) || given.length === 0) throw new Refusal('Give the beats: each with its number and its options.');
+  const seen = new Set<number>();
+  return given.map((b) => {
+    const beat = (b as { beat?: unknown })?.beat;
+    if (typeof beat !== 'number' || !Number.isInteger(beat) || beat < 1) throw new Refusal('Each beat needs its number, counting from 1.');
+    if (seen.has(beat)) throw new Refusal(`Beat ${beat} is given twice; give each beat once, with all its options.`);
+    seen.add(beat);
+    const { need, options } = b as { need?: unknown; options?: unknown };
+    if (need !== undefined && typeof need !== 'string') throw new Refusal(`Beat ${beat}'s need must be a line of text.`);
+    if (!Array.isArray(options)) throw new Refusal(`Give beat ${beat}'s options as a list, empty if there are none yet.`);
+    const list: MediaOption[] = options.map((o) => {
+      const option = (o ?? {}) as Record<string, unknown>;
+      const media = text(typeof option.media === 'string' ? option.media : undefined, `media of each option for beat ${beat}`).trim();
+      const state = oneOf(option.state as string | undefined ?? 'option', MEDIA_STATES, 'state');
+      const why = typeof option.why === 'string' && option.why.trim() ? option.why.trim() : null;
+      if (state !== 'option' && !why) throw new Refusal(`Say why ${media} was ${state} for beat ${beat}.`);
+      if (option.watched !== undefined && typeof option.watched !== 'boolean') throw new Refusal('watched must be true or false.');
+      return { media, source: oneOf(option.source as string | undefined, MEDIA_SOURCES, 'source'), watched: option.watched === true, state, why };
+    });
+    if (list.filter((o) => o.state === 'picked').length > 1) throw new Refusal(`Beat ${beat} has more than one pick; pick one, and leave or drop the rest.`);
+    return { beat, need: typeof need === 'string' && need.trim() ? need.trim() : null, options: list };
+  });
 }
 
 function design(given: ExperimentInput['design']): Design {

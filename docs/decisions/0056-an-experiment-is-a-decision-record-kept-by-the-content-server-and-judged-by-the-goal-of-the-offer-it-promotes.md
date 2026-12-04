@@ -69,7 +69,9 @@ promote many things each by its own measure.
 > changed; a refinement is a new record that supersedes it. Records are numbered from `EXP-001`
 > for each brand, and every step keeps who saved it and when.
 >
-> **Pieces and results.** A piece is planned for an experiment by its id. `experiments_list` gives a
+> **Pieces and results.** A piece is planned for an experiment by its id, or linked to it later, posted
+> or not, while the experiment is open and not yet analyzed, so a piece planned before its record was
+> saved still counts. `experiments_list` gives a
 > brand's records by status, offer, or words in the variable or metric, each with its pieces and
 > whether its read date has come. `results_read` lists the running experiments whose read date has
 > come, each with its goal's result per piece, counted where it is kept: joins from the waitlist by
@@ -92,7 +94,7 @@ promote many things each by its own measure.
 Server tests assert that a goal is checked when saved and copied when an experiment is designed; that
 an experiment for an offer with no goal is not designed; that a design is fixed once it starts and a
 closed record refuses every change; that experiments list by status, offer, variable and metric with
-their pieces; and that an experiment comes due on its read date with its goal's result per piece,
+their pieces; that a piece links to an experiment after it is planned until the experiment is analyzed; and that an experiment comes due on its read date with its goal's result per piece,
 counted from the waitlist or from what was reported.
 
 ## Pros and Cons of the Options
