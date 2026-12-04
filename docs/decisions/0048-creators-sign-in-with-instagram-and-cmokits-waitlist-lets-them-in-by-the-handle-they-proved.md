@@ -74,12 +74,15 @@ what Meta grants is the configuration's to say, and CMOKit uses it for that one 
 * Good, because a handle given up and taken by someone else lets nobody new in.
 * Bad, because Unified Login asks for a Facebook login and a business portfolio holding the creator's
   account, which a creator who never set one up has to make first.
+* Bad, because Unified Login's screens are the ones a business uses to share its accounts, so the sign-in
+  looks like connecting Meta. The sign-in page says so above the Instagram button, and that CMOKit reads
+  only the shared account's handle.
 * Bad, because the token Meta issues can do more than identify the person, though CMOKit discards it.
 * Bad, because creators sign in only as testers until Meta's App Review and Business Verification
   pass.
 * Neutral, because a person who signs in with Instagram and with GitHub reaches one account once they
-  add one as a way in from the account page, or join a new Instagram sign-in to the account they
-  already use from that sign-in's own page, as ADR-0018 has it for any two ways in.
+  add one as a way in from the account page, or answer that they already use CMOKit when a new
+  Instagram sign-in asks, and sign in the way they did before, as ADR-0018 has it for any two ways in.
 
 ### Confirmation
 
