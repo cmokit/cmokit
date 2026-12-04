@@ -1,0 +1,66 @@
+# Restores one brand's records, or deletes again the accounts deleted since a moment, or runs the
+# restore drill (NFR-07, ADR-0030). A maintainer starts it from the Actions tab; the drill also runs
+# by itself each quarter. It calls the content server's restore path with the deploy's Cloudflare
+# token, which the server checks can manage the account's Workers, and names the run that called it.
+# The run's summary and its kept result are the record of what was restored, by whom and when.
+# How to choose an action is in docs/how-to/restore-a-brand.md.
+name: restore
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        type: choice
+        options: [drill, restore, undo, rebuild, forget-again]
+      brand:
+        description: The brand's slug (restore, undo, rebuild)
+        type: string
+      at:
+        description: "restore: the moment, as 2026-12-04T15:30:00Z. rebuild: the night, as 2026-12-04. forget-again: the moment the issuer was restored to. undo: the bookmark the restore returned"
+        type: string
+  schedule:
+    # The quarterly drill: 12:00 UTC on the first of January, April, July and October.
+    - cron: '0 12 1 1,4,7,10 *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: restore
+  cancel-in-progress: false
+
+jobs:
+  restore:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Call the restore path
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACTION: ${{ inputs.action || 'drill' }}
+          BRAND: ${{ inputs.brand }}
+          AT: ${{ inputs.at }}
+          BY: ${{ github.actor }} run ${{ github.run_id }}
+        run: |
+          case "$ACTION" in
+            restore) body=$(jq -n --arg brand "$BRAND" --arg at "$AT" '{brand: $brand, at: $at}') ;;
+            undo) body=$(jq -n --arg brand "$BRAND" --arg bookmark "$AT" '{brand: $brand, bookmark: $bookmark}') ;;
+            rebuild) body=$(jq -n --arg brand "$BRAND" --arg day "$AT" '{brand: $brand, day: $day}') ;;
+            forget-again) body=$(jq -n --arg since "$AT" '{since: $since}') ;;
+            *) body='{}' ;;
+          esac
+          status=$(curl -sS -o result.json -w '%{http_code}' -X POST "https://mcp.cmokit.ai/operator/$ACTION" \
+            -H "authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "x-operator: $BY" -H 'content-type: application/json' --data "$body")
+          { echo "### $ACTION by $BY, $(date -u +%Y-%m-%dT%H:%M:%SZ)"; echo '```json'; jq . result.json || cat result.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          jq . result.json || cat result.json
+          [ "$status" = 200 ] || { echo "::error::The restore path answered $status."; exit 1; }
+          if [ "$ACTION" = drill ]; then jq -e '.passed' result.json > /dev/null || { echo "::error::The drill failed a check."; exit 1; }; fi
+      - name: Keep the result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.action || 'drill' }}-${{ github.run_id }}
+          path: result.json
+          retention-days: 400

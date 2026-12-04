@@ -24,7 +24,8 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { publishedTerms } from '@cmokit/issuer';
 import { fontResponse, type Fonts } from '@cmokit/issuer/look';
-import { backUp, type BackupBucket } from './backup.ts';
+import { backUp } from './backup.ts';
+import { deletionsSince, drill, recordDeletion, restoreFromCopy, restoreToTime, undoRestore, type BrandStore, type RestoreBucket, type RestoreDeps } from './restore.ts';
 import { Customer as CustomerLogic, Refusal } from './customer.ts';
 import { createContentServer, type AccountOptions, type Apps, type Billing, type CustomerPages, type Portal, type Tokens } from './index.ts';
 import { instagramApp, type InstagramApp } from './instagram.ts';
@@ -73,7 +74,12 @@ export interface ContentEnv {
   /** The same app's Facebook Login for Business configuration for ads (ADR-0054). A variable. */
   META_ADS_CONFIG_ID?: string;
   /** The R2 bucket, locked, that the nightly backup writes every brand's records and the issuer's to (NFR-07). */
-  BACKUPS?: BackupBucket;
+  BACKUPS?: RestoreBucket;
+  /**
+   * CMOKit's Cloudflare account. The restore path lets in only a caller whose Cloudflare token can
+   * manage this account's Workers, as the deploy's can (NFR-07). A variable.
+   */
+  CLOUDFLARE_ACCOUNT_ID?: string;
   /** A Workers rate limit, keyed by the joining visitor's address, that slows joins to waitlists. */
   JOINS?: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
@@ -182,7 +188,13 @@ export interface DurableObjectState {
   storage: {
     sql: { exec(query: string, ...params: unknown[]): { toArray(): Record<string, string | number | null>[] } };
     transactionSync<T>(fn: () => T): T;
+    /** Point-in-time recovery of the object's SQLite, for the last 30 days; not in local development. */
+    getCurrentBookmark?(): Promise<string>;
+    getBookmarkForTime?(time: number): Promise<string>;
+    onNextSessionRestoreBookmark?(bookmark: string): Promise<string>;
   };
+  /** Stops the object, so its next request starts it again. */
+  abort?(reason?: string): void;
 }
 
 /** The lifecycle's entrypoint into this Worker, as the runtime constructs it. */
@@ -205,7 +217,7 @@ const CALLS = ['status', 'disconnect', 'brandRead', 'brandHistory', 'brandChange
   'funnelVisit', 'funnelRead',
   'instagramStart', 'instagramTake', 'instagramSave', 'instagramAccount', 'instagramCount', 'instagramDisconnect',
   'metaSave', 'metaAds', 'metaDisconnect', 'setupCheck', 'boostPropose', 'boostApprove', 'boostChange', 'boostResults', 'audioSearch',
-  'leave', 'waitlistForget', 'backup'] as const;
+  'leave', 'waitlistForget', 'backup', 'restore', 'forgetAgain', 'erase'] as const;
 type Call = (typeof CALLS)[number];
 
 /** The account page, at APP_URL, signing in through the issuer over its service binding (ADR-0041). */
@@ -241,8 +253,10 @@ export function accountFor(env: ContentEnv): AccountOptions | undefined {
 export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; fonts?: Fonts; apps?: Apps; portal?: Portal }) {
   class Customer {
     readonly #logic: CustomerLogic;
+    readonly #ctx: DurableObjectState;
 
     constructor(ctx: DurableObjectState, env: ContentEnv) {
+      this.#ctx = ctx;
       const sql: Sql = {
         all: (query, ...params) => ctx.storage.sql.exec(query, ...params).toArray(),
         transaction: (fn) => ctx.storage.transactionSync(fn),
@@ -254,6 +268,11 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
 
     async fetch(request: Request): Promise<Response> {
       const call = new URL(request.url).pathname.slice(1) as Call;
+      if ((call as string) === 'pointInTime') return Response.json({ result: await this.#pointInTime((await request.json() as [number | string])[0]) });
+      if ((call as string) === 'restart') {
+        this.#ctx.abort?.('Restarting to restore');
+        return Response.json({ result: null });
+      }
       if (!CALLS.includes(call)) return new Response(null, { status: 404 });
       const args = await request.json() as unknown[];
       try {
@@ -264,9 +283,20 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
         throw error;
       }
     }
+
+    /** Sets the store to come back at a moment or bookmark when it next starts, and returns the bookmark that undoes it. */
+    async #pointInTime(to: number | string): Promise<string> {
+      const { storage } = this.#ctx;
+      if (!storage.getCurrentBookmark || !storage.getBookmarkForTime || !storage.onNextSessionRestoreBookmark) {
+        throw new Error('This store has no point-in-time recovery.');
+      }
+      const undo = await storage.getCurrentBookmark();
+      await storage.onNextSessionRestoreBookmark(typeof to === 'number' ? await storage.getBookmarkForTime(to) : to);
+      return undo;
+    }
   }
 
-  type CustomerAdmin = Pick<CustomerLogic, 'provision' | 'setAccess' | 'addUser' | 'waitlistActivated' | 'waitlistActivatedInstagram' | 'leave' | 'waitlistForget' | 'backup'>;
+  type CustomerAdmin = Pick<CustomerLogic, 'provision' | 'setAccess' | 'addUser' | 'waitlistActivated' | 'waitlistActivatedInstagram' | 'leave' | 'waitlistForget' | 'backup' | 'restore' | 'forgetAgain' | 'erase'>;
   // Every call the tools, the pages and the admin make must be one the object answers.
   const covered: Exclude<keyof CustomerCalls | keyof CustomerPages | keyof CustomerAdmin, Call> extends never ? true : never = true;
   void covered;
@@ -279,6 +309,22 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
       return body.result;
     };
     return Object.fromEntries(CALLS.map((name) => [name, (...args: unknown[]) => call(name, ...args)])) as unknown as CustomerCalls & CustomerPages & CustomerAdmin;
+  };
+
+  /** A brand's store as the restore path uses it, through a fresh stub, since a restart breaks the one before. */
+  const storeFor = (env: ContentEnv, slug: string): BrandStore => {
+    const raw = async (name: string, ...args: unknown[]) => {
+      const stub = env.CUSTOMERS.get(env.CUSTOMERS.idFromName(slug));
+      const response = await stub.fetch(`https://customer/${name}`, { method: 'POST', body: JSON.stringify(args) });
+      return (await response.json() as { result?: unknown }).result;
+    };
+    return {
+      pointInTime: async (to) => await raw('pointInTime', to) as string,
+      // Stopping the object fails the request that stops it; the next request starts it restored.
+      restart: async () => { await raw('restart').catch(() => undefined); },
+      restore: (copy) => customerFor(env, slug).restore(copy),
+      forgetAgain: (people, forgotten) => customerFor(env, slug).forgetAgain(people, forgotten),
+    };
   };
 
   const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -363,17 +409,67 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
     if (owner && brands.includes(owner) && await customerFor(env, owner).isUser(person)) {
       throw new Refusal("This account runs CMOKit's own waitlist, so it cannot be deleted here.");
     }
+    const email = await issuer.email(person);
+    const instagram = issuer.instagram ? await issuer.instagram(person) : null;
+    // Recorded first, so a restore later does this again, even if the delete is cut short.
+    if (env.BACKUPS) await recordDeletion(env.BACKUPS, person, brands, email, instagram?.id ?? null);
     for (const slug of brands) await customerFor(env, slug).leave(person);
-    if (owner) {
-      const email = await issuer.email(person);
-      const instagram = issuer.instagram ? await issuer.instagram(person) : null;
-      await customerFor(env, owner).waitlistForget(email, instagram?.id ?? null);
-    }
+    if (owner) await customerFor(env, owner).waitlistForget(email, instagram?.id ?? null);
     await issuer.deletePerson!(person);
+  };
+
+  /**
+   * The restore path (NFR-07), at /operator/ on the content server, for the restore workflow. It lets
+   * in only a bearer of a Cloudflare token that can manage this account's Workers, and logs each call
+   * with the workflow run that made it.
+   */
+  const operator = async (request: Request, env: ContentEnv, action: string): Promise<Response> => {
+    const token = request.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1];
+    if (request.method !== 'POST' || !token || !env.CLOUDFLARE_ACCOUNT_ID) return new Response(null, { status: 404 });
+    const check = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID)}/workers/scripts`, { headers: { authorization: `Bearer ${token}` } });
+    if (!check.ok) return new Response(null, { status: 404 });
+    const bucket = env.BACKUPS;
+    if (!bucket) return Response.json({ error: 'The BACKUPS bucket is not bound.' }, { status: 500 });
+    const input = await request.json().catch(() => ({})) as { brand?: string; at?: string; bookmark?: string; day?: string; since?: string };
+    const deps: RestoreDeps = { bucket, brand: (slug) => storeFor(env, slug), ...(env.WAITLIST_CUSTOMER ? { owner: env.WAITLIST_CUSTOMER.trim() } : {}) };
+    const brand = input.brand && SLUG.test(input.brand) ? input.brand : undefined;
+    const time = (value: string | undefined) => (value && !Number.isNaN(Date.parse(value)) ? Date.parse(value) : undefined);
+    let result: unknown;
+    try {
+      if (action === 'restore' && brand && time(input.at) !== undefined) result = await restoreToTime(deps, brand, time(input.at)!);
+      else if (action === 'undo' && brand && input.bookmark) result = await undoRestore(deps, brand, input.bookmark);
+      else if (action === 'rebuild' && brand && input.day && /^\d{4}-\d{2}-\d{2}$/.test(input.day)) result = await restoreFromCopy(deps, brand, input.day);
+      else if (action === 'forget-again' && time(input.since) !== undefined) {
+        // After the issuer is restored with D1 Time Travel: every account deleted since is deleted again.
+        const records = await deletionsSince(bucket, time(input.since)!);
+        for (const record of records) {
+          await env.ISSUER?.deletePerson?.(record.person);
+          for (const slug of record.brands) await customerFor(env, slug).forgetAgain([record.person], []);
+          if (deps.owner) await customerFor(env, deps.owner).forgetAgain([], record.forgotten);
+        }
+        result = { deletionsRedone: records.length };
+      } else if (action === 'drill') {
+        result = await drill({
+          ...deps,
+          drill: 'restore-drill',
+          users: (slug) => customerFor(env, slug).users(),
+          addUser: (slug, person) => customerFor(env, slug).addUser(person),
+          erase: (slug) => customerFor(env, slug).erase(),
+          wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+          now: () => Date.now(),
+        });
+      } else return Response.json({ error: 'Unknown action or missing input.' }, { status: 400 });
+    } catch (error) {
+      result = { error: error instanceof Error ? error.message : String(error) };
+    }
+    console.log(JSON.stringify({ operator: action, by: request.headers.get('x-operator'), input, result }));
+    return Response.json(result, { status: result && typeof result === 'object' && 'error' in result ? 500 : 200 });
   };
 
   const worker = {
     async fetch(request: Request, env: ContentEnv): Promise<Response> {
+      const path = new URL(request.url).pathname;
+      if (path.startsWith('/operator/')) return operator(request, env, path.slice('/operator/'.length));
       const font = fontResponse(request, options.fonts);
       if (font) return font;
       const terms = await publishedTerms(env.TERMS_URL);

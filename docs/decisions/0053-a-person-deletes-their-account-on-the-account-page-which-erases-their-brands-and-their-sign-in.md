@@ -60,7 +60,10 @@ person does it themselves, and it reuses the account page's existing guard on ch
 >
 > **Backups** of the person's records and of brands erased with them stay in CMOKit's locked backup
 > bucket until each nightly copy expires, 90 days after it was made (`NFR-07`, ADR-0030); nothing
-> can delete them sooner. They are read only to restore.
+> can delete them sooner. They are read only to restore. Deleting an account first writes a deletion
+> record to the same bucket, kept as long: the person's id, their brands, and hashes of the address and
+> Instagram account they were taken off the waitlist by, never the address itself. Every restore deletes
+> again each account deleted after the moment it restores to, so a restore never brings a person back.
 >
 > **Outside CMOKit**, and so not deleted: what Meta keeps of a connected Instagram account and its
 > listing of CMOKit's app, which the person removes in Instagram; the person's entries on other
