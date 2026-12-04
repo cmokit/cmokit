@@ -219,3 +219,4 @@ the accounts, links and roles that promoting a post needs.
 | **NFR-04** | A business can run CMOKit's whole test suite with no account at any bought tool. | Must | Proposed |
 | **NFR-05** | Every secret CMOKit's own deployment runs with is supplied by the deploying environment, never committed and never logged. A credential a customer gives CMOKit, such as an event platform's key, is not one of these: it is held as `HST-04` requires. | Must | Proposed |
 | **NFR-06** | Every part of CMOKit scales to zero: with no traffic and no events it runs nothing and costs nothing beyond its bought tools' own charges. | Must | Proposed |
+| **NFR-08** | Every change to how CMOKit keeps a customer's records is a numbered migration in code: it runs once on each customer's records, as one transaction, is recorded with when it ran, and either finishes or leaves the records as they were. Records newer than the running code are never written by it. | Must | Proposed |

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Customer, MetaError, aesGcmVault, metaAdsApp, type InstagramApp, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaBoostChange, type MetaBoostPlan } from '../src/index.ts';
+import { Customer, MIGRATIONS, MetaError, aesGcmVault, migrate, metaAdsApp, type InstagramApp, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaBoostChange, type MetaBoostPlan } from '../src/index.ts';
 import { changes, numbers, terms } from '../apps/boost/view.ts';
 import { KEY, T0, eventsStandIn, sqlite } from './fixtures.ts';
 
@@ -167,7 +167,7 @@ test('results are read again from Meta for each running boost and kept with it',
 test('a boost kept before boosts named their platform or goal is a Meta boost for engagement, with what it made kept', async () => {
   const sql = sqlite();
   const deps = { vault: aesGcmVault(KEY), events: eventsStandIn().events, now: () => T0 };
-  new Customer(sql, deps);
+  migrate(sql, MIGRATIONS.slice(0, 2));
   const old = { id: 'bold1', status: 'failed', piece: null, proposed_at: new Date(T0).toISOString(), meta: { campaign: 'c-9' } };
   sql.all('INSERT INTO boosts (id, at, record) VALUES (?, ?, ?)', old.id, T0, JSON.stringify(old));
   const { boosts } = await new Customer(sql, deps).boostResults();

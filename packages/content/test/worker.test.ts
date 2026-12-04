@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import type { ContentEnv, DurableObjectState } from '../src/worker.ts';
-import { KEY, portal } from './fixtures.ts';
+import type { ContentEnv } from '../src/worker.ts';
+import { KEY, objectState, portal } from './fixtures.ts';
 
 // The Worker imports the Workers runtime's entrypoint class; on Node it is a stand-in.
 registerHooks({
@@ -34,7 +34,7 @@ test('the Worker routes each address to its customer\'s object, and refusals com
           let object = objects.get(id as string);
           if (!object) {
             const db = new DatabaseSync(':memory:');
-            const ctx: DurableObjectState = { storage: { sql: { exec: (q, ...p) => ({ toArray: () => db.prepare(q).all(...(p as never[])) as never }) } } };
+            const ctx = objectState(db);
             object = new Customer(ctx, env);
             objects.set(id as string, object);
             if (id === 'acme') db.prepare('INSERT INTO users (person, added_at) VALUES (?, ?)').run('ada', 0);
@@ -97,7 +97,7 @@ test('the lifecycle\'s entrypoint makes a customer with the person who paid as i
           let object = objects.get(id as string);
           if (!object) {
             const db = new DatabaseSync(':memory:');
-            const ctx: DurableObjectState = { storage: { sql: { exec: (q, ...p) => ({ toArray: () => db.prepare(q).all(...(p as never[])) as never }) } } };
+            const ctx = objectState(db);
             object = new Customer(ctx, env);
             objects.set(id as string, object);
           }
@@ -180,7 +180,7 @@ test('a person whose proven address is activated becomes CMOKit\'s customer at t
           let object = objects.get(id as string);
           if (!object) {
             const db = new DatabaseSync(':memory:');
-            const ctx: DurableObjectState = { storage: { sql: { exec: (q, ...p) => ({ toArray: () => db.prepare(q).all(...(p as never[])) as never }) } } };
+            const ctx = objectState(db);
             object = new Customer(ctx, env);
             objects.set(id as string, object);
           }
@@ -254,7 +254,7 @@ test('a person who signs in with Instagram becomes CMOKit\'s customer once the h
           if (!object) {
             const db = new DatabaseSync(':memory:');
             dbs.set(id as string, db);
-            const ctx: DurableObjectState = { storage: { sql: { exec: (q, ...p) => ({ toArray: () => db.prepare(q).all(...(p as never[])) as never }) } } };
+            const ctx = objectState(db);
             object = new Customer(ctx, env);
             objects.set(id as string, object);
           }
@@ -337,7 +337,7 @@ test('deleting an account on the account page erases the brands only its person 
           let entry = objects.get(id as string);
           if (!entry) {
             const db = new DatabaseSync(':memory:');
-            const ctx: DurableObjectState = { storage: { sql: { exec: (q, ...p) => ({ toArray: () => db.prepare(q).all(...(p as never[])) as never }) } } };
+            const ctx = objectState(db);
             entry = { object: new Customer(ctx, env), db };
             objects.set(id as string, entry);
           }

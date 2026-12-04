@@ -86,7 +86,20 @@ const events: Events = {
 /** CMOKit as a customer, as it stood before its sprint: version 1, with only its waitlist offer. */
 export async function cmoKitBeforeSprint(): Promise<Customer> {
   const db = new DatabaseSync(':memory:');
-  const sql: Sql = { all: (query, ...params) => db.prepare(query).all(...params) as ReturnType<Sql['all']> };
+  const sql: Sql = {
+    all: (query, ...params) => db.prepare(query).all(...params) as ReturnType<Sql['all']>,
+    transaction(fn) {
+      db.exec('BEGIN');
+      try {
+        const result = fn();
+        db.exec('COMMIT');
+        return result;
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    },
+  };
   const key = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i)));
   let n = 0;
   const customer = new Customer(sql, { vault: aesGcmVault(key), events, now: () => Date.parse('2026-11-14T12:00:00Z'), newId: () => `p${++n}` });

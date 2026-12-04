@@ -174,7 +174,10 @@ export interface DurableObjectNamespace {
 }
 
 export interface DurableObjectState {
-  storage: { sql: { exec(query: string, ...params: unknown[]): { toArray(): Record<string, string | number | null>[] } } };
+  storage: {
+    sql: { exec(query: string, ...params: unknown[]): { toArray(): Record<string, string | number | null>[] } };
+    transactionSync<T>(fn: () => T): T;
+  };
 }
 
 /** The lifecycle's entrypoint into this Worker, as the runtime constructs it. */
@@ -235,7 +238,10 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
     readonly #logic: CustomerLogic;
 
     constructor(ctx: DurableObjectState, env: ContentEnv) {
-      const sql: Sql = { all: (query, ...params) => ctx.storage.sql.exec(query, ...params).toArray() };
+      const sql: Sql = {
+        all: (query, ...params) => ctx.storage.sql.exec(query, ...params).toArray(),
+        transaction: (fn) => ctx.storage.transactionSync(fn),
+      };
       const instagram = instagramFor(env);
       const meta = metaAdsFor(env);
       this.#logic = new CustomerLogic(sql, { vault: aesGcmVault(env.CREDENTIAL_KEY), events: luma(), ...(instagram ? { instagram } : {}), ...(meta ? { meta } : {}) });

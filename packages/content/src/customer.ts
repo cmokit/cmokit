@@ -9,6 +9,7 @@ import type { EventSummary, Events, Tally } from './events.ts';
 import type { InstagramApp, InstagramAudio } from './instagram.ts';
 import { MetaError, type AdAccount, type BoostNumbers, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaPage } from './meta.ts';
 import { PLATFORMS, destinationProblem, trackedLink, type Platform } from './links.ts';
+import { migrate, type Migration } from './migrations.ts';
 import type { Row, Sql } from './sql.ts';
 import { recordVisits, sourceKey, type VisitStore } from './visits.ts';
 import { hash, randomToken, type Vault } from './vault.ts';
@@ -249,29 +250,76 @@ const INSTAGRAM = 'instagram';
 const META = 'meta';
 const LABELS: Record<string, string> = { [INSTAGRAM]: 'Instagram', [META]: 'Meta ads' };
 
-const SCHEMA = [
-  'CREATE TABLE IF NOT EXISTS users (person TEXT PRIMARY KEY, added_at INTEGER NOT NULL)',
-  'CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)',
-  `CREATE TABLE IF NOT EXISTS connections (vendor TEXT PRIMARY KEY, identifier TEXT NOT NULL, name TEXT NOT NULL,
-    sealed TEXT NOT NULL, connected_by TEXT NOT NULL, connected_at INTEGER NOT NULL)`,
-  'CREATE TABLE IF NOT EXISTS links (hash TEXT PRIMARY KEY, person TEXT NOT NULL, vendor TEXT NOT NULL, expires_at INTEGER NOT NULL)',
-  `CREATE TABLE IF NOT EXISTS brand (version INTEGER PRIMARY KEY, context TEXT NOT NULL, approved_by TEXT NOT NULL,
-    at INTEGER NOT NULL, reason TEXT NOT NULL, signals TEXT NOT NULL, restored_from INTEGER)`,
-  'CREATE TABLE IF NOT EXISTS pieces (id TEXT PRIMARY KEY, record TEXT NOT NULL)',
-  `CREATE TABLE IF NOT EXISTS signals (piece TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL,
-    person TEXT NOT NULL, data TEXT NOT NULL)`,
-  'CREATE TABLE IF NOT EXISTS terms (person TEXT NOT NULL, version TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (person, version))',
-  `CREATE TABLE IF NOT EXISTS waitlist (email TEXT PRIMARY KEY, shown TEXT NOT NULL, joined_at INTEGER NOT NULL,
-    code TEXT NOT NULL UNIQUE, referred_by TEXT, activated_at INTEGER)`,
-  `CREATE TABLE IF NOT EXISTS instagram_starts (hash TEXT PRIMARY KEY, kind TEXT NOT NULL, subject TEXT NOT NULL,
-    back TEXT, expires_at INTEGER NOT NULL)`,
-  'CREATE TABLE IF NOT EXISTS claude (person TEXT PRIMARY KEY, first_at INTEGER NOT NULL)',
-  'CREATE TABLE IF NOT EXISTS invites (hash TEXT PRIMARY KEY, invited_by TEXT NOT NULL, name TEXT, expires_at INTEGER NOT NULL)',
-  'CREATE TABLE IF NOT EXISTS boosts (id TEXT PRIMARY KEY, at INTEGER NOT NULL, record TEXT NOT NULL)',
-  'CREATE TABLE IF NOT EXISTS experiments (id TEXT PRIMARY KEY, record TEXT NOT NULL)',
+/**
+ * The brand's records, as numbered migrations, oldest first (NFR-08). A shipped migration is never
+ * edited: a change to a table or to a record's JSON shape is a new migration at the end.
+ */
+export const MIGRATIONS: readonly Migration[] = [
+  {
+    version: 1,
+    name: 'tables',
+    up(sql) {
+      for (const statement of [
+        'CREATE TABLE IF NOT EXISTS users (person TEXT PRIMARY KEY, added_at INTEGER NOT NULL)',
+        'CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)',
+        `CREATE TABLE IF NOT EXISTS connections (vendor TEXT PRIMARY KEY, identifier TEXT NOT NULL, name TEXT NOT NULL,
+          sealed TEXT NOT NULL, connected_by TEXT NOT NULL, connected_at INTEGER NOT NULL)`,
+        'CREATE TABLE IF NOT EXISTS links (hash TEXT PRIMARY KEY, person TEXT NOT NULL, vendor TEXT NOT NULL, expires_at INTEGER NOT NULL)',
+        `CREATE TABLE IF NOT EXISTS brand (version INTEGER PRIMARY KEY, context TEXT NOT NULL, approved_by TEXT NOT NULL,
+          at INTEGER NOT NULL, reason TEXT NOT NULL, signals TEXT NOT NULL, restored_from INTEGER)`,
+        'CREATE TABLE IF NOT EXISTS pieces (id TEXT PRIMARY KEY, record TEXT NOT NULL)',
+        `CREATE TABLE IF NOT EXISTS signals (piece TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL,
+          person TEXT NOT NULL, data TEXT NOT NULL)`,
+        'CREATE TABLE IF NOT EXISTS terms (person TEXT NOT NULL, version TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (person, version))',
+        `CREATE TABLE IF NOT EXISTS waitlist (email TEXT PRIMARY KEY, shown TEXT NOT NULL, joined_at INTEGER NOT NULL,
+          code TEXT NOT NULL UNIQUE, referred_by TEXT, activated_at INTEGER)`,
+        `CREATE TABLE IF NOT EXISTS instagram_starts (hash TEXT PRIMARY KEY, kind TEXT NOT NULL, subject TEXT NOT NULL,
+          back TEXT, expires_at INTEGER NOT NULL)`,
+        'CREATE TABLE IF NOT EXISTS claude (person TEXT PRIMARY KEY, first_at INTEGER NOT NULL)',
+        'CREATE TABLE IF NOT EXISTS invites (hash TEXT PRIMARY KEY, invited_by TEXT NOT NULL, name TEXT, expires_at INTEGER NOT NULL)',
+        'CREATE TABLE IF NOT EXISTS boosts (id TEXT PRIMARY KEY, at INTEGER NOT NULL, record TEXT NOT NULL)',
+        'CREATE TABLE IF NOT EXISTS experiments (id TEXT PRIMARY KEY, record TEXT NOT NULL)',
+      ]) sql.all(statement);
+    },
+  },
+  {
+    version: 2,
+    name: 'waitlist columns added after it was made',
+    up(sql) {
+      for (const column of ['instagram TEXT', 'source TEXT', 'instagram_id TEXT', 'engaged INTEGER', 'instagram_user TEXT', 'declined_at INTEGER', 'page TEXT']) {
+        try {
+          sql.all(`ALTER TABLE waitlist ADD COLUMN ${column}`);
+        } catch {
+          // Already there: the store was made before migrations were recorded.
+        }
+      }
+    },
+  },
+  {
+    version: 3,
+    name: 'boosts name their platform, goal, audience languages, DSA and partnership',
+    up(sql) {
+      // Boosts kept before each named its platform all ran on Meta, with what they made kept as `meta`,
+      // and boosts kept before each named its goal were all for engagement.
+      for (const row of sql.all('SELECT id, record FROM boosts')) {
+        const { meta, ...boost } = JSON.parse(row.record as string) as Boost & { meta?: Boost['made'] };
+        // Boosts kept before each named its audience aimed at countries and ages alone, and none at the EU.
+        // Every boost kept before partnership ads ran the brand's own post.
+        if (boost.platform && boost.goal && 'dsa' in boost && 'partnership' in boost && (!boost.audience || 'languages' in boost.audience)) continue;
+        const audience = boost.audience as (Partial<BoostAudience> & { countries: string[]; age_min: number; age_max: number }) | undefined;
+        sql.all('UPDATE boosts SET record = ? WHERE id = ?', JSON.stringify({
+          ...boost, platform: boost.platform ?? 'meta', goal: boost.goal ?? 'engagement', link: boost.link ?? null,
+          ...(audience ? {
+            audience: { name: audience.name ?? null, countries: audience.countries, place: audience.place ?? null, age_min: audience.age_min, age_max: audience.age_max, languages: audience.languages ?? [] },
+          } : {}),
+          dsa: boost.dsa ?? null,
+          partnership: boost.partnership ?? null,
+          ...(meta ? { made: meta } : {}),
+        }), row.id);
+      }
+    },
+  },
 ];
-/** Columns added to the waitlist after it was first made; each is added to an older brand's records. */
-const WAITLIST_ADDED = ['instagram TEXT', 'source TEXT', 'instagram_id TEXT', 'engaged INTEGER', 'instagram_user TEXT', 'declined_at INTEGER', 'page TEXT'];
 const TABLES = ['users', 'settings', 'connections', 'links', 'brand', 'pieces', 'signals', 'terms', 'waitlist', 'instagram_starts', 'claude', 'visits', 'invites', 'boosts', 'experiments'];
 /** The most site addresses a brand's waitlist accepts joins from. */
 const MAX_SITES = 10;
@@ -513,33 +561,8 @@ export class Customer {
     this.#deps = deps;
     this.#now = deps.now ?? Date.now;
     this.#newId = deps.newId ?? (() => `p${randomToken().replace(/[^a-z0-9]/g, '').slice(0, 9)}`);
-    for (const statement of SCHEMA) sql.all(statement);
+    migrate(sql, MIGRATIONS, this.#now);
     this.#visits = deps.visits ?? recordVisits(sql);
-    for (const column of WAITLIST_ADDED) {
-      try {
-        sql.all(`ALTER TABLE waitlist ADD COLUMN ${column}`);
-      } catch {
-        // Already added.
-      }
-    }
-    // Boosts kept before each named its platform all ran on Meta, with what they made kept as `meta`,
-    // and boosts kept before each named its goal were all for engagement.
-    for (const row of sql.all('SELECT id, record FROM boosts')) {
-      const { meta, ...boost } = JSON.parse(row.record as string) as Boost & { meta?: Boost['made'] };
-      // Boosts kept before each named its audience aimed at countries and ages alone, and none at the EU.
-      // Every boost kept before partnership ads ran the brand's own post.
-      if (boost.platform && boost.goal && 'dsa' in boost && 'partnership' in boost && (!boost.audience || 'languages' in boost.audience)) continue;
-      const audience = boost.audience as (Partial<BoostAudience> & { countries: string[]; age_min: number; age_max: number }) | undefined;
-      sql.all('UPDATE boosts SET record = ? WHERE id = ?', JSON.stringify({
-        ...boost, platform: boost.platform ?? 'meta', goal: boost.goal ?? 'engagement', link: boost.link ?? null,
-        ...(audience ? {
-          audience: { name: audience.name ?? null, countries: audience.countries, place: audience.place ?? null, age_min: audience.age_min, age_max: audience.age_max, languages: audience.languages ?? [] },
-        } : {}),
-        dsa: boost.dsa ?? null,
-        partnership: boost.partnership ?? null,
-        ...(meta ? { made: meta } : {}),
-      }), row.id);
-    }
   }
 
   // Users and access.

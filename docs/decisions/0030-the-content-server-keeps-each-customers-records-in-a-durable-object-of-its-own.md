@@ -7,7 +7,7 @@ decision-makers: [Geoff]
 
 # ADR-0030: The content server keeps each customer's records in a Durable Object of its own, and stores nothing it can read elsewhere
 
-**Requirements served:** `CNT-07`, `CNT-09`, `CNT-11`, `CNT-17`, `HST-04`, `HST-10`, `HST-13`, `NFR-06`.
+**Requirements served:** `CNT-07`, `CNT-09`, `CNT-11`, `CNT-17`, `HST-04`, `HST-10`, `HST-13`, `NFR-06`, `NFR-08`.
 
 ## Context and Problem Statement
 
@@ -31,12 +31,15 @@ few thousand words, a few versions a month, and a handful of pieces a week.
 * A credential is encrypted where it is kept, and never leaves except to its vendor (`HST-04`).
 * Export and deletion are whole and simple (`HST-13`).
 * Scales to zero, on the store CMOKit already uses (`NFR-06`).
+* Every change to how records are kept is versioned, runs once and never loses a record (`NFR-08`).
 
 ## Considered Options
 
 * A Durable Object per customer, holding only CMOKit's own records
 * One Cloudflare D1 database for every customer, each row keyed by customer
 * A copy of each customer's events and guests, kept in step with the event platform
+* DynamoDB tables behind Lambda functions on AWS, each item keyed by customer
+* One serverless Postgres database for every customer, such as Neon, each row keyed by customer
 
 ## Decision Outcome
 
@@ -74,6 +77,16 @@ already relies on, and keeps the least.
 > and answers, of which only counts per piece are kept; visual identity, footage and media; anything
 > about money; any password; and the person's conversations.
 >
+> **Schema changes** are numbered migrations, kept in code in order (`MIGRATIONS` in the content
+> package). Each runs once per customer's object, in a transaction of its own, and is recorded in the
+> object's `migrations` table with its number, name and when it ran. The object runs any it has not
+> recorded in its constructor, which finishes before it answers a request, so no request sees records
+> part way through a change. A migration that fails is rolled back, the object stays at the last
+> version that finished, and it answers nothing until the code is fixed. A migration that has shipped
+> is never edited, only followed by another. An object whose records are newer than the code refuses
+> to start, so an older deployment never writes over them. Records kept as JSON need no version of
+> their own: the object's version says what shape every record in it has.
+>
 > Export writes the customer's object as Markdown and JSON. Closing an account deletes the customer's
 > object, after its users are told. The server's logic is written against the same small SQL
 > interface as the ledger, tested on Node's SQLite.
@@ -86,11 +99,16 @@ already relies on, and keeps the least.
 * Bad, because a question across customers, such as how many pieces were posted last week, has no
   store to ask; it is answered by reading each customer's object in turn, or not at all.
 * Bad, because drafts and their edits are kept for as long as the account is, and grow with use.
+* Bad, because a migration reaches an object only when that object next starts, so a customer idle
+  since an old deployment is upgraded on its next request, not at deploy.
 
 ### Confirmation
 
 Tests on Node's SQLite assert that no credential is returned by any read, that export contains every
-record, and that deletion leaves nothing. The boundary check fails the build if any package depends
+record, and that deletion leaves nothing. Tests assert that a new object reaches the latest version
+and records each migration once, that an object made before migrations were recorded upgrades and
+keeps every record, that a failed migration leaves nothing of itself, and that records newer than the
+code are refused. The boundary check fails the build if any package depends
 on a database client.
 
 ## Pros and Cons of the Options
@@ -112,10 +130,26 @@ on a database client.
 * Bad, because CMOKit would hold attendees' personal data it does not need, and a copy goes stale the
   moment someone registers.
 
+### DynamoDB tables behind Lambda functions on AWS, each item keyed by customer
+
+* Good, because it scales to zero and has point-in-time recovery and AWS Backup built in.
+* Bad, because isolation rests on every key, as with a shared database, and its items have no schema,
+  so changing their shape needs the same migrations written by hand, with no transaction across them.
+* Bad, because it moves CMOKit off Cloudflare (ADR-0003), and Better Auth (ADR-0035) has no
+  maintained DynamoDB adapter.
+
+### One serverless Postgres database for every customer, such as Neon, each row keyed by customer
+
+* Good, because questions across customers are one query, with mature migration tools and branching.
+* Bad, because isolation rests on every query's `WHERE` clause, as with D1, and it adds a vendor and
+  a database client to a store CMOKit already has.
+
 ## More Information
 
 Sources: Cloudflare's [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/),
-read through search extracts on 2026-10-30.
+read through search extracts on 2026-10-30; and the
+[SQLite storage API](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/), whose
+`transactionSync` runs a migration as one transaction, read on 2026-12-03.
 
 **Follow-on obligations.** The encryption key's entry in the deployment reference, and how it is
 rotated. People, their ways in and the tokens the issuer issues are kept in D1 through Better Auth
@@ -129,3 +163,5 @@ adapter and a move of each customer's records.
 * Questions across customers are asked every week.
 * One customer's object nears a Durable Object's storage limit.
 * A customer asks for its drafts to be deleted after a period.
+* A migration needs to run on every object at deploy, not when each next starts.
+* Questions across customers, or a customer's own reporting, need queries a single object cannot answer.
