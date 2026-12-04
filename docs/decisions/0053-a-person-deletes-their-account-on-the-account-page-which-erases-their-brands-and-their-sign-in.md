@@ -58,6 +58,10 @@ person does it themselves, and it reuses the account page's existing guard on ch
 >
 > A user of the brand named as CMOKit's own waitlist is refused, and is offered no delete.
 >
+> **Backups** of the person's records and of brands erased with them stay in CMOKit's locked backup
+> bucket until each nightly copy expires, 90 days after it was made (`NFR-07`, ADR-0030); nothing
+> can delete them sooner. They are read only to restore.
+>
 > **Outside CMOKit**, and so not deleted: what Meta keeps of a connected Instagram account and its
 > listing of CMOKit's app, which the person removes in Instagram; the person's entries on other
 > brands' waitlists, which are those brands' records; and what the sending service, the event
@@ -68,6 +72,7 @@ person does it themselves, and it reuses the account page's existing guard on ch
 * Good, because a person can delete everything CMOKit holds for them without asking anyone.
 * Good, because each step is safe to repeat, so a failure part way is finished by trying again.
 * Bad, because there is no grace period: a delete is final the moment it runs.
+* Bad, because the person's records stay in the locked nightly backups for up to 90 days.
 * Bad, because once brands are paid for, deleting will also have to end the subscription, which
   this does not yet do.
 

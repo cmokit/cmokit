@@ -146,5 +146,11 @@ The content server's Worker is `cmokit`, and every customer's records are its Du
 Cloudflare's API, and after it checks that the namespace is the same one and that every object is
 still there with its data, and stops if not. The API token's Workers permission covers reading them.
 
+Before the content server's deploy, the workflow makes the R2 bucket `cmokit-backups` if it is
+missing, with a lock rule, `nightly`, that keeps every object from being changed or deleted for 90
+days, and a lifecycle rule, `backups-expire`, that deletes each after 91. The content server binds it
+as `BACKUPS`, and its cron trigger at 07:00 UTC writes each night's backup there (`NFR-07`). The "Edit
+Cloudflare Workers" template's R2 permission covers making the bucket and its rules.
+
 A site that sells a subscription also sets the secrets `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`
 for its own deploy, which deploys them as the lifecycle Worker's secrets of the same names.

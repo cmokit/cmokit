@@ -26,12 +26,13 @@ import { INSTRUCTIONS, TOOLS, type Context, type CustomerCalls, type Tool } from
 
 export type { AccountOptions } from './account.ts';
 export type { AccountTab, AccountView, Portal } from './pages.ts';
-export { BOOST_GOALS, Customer, MIGRATIONS, PAID_PLATFORMS, Refusal, SECTIONS, SPECIAL_AD_CATEGORIES, type Boost, type BoostInput, type BrandContext, type CustomerDeps, type Offer, type Piece, type InstagramAccount, type InstagramStart, type MetaAds, type PaidPlatform, type SetupPiece, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
+export { BOOST_GOALS, Customer, MIGRATIONS, PAID_PLATFORMS, Refusal, SECTIONS, SPECIAL_AD_CATEGORIES, type Boost, type BoostInput, type BrandContext, type CustomerDeps, type Offer, type Piece, type InstagramAccount, type InstagramStart, type MetaAds, type PaidPlatform, type SetupPiece, type StoreBackup, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
 export { instagramApp, type InstagramPost, type InstagramApp, type InstagramAudio, type InstagramOptions, type ReelComment } from './instagram.ts';
 export { AD_ACCOUNT_STATUS, metaAdsApp, MetaError, type AdAccount, type BoostNumbers, type MetaBoostChange, type MetaBoostPlan, type MetaAdAccount, type MetaAdsApp, type MetaAdsOptions, type MetaAppOptions, type MetaAssets, type MetaPage } from './meta.ts';
 export { joinSnippet, type JoinOptions } from './join.ts';
 export { tally, type EventSummary, type Events, type GuestFacts, type Tally } from './events.ts';
 export { PLATFORMS, trackedLink, type Platform } from './links.ts';
+export { backUp, type BackupBucket, type Manifest, type NightlyDeps } from './backup.ts';
 export { migrate, schemaVersion, type Migration } from './migrations.ts';
 export type { Row, Sql } from './sql.ts';
 export { TOOLS, type CustomerCalls, type Tool } from './tools.ts';

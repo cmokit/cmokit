@@ -7,7 +7,7 @@ decision-makers: [Geoff]
 
 # ADR-0035: The issuer's people, sessions and tokens are kept in D1 by Better Auth
 
-**Requirements served:** `HST-05`, `NFR-06`.
+**Requirements served:** `HST-05`, `NFR-06`, `NFR-07`.
 
 ## Context and Problem Statement
 
@@ -52,6 +52,13 @@ library's grants in the Workers KV namespace `OAUTH_KV`, are copied into the dat
 every person's id, so the brands' records, which name people by id, stay as they are. The copy runs
 in the deploy, is safe to repeat, and leaves the old records as they were. Erasing a person erases
 their old records too. Nothing writes to the old records.
+
+**Backups.** The issuer gives the content server's nightly backup every table in the database but
+`session` and `verification`, whose values last minutes or days, sign in whoever holds them, and are
+made again by signing in; a restore signs everyone out. The backup is written beside every brand's to
+the locked bucket (ADR-0030). D1's Time Travel, 30 days, stays the first way back from a mistake. The
+records from before Better Auth are not backed up: every deploy copies what they hold into the
+database, which is.
 
 ### Consequences
 
