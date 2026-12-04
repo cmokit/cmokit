@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CAPTURE, newLead } from './fixtures.ts';
+import { CAPTURE, messagingStandIn, newLead } from './fixtures.ts';
 
 const DAY = 86_400_000;
 const T0 = 1_800_000_000_000;
@@ -93,4 +93,23 @@ test('a failed send is tried again an hour later, and a message that fails five 
   for (let i = 0; i < 5; i++) at = (await again.lead.wake(at)) ?? at;
   assert.equal(again.lead.held()?.state, 'stopped');
   assert.equal(again.lead.held()?.reason, 'undeliverable');
+});
+
+test('a lead stopped while a send fails stays stopped, and is not tried again', async () => {
+  const m = messagingStandIn();
+  let reached!: () => void;
+  let fail!: () => void;
+  const sending = new Promise<void>((resolve) => { reached = resolve; });
+  const failed = new Promise<void>((resolve) => { fail = resolve; });
+  m.messaging.send = async () => { reached(); await failed; throw new Error('SendGrid is down'); };
+  const { lead, events } = newLead(m);
+  await lead.start(CAPTURE, T0);
+  const waking = lead.wake(T0);
+  await sending;
+  await lead.stop('unsubscribed', undefined);
+  fail();
+  assert.equal(await waking, null, 'no retry is set');
+  assert.equal(lead.held()?.state, 'stopped');
+  assert.equal(lead.held()?.reason, 'unsubscribed');
+  assert.equal(events.filter((e) => e.name === 'sequence_ended').length, 1);
 });

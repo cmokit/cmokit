@@ -16,6 +16,15 @@ const account = (change: Partial<MetaAdAccount> = {}): MetaAdAccount => ({
 /** A customer with Meta ads and Instagram connected, whose Meta answers as `meta` says, and what it was asked. */
 async function setup(meta: { assets?: MetaAssets; eligible?: boolean; refuse?: 'ad set' | 'change' } = {}) {
   let now = T0;
+  // A call to Meta named here waits until the test lets it go, so a second request can run meanwhile.
+  const held: { boost?: { reached: () => void; opened: Promise<void> }; results?: { reached: () => void; opened: Promise<void> } } = {};
+  const hold = (call: 'boost' | 'results') => {
+    let open!: () => void;
+    const reached = new Promise<void>((resolve) => {
+      held[call] = { reached: resolve, opened: new Promise<void>((done) => { open = () => { delete held[call]; done(); }; }) };
+    });
+    return { reached, open: () => open() };
+  };
   const asked = { caps: [] as number[], plans: [] as MetaBoostPlan[], results: [] as string[], changes: [] as (MetaBoostChange & { made: object })[], lookups: [] as string[] };
   const assets = meta.assets ?? { pages: [{ id: 'page-1', name: 'Acme', instagram: { id: 'ig-1', username: 'acmebrand' } }], adAccounts: [account()] };
   const app: InstagramApp = {
@@ -37,12 +46,14 @@ async function setup(meta: { assets?: MetaAssets; eligible?: boolean; refuse?: '
     async spendCap(token, id, limit) { assert.equal(token, 'system-token'); assert.equal(id, 'act_1'); asked.caps.push(limit); },
     async boost(token, plan, made) {
       asked.plans.push(plan);
+      if (held.boost) { held.boost.reached(); await held.boost.opened; }
       made({ campaign: 'c-1' });
       if (meta.refuse === 'ad set') throw new MetaError('The daily budget is below the minimum.', 100);
       made({ ad_set: 's-1', creative: 'cr-1', ad: 'ad-1' });
     },
     async results(token, ad) {
       asked.results.push(`${token} ${ad}`);
+      if (held.results) { held.results.reached(); await held.results.opened; }
       return { delivery: 'ACTIVE', spend: 4.2, impressions: 900, reach: 700, clicks: 12, link_clicks: 3 };
     },
     async change(token, made, change) {
@@ -54,7 +65,7 @@ async function setup(meta: { assets?: MetaAssets; eligible?: boolean; refuse?: '
   const customer = new Customer(sqlite(), { vault: aesGcmVault(KEY), events: eventsStandIn().events, instagram: app, meta: ads, now: () => now });
   await customer.metaSave('ada', 'su-1', 'system-token', []);
   await customer.instagramSave('ada', 'ig-1', 'acmebrand', 'portfolio-token');
-  return { customer, asked, wait: (ms: number) => { now += ms; } };
+  return { customer, asked, hold, wait: (ms: number) => { now += ms; } };
 }
 
 const INPUT = { platform: 'meta', post: POST, budget: 5, per: 'day' as const, end: later(7), countries: ['us'] };
@@ -522,4 +533,26 @@ test('the Graph client finds a creator\'s post by its ad code and runs it with t
   assert.deepEqual(JSON.parse(creative.instagram_branded_content!), { sponsor_id: 'ig-1' });
   assert.equal(creative.source_instagram_media_id, undefined, 'the code names the post');
   assert.equal(creative.instagram_user_id, undefined);
+});
+
+test('a boost approved twice at once is made once at Meta, and a pause during a results read stays', async () => {
+  const { customer, asked, hold } = await setup();
+  const { boost } = await customer.boostPropose('ada', INPUT);
+  const making = hold('boost');
+  const first = customer.boostApprove('ada', boost.id);
+  await making.reached;
+  await assert.rejects(customer.boostApprove('ada', boost.id), /being changed at Meta right now/);
+  making.open();
+  assert.equal((await first).boost.status, 'running');
+  assert.equal(asked.plans.length, 1, 'one campaign, not two');
+
+  const reading = hold('results');
+  const read = customer.boostResults();
+  await reading.reached;
+  await customer.boostChange('ada', boost.id, { action: 'pause' });
+  reading.open();
+  const [after] = (await read).boosts;
+  assert.equal(after!.status, 'paused', 'the results read do not undo the pause');
+  assert.equal(after!.results?.spend, 4.2);
+  assert.deepEqual(asked.changes.map((c) => c.status), ['PAUSED']);
 });
