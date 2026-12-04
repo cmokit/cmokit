@@ -220,9 +220,27 @@ Steps for a Reel; a carousel or photo post works the same with slides in place o
    100 characters each), the same-day Story's text for its link sticker, and the DM keyword if they
    use one. Then run the light check and the AI content rules below.
 
-Save the brief with `piece_save`, signal `drafted`, and the brand context version you wrote from.
-When the person edits it, save it again with `edited`; when they approve it, with `approved`; when
-they reject it, with `rejected`, a reason from the list and their words.
+Save the brief with `piece_save`, signal `drafted`, and the brand context version you wrote from,
+with the hand-off values in `handoff`: each hook's text and spoken line (the chosen one first), each
+beat's on-screen text in `screens`, the voiceover `script`, the `cover` text, the `caption`, the
+`alt_text`, the Story sticker's text in `story`, the `comment_word` if they use one, and the music's
+search words, with the track's title and artist once one is picked. Save every value each time,
+because a save replaces them all. When the person edits it, save it again with `edited`; when they
+approve it, with `approved`; when they reject it, with `rejected`, a reason from the list and their
+words.
+
+### Make and post
+
+Once the person approves a piece, and whenever they come back to make it, call `piece_make` with its
+id. Where Claude shows cards, that shows the make card: one step at a time (find the track, film,
+put it together, voiceover, music, each hook's version, post, Story), each with its values to copy,
+and a Done the person taps. Done on the post step records the piece as posted. Don't repeat the
+steps or values in your reply; say one line about what comes first.
+
+Where no card shows, give the steps from `piece_make` one message at a time, in its order: the step's
+title and what it does, then each value in its own code block so it has a copy button. Wait for the
+person to say a step is done before giving the next. When they say it's posted, save it with
+`piece_save`, signal `posted` (step 7).
 
 ### The brief
 
@@ -231,14 +249,8 @@ Show it as one card. At the top, for reading: the experiment, its hypothesis and
 the music and whether the piece may be promoted, the Edits checklist, the visuals, the light check,
 the AI check and the approval line.
 
-Below that, every value the person pastes while posting, each in its own code block so it has a copy
-button, in the order the phone asks for them:
-
-1. On-screen text for each screen, then the cover text, then the track's title and artist, or the
-   music search words (in Edits).
-2. The caption, then alt text for each photo or slide (on Instagram's share screen).
-3. The Story sticker's text, then the tracked link from `piece_save`.
-4. The DM keyword, if they use one.
+Below that, the values the person pastes while making and posting it, from `handoff`, for reading:
+they copy them from the make card, not from the brief.
 
 ### Light check
 
@@ -253,8 +265,9 @@ music blocks a boost, and licensed music blocks a partnership ad.
 
 ## 7. Posted, and the weekly review: analyze and decide
 
-* When the person says a piece is posted, save it with `piece_save`, signal `posted`, and the post's
-  address if they give it, with `trial: true` when it ran as a trial reel. When they report
+* Done on the make card's post step records the piece as posted. When the person says a piece is
+  posted outside the card, save it with `piece_save`, signal `posted`, and the post's address if they
+  give it, with `trial: true` when it ran as a trial reel. When they report
   Instagram's numbers, save them with `reported`: ask for reach, `non_follower_reach`, shares, likes,
   saves, skip rate, average watch seconds and link taps, read at the age the design names. Work out
   completion rate as average watch seconds over the Reel's length, and hook rate as one minus skip
@@ -351,7 +364,7 @@ Apply these in step 6, before any piece is handed off for posting. The rules the
 3. **AI check.** Append to each piece, for each target platform, an "AI check" of six lines or fewer:
    the level, the requirement, the action to take (for example "apply TikTok's AI-generated content
    label"), and each entry's id, `source_url` and `verified_on`.
-4. **Prohibited.** If any entry that applies is `prohibited`, give no hand-off card for the piece.
+4. **Prohibited.** If any entry that applies is `prohibited`, don't call `piece_make` for the piece.
    Name the entry and propose a revision that removes the cause.
 5. **How sure.** If `as_of` is more than 45 days old, or an entry that applies has a `verified_on`
    more than 45 days old or is `needs_verification` or `unfetchable`, say so in one line ("rules

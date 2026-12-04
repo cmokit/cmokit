@@ -49,7 +49,7 @@ test('a beat\'s media is checked: one pick at most, a why on every pick and drop
   await assert.rejects(save([{ beat: 1, options: [option('a', { source: 'tiktok' })] }]), /source must be one of/);
   await assert.rejects(save([{ beat: 1, options: [{ source: 'own', state: 'option' }] }]), /media/);
   const ok = await save([{ beat: 1, options: [] }]);
-  assert.deepEqual(ok.beats, [{ beat: 1, need: null, options: [] }]);
+  assert.deepEqual(ok.beats, [{ beat: 1, need: null, text: null, options: [] }]);
 });
 
 test('a carousel, Story or photo post keeps its slides, frames or images as beats', async () => {

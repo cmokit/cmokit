@@ -54,9 +54,15 @@ and works with any app.
 > to action, shot list, its visuals, its tracked link and where to put it (ADR-0031), and the light
 > check's reminders (ADR-0033). The brief names the media for each beat and one music track, and every option considered for each
 > beat, slide, frame or image is kept on the piece in CMOKit: which the person saw, the one picked and those
-> dropped, each with why, never in a file of the skill's own. The person films,
-> edits and posts in their own apps, adding that track and choosing labels and disclosures there. When they say it is posted, with its link or time, the skill records
-> the post on the piece. A person whose Claude already has a scheduling or editing connector of their
+> dropped, each with why, never in a file of the skill's own. Every value the person pastes while making and
+> posting it (each hook, each screen's text, the script, the cover, the caption, the alt text, the Story
+> sticker, the comment word and the track) is saved on the piece as fields beside the brief. Once the piece
+> is approved, the make card (ADR-0049) guides the person through making and posting it one step at a time,
+> worked out from those fields: find the track, film, put it together, voiceover, music, each hook's version,
+> post, Story, each with its values to copy and a Done that CMOKit records. The person films,
+> edits and posts in their own apps, adding that track and choosing labels and disclosures there. Done on the
+> card's post step records the post on the piece; where no card shows, the skill gives the same steps one
+> message at a time and records the post when the person says it is posted, with its link or time. A person whose Claude already has a scheduling or editing connector of their
 > own may ask Claude to pass the card to it; CMOKit is not part of that. CMOKit never posts, schedules
 > or sends a direct message.
 
@@ -65,14 +71,18 @@ and works with any app.
 * Good, because no platform's review, audit or policy change can stop the content plugin.
 * Good, because music is added and AI labels chosen in the platform's own tools, which know what
   the account may use, so a track the brief names that the account cannot use is swapped there.
-* Bad, because a piece is recorded as posted only if the person says so, so some results arrive
-  unattributed.
+* Bad, because a piece is recorded as posted only if the person taps Done on the post step or says
+  so, so some results arrive unattributed.
+* Bad, because no documented link opens Edits at a given screen, so the card can only say what to tap
+  there.
 * Neutral, because a person who wants scheduling brings their own scheduler.
 
 ### Confirmation
 
 Enforced by review: CMOKit has no adapter that posts to a social platform or sends a direct message,
 and its server has no tool that does.
+`packages/content/test/make.test.ts`: the steps worked out from a piece's fields, in order, the hand-off
+values saved and replaced together, and Done on the post step recording the piece as posted once.
 
 ## Pros and Cons of the Options
 

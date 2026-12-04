@@ -1,0 +1,56 @@
+// The make card's connection to Claude, through the MCP Apps SDK (ADR-0049). The host hands the card
+// piece_make's result. Done calls the server's card-only tool, which marks the step done on the piece,
+// and records it posted on the post step, and answers the steps as they now stand; the model never
+// calls it. Open opens a page outside Claude by the host's open-link, which Claude confirms.
+import { type App } from '@modelcontextprotocol/ext-apps';
+import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
+import { StrictMode, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import '../theme.css';
+import { MakeCard, type Outcome } from './card.tsx';
+import { makingOf, type MakeStep, type Making } from './view.ts';
+
+type Result = { structuredContent?: unknown; content?: { type: string; text?: string }[]; isError?: boolean };
+
+const textOf = (result: Result): string => result.content?.find((c) => c.type === 'text')?.text ?? 'That did not work.';
+const NOT_YET: Outcome = { tone: 'error', text: 'The card is not connected to Claude yet. Try again in a moment.' };
+
+function Root() {
+  const [making, setMaking] = useState<Making | null>(null);
+  const { app, error } = useApp({
+    appInfo: { name: 'cmokit-make', version: '0.1.0' },
+    capabilities: {},
+    onAppCreated: (created: App) => {
+      created.ontoolresult = (result) => {
+        const read = makingOf((result as Result).structuredContent);
+        if (read) setMaking(read);
+      };
+    },
+  });
+  useHostStyles(app, app?.getHostContext());
+
+  if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
+
+  const done = async (step: MakeStep): Promise<Outcome | null> => {
+    if (!app || !making) return NOT_YET;
+    try {
+      const result = await app.callServerTool({ name: 'piece_step', arguments: { id: making.piece.id, step: step.step } }) as Result;
+      if (result.isError) return { tone: 'error', text: textOf(result) };
+      const fresh = makingOf(result.structuredContent);
+      if (fresh) setMaking(fresh);
+      return null;
+    } catch (failed) {
+      return { tone: 'error', text: `Could not reach CMOKit: ${(failed as Error).message}` };
+    }
+  };
+
+  const open = async (url: string): Promise<Outcome | null> => {
+    if (!app) return NOT_YET;
+    const { isError } = await app.openLink({ url });
+    return isError ? { tone: 'error', text: 'Claude did not open the link.' } : null;
+  };
+
+  return <MakeCard making={making} done={done} open={open} />;
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);

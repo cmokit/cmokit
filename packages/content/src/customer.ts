@@ -9,6 +9,7 @@ import type { EventSummary, Events, Tally } from './events.ts';
 import type { InstagramApp, InstagramAudio } from './instagram.ts';
 import { MetaError, type AdAccount, type BoostNumbers, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaPage } from './meta.ts';
 import { PLATFORMS, destinationProblem, trackedLink, type Platform } from './links.ts';
+import { MAKE_STEPS, making, makeSteps, type MakeStepId, type Making } from './make.ts';
 import { migrate, schemaVersion, type Migration } from './migrations.ts';
 import type { Row, Sql } from './sql.ts';
 import { recordVisits, sourceKey, type VisitStore } from './visits.ts';
@@ -211,6 +212,10 @@ export interface Piece {
   experiment: string | null;
   /** Its beats (a Reel's beats, a carousel's slides, a Story's frames, a photo post's images), each with the media considered for it, in order. */
   beats: Beat[];
+  /** Every other value the person pastes while making and posting it, saved with the brief (CNT-17). */
+  handoff: Handoff | null;
+  /** When the person marked each step of making and posting it done, on the make card. */
+  made: Partial<Record<MakeStepId, string>>;
   /** trial is true for a post that ran as a trial reel, shown first to people who don't follow the account. */
   posts: { platform: Platform; at: string; url: string | null; trial?: true }[];
   reported: Partial<Record<(typeof NUMBERS)[number], number>> & { currency?: string };
@@ -228,7 +233,37 @@ export interface Beat {
   beat: number;
   /** The shot need, in a line. */
   need: string | null;
+  /** Its on-screen text, saved with the brief's hand-off values. */
+  text: string | null;
   options: MediaOption[];
+}
+
+/**
+ * The values a person pastes while making and posting a piece, other than each beat's on-screen
+ * text, which its beat keeps (CNT-17): the hook of each version to make, the voiceover, the cover's
+ * text, the caption, alt text, the Story sticker's text, the word people comment to get a message, and the music.
+ */
+export interface Handoff {
+  /** One for each version to make; most pieces have one. */
+  hooks: { text: string; line: string | null }[];
+  script: string | null;
+  cover: string | null;
+  caption: string | null;
+  /** One for each photo or slide, in order. */
+  alt_text: string[];
+  /** The text of the same-day Story's link sticker. */
+  story: string | null;
+  comment_word: string | null;
+  /** The track to find on Instagram, by title and artist once picked, or the words to search for. */
+  music: { search: string; title: string | null; artist: string | null } | null;
+}
+
+/** The hand-off values as `piece_save` takes them, with each beat's on-screen text. */
+export interface HandoffInput {
+  hooks?: { text?: unknown; line?: unknown }[];
+  screens?: { beat?: unknown; text?: unknown }[];
+  script?: string; cover?: string; caption?: string; alt_text?: string[]; story?: string; comment_word?: string;
+  music?: { search?: unknown; title?: unknown; artist?: unknown };
 }
 
 export interface MediaOption {
@@ -356,6 +391,18 @@ export const MIGRATIONS: readonly Migration[] = [
         const piece = JSON.parse(row.record as string) as Partial<Piece>;
         if ('experiment' in piece && Array.isArray(piece.beats)) continue;
         sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, experiment: piece.experiment ?? null, beats: piece.beats ?? [] }), row.id);
+      }
+    },
+  },
+  {
+    version: 5,
+    name: 'pieces keep their hand-off values and the steps made',
+    up(sql) {
+      // Pieces kept before the make card had no hand-off values, no steps made and no on-screen text on their beats.
+      for (const row of sql.all('SELECT id, record FROM pieces')) {
+        const piece = JSON.parse(row.record as string) as Partial<Piece>;
+        const beats = (piece.beats ?? []).map((b) => ({ ...b, text: b.text ?? null }));
+        sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, beats, handoff: piece.handoff ?? null, made: piece.made ?? {} }), row.id);
       }
     },
   },
@@ -939,6 +986,7 @@ export class Customer {
     platform?: string; posted_at?: string; url?: string; trial?: boolean;
     numbers?: Record<string, number>; currency?: string;
     beats?: { beat?: unknown; need?: unknown; options?: unknown }[];
+    handoff?: HandoffInput;
   }): Promise<Piece> {
     const now = this.#now();
     let piece: Piece;
@@ -962,10 +1010,14 @@ export class Customer {
         audience: oneOf(input.audience ?? 'primary', AUDIENCES, 'audience'),
         destination, platforms: (input.platforms ?? ['instagram']).map((p) => oneOf(p, PLATFORMS, 'platform')),
         status: 'planned', brand_version: version || null, brief: null, approved: null, rejection: null, experiment: input.experiment ?? null,
-        beats: [], posts: [], reported: {}, results: null, links: {}, created_at: iso(now), updated_at: iso(now),
+        beats: [], handoff: null, made: {}, posts: [], reported: {}, results: null, links: {}, created_at: iso(now), updated_at: iso(now),
       };
     } else {
       piece = this.#piece(input.id);
+      if (input.handoff !== undefined) {
+        if (!['drafted', 'edited', 'approved'].includes(input.signal)) throw new Refusal('Save the hand-off values with the brief, on drafted, edited or approved.');
+        withHandoff(piece, input.handoff);
+      }
       switch (input.signal) {
         case 'drafted':
         case 'edited':
@@ -1006,7 +1058,8 @@ export class Customer {
           break;
         case 'media': {
           // The beats named replace those beats; every other beat is kept as it was.
-          const given = beats(input.beats);
+          // A beat's on-screen text is saved with the brief, so a media save keeps it.
+          const given = beats(input.beats).map((g) => ({ ...g, text: piece.beats.find((b) => b.beat === g.beat)?.text ?? null }));
           const kept = piece.beats.filter((b) => !given.some((g) => g.beat === b.beat));
           piece.beats = [...kept, ...given].sort((a, b) => a.beat - b.beat);
           break;
@@ -1031,6 +1084,35 @@ export class Customer {
     const { id: _id, signal, ...data } = input;
     this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, signal, person, JSON.stringify(data));
     return piece;
+  }
+
+  /** The steps to make and post an approved piece, for the make card (CNT-17). */
+  async pieceMake(id: string): Promise<Making> {
+    const piece = this.#piece(id);
+    if (piece.status !== 'approved' && piece.status !== 'posted') throw new Refusal(`Piece ${piece.id} is ${piece.status}; only an approved piece is made and posted.`);
+    return making(piece);
+  }
+
+  /**
+   * Marks one step of making and posting a piece done, on the person's tap on the make card. Done on
+   * the post step records the piece as posted, now, on its first platform.
+   */
+  async pieceStep(person: string, id: string, step: string): Promise<Making> {
+    const step_ = oneOf(step, MAKE_STEPS, 'step');
+    let piece = this.#piece(id);
+    if (piece.status !== 'approved' && piece.status !== 'posted') throw new Refusal(`Piece ${piece.id} is ${piece.status}; only an approved piece is made and posted.`);
+    if (!makeSteps(piece).some((s) => s.step === step_)) throw new Refusal(`Piece ${piece.id} has no ${step_} step.`);
+    if (piece.made[step_]) return making(piece);
+    if (step_ === 'post' && piece.status !== 'posted') {
+      await this.pieceSave(person, { id: piece.id, signal: 'posted' });
+      piece = this.#piece(id);
+    }
+    const now = this.#now();
+    piece.made[step_] = iso(now);
+    piece.updated_at = iso(now);
+    this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
+    this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'made', person, JSON.stringify({ step: step_ }));
+    return making(piece);
   }
 
   #piece(id: string | undefined): Piece {
@@ -2232,8 +2314,56 @@ function beats(given: unknown): Beat[] {
       return { media, source: oneOf(option.source as string | undefined, MEDIA_SOURCES, 'source'), watched: option.watched === true, state, why };
     });
     if (list.filter((o) => o.state === 'picked').length > 1) throw new Refusal(`Beat ${beat} has more than one pick; pick one, and leave or drop the rest.`);
-    return { beat, need: typeof need === 'string' && need.trim() ? need.trim() : null, options: list };
+    return { beat, need: typeof need === 'string' && need.trim() ? need.trim() : null, text: null, options: list };
   });
+}
+
+/**
+ * Saves a piece's hand-off values, as `piece_save` gives them with the brief: all of them at once,
+ * so a value left out is cleared, and each beat's on-screen text on its beat.
+ */
+function withHandoff(piece: Piece, given: HandoffInput): void {
+  if (!given || typeof given !== 'object') throw new Refusal('Give the hand-off values as an object.');
+  const line = (value: unknown, name: string): string | null => {
+    if (value === undefined || value === null) return null;
+    if (typeof value !== 'string') throw new Refusal(`${name} must be text.`);
+    return value.trim() || null;
+  };
+  const hooks = (given.hooks ?? []).map((h, i) => {
+    const hookText = line(h?.text, `Hook ${i + 1}'s on-screen text`);
+    if (!hookText) throw new Refusal(`Give hook ${i + 1}'s on-screen text.`);
+    return { text: hookText, line: line(h?.line, `Hook ${i + 1}'s spoken line`) };
+  });
+  if (given.alt_text !== undefined && (!Array.isArray(given.alt_text) || given.alt_text.some((a) => typeof a !== 'string' || !a.trim()))) {
+    throw new Refusal('Give alt_text as a list of text, one for each photo or slide.');
+  }
+  const altText = (given.alt_text ?? []).map((a) => a.trim());
+  const tooLong = altText.findIndex((a) => a.length > 100);
+  if (tooLong >= 0) throw new Refusal(`Alt text ${tooLong + 1} is ${altText[tooLong]!.length} characters; keep each under 100.`);
+  let music: Handoff['music'] = null;
+  if (given.music !== undefined) {
+    const search = line(given.music?.search, 'The music\'s search words');
+    if (!search) throw new Refusal('Give the music\'s search words, even once a track is picked.');
+    music = { search, title: line(given.music?.title, 'The track\'s title'), artist: line(given.music?.artist, 'The track\'s artist') };
+  }
+  const screens = given.screens ?? [];
+  if (!Array.isArray(screens)) throw new Refusal('Give screens as a list: each beat\'s number and its on-screen text.');
+  const seen = new Set<number>();
+  const texts = screens.map((s) => {
+    const beat = s?.beat;
+    if (typeof beat !== 'number' || !Number.isInteger(beat) || beat < 1) throw new Refusal('Each screen needs its beat\'s number, counting from 1.');
+    if (seen.has(beat)) throw new Refusal(`Beat ${beat}'s screen is given twice.`);
+    seen.add(beat);
+    return { beat, text: line(s?.text, `Beat ${beat}'s on-screen text`) };
+  });
+  piece.handoff = {
+    hooks, script: line(given.script, 'The script'), cover: line(given.cover, 'The cover\'s text'), caption: line(given.caption, 'The caption'),
+    alt_text: altText, story: line(given.story, 'The Story sticker\'s text'), comment_word: line(given.comment_word, 'The comment word'), music,
+  };
+  // Every beat's text is set from this save: a beat with none given has none, and a beat named that the piece lacks is added.
+  const beatsNow = piece.beats.map((b) => ({ ...b, text: texts.find((t) => t.beat === b.beat)?.text ?? null }));
+  for (const t of texts) if (!beatsNow.some((b) => b.beat === t.beat)) beatsNow.push({ beat: t.beat, need: null, text: t.text, options: [] });
+  piece.beats = beatsNow.sort((a, b) => a.beat - b.beat);
 }
 
 function design(given: ExperimentInput['design']): Design {
