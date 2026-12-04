@@ -5,7 +5,7 @@
 
 import {
   AUDIENCES, AUDIO_TYPES, CERTAINTIES, DECISIONS, EXPERIMENT_STEPS, FORMATS, GOAL_RESULTS, KINDS, NUMBERS, RESULT_LABELS, PATTERNS, REJECTIONS, Refusal, SECTIONS,
-  BOOST_GOALS, PAID_PLATFORMS, SIGNALS, SPECIAL_AD_CATEGORIES, VEHICLES, type BoostChangeInput, type BoostInput, type Customer, type ExperimentInput,
+  BOOST_GOALS, MEDIA_SOURCES, MEDIA_STATES, PAID_PLATFORMS, SIGNALS, SPECIAL_AD_CATEGORIES, VEHICLES, type BoostChangeInput, type BoostInput, type Customer, type ExperimentInput,
 } from './customer.ts';
 import { PLATFORMS } from './links.ts';
 
@@ -274,7 +274,11 @@ export const TOOLS: Tool[] = [
     description: 'Records a piece as it is planned, drafted, shown, edited, approved, rejected or posted, or the '
       + 'numbers the person reports for it, and returns it with its tracked link for each platform. Plan it '
       + 'first (signal planned, no id) with its week, offer, format, kind, audience and destination; every '
-      + 'later signal names its id. Save the whole brief on drafted, edited and approved, so every edit is kept.',
+      + 'later signal names its id. Save the whole brief on drafted, edited and approved, so every edit is kept. '
+      + 'Save the media considered for each beat, slide, frame or image with signal media as it comes up: '
+      + 'what the person has seen, the one picked and those dropped, each with why. This is the only place '
+      + 'media options and picks are kept; never keep them in a file. Link a piece planned before its '
+      + 'experiment existed with signal linked.',
     inputSchema: object({
       id: string('The piece, for every signal but planned.'),
       signal: choice(SIGNALS, 'What happened.'),
@@ -285,8 +289,27 @@ export const TOOLS: Tool[] = [
       audience: choice(AUDIENCES, 'planned: primary unless it is for the secondary audience.'),
       destination: string('planned: the event page or other page it sends people to; the offer\'s destination when absent.'),
       platforms: { type: 'array', items: { type: 'string', enum: [...PLATFORMS] }, description: 'planned: where it will be posted; instagram when absent.' },
-      experiment: string('planned: the experiment it is planned for, such as EXP-001.'),
-      brief: string('drafted, edited or approved: the whole Reel brief, in Markdown.'),
+      experiment: string('planned or linked: the experiment it is for, such as EXP-001. linked works until the experiment is analyzed.'),
+      brief: string('drafted, edited or approved: the whole brief, in Markdown.'),
+      beats: {
+        type: 'array',
+        description: 'media: the beats (or slides, frames or images) to save, each replacing that beat with all its options; beats not named are kept.',
+        items: object({
+          beat: { type: 'integer', minimum: 1, description: 'Its number, counting from 1.' },
+          need: string('Its shot need, in a line.'),
+          options: {
+            type: 'array',
+            description: 'Every piece of media considered for this beat, kept even once dropped.',
+            items: object({
+              media: string('What it is: a link, a file name from the person\'s camera roll, or a line describing it.'),
+              source: choice(MEDIA_SOURCES, 'own: the person\'s; stock; film: still to be filmed; card: a text card.'),
+              watched: { type: 'boolean', description: 'True once the person has seen it.' },
+              state: choice(MEDIA_STATES, 'option until the person picks or drops it; at most one pick per beat.'),
+              why: string('picked or dropped: why, in the person\'s words where they gave them.'),
+            }, ['media', 'source', 'state']),
+          },
+        }, ['beat', 'options']),
+      },
       reason: choice(REJECTIONS, 'rejected.'),
       note: string('rejected: the person\'s words.'),
       platform: { type: 'string', enum: [...PLATFORMS], description: 'posted.' },
@@ -302,7 +325,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'pieces_list',
     title: 'List pieces',
-    description: 'Pieces by week, status, format, kind, audience or offer, oldest first.',
+    description: 'Pieces by week, status, format, kind, audience, offer or experiment, oldest first, each with its beats and the media considered for each.',
     inputSchema: object({
       week: string('An ISO week, such as 2026-W46.'),
       status: choice(['planned', 'drafted', 'approved', 'rejected', 'posted'], ''),
