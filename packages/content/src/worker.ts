@@ -268,6 +268,7 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
 
     async fetch(request: Request): Promise<Response> {
       const call = new URL(request.url).pathname.slice(1) as Call;
+      if ((call as string) === 'bookmark') return Response.json({ result: await this.#bookmark((await request.json() as [number?])[0]) });
       if ((call as string) === 'pointInTime') return Response.json({ result: await this.#pointInTime((await request.json() as [number | string])[0]) });
       if ((call as string) === 'restart') {
         this.#ctx.abort?.('Restarting to restore');
@@ -282,6 +283,13 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
         if (error instanceof Refusal) return Response.json({ refusal: error.message }, { status: 422 });
         throw error;
       }
+    }
+
+    /** The bookmark for a moment, or for now. */
+    async #bookmark(at?: number): Promise<string> {
+      const { storage } = this.#ctx;
+      if (!storage.getCurrentBookmark || !storage.getBookmarkForTime) throw new Error('This store has no point-in-time recovery.');
+      return at === undefined ? await storage.getCurrentBookmark() : await storage.getBookmarkForTime(at);
     }
 
     /** Sets the store to come back at a moment or bookmark when it next starts, and returns the bookmark that undoes it. */
@@ -320,6 +328,7 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
     };
     return {
       pointInTime: async (to) => await raw('pointInTime', to) as string,
+      bookmark: async (at) => await raw('bookmark', ...(at === undefined ? [] : [at])) as string,
       // Stopping the object fails the request that stops it; the next request starts it restored.
       restart: async () => { await raw('restart').catch(() => undefined); },
       restore: (copy) => customerFor(env, slug).restore(copy),
