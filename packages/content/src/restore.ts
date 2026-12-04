@@ -125,6 +125,9 @@ export async function latestCopy(bucket: RestoreBucket, slug: string): Promise<s
 
 /** How far the drill's moment sits from the writes before and after it. */
 const GAP_MS = 30_000;
+/** How long the drill waits for its moment to be found, and how often it asks. */
+const LAG_LIMIT_MS = 300_000;
+const LAG_STEP_MS = 15_000;
 
 /** What a drill reports. */
 export interface DrillResult {
@@ -163,12 +166,20 @@ export async function drill(deps: DrillDeps): Promise<DrillResult> {
     await deps.wait(GAP_MS);
     await deps.addUser(deps.drill, 'drill-second');
     const second = await deps.brand(deps.drill).bookmark();
-    const found = await deps.brand(deps.drill).bookmark(moment);
+    // Point-in-time recovery can find a moment as before a write made well before it, at first: ask until it does not.
+    let found = await deps.brand(deps.drill).bookmark(moment);
+    let waited = 0;
+    while (found < first && waited < LAG_LIMIT_MS) {
+      await deps.wait(LAG_STEP_MS);
+      waited += LAG_STEP_MS;
+      await deps.users(deps.drill);
+      found = await deps.brand(deps.drill).bookmark(moment);
+    }
     const where = found < first ? 'before the first write' : found >= second ? 'at or after the second write' : 'between the writes';
     const { undo } = await restoreToTime(deps, deps.drill, moment);
     const restored = await deps.users(deps.drill);
     check('Restore to a moment', restored.join() === 'drill-first',
-      `users after: ${restored.join(', ') || 'none'}; ${new Date(moment).toISOString()} found a bookmark ${where}`);
+      `users after: ${restored.join(', ') || 'none'}; ${new Date(moment).toISOString()} found a bookmark ${where} after ${waited / 1000}s`);
     await undoRestore(deps, deps.drill, undo);
     const undone = await deps.users(deps.drill);
     check('Undo the restore', undone.join() === 'drill-first,drill-second', `users after: ${undone.join(', ') || 'none'}`);

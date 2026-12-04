@@ -101,6 +101,7 @@ test('the drill restores to a moment, undoes it and rebuilds the nightly copy, t
   let clock = 0;
   const history: { at: number; users: string[] }[] = [];
   let pending: string[] | undefined;
+  let lookups = 0;
   const store: BrandStore = {
     pointInTime: async (to) => {
       const undo = String(clock);
@@ -108,7 +109,8 @@ test('the drill restores to a moment, undoes it and rebuilds the nightly copy, t
       pending = [...history].reverse().find((h) => h.at <= at)?.users ?? [];
       return undo;
     },
-    bookmark: async (at) => String(at ?? clock).padStart(12, '0'),
+    // Cloudflare finds a moment late at first: the first lookup lands before every write.
+    bookmark: async (at) => at !== undefined && lookups++ === 0 ? '0' : String(at ?? clock).padStart(12, '0'),
     restart: async () => {
       if (!pending) return;
       await customer.erase();
@@ -128,6 +130,6 @@ test('the drill restores to a moment, undoes it and rebuilds the nightly copy, t
   });
   assert.deepEqual(result.checks.map((c) => [c.name, c.passed]), [['Restore to a moment', true], ['Undo the restore', true], ['Rebuild from the nightly copy', true]]);
   assert.equal(result.passed, true);
-  assert.match(result.checks[0]!.detail, /found a bookmark between the writes/);
+  assert.match(result.checks[0]!.detail, /found a bookmark between the writes after 15s/);
   assert.deepEqual(await customer.users(), [], 'the drill empties its store');
 });
