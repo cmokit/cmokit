@@ -3,7 +3,8 @@
 //
 // The brands are the ones the issuer lists a person under, read from the issuer's own copy, with the
 // brand that runs CMOKit's waitlist besides. A brand that fails to copy does not stop the others; the
-// run writes what it copied, then fails, so the cron shows it.
+// run writes what it copied, then fails, so the cron shows it. Before copying a brand it records the
+// brand's restore point (restore.ts), so a restore can go back to that night exactly.
 //
 // Each night writes, under its date (YYYY-MM-DD, UTC):
 //   issuer.json          the issuer's tables, as `{ tables }`
@@ -26,6 +27,8 @@ export interface NightlyDeps {
   brand(slug: string): Promise<StoreBackup>;
   /** Brands to copy besides those the issuer lists, as the one that runs CMOKit's waitlist. */
   also?: string[];
+  /** Records a brand's restore point before it is copied. */
+  mark(slug: string): Promise<unknown>;
   /** When the run started. */
   at: Date;
 }
@@ -40,15 +43,20 @@ export interface Manifest {
 const json = { httpMetadata: { contentType: 'application/json' } };
 const counts = (tables: Record<string, Row[]>) => Object.fromEntries(Object.entries(tables).map(([name, rows]) => [name, rows.length]));
 
+/** The brands the issuer's copy lists, with any besides, sorted. */
+export function brandsOf(issuer: { tables: Record<string, Row[]> }, also: string[] = []): string[] {
+  return [...new Set([...(issuer.tables.brand ?? []).map((row) => String(row.slug)), ...also])].sort();
+}
+
 /** Copies the issuer and every brand to the bucket under the run's date, and returns the manifest it wrote. */
 export async function backUp(deps: NightlyDeps): Promise<Manifest> {
   const day = deps.at.toISOString().slice(0, 10);
   const issuer = await deps.issuer();
   await deps.bucket.put(`${day}/issuer.json`, JSON.stringify(issuer), json);
-  const slugs = new Set([...(issuer.tables.brand ?? []).map((row) => String(row.slug)), ...(deps.also ?? [])]);
   const manifest: Manifest = { at: deps.at.toISOString(), issuer: counts(issuer.tables), brands: [], failed: [] };
-  for (const slug of [...slugs].sort()) {
+  for (const slug of brandsOf(issuer, deps.also)) {
     try {
+      await deps.mark(slug);
       const store = await deps.brand(slug);
       await deps.bucket.put(`${day}/brands/${slug}.json`, JSON.stringify(store), json);
       manifest.brands.push({ slug, version: store.version, rows: counts(store.tables) });

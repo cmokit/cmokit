@@ -24,8 +24,8 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { publishedTerms } from '@cmokit/issuer';
 import { fontResponse, type Fonts } from '@cmokit/issuer/look';
-import { backUp } from './backup.ts';
-import { deletionsSince, drill, recordDeletion, restoreFromCopy, restoreToTime, undoRestore, type BrandStore, type RestoreBucket, type RestoreDeps } from './restore.ts';
+import { backUp, brandsOf } from './backup.ts';
+import { deletionsSince, drill, markPoint, recordDeletion, restoreFromCopy, restorePoints, restoreToPoint, undoRestore, type BrandStore, type RestoreBucket, type RestoreDeps } from './restore.ts';
 import { Customer as CustomerLogic, Refusal } from './customer.ts';
 import { createContentServer, type AccountOptions, type Apps, type Billing, type CustomerPages, type Portal, type Tokens } from './index.ts';
 import { instagramApp, type InstagramApp } from './instagram.ts';
@@ -190,7 +190,6 @@ export interface DurableObjectState {
     transactionSync<T>(fn: () => T): T;
     /** Point-in-time recovery of the object's SQLite, for the last 30 days; not in local development. */
     getCurrentBookmark?(): Promise<string>;
-    getBookmarkForTime?(time: number): Promise<string>;
     onNextSessionRestoreBookmark?(bookmark: string): Promise<string>;
   };
   /** Stops the object, so its next request starts it again. */
@@ -268,8 +267,8 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
 
     async fetch(request: Request): Promise<Response> {
       const call = new URL(request.url).pathname.slice(1) as Call;
-      if ((call as string) === 'bookmark') return Response.json({ result: await this.#bookmark((await request.json() as [number?])[0]) });
-      if ((call as string) === 'pointInTime') return Response.json({ result: await this.#pointInTime((await request.json() as [number | string])[0]) });
+      if ((call as string) === 'bookmark') return Response.json({ result: await this.#bookmark() });
+      if ((call as string) === 'pointInTime') return Response.json({ result: await this.#pointInTime((await request.json() as [string])[0]) });
       if ((call as string) === 'restart') {
         this.#ctx.abort?.('Restarting to restore');
         return Response.json({ result: null });
@@ -285,21 +284,19 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
       }
     }
 
-    /** The bookmark for a moment, or for now. */
-    async #bookmark(at?: number): Promise<string> {
+    /** The store's bookmark now. */
+    async #bookmark(): Promise<string> {
       const { storage } = this.#ctx;
-      if (!storage.getCurrentBookmark || !storage.getBookmarkForTime) throw new Error('This store has no point-in-time recovery.');
-      return at === undefined ? await storage.getCurrentBookmark() : await storage.getBookmarkForTime(at);
+      if (!storage.getCurrentBookmark) throw new Error('This store has no point-in-time recovery.');
+      return await storage.getCurrentBookmark();
     }
 
-    /** Sets the store to come back at a moment or bookmark when it next starts, and returns the bookmark that undoes it. */
-    async #pointInTime(to: number | string): Promise<string> {
+    /** Sets the store to come back at a bookmark when it next starts, and returns the bookmark that undoes it. */
+    async #pointInTime(bookmark: string): Promise<string> {
       const { storage } = this.#ctx;
-      if (!storage.getCurrentBookmark || !storage.getBookmarkForTime || !storage.onNextSessionRestoreBookmark) {
-        throw new Error('This store has no point-in-time recovery.');
-      }
+      if (!storage.getCurrentBookmark || !storage.onNextSessionRestoreBookmark) throw new Error('This store has no point-in-time recovery.');
       const undo = await storage.getCurrentBookmark();
-      await storage.onNextSessionRestoreBookmark(typeof to === 'number' ? await storage.getBookmarkForTime(to) : to);
+      await storage.onNextSessionRestoreBookmark(bookmark);
       return undo;
     }
   }
@@ -328,7 +325,7 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
     };
     return {
       pointInTime: async (to) => await raw('pointInTime', to) as string,
-      bookmark: async (at) => await raw('bookmark', ...(at === undefined ? [] : [at])) as string,
+      bookmark: async () => await raw('bookmark') as string,
       // Stopping the object fails the request that stops it; the next request starts it restored.
       restart: async () => { await raw('restart').catch(() => undefined); },
       restore: (copy) => customerFor(env, slug).restore(copy),
@@ -439,13 +436,24 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
     if (!check.ok) return new Response(null, { status: 404 });
     const bucket = env.BACKUPS;
     if (!bucket) return Response.json({ error: 'The BACKUPS bucket is not bound.' }, { status: 500 });
-    const input = await request.json().catch(() => ({})) as { brand?: string; at?: string; bookmark?: string; day?: string; since?: string };
+    const input = await request.json().catch(() => ({})) as { brand?: string; at?: string; bookmark?: string; day?: string; since?: string; reason?: string };
     const deps: RestoreDeps = { bucket, brand: (slug) => storeFor(env, slug), ...(env.WAITLIST_CUSTOMER ? { owner: env.WAITLIST_CUSTOMER.trim() } : {}) };
     const brand = input.brand && SLUG.test(input.brand) ? input.brand : undefined;
     const time = (value: string | undefined) => (value && !Number.isNaN(Date.parse(value)) ? Date.parse(value) : undefined);
     let result: unknown;
     try {
-      if (action === 'restore' && brand && time(input.at) !== undefined) result = await restoreToTime(deps, brand, time(input.at)!);
+      if (action === 'points' && brand) result = { points: await restorePoints(bucket, brand) };
+      else if (action === 'mark' && input.reason && env.ISSUER?.backup) {
+        // Before a deploy: a restore point for every brand, so a deploy that harms records can be undone.
+        const at = new Date();
+        const reason = input.reason.replace(/[^\w .:-]/g, '').slice(0, 80);
+        const slugs = brandsOf(await env.ISSUER.backup(), deps.owner ? [deps.owner] : []);
+        const failed: { slug: string; error: string }[] = [];
+        for (const slug of slugs) {
+          await markPoint(deps, slug, reason, at).catch((error) => failed.push({ slug, error: error instanceof Error ? error.message : String(error) }));
+        }
+        result = failed.length ? { error: `Marked ${slugs.length - failed.length} brands and failed ${failed.length}.`, failed } : { marked: slugs.length, at: at.toISOString() };
+      } else if (action === 'restore' && brand && time(input.at) !== undefined) result = await restoreToPoint(deps, brand, new Date(time(input.at)!).toISOString());
       else if (action === 'undo' && brand && input.bookmark) result = await undoRestore(deps, brand, input.bookmark);
       else if (action === 'rebuild' && brand && input.day && /^\d{4}-\d{2}-\d{2}$/.test(input.day)) result = await restoreFromCopy(deps, brand, input.day);
       else if (action === 'forget-again' && time(input.since) !== undefined) {
@@ -464,7 +472,6 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
           users: (slug) => customerFor(env, slug).users(),
           addUser: (slug, person) => customerFor(env, slug).addUser(person),
           erase: (slug) => customerFor(env, slug).erase(),
-          wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
           now: () => Date.now(),
         });
       } else return Response.json({ error: 'Unknown action or missing input.' }, { status: 400 });
@@ -505,12 +512,15 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
     async scheduled(controller: { scheduledTime: number }, env: ContentEnv): Promise<void> {
       const { BACKUPS: bucket, ISSUER: issuer } = env;
       if (!bucket || !issuer?.backup) throw new Error('The nightly backup needs the BACKUPS bucket and the issuer bound.');
+      const at = new Date(controller.scheduledTime);
+      const deps: RestoreDeps = { bucket, brand: (slug) => storeFor(env, slug) };
       const manifest = await backUp({
         bucket,
+        mark: (slug) => markPoint(deps, slug, 'nightly', at),
         issuer: () => issuer.backup!(),
         brand: (slug) => customerFor(env, slug).backup(),
         also: env.WAITLIST_CUSTOMER ? [env.WAITLIST_CUSTOMER] : [],
-        at: new Date(controller.scheduledTime),
+        at,
       });
       console.log(`Backed up the issuer and ${manifest.brands.length} brands.`);
     },

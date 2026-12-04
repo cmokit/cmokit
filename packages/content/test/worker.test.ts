@@ -385,7 +385,8 @@ test("the Worker's cron trigger backs up the issuer and each brand it lists thro
         fetch: (input: string, init?: RequestInit) => {
           let object = objects.get(id as string);
           if (!object) {
-            object = new Customer(objectState(new DatabaseSync(':memory:')), env as unknown as ContentEnv);
+            const state = objectState(new DatabaseSync(':memory:'));
+            object = new Customer({ ...state, storage: { ...state.storage, getCurrentBookmark: async () => `bookmark-${id}` } }, env as unknown as ContentEnv);
             objects.set(id as string, object);
           }
           return object.fetch(new Request(input, init));
@@ -394,7 +395,11 @@ test("the Worker's cron trigger backs up the issuer and each brand it lists thro
     },
   } as unknown as ContentEnv;
   await worker.scheduled({ scheduledTime: Date.parse('2026-12-04T07:00:00Z') }, env);
-  assert.deepEqual([...kept.keys()].sort(), ['2026-12-04/brands/acme.json', '2026-12-04/brands/cmokit.json', '2026-12-04/issuer.json', '2026-12-04/manifest.json']);
+  assert.deepEqual([...kept.keys()].sort(), [
+    '2026-12-04/brands/acme.json', '2026-12-04/brands/cmokit.json', '2026-12-04/issuer.json', '2026-12-04/manifest.json',
+    'points/acme/2026-12-04T07:00:00.000Z.json', 'points/cmokit/2026-12-04T07:00:00.000Z.json',
+  ]);
+  assert.equal(JSON.parse(kept.get('points/acme/2026-12-04T07:00:00.000Z.json')!).bookmark, 'bookmark-acme');
   assert.ok('migrations' in JSON.parse(kept.get('2026-12-04/brands/acme.json')!).tables);
 });
 
@@ -404,6 +409,7 @@ test('the restore path answers only a Cloudflare token that can manage the accou
   const kept = new Map<string, string>();
   const env = {
     ISSUER_URL: 'https://auth.example', AUDIENCE: 'aud', CREDENTIAL_KEY: KEY, CLOUDFLARE_ACCOUNT_ID: 'acct',
+    ISSUER: { backup: async () => ({ tables: { brand: [{ person: 'ada', slug: 'acme' }] } }) },
     BACKUPS: {
       put: async (key: string, value: string) => void kept.set(key, value),
       get: async (key: string) => (kept.has(key) ? { text: async () => kept.get(key)! } : null),
@@ -415,7 +421,8 @@ test('the restore path answers only a Cloudflare token that can manage the accou
         fetch: (input: string, init?: RequestInit) => {
           let object = objects.get(id as string);
           if (!object) {
-            object = new Customer(objectState(new DatabaseSync(':memory:')), env as unknown as ContentEnv);
+            const state = objectState(new DatabaseSync(':memory:'));
+            object = new Customer({ ...state, storage: { ...state.storage, getCurrentBookmark: async () => `bookmark-${id}` } }, env as unknown as ContentEnv);
             objects.set(id as string, object);
           }
           return object.fetch(new Request(input, init));
@@ -443,6 +450,13 @@ test('the restore path answers only a Cloudflare token that can manage the accou
     assert.equal(done.status, 200);
     assert.deepEqual(await done.json(), { copiedAt: '2026-12-04T07:00:00.000Z', rows: { users: 1 }, deletionsRedone: 0 });
     assert.deepEqual(checked, ['https://api.cloudflare.com/client/v4/accounts/acct/workers/scripts Bearer bad', 'https://api.cloudflare.com/client/v4/accounts/acct/workers/scripts Bearer good']);
+    const operate = (action: string, body: unknown) => worker.fetch(new Request(`https://mcp.example/operator/${action}`, {
+      method: 'POST', body: JSON.stringify(body), headers: { authorization: 'Bearer good', 'x-operator': 'geoff run 2' },
+    }), env);
+    const marked = await (await operate('mark', { reason: 'deploy abc123' })).json() as { marked: number; at: string };
+    assert.equal(marked.marked, 1);
+    const listed = await (await operate('points', { brand: 'acme' })).json() as { points: { at: string; reason: string; bookmark: string }[] };
+    assert.deepEqual(listed.points.map((p) => [p.at, p.reason, p.bookmark]), [[marked.at, 'deploy abc123', 'bookmark-acme']]);
   } finally {
     globalThis.fetch = realFetch;
   }

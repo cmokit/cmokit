@@ -32,8 +32,8 @@ export { AD_ACCOUNT_STATUS, metaAdsApp, MetaError, type AdAccount, type BoostNum
 export { joinSnippet, type JoinOptions } from './join.ts';
 export { tally, type EventSummary, type Events, type GuestFacts, type Tally } from './events.ts';
 export { PLATFORMS, trackedLink, type Platform } from './links.ts';
-export { backUp, type BackupBucket, type Manifest, type NightlyDeps } from './backup.ts';
-export { deletionsSince, drill, forgetAgain, latestCopy, recordDeletion, restoreFromCopy, restoreToTime, undoRestore, type BrandStore, type Deletion, type DrillResult, type RestoreBucket, type RestoreDeps } from './restore.ts';
+export { backUp, brandsOf, type BackupBucket, type Manifest, type NightlyDeps } from './backup.ts';
+export { deletionsSince, drill, forgetAgain, latestCopy, markPoint, recordDeletion, restoreFromCopy, restorePoints, restoreToPoint, undoRestore, type BrandStore, type Deletion, type DrillResult, type RestoreBucket, type RestoreDeps, type RestorePoint } from './restore.ts';
 export { migrate, schemaVersion, type Migration } from './migrations.ts';
 export type { Row, Sql } from './sql.ts';
 export { TOOLS, type CustomerCalls, type Tool } from './tools.ts';

@@ -1,5 +1,5 @@
-# Restores one brand's records, or deletes again the accounts deleted since a moment, or runs the
-# restore drill (NFR-07, ADR-0030). A maintainer starts it from the Actions tab; the drill also runs
+# Restores one brand's records, lists or marks restore points, or deletes again the accounts deleted
+# since a moment, or runs the restore drill (NFR-07, ADR-0030). A maintainer starts it from the Actions tab; the drill also runs
 # by itself each quarter. It calls the content server's restore path with the deploy's Cloudflare
 # token, which the server checks can manage the account's Workers, and names the run that called it.
 # The run's summary and its kept result are the record of what was restored, by whom and when.
@@ -12,12 +12,12 @@ on:
       action:
         description: What to do
         type: choice
-        options: [drill, restore, undo, rebuild, forget-again]
+        options: [drill, points, restore, undo, rebuild, mark, forget-again]
       brand:
-        description: The brand's slug (restore, undo, rebuild)
+        description: The brand's slug (points, restore, undo, rebuild)
         type: string
       at:
-        description: "restore: the moment, as 2026-12-04T15:30:00Z. rebuild: the night, as 2026-12-04. forget-again: the moment the issuer was restored to. undo: the bookmark the restore returned"
+        description: "restore: the restore point, as points lists it, like 2026-12-04T07:00:00.000Z. rebuild: the night, as 2026-12-04. forget-again: the moment the issuer was restored to. undo: the bookmark the restore returned"
         type: string
   schedule:
     # The quarterly drill: 12:00 UTC on the first of January, April, July and October.
@@ -45,6 +45,8 @@ jobs:
           BY: ${{ github.actor }} run ${{ github.run_id }}
         run: |
           case "$ACTION" in
+            points) body=$(jq -n --arg brand "$BRAND" '{brand: $brand}') ;;
+            mark) body=$(jq -n --arg reason "manual by $BY" '{reason: $reason}') ;;
             restore) body=$(jq -n --arg brand "$BRAND" --arg at "$AT" '{brand: $brand, at: $at}') ;;
             undo) body=$(jq -n --arg brand "$BRAND" --arg bookmark "$AT" '{brand: $brand, bookmark: $bookmark}') ;;
             rebuild) body=$(jq -n --arg brand "$BRAND" --arg day "$AT" '{brand: $brand, day: $day}') ;;

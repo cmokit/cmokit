@@ -63,7 +63,7 @@ person does it themselves, and it reuses the account page's existing guard on ch
 > can delete them sooner. They are read only to restore. Deleting an account first writes a deletion
 > record to the same bucket, kept as long: the person's id, their brands, and hashes of the address and
 > Instagram account they were taken off the waitlist by, never the address itself. Every restore deletes
-> again each account deleted after the moment it restores to, so a restore never brings a person back.
+> again each account deleted after the restore point it goes back to, so a restore never brings a person back.
 >
 > **Outside CMOKit**, and so not deleted: what Meta keeps of a connected Instagram account and its
 > listing of CMOKit's app, which the person removes in Instagram; the person's entries on other

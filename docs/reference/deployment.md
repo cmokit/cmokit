@@ -153,7 +153,8 @@ as `BACKUPS`, and its cron trigger at 07:00 UTC writes each night's backup there
 Cloudflare Workers" template's R2 permission covers making the bucket and its rules. The deploy passes
 `CLOUDFLARE_ACCOUNT_ID` to the content server too, so its restore path can check that a caller's token
 manages this account. The `restore` workflow runs in the same `production` environment with the same
-token and nothing else; how to run it is in `docs/how-to/restore-a-brand.md`.
+token and nothing else; how to run it is in `docs/how-to/restore-a-brand.md`. Before the content server deploys,
+the deploy takes a restore point of every brand through the same path.
 
 A site that sells a subscription also sets the secrets `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`
 for its own deploy, which deploys them as the lifecycle Worker's secrets of the same names.
