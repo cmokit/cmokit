@@ -150,7 +150,10 @@ Before the content server's deploy, the workflow makes the R2 bucket `cmokit-bac
 missing, with a lock rule, `nightly`, that keeps every object from being changed or deleted for 90
 days, and a lifecycle rule, `backups-expire`, that deletes each after 91. The content server binds it
 as `BACKUPS`, and its cron trigger at 07:00 UTC writes each night's backup there (`NFR-07`). The "Edit
-Cloudflare Workers" template's R2 permission covers making the bucket and its rules.
+Cloudflare Workers" template's R2 permission covers making the bucket and its rules. The deploy passes
+`CLOUDFLARE_ACCOUNT_ID` to the content server too, so its restore path can check that a caller's token
+manages this account. The `restore` workflow runs in the same `production` environment with the same
+token and nothing else; how to run it is in `docs/how-to/restore-a-brand.md`.
 
 A site that sells a subscription also sets the secrets `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`
 for its own deploy, which deploys them as the lifecycle Worker's secrets of the same names.

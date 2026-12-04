@@ -2054,6 +2054,55 @@ export class Customer {
     return { version: schemaVersion(this.#sql), tables };
   }
 
+  /**
+   * Replaces everything the object holds with a nightly copy (NFR-07): every table is dropped, made
+   * again at the copy's schema version, filled with its rows, then brought to the latest version.
+   * Repeating it after a failure starts over. Credentials come back sealed as they were copied.
+   */
+  async restore(copy: StoreBackup): Promise<{ rows: Record<string, number> }> {
+    if (!Number.isInteger(copy.version) || copy.version < 0 || copy.version > MIGRATIONS.length) {
+      throw new Refusal(`The copy is at schema version ${copy.version}, which this code doesn't know.`);
+    }
+    this.#sql.transaction(() => {
+      for (const { name } of this.#sql.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'")) {
+        this.#sql.all(`DROP TABLE "${name}"`);
+      }
+    });
+    migrate(this.#sql, MIGRATIONS.slice(0, copy.version), this.#now);
+    // The visit counts keep a table of their own, made outside the migrations.
+    if (!this.#deps.visits) recordVisits(this.#sql);
+    const rows: Record<string, number> = {};
+    this.#sql.transaction(() => {
+      for (const [table, copied] of Object.entries(copy.tables)) {
+        if (table === 'migrations') continue;
+        for (const row of copied) {
+          const columns = Object.keys(row);
+          this.#sql.all(`INSERT INTO "${table}" (${columns.map((c) => `"${c}"`).join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, ...columns.map((c) => row[c]));
+        }
+        rows[table] = copied.length;
+      }
+    });
+    migrate(this.#sql, MIGRATIONS, this.#now);
+    return { rows };
+  }
+
+  /**
+   * Does again, after a restore, what deleting accounts did to this brand since the copy (ADR-0053):
+   * each deleted person leaves it, and waitlist entries whose address or Instagram account hashes to
+   * one of `forgotten` go. Safe to repeat.
+   */
+  async forgetAgain(people: string[], forgotten: string[]): Promise<void> {
+    for (const person of people) if (await this.isUser(person)) await this.leave(person);
+    if (!forgotten.length) return;
+    const gone = new Set(forgotten);
+    for (const row of this.#sql.all('SELECT email, instagram_user FROM waitlist')) {
+      const email = row.email as string | null;
+      const instagram = row.instagram_user as string | null;
+      if (email && gone.has(await forgottenHash('email', email))) this.#sql.all('DELETE FROM waitlist WHERE email = ?', email);
+      if (instagram && gone.has(await forgottenHash('instagram', instagram))) this.#sql.all('DELETE FROM waitlist WHERE instagram_user = ?', instagram);
+    }
+  }
+
   /** Deletes everything the customer's object holds. */
   async erase(): Promise<void> {
     for (const table of TABLES) this.#sql.all(`DELETE FROM ${table}`);
@@ -2074,6 +2123,14 @@ export class Customer {
     this.#sql.all('DELETE FROM instagram_starts WHERE subject = ?', person);
     return { erased: false };
   }
+}
+
+/**
+ * How a deletion record names an address or Instagram account a deleted person was forgotten by on a
+ * waitlist, so the record holds neither (ADR-0053).
+ */
+export function forgottenHash(kind: 'email' | 'instagram', value: string): Promise<string> {
+  return hash(`${kind}:${kind === 'email' ? value.trim().toLowerCase() : value}`);
 }
 
 /** A site address as its https origin, as https://example.com, from what a person typed. */

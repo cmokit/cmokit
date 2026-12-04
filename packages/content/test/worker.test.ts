@@ -397,3 +397,53 @@ test("the Worker's cron trigger backs up the issuer and each brand it lists thro
   assert.deepEqual([...kept.keys()].sort(), ['2026-12-04/brands/acme.json', '2026-12-04/brands/cmokit.json', '2026-12-04/issuer.json', '2026-12-04/manifest.json']);
   assert.ok('migrations' in JSON.parse(kept.get('2026-12-04/brands/acme.json')!).tables);
 });
+
+test('the restore path answers only a Cloudflare token that can manage the account, and rebuilds a brand from its copy', async () => {
+  const { worker, Customer } = createContentWorker({ tokens: () => ({ check: async () => undefined }) });
+  const objects = new Map<string, InstanceType<typeof Customer>>();
+  const kept = new Map<string, string>();
+  const env = {
+    ISSUER_URL: 'https://auth.example', AUDIENCE: 'aud', CREDENTIAL_KEY: KEY, CLOUDFLARE_ACCOUNT_ID: 'acct',
+    BACKUPS: {
+      put: async (key: string, value: string) => void kept.set(key, value),
+      get: async (key: string) => (kept.has(key) ? { text: async () => kept.get(key)! } : null),
+      list: async ({ prefix }: { prefix: string }) => ({ objects: [...kept.keys()].filter((k) => k.startsWith(prefix)).sort().map((key) => ({ key })), truncated: false }),
+    },
+    CUSTOMERS: {
+      idFromName: (name: string) => name,
+      get: (id: unknown) => ({
+        fetch: (input: string, init?: RequestInit) => {
+          let object = objects.get(id as string);
+          if (!object) {
+            object = new Customer(objectState(new DatabaseSync(':memory:')), env as unknown as ContentEnv);
+            objects.set(id as string, object);
+          }
+          return object.fetch(new Request(input, init));
+        },
+      }),
+    },
+  } as unknown as ContentEnv;
+  kept.set('2026-12-04/manifest.json', JSON.stringify({ at: '2026-12-04T07:00:00.000Z' }));
+  kept.set('2026-12-04/brands/acme.json', JSON.stringify({ version: 3, tables: { users: [{ person: 'ada', added_at: 1 }] } }));
+  const checked: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string, init?: RequestInit) => {
+    checked.push(`${input} ${new Headers(init?.headers).get('authorization')}`);
+    return new Response(null, { status: new Headers(init?.headers).get('authorization') === 'Bearer good' ? 200 : 403 });
+  }) as typeof fetch;
+  try {
+    const call = (token: string | null) => worker.fetch(new Request('https://mcp.example/operator/rebuild', {
+      method: 'POST', body: JSON.stringify({ brand: 'acme', day: '2026-12-04' }),
+      headers: token ? { authorization: `Bearer ${token}`, 'x-operator': 'geoff run 1' } : {},
+    }), env);
+    assert.equal((await call(null)).status, 404);
+    assert.equal((await call('bad')).status, 404);
+    assert.equal(objects.has('acme'), false, 'nothing is restored for a token that cannot manage the account');
+    const done = await call('good');
+    assert.equal(done.status, 200);
+    assert.deepEqual(await done.json(), { copiedAt: '2026-12-04T07:00:00.000Z', rows: { users: 1 }, deletionsRedone: 0 });
+    assert.deepEqual(checked, ['https://api.cloudflare.com/client/v4/accounts/acct/workers/scripts Bearer bad', 'https://api.cloudflare.com/client/v4/accounts/acct/workers/scripts Bearer good']);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
