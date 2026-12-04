@@ -63,7 +63,7 @@ test('a rebuild deletes again the accounts deleted since the copy, and only thos
   assert.equal([...b.kept.values()].some((v) => v.includes('bo@example.com')), true, 'only the copy holds the address');
   assert.equal([...b.kept.entries()].filter(([k]) => k.startsWith('deletions/')).some(([, v]) => v.includes('example.com')), false, 'a deletion record holds no address');
   const store: BrandStore = {
-    pointInTime: async () => 'x', restart: async () => {},
+    pointInTime: async () => 'x', bookmark: async () => 'x', restart: async () => {},
     restore: (copy) => customer.restore(copy),
     forgetAgain: (people, forgotten) => customer.forgetAgain(people, forgotten),
   };
@@ -80,6 +80,7 @@ test('a restore to a moment returns the bookmark that undoes it, and deletes aga
   await recordDeletion(b, 'cy', ['other'], null, null, 3000);
   const store: BrandStore = {
     pointInTime: async (to) => { calls.push(`to ${to}`); return 'undo-1'; },
+    bookmark: async () => 'x',
     restart: async () => void calls.push('restart'),
     restore: async () => ({ rows: {} }),
     forgetAgain: async (people) => void calls.push(`forget ${people.join()}`),
@@ -107,6 +108,7 @@ test('the drill restores to a moment, undoes it and rebuilds the nightly copy, t
       pending = [...history].reverse().find((h) => h.at <= at)?.users ?? [];
       return undo;
     },
+    bookmark: async (at) => String(at ?? clock).padStart(12, '0'),
     restart: async () => {
       if (!pending) return;
       await customer.erase();
@@ -126,5 +128,6 @@ test('the drill restores to a moment, undoes it and rebuilds the nightly copy, t
   });
   assert.deepEqual(result.checks.map((c) => [c.name, c.passed]), [['Restore to a moment', true], ['Undo the restore', true], ['Rebuild from the nightly copy', true]]);
   assert.equal(result.passed, true);
+  assert.match(result.checks[0]!.detail, /found a bookmark between the writes/);
   assert.deepEqual(await customer.users(), [], 'the drill empties its store');
 });

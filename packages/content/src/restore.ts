@@ -31,6 +31,8 @@ export interface Deletion {
 export interface BrandStore {
   /** Sets the store to come back at a moment, as milliseconds or a bookmark, when it next starts; returns the bookmark that undoes it. */
   pointInTime(to: number | string): Promise<string>;
+  /** The bookmark for a moment, as milliseconds, or for now. Bookmarks sort in the order of the history. */
+  bookmark(at?: number): Promise<string>;
   /** Stops the store, so it starts again restored. */
   restart(): Promise<void>;
   restore(copy: StoreBackup): Promise<{ rows: Record<string, number> }>;
@@ -122,7 +124,7 @@ export async function latestCopy(bucket: RestoreBucket, slug: string): Promise<s
 }
 
 /** How far the drill's moment sits from the writes before and after it. */
-const GAP_MS = 10_000;
+const GAP_MS = 30_000;
 
 /** What a drill reports. */
 export interface DrillResult {
@@ -153,14 +155,20 @@ export async function drill(deps: DrillDeps): Promise<DrillResult> {
   try {
     await deps.erase(deps.drill);
     await deps.addUser(deps.drill, 'drill-first');
-    // A moment is found only approximately: a second either side landed before the first write.
+    const first = await deps.brand(deps.drill).bookmark();
     await deps.wait(GAP_MS);
+    // A Worker's clock moves only when it does I/O, so read the store before taking the moment.
+    await deps.users(deps.drill);
     const moment = deps.now();
     await deps.wait(GAP_MS);
     await deps.addUser(deps.drill, 'drill-second');
+    const second = await deps.brand(deps.drill).bookmark();
+    const found = await deps.brand(deps.drill).bookmark(moment);
+    const where = found < first ? 'before the first write' : found >= second ? 'at or after the second write' : 'between the writes';
     const { undo } = await restoreToTime(deps, deps.drill, moment);
     const restored = await deps.users(deps.drill);
-    check('Restore to a moment', restored.join() === 'drill-first', `users after: ${restored.join(', ') || 'none'}`);
+    check('Restore to a moment', restored.join() === 'drill-first',
+      `users after: ${restored.join(', ') || 'none'}; ${new Date(moment).toISOString()} found a bookmark ${where}`);
     await undoRestore(deps, deps.drill, undo);
     const undone = await deps.users(deps.drill);
     check('Undo the restore', undone.join() === 'drill-first,drill-second', `users after: ${undone.join(', ') || 'none'}`);
