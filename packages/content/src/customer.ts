@@ -10,6 +10,7 @@ import type { InstagramApp, InstagramAudio } from './instagram.ts';
 import { MetaError, type AdAccount, type BoostNumbers, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaPage } from './meta.ts';
 import { PLATFORMS, destinationProblem, trackedLink, type Platform } from './links.ts';
 import { MAKE_STEPS, making, makeSteps, type MakeStepId, type Making } from './make.ts';
+import { workStatus, type SetupRead, type WorkStatus } from './status.ts';
 import { migrate, schemaVersion, type Migration } from './migrations.ts';
 import type { Row, Sql } from './sql.ts';
 import { recordVisits, sourceKey, type VisitStore } from './visits.ts';
@@ -1091,6 +1092,34 @@ export class Customer {
     const piece = this.#piece(id);
     if (piece.status !== 'approved' && piece.status !== 'posted') throw new Refusal(`Piece ${piece.id} is ${piece.status}; only an approved piece is made and posted.`);
     return making(piece);
+  }
+
+  /**
+   * What is done and what is left on the brand's work in flight, for the status card: an experiment
+   * named, or every proposed or running one, with their pieces; the other pieces in progress; and the
+   * Meta setup when a boost is in view, read again from Meta. It changes nothing, here or at Meta.
+   */
+  async workStatus(filter: { experiment?: string } = {}, link?: string): Promise<WorkStatus> {
+    const now = iso(this.#now());
+    const named = !!filter.experiment;
+    const experiments = named
+      ? [this.#experiment(filter.experiment!)]
+      : this.#experiments().filter((e) => e.status === 'proposed' || e.status === 'running');
+    const pieces = await this.piecesList();
+    const boosts = this.#sql.all('SELECT record FROM boosts ORDER BY at DESC').map((r) => JSON.parse(r.record as string) as Boost);
+    const inView = new Set(experiments.map((e) => e.id));
+    const boosting = experiments.some((e) => e.design?.vehicle === 'paid')
+      || boosts.some((b) => pieces.some((p) => p.id === b.piece && (!named || (p.experiment && inView.has(p.experiment)))));
+    let setup: SetupRead = null;
+    if (boosting && this.#deps.meta) {
+      try {
+        setup = { pieces: (await this.setupCheck('meta', link)).pieces };
+      } catch (error) {
+        if (!(error instanceof Refusal)) throw error;
+        setup = { error: error.message };
+      }
+    }
+    return workStatus({ experiments, pieces, boosts, setup, today: now.slice(0, 10), now, named });
   }
 
   /**

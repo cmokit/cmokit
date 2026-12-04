@@ -61,6 +61,9 @@ difference, and the host can load a card before the tool is called.
 > A tool only its card calls, such as Disconnect on the setup card or Done on the make card's steps (`piece_step`), is marked for the app alone
 > (`_meta.ui.visibility: ["app"]`) and is listed only where the server has the cards. A card opens a
 > page outside Claude only by the host's `ui/open-link`, which Claude confirms with the person.
+> A card starts a step that has its own card or needs Claude, such as the status card's buttons, only
+> by the host's `ui/message`, which sends Claude a message in the person's words as if they had typed
+> it; the step's own card then asks for whatever it posts, spends or approves.
 > A card follows Claude's design guidelines for MCP Apps: inline it fits its content with no scrolling
 > of its own, at most a handful of items, at most two buttons and visible controls in place of menus,
 > and a list longer than that opens full screen from the card's own button, by `requestDisplayMode`.
@@ -85,7 +88,9 @@ is marked for the app, and without the cards nothing changes and the card-only t
 `packages/content/test/waitlist-card.test.ts`: the card's filters, sorts and search, and its theme
 matching the look's tokens in light and dark. `packages/content/test/setup-card.test.ts`: the setup
 card's rows and the fresh link Connect opens. `packages/content/test/make.test.ts`: the make card's
-steps, its progress and Done. `npm run check:hosted` bundles the cards into the
+steps, its progress and Done. `packages/content/test/status.test.ts`: the status card's sections,
+what each piece, boost and experiment has done and left, the message or page each button starts,
+and the thing to do next. `npm run check:hosted` bundles the cards into the
 hosted Worker.
 
 ## Pros and Cons of the Options

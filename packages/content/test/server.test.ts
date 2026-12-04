@@ -152,7 +152,7 @@ test('MCP over Streamable HTTP, statelessly: initialize, notifications, tools', 
   assert.equal((await handle(new Request(`${ORIGIN}/customers/acme/mcp`, { headers: { authorization: 'Bearer ada-token' } }))).status, 405);
   const listed = await (await rpc('acme', 'ada-token', 'tools/list')).json() as any;
   assert.deepEqual(listed.result.tools.map((t: { name: string }) => t.name), [
-    'account_status', 'setup_check', 'boost_propose', 'boost_change', 'boost_results', 'brand_read', 'brand_change', 'brand_history', 'offers_list', 'piece_save', 'piece_make', 'pieces_list', 'experiment_save', 'experiments_list', 'audio_search', 'results_read', 'funnel_read', 'waitlist_list',
+    'account_status', 'setup_check', 'boost_propose', 'boost_change', 'boost_results', 'brand_read', 'brand_change', 'brand_history', 'offers_list', 'piece_save', 'piece_make', 'work_status', 'pieces_list', 'experiment_save', 'experiments_list', 'audio_search', 'results_read', 'funnel_read', 'waitlist_list',
     'waitlist_activate', 'waitlist_decline',
   ]);
   assert.equal(listed.result.tools.find((t: { name: string }) => t.name === 'waitlist_list')._meta, undefined, 'no card without a built card');
@@ -226,6 +226,7 @@ test('with the cards built, the waitlist and setup tools name theirs, and a card
       setup: '<!doctype html><html><head><title>setup</title></head><body>setup</body></html>',
       boost: '<!doctype html><html><head><title>boost</title></head><body>boost</body></html>',
       make: '<!doctype html><html><head><title>make</title></head><body>make</body></html>',
+      status: '<!doctype html><html><head><title>status</title></head><body>status</body></html>',
     },
   });
   const rpc = async (method: string, params: object = {}) => (await (await handle(new Request(`${ORIGIN}/customers/acme/mcp`, {
@@ -247,11 +248,13 @@ test('with the cards built, the waitlist and setup tools name theirs, and a card
   assert.deepEqual(listed.map((r: { uri: string; mimeType: string }) => [r.uri, r.mimeType]), [
     ['ui://cmokit/waitlist.html', 'text/html;profile=mcp-app'], ['ui://cmokit/setup.html', 'text/html;profile=mcp-app'],
     ['ui://cmokit/boost.html', 'text/html;profile=mcp-app'], ['ui://cmokit/make.html', 'text/html;profile=mcp-app'],
+    ['ui://cmokit/status.html', 'text/html;profile=mcp-app'],
   ]);
   assert.deepEqual(tools.find((t) => t.name === 'boost_approve')!._meta.ui, { resourceUri: 'ui://cmokit/boost.html', visibility: ['app'] }, 'only the card spends');
   assert.deepEqual(tools.find((t) => t.name === 'boost_propose')!._meta.ui, { resourceUri: 'ui://cmokit/boost.html' });
   assert.deepEqual(tools.find((t) => t.name === 'piece_make')!._meta.ui, { resourceUri: 'ui://cmokit/make.html' });
   assert.deepEqual(tools.find((t) => t.name === 'piece_step')!._meta.ui, { resourceUri: 'ui://cmokit/make.html', visibility: ['app'] }, 'only the card marks a step done');
+  assert.deepEqual(tools.find((t) => t.name === 'work_status')!._meta.ui, { resourceUri: 'ui://cmokit/status.html' });
   assert.match((await rpc('resources/read', { uri: 'ui://cmokit/setup.html' })).result.contents[0].text, /<title>setup<\/title>/);
 
   const disconnected = (await rpc('tools/call', { name: 'connection_disconnect', arguments: { vendor: 'stand-in' } })).result;
