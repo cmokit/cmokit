@@ -60,6 +60,16 @@ already relies on, and keeps the least.
 > **Credentials** are encrypted with AES-GCM under a key that is a Worker secret of the deployment,
 > and are decrypted only to call their vendor.
 >
+> **Requests that overlap.** The object runs one request at a time only until that request waits on
+> an outside call, such as Meta, Instagram, the event platform or SendGrid; another request for the
+> same customer can then run before it resumes. So a request that waited reads its records again
+> before writing and changes only what it learned: results read from Meta or the event platform are
+> written onto the record as it stands, never over a pause or numbers saved meanwhile. A one-time
+> link is used up in the same step as the key given on it is kept. A boost is approved or changed
+> one request at a time, and a second request for it is refused while the first waits on Meta, so
+> one approval cannot make two campaigns. A lead stopped while its message is being sent stays
+> stopped (ADR-0014).
+>
 > **Not stored**: events, which are read from the event platform when needed; guests' names, emails
 > and answers, of which only counts per piece are kept; visual identity, footage and media; anything
 > about money; any password; and the person's conversations.

@@ -505,6 +505,8 @@ export class Customer {
   readonly #now: () => number;
   readonly #newId: () => string;
   readonly #visits: VisitStore;
+  /** Boosts being made or changed at Meta right now. One object serves a brand, so this is the whole brand's. */
+  readonly #busy = new Set<string>();
 
   constructor(sql: Sql, deps: CustomerDeps) {
     this.#sql = sql;
@@ -712,13 +714,17 @@ export class Customer {
     const { events, vault } = this.#deps;
     const calendar = await events.verify(key.trim());
     if (!calendar) return { ok: false, problem: `${events.label} did not accept that key. Check it and try again.` };
+    const sealed = await vault.seal(key.trim());
+    // Another request may have used the link while the vendor was asked, so it is used up here, in
+    // the same step as the key is kept (ADR-0030).
+    const used = this.#sql.all('DELETE FROM links WHERE hash = ? AND vendor <> ? AND expires_at > ? RETURNING person', tokenHash, TERMS, this.#now())[0];
+    if (!used) return { ok: false, problem: 'This link has expired or was already used. Ask Claude for a new one.' };
     this.#sql.all(
       `INSERT INTO connections (vendor, identifier, name, sealed, connected_by, connected_at) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (vendor) DO UPDATE SET identifier = excluded.identifier, name = excluded.name, sealed = excluded.sealed,
        connected_by = excluded.connected_by, connected_at = excluded.connected_at`,
-      events.vendor, calendar.id, calendar.name, await vault.seal(key.trim()), row.person as string, this.#now(),
+      events.vendor, calendar.id, calendar.name, sealed, used.person as string, this.#now(),
     );
-    this.#sql.all('DELETE FROM links WHERE hash = ?', tokenHash);
     return { ok: true, calendar: calendar.name };
   }
 
@@ -971,10 +977,6 @@ export class Customer {
     const from = Date.parse(isoDate(period.from));
     const to = Date.parse(isoDate(period.to)) + DAY;
     if (!(from < to)) throw new Refusal('from must be on or before to.');
-    const pieces = (await this.piecesList()).filter((p) => p.posts.some((post) => {
-      const at = Date.parse(post.at);
-      return at >= from && at < to;
-    }));
     const key = await this.#eventKey();
     const counted = new Map<string, { registrations: number; check_ins: number; revenue: number; currency: string | null }>();
     const unattributed = { registrations: 0, check_ins: 0, revenue: null as Money | null };
@@ -997,7 +999,16 @@ export class Customer {
           unattributed.revenue = { amount: (unattributed.revenue?.amount ?? 0) + major(found.unattributed.revenue, found.currency), currency: found.currency.toUpperCase() };
         }
       }
-      const known = new Set((await this.piecesList()).map((p) => p.id));
+    }
+    // The pieces are read after the event platform answers, so a piece saved meanwhile (posted,
+    // reported) is written back with its new numbers, not the ones read before the calls (ADR-0030).
+    const all = await this.piecesList();
+    const pieces = all.filter((p) => p.posts.some((post) => {
+      const at = Date.parse(post.at);
+      return at >= from && at < to;
+    }));
+    if (key) {
+      const known = new Set(all.map((p) => p.id));
       for (const [content, count] of counted) {
         if (known.has(content)) continue;
         unattributed.registrations += count.registrations;
@@ -1579,6 +1590,10 @@ export class Customer {
    * made paused and started last, so a boost that fails partway spends nothing.
    */
   async boostApprove(person: string, id: string): Promise<{ boost: Boost }> {
+    return this.#exclusive(id, () => this.#approve(person, id));
+  }
+
+  async #approve(person: string, id: string): Promise<{ boost: Boost }> {
     const boost = this.#boost(id);
     if (boost.change) return this.#changeApprove(person, boost);
     if (boost.status !== 'proposed') throw new Refusal(`That boost is ${boost.status}, not waiting for approval.`);
@@ -1622,7 +1637,7 @@ export class Customer {
       boost.status = 'failed';
       boost.failure = `Meta refused: ${error.message}${boost.made.campaign ? ' The campaign it made is paused, so it spends nothing.' : ''}`;
     }
-    this.#boostSave(boost);
+    this.#boostSaveAfter(boost);
     return { boost };
   }
 
@@ -1637,8 +1652,14 @@ export class Customer {
     if (running.length) {
       const { ads, token } = await this.#ads('read the boosts\' results');
       for (const boost of running) {
-        boost.results = { ...(await ads.results(token, boost.made!.ad!).catch(meta)), read_at: iso(this.#now()) };
-        this.#boostSave(boost);
+        const results = { ...(await ads.results(token, boost.made!.ad!).catch(meta)), read_at: iso(this.#now()) };
+        // The boost is read again after Meta answers, so a pause or change made meanwhile stays (ADR-0030).
+        const row = this.#sql.all('SELECT record FROM boosts WHERE id = ?', boost.id)[0];
+        if (!row) continue;
+        const now = JSON.parse(row.record as string) as Boost;
+        now.results = results;
+        this.#boostSave(now);
+        boosts[boosts.indexOf(boost)] = now;
       }
     }
     return { boosts };
@@ -1650,6 +1671,10 @@ export class Customer {
    * a later end can raise it, so it waits on the boost card for the person's approval, as a proposal does.
    */
   async boostChange(person: string, id: string, input: BoostChangeInput): Promise<{ boost: Boost }> {
+    return this.#exclusive(id, () => this.#change(person, id, input));
+  }
+
+  async #change(person: string, id: string, input: BoostChangeInput): Promise<{ boost: Boost }> {
     const boost = this.#boost(id);
     if ((boost.status !== 'running' && boost.status !== 'paused') || !boost.made?.campaign || !boost.made.ad_set) {
       throw new Refusal(`That boost is ${boost.status}, so there is nothing running to change.`);
@@ -1675,7 +1700,7 @@ export class Customer {
       await ads.change(token, made, { status: action === 'pause' ? 'PAUSED' : 'ARCHIVED' }).catch(meta);
       boost.status = action === 'pause' ? 'paused' : 'stopped';
       boost.changed = { by: person, at: iso(now) };
-      this.#boostSave(boost);
+      this.#boostSaveAfter(boost);
       return { boost };
     }
 
@@ -1700,7 +1725,7 @@ export class Customer {
       ...(change.end ? { end: change.end } : {}),
     }).catch(meta);
     Object.assign(boost, { budget: { ...boost.budget, amount: budget }, end: iso(end), most, changed: { by: person, at: iso(now) } });
-    this.#boostSave(boost);
+    this.#boostSaveAfter(boost);
     return { boost };
   }
 
@@ -1736,7 +1761,7 @@ export class Customer {
     boost.most = change.most;
     boost.changed = { by: person, at: iso(this.#now()) };
     delete boost.change;
-    this.#boostSave(boost);
+    this.#boostSaveAfter(boost);
     return { boost };
   }
 
@@ -1779,6 +1804,28 @@ export class Customer {
     const row = this.#sql.all('SELECT record FROM boosts WHERE id = ?', id)[0];
     if (!row) throw new Refusal(`There is no boost ${id || '(no id given)'}.`);
     return JSON.parse(row.record as string) as Boost;
+  }
+
+  /**
+   * Runs an approval or change of one boost, refusing a second while the first waits on Meta, so a
+   * double approval cannot make two campaigns (ADR-0030).
+   */
+  async #exclusive<T>(id: string, run: () => Promise<T>): Promise<T> {
+    if (this.#busy.has(id)) throw new Refusal('That boost is being changed at Meta right now. Read it again in a moment.');
+    this.#busy.add(id);
+    try {
+      return await run();
+    } finally {
+      this.#busy.delete(id);
+    }
+  }
+
+  /** Saves a boost after a call to Meta, keeping the results boost_results read meanwhile (ADR-0030). */
+  #boostSaveAfter(boost: Boost): void {
+    const row = this.#sql.all('SELECT record FROM boosts WHERE id = ?', boost.id)[0];
+    const results = row ? (JSON.parse(row.record as string) as Boost).results : undefined;
+    if (results) boost.results = results;
+    this.#boostSave(boost);
   }
 
   #boostSave(boost: Boost): void {
