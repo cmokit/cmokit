@@ -7,7 +7,7 @@ decision-makers: [Geoff]
 
 # ADR-0030: The content server keeps each customer's records in a Durable Object of its own, and stores nothing it can read elsewhere
 
-**Requirements served:** `CNT-07`, `CNT-09`, `CNT-11`, `CNT-17`, `HST-04`, `HST-10`, `HST-13`, `NFR-06`, `NFR-08`.
+**Requirements served:** `CNT-07`, `CNT-09`, `CNT-11`, `CNT-17`, `HST-04`, `HST-10`, `HST-13`, `NFR-06`, `NFR-07`, `NFR-08`.
 
 ## Context and Problem Statement
 
@@ -87,6 +87,17 @@ already relies on, and keeps the least.
 > to start, so an older deployment never writes over them. Records kept as JSON need no version of
 > their own: the object's version says what shape every record in it has.
 >
+> **Backups.** Each night at 07:00 UTC the content server's cron trigger copies every customer's
+> object, every row of every table with its schema version, to the R2 bucket `cmokit-backups`, as
+> `<date>/brands/<slug>.json`, beside the issuer's records (ADR-0035) and a manifest of what was
+> copied. The customers are those the issuer lists a person under, and the one that runs CMOKit's
+> waitlist. Credentials stay sealed as they are kept. The bucket's lock keeps each copy from being
+> changed or deleted for 90 days, by anyone, and its expiry deletes it the day after. A customer
+> that fails to copy does not stop the others; the run fails after writing the manifest, so the
+> failure shows in the Worker's logs. Each object's own point-in-time recovery, 30 days on
+> Cloudflare, stays the first way back from a mistake; the bucket is the way back when an object, the
+> namespace or the account is lost.
+>
 > Export writes the customer's object as Markdown and JSON. Closing an account deletes the customer's
 > object, after its users are told. The server's logic is written against the same small SQL
 > interface as the ledger, tested on Node's SQLite.
@@ -99,6 +110,8 @@ already relies on, and keeps the least.
 * Bad, because a question across customers, such as how many pieces were posted last week, has no
   store to ask; it is answered by reading each customer's object in turn, or not at all.
 * Bad, because drafts and their edits are kept for as long as the account is, and grow with use.
+* Bad, because a customer's records stay in the locked bucket for 90 days after the customer is
+  deleted (ADR-0053).
 * Bad, because a migration reaches an object only when that object next starts, so a customer idle
   since an old deployment is upgraded on its next request, not at deploy.
 
@@ -108,7 +121,9 @@ Tests on Node's SQLite assert that no credential is returned by any read, that e
 record, and that deletion leaves nothing. Tests assert that a new object reaches the latest version
 and records each migration once, that an object made before migrations were recorded upgrades and
 keeps every record, that a failed migration leaves nothing of itself, and that records newer than the
-code are refused. The boundary check fails the build if any package depends
+code are refused. Tests assert that a customer's backup holds every table with credentials still
+sealed, that the nightly run copies the issuer and every customer it lists, and that one customer
+failing leaves the others copied and the run failed. The boundary check fails the build if any package depends
 on a database client.
 
 ## Pros and Cons of the Options

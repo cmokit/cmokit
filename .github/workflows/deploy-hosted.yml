@@ -93,6 +93,16 @@ jobs:
       # Every brand's records are the content server's Durable Object class Customer. The step saves a
       # snapshot of the class's objects before the deploy and checks after it that every object kept its
       # data, and stops if not.
+      # The bucket the content server's nightly backup writes to (NFR-07). Its lock keeps every object
+      # from being changed or deleted for 90 days, even by this account's own tokens, and its expiry
+      # deletes each the day after. Each part is made only if missing, so every deploy runs it.
+      - name: Make the locked backup bucket
+        run: |
+          bucket=cmokit-backups
+          npx wrangler r2 bucket info "$bucket" > /dev/null 2>&1 || npx wrangler r2 bucket create "$bucket"
+          npx wrangler r2 bucket lock list "$bucket" | grep -qw nightly || npx wrangler r2 bucket lock add "$bucket" nightly "" --retention-days 90 --force
+          npx wrangler r2 bucket lifecycle list "$bucket" | grep -q backups-expire || npx wrangler r2 bucket lifecycle add "$bucket" backups-expire "" --expire-days 91 --force
+
       - name: Deploy the content server
         run: |
           secrets="$RUNNER_TEMP/content-secrets.json"

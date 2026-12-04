@@ -24,12 +24,13 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { publishedTerms } from '@cmokit/issuer';
 import { fontResponse, type Fonts } from '@cmokit/issuer/look';
+import { backUp, type BackupBucket } from './backup.ts';
 import { Customer as CustomerLogic, Refusal } from './customer.ts';
 import { createContentServer, type AccountOptions, type Apps, type Billing, type CustomerPages, type Portal, type Tokens } from './index.ts';
 import { instagramApp, type InstagramApp } from './instagram.ts';
 import { metaAdsApp, type MetaAdsApp } from './meta.ts';
 import { luma } from './luma.ts';
-import type { Sql } from './sql.ts';
+import type { Row, Sql } from './sql.ts';
 import type { CustomerCalls } from './tools.ts';
 import { aesGcmVault } from './vault.ts';
 
@@ -71,6 +72,8 @@ export interface ContentEnv {
   INSTAGRAM_CONFIG_ID?: string;
   /** The same app's Facebook Login for Business configuration for ads (ADR-0054). A variable. */
   META_ADS_CONFIG_ID?: string;
+  /** The R2 bucket, locked, that the nightly backup writes every brand's records and the issuer's to (NFR-07). */
+  BACKUPS?: BackupBucket;
   /** A Workers rate limit, keyed by the joining visitor's address, that slows joins to waitlists. */
   JOINS?: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
@@ -95,6 +98,8 @@ export interface IssuerBinding {
   instagram?(person: string): Promise<{ id: string; handle: string } | null>;
   /** Deletes a person's sign-in records and revokes every token issued to them (ADR-0053). */
   deletePerson?(person: string): Promise<void>;
+  /** The issuer's records, for the nightly backup (NFR-07). */
+  backup?(): Promise<{ tables: Record<string, Row[]> }>;
   /** The ways in a person signs in to their account with, by the identity each names (ADR-0018). */
   waysIn?(person: string): Promise<string[]>;
   /** A one-time value that lets the sign-in add a way in to this person's account (ADR-0018). */
@@ -200,7 +205,7 @@ const CALLS = ['status', 'disconnect', 'brandRead', 'brandHistory', 'brandChange
   'funnelVisit', 'funnelRead',
   'instagramStart', 'instagramTake', 'instagramSave', 'instagramAccount', 'instagramCount', 'instagramDisconnect',
   'metaSave', 'metaAds', 'metaDisconnect', 'setupCheck', 'boostPropose', 'boostApprove', 'boostChange', 'boostResults', 'audioSearch',
-  'leave', 'waitlistForget'] as const;
+  'leave', 'waitlistForget', 'backup'] as const;
 type Call = (typeof CALLS)[number];
 
 /** The account page, at APP_URL, signing in through the issuer over its service binding (ADR-0041). */
@@ -261,7 +266,7 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
     }
   }
 
-  type CustomerAdmin = Pick<CustomerLogic, 'provision' | 'setAccess' | 'addUser' | 'waitlistActivated' | 'waitlistActivatedInstagram' | 'leave' | 'waitlistForget'>;
+  type CustomerAdmin = Pick<CustomerLogic, 'provision' | 'setAccess' | 'addUser' | 'waitlistActivated' | 'waitlistActivatedInstagram' | 'leave' | 'waitlistForget' | 'backup'>;
   // Every call the tools, the pages and the admin make must be one the object answers.
   const covered: Exclude<keyof CustomerCalls | keyof CustomerPages | keyof CustomerAdmin, Call> extends never ? true : never = true;
   void covered;
@@ -389,6 +394,20 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
         ...(options.portal ? { portal: options.portal } : {}),
       });
       return handle(request);
+    },
+
+    /** The nightly backup, on the Worker's cron trigger (NFR-07). */
+    async scheduled(controller: { scheduledTime: number }, env: ContentEnv): Promise<void> {
+      const { BACKUPS: bucket, ISSUER: issuer } = env;
+      if (!bucket || !issuer?.backup) throw new Error('The nightly backup needs the BACKUPS bucket and the issuer bound.');
+      const manifest = await backUp({
+        bucket,
+        issuer: () => issuer.backup!(),
+        brand: (slug) => customerFor(env, slug).backup(),
+        also: env.WAITLIST_CUSTOMER ? [env.WAITLIST_CUSTOMER] : [],
+        at: new Date(controller.scheduledTime),
+      });
+      console.log(`Backed up the issuer and ${manifest.brands.length} brands.`);
     },
   };
 

@@ -9,7 +9,7 @@ import type { EventSummary, Events, Tally } from './events.ts';
 import type { InstagramApp, InstagramAudio } from './instagram.ts';
 import { MetaError, type AdAccount, type BoostNumbers, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaPage } from './meta.ts';
 import { PLATFORMS, destinationProblem, trackedLink, type Platform } from './links.ts';
-import { migrate, type Migration } from './migrations.ts';
+import { migrate, schemaVersion, type Migration } from './migrations.ts';
 import type { Row, Sql } from './sql.ts';
 import { recordVisits, sourceKey, type VisitStore } from './visits.ts';
 import { hash, randomToken, type Vault } from './vault.ts';
@@ -320,6 +320,11 @@ export const MIGRATIONS: readonly Migration[] = [
     },
   },
 ];
+/** A store's records as the nightly backup keeps them: each table's rows, and the schema version they are at. */
+export interface StoreBackup {
+  version: number;
+  tables: Record<string, Row[]>;
+}
 const TABLES = ['users', 'settings', 'connections', 'links', 'brand', 'pieces', 'signals', 'terms', 'waitlist', 'instagram_starts', 'claude', 'visits', 'invites', 'boosts', 'experiments'];
 /** The most site addresses a brand's waitlist accepts joins from. */
 const MAX_SITES = 10;
@@ -1977,6 +1982,18 @@ export class Customer {
     lines.push('# Pieces', '', ...pieces.map((p) => `- ${p.id}: ${p.week}, ${p.offer}, ${p.format} ${p.kind}, ${p.status}`), '');
     lines.push('# Experiments', '', ...record.experiments.map((e) => `- ${e.id} (${e.status}): ${e.hypothesis}${e.next ? ` Decided: ${e.next.decision}, ${e.next.why}` : ''}`), '');
     return { json: JSON.stringify(record, null, 2), markdown: lines.join('\n') };
+  }
+
+  /**
+   * Every row of every table the object keeps, as stored, with the schema version they are at, for the
+   * nightly backup (NFR-07). Credentials stay sealed as they are kept (HST-04).
+   */
+  async backup(): Promise<StoreBackup> {
+    const tables: StoreBackup['tables'] = {};
+    for (const { name } of this.#sql.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name")) {
+      tables[name as string] = this.#sql.all(`SELECT * FROM "${name}"`).map((row) => ({ ...row }));
+    }
+    return { version: schemaVersion(this.#sql), tables };
   }
 
   /** Deletes everything the customer's object holds. */

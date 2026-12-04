@@ -12,11 +12,12 @@
 // server's Worker `validateToken`, `customers`, `brands`, `addCustomer`, `nameCustomer` and
 // `removeCustomer` over a service binding (ADR-0029, ADR-0017), `email` and `instagram` for
 // activation without a checkout (CUS-03, ADR-0048), `waysIn` and `startLink` for the ways in a person
-// has and adds on the account page (ADR-0018), and `deletePerson` when a person deletes their account
-// (ADR-0053). Every variable and secret it reads is in the deployment reference. The only
-// host-specific code in the issuer lives here.
+// has and adds on the account page (ADR-0018), `deletePerson` when a person deletes their account
+// (ADR-0053), and `backup` for the nightly backup (NFR-07). Every variable and secret it reads is in
+// the deployment reference. The only host-specific code in the issuer lives here.
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
+import { issuerBackup } from './backup.ts';
 import { Identity as IdentityLogic, Person as PersonLogic } from './accounts.ts';
 import { copyPeople, type OldPerson } from './copy.ts';
 import { createIssuer, type Brand, type InstagramAccount, type Issuer as IssuerLogic, type ValidatedToken } from './index.ts';
@@ -299,6 +300,12 @@ export function createIssuerWorker(options: { fonts?: Fonts } = {}): { Issuer: I
      */
     async deletePerson(person: string): Promise<void> {
       await deletePerson(this.env, person);
+    }
+
+    /** What the content server's nightly backup calls for the issuer's records (NFR-07). */
+    async backup(): Promise<{ tables: Record<string, Record<string, string | number | null>[]> }> {
+      await issuerFor(this.env);
+      return issuerBackup(this.env.DB as Parameters<typeof issuerBackup>[0]);
     }
   }
 

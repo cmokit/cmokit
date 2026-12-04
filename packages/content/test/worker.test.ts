@@ -370,3 +370,30 @@ test('deleting an account on the account page erases the brands only its person 
   assert.deepEqual(deleted, ['ada'], 'the account that runs CMOKit\'s waitlist is not deleted');
   assert.equal(objects.get('cmokit-own')!.db.prepare('SELECT * FROM users').all().length, 1);
 });
+
+test("the Worker's cron trigger backs up the issuer and each brand it lists through the brand's own object", async () => {
+  const { worker, Customer } = createContentWorker({ tokens: () => ({ check: async () => undefined }) });
+  const objects = new Map<string, InstanceType<typeof Customer>>();
+  const kept = new Map<string, string>();
+  const env = {
+    ISSUER_URL: 'https://auth.example', AUDIENCE: 'aud', CREDENTIAL_KEY: KEY, WAITLIST_CUSTOMER: 'cmokit',
+    BACKUPS: { put: async (key: string, value: string) => void kept.set(key, value) },
+    ISSUER: { backup: async () => ({ tables: { brand: [{ person: 'ada', slug: 'acme' }] } }) },
+    CUSTOMERS: {
+      idFromName: (name: string) => name,
+      get: (id: unknown) => ({
+        fetch: (input: string, init?: RequestInit) => {
+          let object = objects.get(id as string);
+          if (!object) {
+            object = new Customer(objectState(new DatabaseSync(':memory:')), env as unknown as ContentEnv);
+            objects.set(id as string, object);
+          }
+          return object.fetch(new Request(input, init));
+        },
+      }),
+    },
+  } as unknown as ContentEnv;
+  await worker.scheduled({ scheduledTime: Date.parse('2026-12-04T07:00:00Z') }, env);
+  assert.deepEqual([...kept.keys()].sort(), ['2026-12-04/brands/acme.json', '2026-12-04/brands/cmokit.json', '2026-12-04/issuer.json', '2026-12-04/manifest.json']);
+  assert.ok('migrations' in JSON.parse(kept.get('2026-12-04/brands/acme.json')!).tables);
+});
