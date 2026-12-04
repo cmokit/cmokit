@@ -3,6 +3,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { Customer, aesGcmVault, tally, type EventSummary, type Events, type GuestFacts, type Portal, type Sql } from '../src/index.ts';
 import { renderPortal } from '../apps/portal/render.tsx';
+import type { DurableObjectState } from '../src/worker.ts';
 
 export const KEY = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i)));
 export const CALENDAR_KEY = 'secret-calendar-key-123';
@@ -10,7 +11,27 @@ export const T0 = Date.parse('2026-11-09T12:00:00Z');
 
 export function sqlite(): Sql {
   const db = new DatabaseSync(':memory:');
-  return { all: (query, ...params) => db.prepare(query).all(...params) as ReturnType<Sql['all']> };
+  return { all: (query, ...params) => db.prepare(query).all(...params) as ReturnType<Sql['all']>, transaction: inTransaction(db) };
+}
+
+/** A Durable Object's state over Node's SQLite, as the worker's `Customer` class receives it. */
+export function objectState(db: DatabaseSync): DurableObjectState {
+  return { storage: { sql: { exec: (q, ...p) => ({ toArray: () => db.prepare(q).all(...(p as never[])) as never }) }, transactionSync: inTransaction(db) } };
+}
+
+/** Runs a function as one transaction on Node's SQLite, as `transactionSync` does on a Durable Object. */
+function inTransaction(db: DatabaseSync) {
+  return <T>(fn: () => T): T => {
+    db.exec('BEGIN');
+    try {
+      const result = fn();
+      db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  };
 }
 
 export const EVENTS: EventSummary[] = [
