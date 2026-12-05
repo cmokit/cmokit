@@ -26,10 +26,10 @@ import { INSTRUCTIONS, TOOLS, type Context, type CustomerCalls, type Tool } from
 
 export type { AccountOptions } from './account.ts';
 export type { AccountTab, AccountView, Portal } from './pages.ts';
-export { BOOST_GOALS, Customer, MIGRATIONS, PAID_PLATFORMS, Refusal, SECTIONS, SPECIAL_AD_CATEGORIES, type Boost, type BoostInput, type BrandContext, type CustomerDeps, type Handoff, type Offer, type Piece, type InstagramAccount, type InstagramStart, type MetaAds, type PaidPlatform, type SetupPiece, type StoreBackup, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
+export { BOOST_GOALS, Customer, MIGRATIONS, PAID_PLATFORMS, Refusal, SECTIONS, SPECIAL_AD_CATEGORIES, type Boost, type BoostInput, type BrandContext, type CustomerDeps, type Handoff, type Offer, type Piece, type PostsFound, type InstagramAccount, type InstagramStart, type MetaAds, type PaidPlatform, type SetupPiece, type StoreBackup, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
 export { MAKE_STEPS, makeSteps, making, type MakeItem, type MakeStep, type MakeStepId, type Making } from './make.ts';
 export { workStatus, type StatusAction, type StatusLine, type StatusSection, type WorkStatus } from './status.ts';
-export { instagramApp, type InstagramPost, type InstagramApp, type InstagramOptions, type ReelComment } from './instagram.ts';
+export { instagramApp, type InstagramMedia, type InstagramPost, type InstagramApp, type InstagramOptions, type ReelComment } from './instagram.ts';
 export { AD_ACCOUNT_STATUS, metaAdsApp, MetaError, type AdAccount, type BoostNumbers, type MetaBoostChange, type MetaBoostPlan, type MetaAdAccount, type MetaAdsApp, type MetaAdsOptions, type MetaAppOptions, type MetaAssets, type MetaPage } from './meta.ts';
 export { joinSnippet, type JoinOptions } from './join.ts';
 export { tally, type EventSummary, type Events, type GuestFacts, type Tally } from './events.ts';
@@ -345,6 +345,8 @@ const CARD_LIST = [
 ] as const;
 /** Where Claude serves the font its style variables name (Anthropic Sans), which a card loads. */
 const HOST_FONTS = 'https://assets.claude.ai';
+/** Where Instagram serves a post's cover, which the make card shows once CMOKit finds the post. */
+const INSTAGRAM_IMAGES = ['https://*.cdninstagram.com', 'https://*.fbcdn.net'];
 const CARD_TYPE = 'text/html;profile=mcp-app';
 
 /** A tool as tools/list gives it: with its card's address when the server has the card built. */
@@ -374,7 +376,7 @@ function cards(id: string | number | null, method: string, params: Record<string
   const card = apps && CARD_LIST.find((c) => CARDS[c.card] === params.uri)?.card;
   if (card) {
     return success(id, { contents: [{ uri: CARDS[card], mimeType: CARD_TYPE, text: cardPage(apps[card], origin),
-      _meta: { ui: { prefersBorder: false, csp: { resourceDomains: [origin, HOST_FONTS] } } } }] });
+      _meta: { ui: { prefersBorder: false, csp: { resourceDomains: [origin, HOST_FONTS, ...(card === 'make' ? INSTAGRAM_IMAGES : [])] } } } }] });
   }
   return failure(id, -32002, `Resource not found: ${params.uri}`);
 }

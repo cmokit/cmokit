@@ -234,13 +234,14 @@ words.
 Once the person approves a piece, and whenever they come back to make it, call `piece_make` with its
 id. Where Claude shows cards, that shows the make card: one step at a time (find the track, film,
 put it together, voiceover, music, each hook's version, post, Story), each with its values to copy,
-and a Done the person taps. Done on the post step records the piece as posted. Don't repeat the
-steps or values in your reply; say one line about what comes first.
+and a Done the person taps. Done on the post step finds the post on the brand's Instagram by its
+caption and records it, then shows it with a button to propose its boost. Don't repeat the steps or
+values in your reply; say one line about what comes first.
 
 Where no card shows, give the steps from `piece_make` one message at a time, in its order: the step's
 title and what it does, then each value in its own code block so it has a copy button. Wait for the
-person to say a step is done before giving the next. When they say it's posted, save it with
-`piece_save`, signal `posted` (step 7).
+person to say a step is done before giving the next. When they say it's posted, find it with
+`posts_find` (step 7).
 
 ### Where things stand
 
@@ -278,9 +279,14 @@ music blocks a boost, and licensed music blocks a partnership ad.
 
 ## 7. Posted, and the weekly review: analyze and decide
 
-* Done on the make card's post step records the piece as posted. When the person says a piece is
-  posted outside the card, save it with `piece_save`, signal `posted`, and the post's address if they
-  give it, with `trial: true` when it ran as a trial reel. When they report
+* Done on the make card's post step finds the post on the brand's Instagram by its caption and
+  records it. When the person says a piece is posted outside the card, call `posts_find`: it records
+  each approved piece it finds on the account, with its link and time. For each one found, offer its
+  boost. For a piece it doesn't find (posted under another caption, a Story, or no Instagram
+  connected), ask for the post's address and save it with `piece_save`, signal `posted`. For a post
+  that matches more than one piece, ask which piece it is. When a post ran as a trial reel, save it
+  with `piece_save`, signal `posted`, its address and `trial: true`; a post already recorded is
+  marked, not added again. When they report
   Instagram's numbers, save them with `reported`: ask for reach, `non_follower_reach`, shares, likes,
   saves, skip rate, average watch seconds and link taps, read at the age the design names. Work out
   completion rate as average watch seconds over the Reel's length, and hook rate as one minus skip

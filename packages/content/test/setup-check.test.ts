@@ -19,7 +19,7 @@ async function setup(assets: MetaAssets | Error, connect = { meta: true, instagr
   const read: string[] = [];
   const app: InstagramApp = {
     loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '' }), reelComments: async () => ({ reels: 0, comments: [] }),
-    post: async () => null,
+    post: async () => null, recent: async () => [],
   };
   const ads: MetaAdsApp = {
     loginUrl: () => '', connect: async () => ({ token: '', id: '', adAccounts: [] }),

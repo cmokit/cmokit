@@ -1,7 +1,7 @@
 // Shared test fixtures: a customer's records on Node's SQLite, with a stand-in for the event platform.
 
 import { DatabaseSync } from 'node:sqlite';
-import { Customer, aesGcmVault, tally, type EventSummary, type Events, type GuestFacts, type Portal, type Sql } from '../src/index.ts';
+import { Customer, aesGcmVault, tally, type EventSummary, type CustomerDeps, type Events, type GuestFacts, type Portal, type Sql } from '../src/index.ts';
 import { renderPortal } from '../apps/portal/render.tsx';
 import type { DurableObjectState } from '../src/worker.ts';
 
@@ -60,18 +60,18 @@ export function eventsStandIn(guests: Record<string, GuestFacts[]> = {}) {
   return { events, calls };
 }
 
-export function newCustomer(guests: Record<string, GuestFacts[]> = {}) {
+export function newCustomer(guests: Record<string, GuestFacts[]> = {}, more: Partial<CustomerDeps> = {}) {
   let now = T0;
   let n = 0;
   const { events, calls } = eventsStandIn(guests);
   const sql = sqlite();
-  const customer = new Customer(sql, { vault: aesGcmVault(KEY), events, now: () => now, newId: () => `p${++n}` });
+  const customer = new Customer(sql, { vault: aesGcmVault(KEY), events, now: () => now, newId: () => `p${++n}`, ...more });
   return { customer, calls, sql, later: (ms: number) => { now += ms; } };
 }
 
 /** A customer with a user, a connected calendar and a first brand context with one offer. */
-export async function readyCustomer(guests: Record<string, GuestFacts[]> = {}) {
-  const made = newCustomer(guests);
+export async function readyCustomer(guests: Record<string, GuestFacts[]> = {}, more: Partial<CustomerDeps> = {}) {
+  const made = newCustomer(guests, more);
   const { customer } = made;
   await customer.addUser('ada');
   const { missing } = await customer.status('ada', 'https://content.example/customers/acme');

@@ -6,7 +6,7 @@
 // interface, so it runs on the Durable Object's storage and on Node's SQLite alike.
 
 import type { EventSummary, Events, Tally } from './events.ts';
-import type { InstagramApp } from './instagram.ts';
+import { shortcode, type InstagramApp } from './instagram.ts';
 import { MetaError, type AdAccount, type BoostNumbers, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaPage } from './meta.ts';
 import { PLATFORMS, destinationProblem, trackedLink, type Platform } from './links.ts';
 import { MAKE_STEPS, making, makeSteps, type MakeStepId, type Making } from './make.ts';
@@ -217,8 +217,12 @@ export interface Piece {
   handoff: Handoff | null;
   /** When the person marked each step of making and posting it done, on the make card. */
   made: Partial<Record<MakeStepId, string>>;
-  /** trial is true for a post that ran as a trial reel, shown first to people who don't follow the account. */
-  posts: { platform: Platform; at: string; url: string | null; trial?: true }[];
+  /**
+   * trial is true for a post that ran as a trial reel, shown first to people who don't follow the account.
+   * media and cover are its Instagram media ID and Instagram's address for its cover, when CMOKit found it
+   * on the brand's account; Instagram may stop serving the cover's address later.
+   */
+  posts: { platform: Platform; at: string; url: string | null; trial?: true; media?: string; cover?: string }[];
   reported: Partial<Record<(typeof NUMBERS)[number], number>> & { currency?: string };
   results: { registrations: number; check_ins: number; revenue: Money | null; read_at: string } | null;
   links: Partial<Record<Platform, string>>;
@@ -276,6 +280,18 @@ export interface MediaOption {
   state: (typeof MEDIA_STATES)[number];
   /** Why it was picked or dropped, in the person's words where they gave them. */
   why: string | null;
+}
+
+/** What finding the brand's posted pieces on its Instagram account answers. */
+export interface PostsFound {
+  /** The brand's Instagram account, by its handle. */
+  account: string;
+  /** Each post found and recorded on its piece now. */
+  found: { piece: string; link: string; cover: string | null; at: string; kind: string }[];
+  /** Approved pieces whose post is not on the account yet, or not under the caption saved on them. */
+  waiting: { piece: string; caption: string }[];
+  /** Posts whose caption matches more than one piece, so none is recorded. */
+  unclear: { link: string; pieces: string[] }[];
 }
 
 export interface Money {
@@ -1041,7 +1057,15 @@ export class Customer {
         case 'posted': {
           if (piece.status !== 'approved' && piece.status !== 'posted') throw new Refusal('Only an approved piece is posted.');
           const platform = oneOf(input.platform ?? piece.platforms[0], PLATFORMS, 'platform');
-          piece.posts.push({ platform, at: input.posted_at ? isoDate(input.posted_at) : iso(now), url: input.url ?? null, ...(input.trial === true ? { trial: true as const } : {}) });
+          // A post already recorded, such as one CMOKit found, is the same post when saved again by its link.
+          const code = input.url ? shortcode(input.url) : null;
+          const known = code ? piece.posts.find((p) => p.url && shortcode(p.url) === code) : undefined;
+          if (known) {
+            if (input.trial === true) known.trial = true;
+            if (input.posted_at) known.at = isoDate(input.posted_at);
+          } else {
+            piece.posts.push({ platform, at: input.posted_at ? isoDate(input.posted_at) : iso(now), url: input.url ?? null, ...(input.trial === true ? { trial: true as const } : {}) });
+          }
           piece.status = 'posted';
           break;
         }
@@ -1123,7 +1147,9 @@ export class Customer {
 
   /**
    * Marks one step of making and posting a piece done, on the person's tap on the make card. Done on
-   * the post step records the piece as posted, now, on its first platform.
+   * the post step finds the post on the brand's Instagram account by its caption and records it, and
+   * is refused until the post is there. With no Instagram connected, or no caption saved to find it by,
+   * Done on the post step records the piece as posted, now, on its first platform.
    */
   async pieceStep(person: string, id: string, step: string): Promise<Making> {
     const step_ = oneOf(step, MAKE_STEPS, 'step');
@@ -1131,6 +1157,20 @@ export class Customer {
     if (piece.status !== 'approved' && piece.status !== 'posted') throw new Refusal(`Piece ${piece.id} is ${piece.status}; only an approved piece is made and posted.`);
     if (!makeSteps(piece).some((s) => s.step === step_)) throw new Refusal(`Piece ${piece.id} has no ${step_} step.`);
     if (piece.made[step_]) return making(piece);
+    const findable = !!this.#deps.instagram && piece.kind !== 'story' && piece.platforms.includes('instagram')
+      && !!captionKey(piece.handoff?.caption ?? '') && this.#sql.all('SELECT 1 FROM connections WHERE vendor = ?', INSTAGRAM).length > 0;
+    if (step_ === 'post' && findable) {
+      const { account, unclear } = await this.postsFind(person);
+      piece = this.#piece(id);
+      if (piece.made.post) return making(piece);
+      // A post the person gave Claude the link of is found already.
+      if (!piece.posts.some((post) => post.platform === 'instagram' && post.url)) {
+        if (unclear.some((u) => u.pieces.includes(piece.id))) {
+          throw new Refusal(`More than one piece has this caption, so CMOKit can't tell which post on @${account} is this one. Tell Claude the post's link.`);
+        }
+        throw new Refusal(`CMOKit doesn't see it on @${account} yet, under the caption saved here. Instagram can take a minute after you share; tap Done again once it is up.`);
+      }
+    }
     if (step_ === 'post' && piece.status !== 'posted') {
       await this.pieceSave(person, { id: piece.id, signal: 'posted' });
       piece = this.#piece(id);
@@ -1969,6 +2009,50 @@ export class Customer {
     return { ads, token: await this.#deps.vault.open(row.sealed as string) };
   }
 
+  /**
+   * Finds the brand's approved pieces among the recent posts on its Instagram account, each by the
+   * caption saved on it, and records each post found on its piece: posted, with its link, its media ID,
+   * when it went up and its cover. A post found once is not found again, and a post whose caption
+   * matches more than one piece is left for the person to say which. A Story is not among an account's
+   * posts, so it is never found.
+   */
+  async postsFind(person: string): Promise<PostsFound> {
+    const instagram = this.#deps.instagram;
+    const row = this.#sql.all('SELECT identifier, name, sealed FROM connections WHERE vendor = ?', INSTAGRAM)[0];
+    if (!instagram || !row) throw new Refusal('Connect the brand\'s Instagram account first, so CMOKit can find what was posted.');
+    const all = await this.piecesList();
+    const seen = new Set(all.flatMap((p) => p.posts.flatMap((post) => [post.media, post.url && shortcode(post.url)])).filter(Boolean));
+    const candidates = all.filter((p) => (p.status === 'approved' || p.status === 'posted') && p.kind !== 'story'
+      && p.platforms.includes('instagram') && captionKey(p.handoff?.caption ?? ''));
+    const media = await instagram.recent(await this.#deps.vault.open(row.sealed as string), row.identifier as string).catch(meta);
+    const answer: PostsFound = { account: (row.name as string).replace(/^@/, ''), found: [], waiting: [], unclear: [] };
+    const now = this.#now();
+    for (const post of media.slice().reverse()) {
+      if (!post.at || seen.has(post.id) || seen.has(shortcode(post.link))) continue;
+      const matched = candidates.filter((p) => post.at >= p.created_at && captionKey(post.caption).includes(captionKey(p.handoff!.caption!)));
+      if (matched.length > 1) answer.unclear.push({ link: post.link, pieces: matched.map((p) => p.id) });
+      if (matched.length !== 1) continue;
+      const piece = this.#piece(matched[0]!.id);
+      const recorded = { url: post.link, media: post.id, ...(post.cover ? { cover: post.cover } : {}) };
+      // A post marked done on the make card before CMOKit could find it gets its link now.
+      const unlinked = piece.posts.find((p) => p.platform === 'instagram' && !p.url && !p.media);
+      if (unlinked) Object.assign(unlinked, recorded, { at: post.at });
+      else piece.posts.push({ platform: 'instagram', at: post.at, ...recorded });
+      piece.status = 'posted';
+      piece.made.post ??= iso(now);
+      piece.updated_at = iso(now);
+      this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
+      this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'posted', person,
+        JSON.stringify({ platform: 'instagram', posted_at: post.at, url: post.link, media: post.id, found: true }));
+      answer.found.push({ piece: piece.id, link: post.link, cover: post.cover, at: post.at, kind: post.kind });
+    }
+    for (const p of candidates) {
+      const piece = this.#piece(p.id);
+      if (!piece.posts.some((post) => post.platform === 'instagram' && post.url)) answer.waiting.push({ piece: piece.id, caption: piece.handoff!.caption! });
+    }
+    return answer;
+  }
+
   /** One of the brand's Instagram posts, by its link or media ID, as the brand's Instagram connection reads it. */
   async #post(post: string): Promise<{ id: string; link: string; caption: string; kind: string }> {
     const instagram = this.#deps.instagram;
@@ -2452,6 +2536,11 @@ function iso(at: number): string {
 }
 
 /** Minor units to the currency's main unit, by the number of decimals the currency has. */
+/** A caption's first 80 characters, in lower case with its spacing evened out, which a post found by it must contain. */
+function captionKey(caption: string): string {
+  return caption.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 80);
+}
+
 /** A Meta refusal, as the person's to hear. */
 function meta(error: unknown): never {
   if (error instanceof MetaError) throw new Refusal(`Meta refused: ${error.message}${error.detail ? ` (${error.detail})` : ''}`);

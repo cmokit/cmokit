@@ -1,7 +1,7 @@
 ---
 status: "proposed"
 kind: "requirement-driven"
-date: 2026-10-30
+date: 2026-12-05
 decision-makers: [Geoff]
 ---
 
@@ -37,8 +37,7 @@ royalty-free track.
 
 ## Considered Options
 
-* A hand-off the person takes to their own apps; the person tells Claude when it is posted, and
-  CMOKit records it
+* A hand-off the person takes to their own apps, and CMOKit records what was posted
 * CMOKit posts through the platforms' APIs after the person approves
 * CMOKit hands pieces to a scheduling tool through its API
 * The person's own scheduler or editor connector, used by their Claude directly, with CMOKit brokering
@@ -46,8 +45,8 @@ royalty-free track.
 
 ## Decision Outcome
 
-Chosen option: "A hand-off the person takes to their own apps; the person tells Claude when it is
-posted, and CMOKit records it", because it keeps posting with the person, needs no platform's review,
+Chosen option: "A hand-off the person takes to their own apps, and CMOKit records what was posted",
+because it keeps posting with the person, needs no platform's review,
 and works with any app.
 
 > An approved piece is handed off as one card: hook, timed beats, on-screen text, caption with its call
@@ -61,8 +60,12 @@ and works with any app.
 > worked out from those fields: find the track, film, put it together, voiceover, music, each hook's version,
 > post, Story, each with its values to copy and a Done that CMOKit records. The person films,
 > edits and posts in their own apps, adding that track and choosing labels and disclosures there. Done on the
-> card's post step records the post on the piece; where no card shows, the skill gives the same steps one
-> message at a time and records the post when the person says it is posted, with its link or time. A person whose Claude already has a scheduling or editing connector of their
+> card's post step finds the post among the recent posts on the brand's Instagram account (ADR-0045) by the
+> caption saved on the piece, and records it with its link, when it went up and its cover, which the card
+> then shows with a button to propose its boost; Done is refused until the post is there. With no Instagram
+> connected, Done records the piece as posted then. Where no card shows, the skill gives the same steps one
+> message at a time and, when the person says it is posted, finds it the same way, or records it with the
+> link they give. A post whose caption matches more than one piece is left for the person to say which. A person whose Claude already has a scheduling or editing connector of their
 > own may ask Claude to pass the card to it; CMOKit is not part of that. CMOKit never posts, schedules
 > or sends a direct message.
 
@@ -71,8 +74,13 @@ and works with any app.
 * Good, because no platform's review, audit or policy change can stop the content plugin.
 * Good, because music is added and AI labels chosen in the platform's own tools, which know what
   the account may use, so a track the brief names that the account cannot use is swapped there.
-* Bad, because a piece is recorded as posted only if the person taps Done on the post step or says
-  so, so some results arrive unattributed.
+* Good, because a post is recorded with its link and its real time, so a boost needs no link from the
+  person and results are attributed to the day it went up.
+* Bad, because a post is found only if its caption starts as the one saved on the piece, and a Story
+  is never found, since an account's posts leave Stories out; those are recorded when the person says
+  so.
+* Bad, because Instagram may stop serving a cover's address after a while, so an old post's cover
+  may not show.
 * Bad, because no documented link opens Edits at a given screen, so the card can only say what to tap
   there.
 * Neutral, because a person who wants scheduling brings their own scheduler.
@@ -83,13 +91,15 @@ Enforced by review: CMOKit has no adapter that posts to a social platform or sen
 and its server has no tool that does.
 `packages/content/test/make.test.ts`: the steps worked out from a piece's fields, in order, the hand-off
 values saved and replaced together, and Done on the post step recording the piece as posted once.
+`packages/content/test/posted.test.ts`: a post found by its caption and recorded once with its link and
+cover, Done refused until it is there, and a post two pieces could be left for the person.
 
 ## Pros and Cons of the Options
 
-### A hand-off the person takes to their own apps; the person tells Claude when it is posted, and CMOKit records it
+### A hand-off the person takes to their own apps, and CMOKit records what was posted
 
 * Good, because it meets every driver.
-* Bad, because recording a post is one more step for the person.
+* Bad, because a post is found by its caption, so a caption changed at posting is not found.
 
 ### CMOKit posts through the platforms' APIs after the person approves
 
@@ -131,5 +141,5 @@ the hand-off.
 
 ## Revisit when
 
-* Most pieces go unrecorded as posted, so attribution suffers.
+* Most pieces go unrecorded as posted, or are posted under another caption, so attribution suffers.
 * A platform lets an app post publicly for its users without a review CMOKit cannot pass.
