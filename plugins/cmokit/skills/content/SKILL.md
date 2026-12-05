@@ -214,8 +214,8 @@ Steps for a Reel; a carousel or photo post works the same with slides in place o
    beat's seconds and save the result as the template.
 5. **Finishing.** Write the Edits checklist from `references/reels.md`. Ask Claude Design, with the
    person's design system, for the cover frame and any text cards (for a carousel, its slides). Pick
-   the music as `references/reels.md` describes: its kind, mood, tempo and search words, and three
-   tracks from `audio_search` when the brand's Instagram is connected.
+   the music as `references/reels.md` describes: its kind, mood, tempo and search words, which the
+   person uses to pick the track in Edits.
 6. **Caption, call to action and checks.** Write the caption, alt text for each photo or slide (under
    100 characters each), the same-day Story's text for its link sticker, and the DM keyword if they
    use one. Then run the light check and the AI content rules below.

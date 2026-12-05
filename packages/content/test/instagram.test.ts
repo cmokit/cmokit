@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Customer, aesGcmVault, createContentServer, instagramApp, metaAdsApp, type InstagramApp, type MetaAdsApp, type ReelComment, type Tokens } from '../src/index.ts';
+import { Customer, MetaError, aesGcmVault, createContentServer, instagramApp, metaAdsApp, type InstagramApp, type MetaAdsApp, type ReelComment, type Tokens } from '../src/index.ts';
 import { KEY, T0, eventsStandIn, sqlite, portal } from './fixtures.ts';
 
 const APP = 'https://app.example';
@@ -19,7 +19,6 @@ function fakeInstagram() {
     },
     reelComments: async (token, account) => { read.push(`${token} ${account}`); return { reels: 3, comments: [...comments] }; },
     post: async () => null,
-    audio: async () => [],
   };
   const ads: MetaAdsApp = {
     loginUrl: (state) => `https://www.facebook.com/dialog/oauth?config_id=ads&state=${encodeURIComponent(state)}`,
@@ -309,4 +308,16 @@ test('an activated person who proved their handle is let in by the Instagram acc
   assert.equal(await customer.waitlistActivatedInstagram('ig-other', 'cy.makes'), false, 'another account that takes the handle later is not let in');
   assert.equal(await customer.waitlistActivatedInstagram('ig-di', 'di.draws'), false, 'Di proved her handle but nobody activated her');
   assert.equal(await customer.waitlistActivatedInstagram('ig-x', 'nobody'), false);
+});
+
+test('Meta\'s code, subcode and trace come with its refusal, so the cause is known from the first try', async () => {
+  const app = instagramApp({
+    appId: 'app', appSecret: 'secret', configId: 'cfg', redirectUri: `${APP}/instagram/callback`,
+    fetch: (async () => Response.json({ error: { message: 'Authorization Error', type: 'OAuthException', code: 10, error_subcode: 2207050, fbtrace_id: 'AbcTrace' } }, { status: 403 })) as typeof fetch,
+  });
+  const refused = await app.post('portfolio', '17841', 'm-1').catch((error: unknown) => error as MetaError);
+  assert.ok(refused instanceof MetaError);
+  assert.deepEqual([refused.message, refused.code, refused.subcode, refused.trace], ['Authorization Error', 10, 2207050, 'AbcTrace']);
+  assert.equal(refused.detail, 'code 10, subcode 2207050, trace AbcTrace');
+  assert.equal(new MetaError('No token').detail, '', 'nothing to add when Meta gave none');
 });

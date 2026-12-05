@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Customer, MIGRATIONS, MetaError, aesGcmVault, migrate, metaAdsApp, type InstagramApp, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaBoostChange, type MetaBoostPlan } from '../src/index.ts';
+import { Customer, MIGRATIONS, MetaError, Refusal, aesGcmVault, migrate, metaAdsApp, type InstagramApp, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaBoostChange, type MetaBoostPlan } from '../src/index.ts';
 import { changes, numbers, terms } from '../apps/boost/view.ts';
 import { KEY, T0, eventsStandIn, sqlite } from './fixtures.ts';
 
@@ -28,7 +28,7 @@ async function setup(meta: { assets?: MetaAssets; eligible?: boolean; refuse?: '
   const asked = { caps: [] as number[], plans: [] as MetaBoostPlan[], results: [] as string[], changes: [] as (MetaBoostChange & { made: object })[], lookups: [] as string[] };
   const assets = meta.assets ?? { pages: [{ id: 'page-1', name: 'Acme', instagram: { id: 'ig-1', username: 'acmebrand' } }], adAccounts: [account()] };
   const app: InstagramApp = {
-    loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '' }), reelComments: async () => ({ reels: 0, comments: [] }), audio: async () => [],
+    loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '' }), reelComments: async () => ({ reels: 0, comments: [] }),
     post: async (token, ig, post) => (token === 'portfolio-token' && ig === 'ig-1' && (post === POST || post === 'm-1')
       ? { id: 'm-1', link: POST, caption: 'Table night is back', kind: 'Reel' } : null),
   };
@@ -58,7 +58,7 @@ async function setup(meta: { assets?: MetaAssets; eligible?: boolean; refuse?: '
     },
     async change(token, made, change) {
       assert.equal(token, 'system-token');
-      if (meta.refuse === 'change') throw new MetaError('The budget is below the amount already spent.', 100);
+      if (meta.refuse === 'change') throw new MetaError('The budget is below the amount already spent.', 100, { subcode: 1885650, trace: 'AbcTrace' });
       asked.changes.push({ made, ...change });
     },
   };
@@ -365,7 +365,8 @@ test('a change is refused for a boost not running, an unclear ask, bad terms, or
   await assert.rejects(customer.boostChange('ada', id, { end: later(0.5) }), /daily budget needs more than a day/);
 
   const refused = await running({ refuse: 'change' });
-  await assert.rejects(refused.customer.boostChange('ada', refused.id, { budget: 1 }), /Meta refused: The budget is below the amount already spent/);
+  await assert.rejects(refused.customer.boostChange('ada', refused.id, { budget: 1 }), (error: unknown) => error instanceof Refusal
+    && error.message === 'Meta refused: The budget is below the amount already spent. (code 100, subcode 1885650, trace AbcTrace)');
   assert.equal((await refused.customer.boostResults()).boosts.find((b) => b.id === refused.id)!.budget.amount, 5, 'nothing kept changed');
 
   wait(8 * DAY);
