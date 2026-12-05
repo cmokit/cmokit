@@ -1,0 +1,103 @@
+# The recorded flows (ADR-0057): each card in a stand-in host and the account page, run in Chromium
+# against the content server on a local stack with a fictional demo brand and stand-ins for every
+# outside service, paced for a person to follow, with every passing run cut into clips. A pull
+# request that changes what the flows show records the phone and attaches the clips as the
+# `recordings` artifact; main records the phone and the laptop and replaces the assets of the
+# `recordings` prerelease, the fixed address they are published at. A flow that fails fails the run,
+# so a card that breaks in a browser fails CI even when nobody watches the video.
+name: record
+
+on:
+  pull_request:
+    paths:
+      - packages/content/apps/**
+      - packages/content/src/**
+      - packages/issuer/src/look.ts
+      - e2e/**
+      - playwright.config.ts
+      - package-lock.json
+      - .github/workflows/record.yml
+  push:
+    branches: [main]
+    paths:
+      - packages/content/apps/**
+      - packages/content/src/**
+      - packages/issuer/src/look.ts
+      - e2e/**
+      - playwright.config.ts
+      - package-lock.json
+      - .github/workflows/record.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: record-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # The stack serves the built cards and account page.
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Run the flows, paced
+        env:
+          E2E_PACE: 1200
+        run: npx playwright test ${{ github.event_name == 'pull_request' && '--project=mobile' || '' }}
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+      - name: Cut the clips
+        run: node e2e/cut-clips.ts recording
+      - id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: recordings
+          path: recording/
+          if-no-files-found: error
+      - name: Say where they are
+        env:
+          URL: ${{ steps.upload.outputs.artifact-url }}
+        run: node e2e/summary.ts "$URL" >> "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+
+  # The recordings from main, at a fixed address: the assets of one prerelease, replaced whole so a
+  # renamed step leaves no stale clip behind. GITHUB_TOKEN is the only credential, and only here may it write.
+  publish:
+    needs: record
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: recordings
+          path: recording
+      - name: Replace the release's assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete recordings --yes --cleanup-tag 2>/dev/null || true
+          gh release create recordings --prerelease --target "$GITHUB_SHA" \
+            --title "The cards and account page, recorded" \
+            --notes "Each card and the account page, recorded by CI from main against a fictional demo brand and stand-in services. Not a release of CMOKit." \
+            recording/*
