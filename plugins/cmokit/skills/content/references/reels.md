@@ -143,13 +143,10 @@ Then fit it to the piece (ours):
   acoustic upbeat". Never name a song you have not seen in the account's own library, because what an
   account may use varies by account.
 
-When the brand's Instagram is connected, search with `audio_search` (`music`, or `original_sound` for
-a sound from other Reels), using those words as its query, with `ads_eligible_only` true when the
-brief says `Promote: yes`. Offer three tracks, best first, each as its title, artist, length and a
-few words on why it fits, with its link to hear it. The person picks one, and the brief names it, with
-where it should start when the drop matters. Instagram's apps may offer a different selection from
-the one listed (Instagram's Audio API page, read 2026-12-01), so keep the search words beside the
-pick. When the tool refuses or finds nothing, give the search words alone.
+The person picks the track in Edits from those words, hearing each first. When they tell you which
+one, the brief names it, with where it should start when the drop matters. When the brief says
+`Promote: yes`, remind them to pick music Meta allows in ads, because a Reel with music that is not
+allowed cannot be boosted; the boost's own check reports it before anything is spent.
 
 ## Alt text (step 6)
 

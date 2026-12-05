@@ -4,7 +4,7 @@
 // passes through the conversation. No tool's input takes a credential.
 
 import {
-  AUDIENCES, AUDIO_TYPES, CERTAINTIES, DECISIONS, EXPERIMENT_STEPS, FORMATS, GOAL_RESULTS, KINDS, NUMBERS, RESULT_LABELS, PATTERNS, REJECTIONS, Refusal, SECTIONS,
+  AUDIENCES, CERTAINTIES, DECISIONS, EXPERIMENT_STEPS, FORMATS, GOAL_RESULTS, KINDS, NUMBERS, RESULT_LABELS, PATTERNS, REJECTIONS, Refusal, SECTIONS,
   BOOST_GOALS, MEDIA_SOURCES, MEDIA_STATES, PAID_PLATFORMS, SIGNALS, SPECIAL_AD_CATEGORIES, VEHICLES, type BoostChangeInput, type BoostInput, type Customer, type ExperimentInput,
 } from './customer.ts';
 import { PLATFORMS } from './links.ts';
@@ -12,7 +12,7 @@ import { MAKE_STEPS } from './make.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
-  [K in 'status' | 'disconnect' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'audioSearch' | 'brandRead' | 'brandHistory' | 'brandChange' | 'offersList' | 'pieceSave' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
+  [K in 'status' | 'disconnect' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'offersList' | 'pieceSave' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
 export interface Context {
@@ -458,24 +458,6 @@ export const TOOLS: Tool[] = [
     }),
     annotations: readOnly('List experiments'),
     call: (args, { customer }) => customer.experimentsList(args),
-  },
-  {
-    name: 'audio_search',
-    title: 'Search Instagram\'s music',
-    description: 'Music, or the original sounds of other Reels, that the brand\'s Instagram account may use in a Reel, '
-      + 'as Instagram lists them for apps: trending ones with no query, or those matching it. Each has its title, artist, '
-      + 'length in seconds, whether Meta allows it in ads, and a link to hear it on Instagram. Instagram\'s own apps may '
-      + 'show a different selection, so the person searches the title there. For a piece that may be boosted or run '
-      + 'with a partner, ask only for tracks allowed in ads. CMOKit attaches nothing: the person adds the track in Edits.',
-    inputSchema: object({
-      type: choice(AUDIO_TYPES, 'music, or original_sound for sounds from other Reels.'),
-      query: string('Words to search for, such as a mood, genre or title; trending ones when absent.'),
-      ads_eligible_only: { type: 'boolean', description: 'True for a piece that may be boosted or run with a partner.' },
-    }, ['type']),
-    annotations: { ...readOnly('Search Instagram\'s music'), openWorldHint: true },
-    call: (args, { customer }) => customer.audioSearch({
-      type: String(args.type ?? ''), ...(typeof args.query === 'string' ? { query: args.query } : {}), adsEligibleOnly: args.ads_eligible_only === true,
-    }),
   },
   {
     name: 'results_read',

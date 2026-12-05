@@ -29,7 +29,7 @@ export type { AccountTab, AccountView, Portal } from './pages.ts';
 export { BOOST_GOALS, Customer, MIGRATIONS, PAID_PLATFORMS, Refusal, SECTIONS, SPECIAL_AD_CATEGORIES, type Boost, type BoostInput, type BrandContext, type CustomerDeps, type Handoff, type Offer, type Piece, type InstagramAccount, type InstagramStart, type MetaAds, type PaidPlatform, type SetupPiece, type StoreBackup, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
 export { MAKE_STEPS, makeSteps, making, type MakeItem, type MakeStep, type MakeStepId, type Making } from './make.ts';
 export { workStatus, type StatusAction, type StatusLine, type StatusSection, type WorkStatus } from './status.ts';
-export { instagramApp, type InstagramPost, type InstagramApp, type InstagramAudio, type InstagramOptions, type ReelComment } from './instagram.ts';
+export { instagramApp, type InstagramPost, type InstagramApp, type InstagramOptions, type ReelComment } from './instagram.ts';
 export { AD_ACCOUNT_STATUS, metaAdsApp, MetaError, type AdAccount, type BoostNumbers, type MetaBoostChange, type MetaBoostPlan, type MetaAdAccount, type MetaAdsApp, type MetaAdsOptions, type MetaAppOptions, type MetaAssets, type MetaPage } from './meta.ts';
 export { joinSnippet, type JoinOptions } from './join.ts';
 export { tally, type EventSummary, type Events, type GuestFacts, type Tally } from './events.ts';

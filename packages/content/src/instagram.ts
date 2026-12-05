@@ -28,19 +28,6 @@ export interface InstagramPost {
   kind: string;
 }
 
-/** One track or original sound the account may use in a Reel, as Instagram's Audio API lists it (ADR-0055). */
-export interface InstagramAudio {
-  id: string;
-  title: string;
-  artist: string;
-  /** Its length in whole seconds. */
-  seconds: number;
-  /** Whether Meta allows it in ads, so a Reel that uses it can be boosted. */
-  adsEligible: boolean;
-  /** Where the person can hear it on Instagram. */
-  preview: string;
-}
-
 export interface InstagramApp {
   /** Meta's login page for the brand, which comes back to the redirect address with `state`. */
   loginUrl(state: string): string;
@@ -50,8 +37,6 @@ export interface InstagramApp {
   reelComments(token: string, account: string): Promise<{ reels: number; comments: ReelComment[] }>;
   /** One of the account's recent posts, by its link or media ID; null when it is not one of them. */
   post(token: string, account: string, post: string): Promise<InstagramPost | null>;
-  /** Music or original sounds the account may use in a Reel: those matching `query`, or trending ones without it. */
-  audio(token: string, account: string, search: { type: 'music' | 'original_sound'; query?: string }): Promise<InstagramAudio[]>;
 }
 
 export interface InstagramOptions extends MetaAppOptions {
@@ -104,18 +89,6 @@ export function instagramApp(options: InstagramOptions): InstagramApp {
         .find((m) => m.id === post || (wanted !== null && shortcode(String(m.permalink ?? '')) === wanted));
       if (!found) return null;
       return { id: String(found.id), link: String(found.permalink ?? ''), caption: String(found.caption ?? ''), kind: kindOf(found) };
-    },
-
-    async audio(token, account, search) {
-      const found = await graph('/ig_audio', {
-        audio_type: search.type, user_id: account, ...(search.query ? { search_query: search.query } : {}), access_token: token,
-      });
-      // Meta's guide answers with an audio list, where other Graph lists use data.
-      return ((found.audio ?? found.data ?? []) as Record<string, any>[]).filter((a) => a.audio_id !== undefined).map((a) => ({
-        id: String(a.audio_id), title: String(a.title ?? ''), artist: String(a.display_artist ?? ''),
-        seconds: Math.round(Number(a.duration_in_ms ?? 0) / 1000), adsEligible: a.is_ads_eligible === true,
-        preview: String(a.on_platform_audio_preview_link ?? ''),
-      }));
     },
   };
 }

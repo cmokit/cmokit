@@ -161,10 +161,7 @@ code on one of your Reels. Each of your recent Reels their handle comments on mo
 
 1. At [developers.facebook.com/apps](https://developers.facebook.com/apps), choose **Create app**,
    with the use case **Manage messaging and content on Instagram**, and connect it to your business
-   portfolio. Under **Use cases > Customize > Permissions**, choose **Add** beside
-   `instagram_content_publish` if it is not added yet. CMOKit uses it only to search Instagram's music
-   for a piece (ADR-0055), and never publishes; a brand that connected before it was added connects
-   again to grant it.
+   portfolio.
 2. Under **Use cases > Customize > API setup with Unified login**, choose **Create new
    configuration**, then **Create from template**. Under **Redirect URL**, register this address and
    choose **Save**:
