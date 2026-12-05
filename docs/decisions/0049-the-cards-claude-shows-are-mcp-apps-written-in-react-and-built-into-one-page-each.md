@@ -58,9 +58,11 @@ difference, and the host can load a card before the tool is called.
 > at `resources/read` as `text/html;profile=mcp-app`, with the look's two fonts loaded from the
 > server's own origin, the only source its policy names. Without one, the tools answer in text alone.
 > A card changes records only by calling the server's own tools, which answer with what changed.
-> A tool only its card calls, such as Disconnect on the setup card or Done on the make card's steps (`piece_step`), is marked for the app alone
+> A tool only its card calls, such as Done on the make card's steps (`piece_step`), is marked for the app alone
 > (`_meta.ui.visibility: ["app"]`) and is listed only where the server has the cards. A card opens a
 > page outside Claude only by the host's `ui/open-link`, which Claude confirms with the person.
+> The setup card changes nothing itself: Connect and Disconnect each open that connection's page on
+> the account page (ADR-0019), where the person connects or disconnects it.
 > A card starts a step that has its own card or needs Claude, such as the status card's buttons, only
 > by the host's `ui/message`, which sends Claude a message in the person's words as if they had typed
 > it; the step's own card then asks for whatever it posts, spends or approves.

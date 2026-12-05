@@ -88,6 +88,10 @@ export interface CustomerPages {
   instagramAccount(): Promise<InstagramAccount | null>;
   instagramCount(): Promise<{ reels: number; people: number }>;
   instagramDisconnect(): Promise<void>;
+  /** Each connection's page on the account page, and the event platform's connect and disconnect there (ADR-0019). */
+  connection(which: 'instagram' | 'meta' | 'events'): Promise<{ label: string; name: string | null }>;
+  eventsLink(person: string, base: string): Promise<string>;
+  eventsDisconnect(): Promise<void>;
   /** Connecting the brand's Meta ad accounts for paid promotion (ADR-0054). */
   metaSave(person: string, id: string, token: string, adAccounts: AdAccount[]): Promise<void>;
   metaAds(): Promise<MetaAds | null>;
@@ -297,11 +301,12 @@ export function createContentServer(options: ContentServerOptions) {
         const { token, expires } = await customer.termsLink(checked.person);
         return { what: 'terms', label: 'CMOKit beta terms', terms: terms.url, link: `${base}/terms?t=${token}`, expires };
       } : undefined;
-      // Instagram and the ad accounts are connected on the account page, where the Meta app's redirect
-      // goes (ADR-0045, ADR-0054): each link opens its connect step there, for this brand.
-      const connect = instagram ? {
-        instagram: `${account!.origin}${connectPath('instagram', chosen)}`,
-        ...(meta ? { meta: `${account!.origin}${connectPath('meta', chosen)}` } : {}),
+      // Each connection is connected and disconnected on its page in the account page (ADR-0019), where
+      // the Meta app's redirect goes too (ADR-0045, ADR-0054): each link opens that page, for this brand.
+      const connect = account ? {
+        events: `${account.origin}${connectPath('events', chosen)}`,
+        ...(instagram ? { instagram: `${account.origin}${connectPath('instagram', chosen)}` } : {}),
+        ...(meta ? { meta: `${account.origin}${connectPath('meta', chosen)}` } : {}),
       } : {};
       const answer = await respond(message, { person: checked.person, base, customer, ...connect }, manage, unaccepted, options.apps);
       return Response.json(answer);

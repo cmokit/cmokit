@@ -1,9 +1,10 @@
 // The setup card's rows, from account_status's answer (ADR-0019, ADR-0049), kept apart from the card
 // so a test reads them. Each connection is one row, ready or missing, in an order that stays put as
-// things connect: what is required first, then the rest by name.
+// things connect: what is required first, then the rest by name. A ready row's page, on the account
+// page, is where it is disconnected; the card only links there.
 
 /** A connection that is there, as account_status lists it. */
-export interface Connected { vendor: string; label?: string; calendar: string; connected_at: string }
+export interface Connected { vendor: string; label?: string; calendar: string; connected_at: string; page?: string }
 /** Something not there yet, with the link that connects it. */
 export interface Missing { what: string; vendor?: string; label: string; optional?: boolean; link: string; expires?: string }
 export interface Status { access?: string; connections?: Connected[]; missing?: Missing[] }
@@ -15,15 +16,15 @@ export interface Row {
   optional: boolean;
   /** What it is connected as, such as the calendar's name or the Instagram handle. */
   detail?: string;
-  /** The vendor a ready row disconnects. */
-  vendor?: string;
+  /** A ready row's page on the account page, where it is disconnected; absent where there is none. */
+  page?: string;
   /** What account_status calls a missing row, to find its fresh link. */
   what?: string;
 }
 
 export function rows(status: Status): Row[] {
   const ready: Row[] = (status.connections ?? []).map((c) => ({
-    key: `ready:${c.vendor}`, label: c.label ?? c.vendor, state: 'ready', optional: false, detail: c.calendar, vendor: c.vendor,
+    key: `ready:${c.vendor}`, label: c.label ?? c.vendor, state: 'ready', optional: false, detail: c.calendar, ...(c.page ? { page: c.page } : {}),
   }));
   const missing: Row[] = (status.missing ?? []).map((m) => ({
     key: `missing:${m.what}`, label: m.label, state: 'missing', optional: m.optional === true, what: m.what,

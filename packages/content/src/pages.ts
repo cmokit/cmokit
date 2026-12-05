@@ -207,25 +207,57 @@ export function invitePage(page: { kind: 'link'; name: string | null; link: stri
 }
 
 /**
- * The step a connection's link opens: one button that starts Meta's login for the brand. Meta's login
- * for ad accounts gives a system user's token, which Meta does not support on phones (ADR-0054).
+ * A connection's page, which Claude's links open (ADR-0019). A connection not there yet has one button
+ * that connects it: the event platform's opens the one-time page for its key, and Instagram's and Meta's
+ * start Meta's login for the brand. Meta's login for ad accounts gives a system user's token, which Meta
+ * does not support on phones (ADR-0054). A connection that is there shows what it is connected as, and a
+ * button that disconnects it.
  */
-export function connectPage(page: { vendor: 'instagram' | 'meta'; name: string | null }, setCookie: string): Response {
+export function connectPage(
+  page: { vendor: 'events' | 'instagram' | 'meta'; name: string | null; label: string; connected: string | null },
+  setCookie: string,
+): Response {
   const brand = page.name ? ` for ${escape(page.name)}` : '';
-  const response = page.vendor === 'meta'
-    ? html(`<h1>Connect Meta ads${brand}</h1>
+  const label = escape(page.label);
+  const back = page.vendor === 'instagram' ? '/waitlist' : '/';
+  let body: string;
+  if (page.connected !== null) {
+    const what = page.vendor === 'meta'
+      ? 'CMOKit forgets the ad accounts it was given and can no longer promote posts. Your ad accounts at Meta are unchanged.'
+      : page.vendor === 'instagram'
+        ? 'CMOKit can no longer read your Reels or count comments on them.'
+        : 'CMOKit forgets its key and can no longer read your events.';
+    body = `<h1>${label}${brand}</h1>
+<p>Connected: ${escape(page.connected)}.</p>
+<p>${what} Connecting again takes a new sign-in.</p>
+<form method="post" action="/${page.vendor}/disconnect">
+  <button type="submit">Disconnect ${label}</button>
+</form>
+<p><a href="${back}">Keep it connected</a></p>`;
+  } else if (page.vendor === 'meta') {
+    body = `<h1>Connect Meta ads${brand}</h1>
 <p>Meta asks you to pick your business portfolio, its ad accounts, Pages and Instagram accounts. No ad runs without your approval.</p>
 <p><strong>Use a computer.</strong> Meta connects ad accounts only in a computer's web browser, and on a phone it answers that you don't have access. If you are on your phone, open this page on your computer.</p>
 <form method="post" action="/meta/connect">
   <button type="submit" class="primary">Connect Meta ads</button>
 </form>
-<p><a href="/">Not now</a></p>`, 200)
-    : html(`<h1>Connect Instagram${brand}</h1>
+<p><a href="/">Not now</a></p>`;
+  } else if (page.vendor === 'instagram') {
+    body = `<h1>Connect Instagram${brand}</h1>
 <p>Connect your brand's Instagram business or creator account. People on your waitlist then comment their code on your Reels, and each Reel they comment on moves them up.</p>
 <form method="post" action="/instagram/connect">
   <button type="submit" class="primary">Connect Instagram</button>
 </form>
-<p><a href="/waitlist">Not now</a></p>`, 200);
+<p><a href="/waitlist">Not now</a></p>`;
+  } else {
+    body = `<h1>Connect ${label}${brand}</h1>
+<p>CMOKit reads your events and their registrations with a key from ${label}. The next page asks for it, and the key is kept sealed, never shown to Claude.</p>
+<form method="post" action="/events/connect">
+  <button type="submit" class="primary">Connect ${label}</button>
+</form>
+<p><a href="/">Not now</a></p>`;
+  }
+  const response = html(body, 200);
   response.headers.append('set-cookie', setCookie);
   return response;
 }

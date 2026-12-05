@@ -29,7 +29,7 @@ test('a missing calendar gets a one-time link, and the key given on its page is 
 
 });
 
-test('Instagram is offered where the account page connects it, and each connection disconnects on its own', async () => {
+test('Instagram is offered where the account page connects it, and each connection disconnects on its own page', async () => {
   const { customer, sql } = await readyCustomer();
   assert.deepEqual((await customer.status('ada', BASE)).missing, [], 'without the account page\'s address, no Instagram');
   const offered = await customer.status('ada', BASE, { instagram: 'https://app.example/waitlist' });
@@ -41,11 +41,28 @@ test('Instagram is offered where the account page connects it, and each connecti
   assert.deepEqual(both.missing, []);
   assert.deepEqual(both.connections.map((c) => c.label).sort(), ['Instagram', 'Stand-in Events']);
 
-  await customer.disconnect('stand-in');
+  const pages = { instagram: 'https://app.example/instagram/connect?b=acme', events: 'https://app.example/events/connect?b=acme' };
+  assert.deepEqual((await customer.status('ada', BASE, pages)).connections.map((c) => [c.label, c.page]).sort(), [
+    ['Instagram', pages.instagram], ['Stand-in Events', pages.events],
+  ], 'each ready connection links to its page, where it is disconnected');
+  assert.deepEqual(await customer.connection('instagram'), { label: 'Instagram', name: '@acmebrand' });
+  assert.deepEqual(await customer.connection('events'), { label: 'Stand-in Events', name: 'Table calendar' });
+
+  await customer.eventsDisconnect();
   assert.deepEqual(sql.all('SELECT vendor FROM connections').map((r) => r.vendor), ['instagram']);
-  await customer.disconnect('instagram');
+  assert.deepEqual(await customer.connection('events'), { label: 'Stand-in Events', name: null });
+  const missing = (await customer.status('ada', BASE, pages)).missing;
+  assert.deepEqual(missing, [{ what: 'event platform', vendor: 'stand-in', label: 'Stand-in Events', optional: true, link: pages.events }],
+    'with the account page, a missing event platform links to its page, not a one-time link');
+  await customer.instagramDisconnect();
   assert.deepEqual(sql.all('SELECT vendor FROM connections'), []);
-  await assert.rejects(customer.disconnect('myspace'), /no connection called myspace/);
+});
+
+test('the event platform\'s page makes a one-time link for its key', async () => {
+  const { customer, sql } = newCustomer();
+  const link = await customer.eventsLink('ada', BASE);
+  assert.ok(link.startsWith(`${BASE}/connect?t=`));
+  assert.equal(sql.all('SELECT vendor FROM links')[0].vendor, 'stand-in');
 });
 
 test('Meta ads are offered where the account page connects them, kept with their ad accounts, and disconnect on their own', async () => {
@@ -61,11 +78,11 @@ test('Meta ads are offered where the account page connects them, kept with their
   assert.deepEqual(await customer.metaAds(), { adAccounts });
   const connected = await customer.status('ada', BASE, { meta: 'https://app.example/' });
   assert.deepEqual(connected.missing, []);
-  assert.deepEqual(connected.connections.find((c) => c.vendor === 'meta'), { vendor: 'meta', label: 'Meta ads', calendar: 'Acme ads', connected_at: connected.connections.find((c) => c.vendor === 'meta')!.connected_at });
+  assert.deepEqual(connected.connections.find((c) => c.vendor === 'meta'), { vendor: 'meta', label: 'Meta ads', calendar: 'Acme ads', connected_at: connected.connections.find((c) => c.vendor === 'meta')!.connected_at, page: 'https://app.example/' });
   const row = sql.all('SELECT sealed FROM connections WHERE vendor = ?', 'meta')[0];
   assert.doesNotMatch(String(row.sealed), /system-token/, 'the token is sealed');
 
-  await customer.disconnect('meta');
+  await customer.metaDisconnect();
   assert.equal(await customer.metaAds(), null);
   assert.deepEqual(sql.all(`SELECT name FROM settings WHERE name = 'meta_ad_accounts'`), []);
 });

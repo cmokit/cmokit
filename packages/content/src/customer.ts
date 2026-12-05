@@ -444,6 +444,9 @@ const INSTAGRAM = 'instagram';
 const META = 'meta';
 const LABELS: Record<string, string> = { [INSTAGRAM]: 'Instagram', [META]: 'Meta ads' };
 
+/** Each connection's page on the account page, by what it connects (ADR-0019). */
+export type ConnectionPages = { instagram?: string; meta?: string; events?: string };
+
 /**
  * The brand's records, as numbered migrations, oldest first (NFR-08). A shipped migration is never
  * edited: a change to a table or to a record's JSON shape is a new migration at the end.
@@ -953,36 +956,58 @@ export class Customer {
    * `connect` holds the account page's addresses where the brand connects its Instagram (ADR-0045)
    * and its Meta ad accounts (ADR-0054), when this server has the Meta app; absent, neither is offered.
    */
-  async status(person: string, base: string, connect: { instagram?: string; meta?: string } = {}) {
+  /**
+   * The brand's connections and what is missing. `pages` are each connection's page on the account
+   * page (ADR-0019), where it is connected and disconnected: a missing one links there, and so does a
+   * ready one, to disconnect it. Without the account page, the event platform's missing link is a
+   * one-time link to enter its key, and a ready connection has no page.
+   */
+  async status(person: string, base: string, pages: ConnectionPages = {}) {
     const access = await this.access();
     const { events } = this.#deps;
-    const connections = this.#sql.all('SELECT vendor, name, connected_at FROM connections').map((row) => ({
-      vendor: row.vendor as string, label: LABELS[row.vendor as string] ?? events.label,
-      calendar: row.name as string, connected_at: iso(row.connected_at as number),
-    }));
+    const pageOf = (vendor: string) => pages[vendor === INSTAGRAM ? 'instagram' : vendor === META ? 'meta' : 'events'];
+    const connections = this.#sql.all('SELECT vendor, name, connected_at FROM connections').map((row) => {
+      const page = pageOf(row.vendor as string);
+      return {
+        vendor: row.vendor as string, label: LABELS[row.vendor as string] ?? events.label,
+        calendar: row.name as string, connected_at: iso(row.connected_at as number), ...(page ? { page } : {}),
+      };
+    });
     const missing: { what: string; vendor: string; label: string; optional: true; link: string; expires?: string }[] = [];
     if (!connections.some((c) => c.vendor === events.vendor)) {
-      missing.push({
-        what: 'event platform', vendor: events.vendor, label: events.label, optional: true,
-        link: `${base}/connect?t=${await this.#link(person, events.vendor)}`,
-        expires: iso(this.#now() + LINK_MS),
-      });
+      missing.push(pages.events
+        ? { what: 'event platform', vendor: events.vendor, label: events.label, optional: true, link: pages.events }
+        : {
+          what: 'event platform', vendor: events.vendor, label: events.label, optional: true,
+          link: `${base}/connect?t=${await this.#link(person, events.vendor)}`,
+          expires: iso(this.#now() + LINK_MS),
+        });
     }
-    if (connect.instagram && !connections.some((c) => c.vendor === INSTAGRAM)) {
-      missing.push({ what: 'instagram', vendor: INSTAGRAM, label: 'Instagram', optional: true, link: connect.instagram });
+    if (pages.instagram && !connections.some((c) => c.vendor === INSTAGRAM)) {
+      missing.push({ what: 'instagram', vendor: INSTAGRAM, label: 'Instagram', optional: true, link: pages.instagram });
     }
-    if (connect.meta && !connections.some((c) => c.vendor === META)) {
-      missing.push({ what: 'meta ads', vendor: META, label: 'Meta ads', optional: true, link: connect.meta });
+    if (pages.meta && !connections.some((c) => c.vendor === META)) {
+      missing.push({ what: 'meta ads', vendor: META, label: 'Meta ads', optional: true, link: pages.meta });
     }
     return { access, connections, missing };
   }
 
-  /** Forgets one connection and its sealed credentials, as the setup card's Disconnect asks. */
-  async disconnect(vendor: string): Promise<void> {
-    if (vendor === INSTAGRAM) return this.instagramDisconnect();
-    if (vendor === META) return this.metaDisconnect();
-    if (vendor !== this.#deps.events.vendor) throw new Refusal(`There is no connection called ${vendor}.`);
-    this.#sql.all('DELETE FROM connections WHERE vendor = ?', vendor);
+  /** One connection as its page on the account page shows it: its name, and what it is connected as, if it is. */
+  async connection(which: 'instagram' | 'meta' | 'events'): Promise<{ label: string; name: string | null }> {
+    const { events } = this.#deps;
+    const vendor = which === 'instagram' ? INSTAGRAM : which === 'meta' ? META : events.vendor;
+    const row = this.#sql.all('SELECT name FROM connections WHERE vendor = ?', vendor)[0];
+    return { label: LABELS[vendor] ?? events.label, name: row ? row.name as string : null };
+  }
+
+  /** A one-time link to enter the event platform's key, for its page's Connect. */
+  async eventsLink(person: string, base: string): Promise<string> {
+    return `${base}/connect?t=${await this.#link(person, this.#deps.events.vendor)}`;
+  }
+
+  /** Forgets the event platform's connection and its sealed key, from its page's Disconnect. */
+  async eventsDisconnect(): Promise<void> {
+    this.#sql.all('DELETE FROM connections WHERE vendor = ?', this.#deps.events.vendor);
   }
 
   async #link(person: string, vendor: string): Promise<string> {

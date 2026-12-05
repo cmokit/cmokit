@@ -156,7 +156,7 @@ test('MCP over Streamable HTTP, statelessly: initialize, notifications, tools', 
     'waitlist_activate', 'waitlist_decline',
   ]);
   assert.equal(listed.result.tools.find((t: { name: string }) => t.name === 'waitlist_list')._meta, undefined, 'no card without a built card');
-  const cardOnly = await (await rpc('acme', 'ada-token', 'tools/call', { name: 'connection_disconnect', arguments: { vendor: 'stand-in' } })).json() as any;
+  const cardOnly = await (await rpc('acme', 'ada-token', 'tools/call', { name: 'piece_approve', arguments: { id: 'x' } })).json() as any;
   assert.equal(cardOnly.error.code, -32602, 'a tool only a card calls is not there without the cards');
   assert.deepEqual(init.result.capabilities, { tools: {} });
 });
@@ -246,7 +246,7 @@ test('with the cards built, the waitlist and setup tools name theirs, and a card
   }
   assert.equal(tools.find((t) => t.name === 'brand_read')!._meta, undefined);
   assert.deepEqual(tools.find((t) => t.name === 'account_status')!._meta.ui, { resourceUri: 'ui://cmokit/setup.html' });
-  assert.deepEqual(tools.find((t) => t.name === 'connection_disconnect')!._meta.ui, { resourceUri: 'ui://cmokit/setup.html', visibility: ['app'] }, 'only the card calls it');
+  assert.equal(tools.find((t) => t.name === 'connection_disconnect'), undefined, 'the setup card disconnects nothing itself; it links to the account page');
   const listed = (await rpc('resources/list')).result.resources;
   assert.deepEqual(listed.map((r: { uri: string; mimeType: string }) => [r.uri, r.mimeType]), [
     ['ui://cmokit/waitlist.html', 'text/html;profile=mcp-app'], ['ui://cmokit/setup.html', 'text/html;profile=mcp-app'],
@@ -268,9 +268,6 @@ test('with the cards built, the waitlist and setup tools name theirs, and a card
   assert.deepEqual(tools.find((t) => t.name === 'experiments_start')!._meta.ui, { resourceUri: 'ui://cmokit/plan.html', visibility: ['app'] }, 'only the card starts an experiment');
   assert.match((await rpc('resources/read', { uri: 'ui://cmokit/setup.html' })).result.contents[0].text, /<title>setup<\/title>/);
 
-  const disconnected = (await rpc('tools/call', { name: 'connection_disconnect', arguments: { vendor: 'stand-in' } })).result;
-  assert.deepEqual(disconnected.structuredContent.connections, [], 'it answers the status as it now stands');
-  assert.equal(disconnected.structuredContent.missing[0].vendor, 'stand-in');
   const [content] = (await rpc('resources/read', { uri: 'ui://cmokit/waitlist.html' })).result.contents;
   assert.equal(content.mimeType, 'text/html;profile=mcp-app');
   assert.match(content.text, new RegExp(`url\\(${ORIGIN}/fonts/display.woff2\\)[^<]*</style></head>`));
