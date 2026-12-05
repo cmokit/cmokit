@@ -18,7 +18,7 @@ function fakeInstagram() {
       return { token: 'portfolio-token', id: '999', username: 'acmebrand' };
     },
     reelComments: async (token, account) => { read.push(`${token} ${account}`); return { reels: 3, comments: [...comments] }; },
-    post: async () => null,
+    post: async () => null, recent: async () => [],
   };
   const ads: MetaAdsApp = {
     loginUrl: (state) => `https://www.facebook.com/dialog/oauth?config_id=ads&state=${encodeURIComponent(state)}`,

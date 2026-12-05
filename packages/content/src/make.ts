@@ -32,7 +32,11 @@ export interface MakeStep {
 
 /** What the make card shows: the piece, its steps, and the first one not done. */
 export interface Making {
-  piece: { id: string; kind: Piece['kind']; offer: string; experiment: string | null; status: Piece['status']; posted: string | null };
+  piece: {
+    id: string; kind: Piece['kind']; offer: string; experiment: string | null; status: Piece['status']; posted: string | null;
+    /** The post CMOKit found on the brand's Instagram account, with Instagram's address for its cover, or null. */
+    post: { link: string; cover: string | null } | null;
+  };
   steps: MakeStep[];
   next: MakeStepId | null;
 }
@@ -131,8 +135,8 @@ export function makeSteps(piece: Piece): MakeStep[] {
       step: 'post',
       title: 'Post it',
       does: reel
-        ? 'Share it to Instagram from Edits, and paste the caption on Instagram\'s share screen. Tap Done once it is up.'
-        : 'Post it on Instagram, and paste the caption and alt text on the share screen. Tap Done once it is up.',
+        ? 'Share it to Instagram from Edits, and paste the caption on Instagram\'s share screen as it is here, since CMOKit finds the post by it. Tap Done once it is up.'
+        : 'Post it on Instagram, and paste the caption and alt text on the share screen, the caption as it is here, since CMOKit finds the post by it. Tap Done once it is up.',
       items: posting,
     });
     if (sticker.length) {
@@ -146,10 +150,12 @@ export function makeSteps(piece: Piece): MakeStep[] {
 /** The make card's view of a piece. */
 export function making(piece: Piece): Making {
   const steps = makeSteps(piece);
+  const found = piece.posts.findLast((p) => p.platform === 'instagram' && p.url);
   return {
     piece: {
       id: piece.id, kind: piece.kind, offer: piece.offer, experiment: piece.experiment, status: piece.status,
       posted: piece.posts.at(-1)?.at ?? null,
+      post: found ? { link: found.url!, cover: found.cover ?? null } : null,
     },
     steps,
     next: steps.find((s) => !s.done)?.step ?? null,

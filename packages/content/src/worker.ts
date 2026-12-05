@@ -215,7 +215,7 @@ const CALLS = ['status', 'disconnect', 'brandRead', 'brandHistory', 'brandChange
   'waitlistSites', 'waitlistSetSites', 'waitlistJoin', 'waitlistList', 'waitlistActivate', 'waitlistDecline', 'waitlistActivated', 'waitlistActivatedInstagram',
   'funnelVisit', 'funnelRead',
   'instagramStart', 'instagramTake', 'instagramSave', 'instagramAccount', 'instagramCount', 'instagramDisconnect',
-  'metaSave', 'metaAds', 'metaDisconnect', 'setupCheck', 'boostPropose', 'boostApprove', 'boostChange', 'boostResults',
+  'metaSave', 'metaAds', 'metaDisconnect', 'setupCheck', 'boostPropose', 'boostApprove', 'boostChange', 'boostResults', 'postsFind',
   'leave', 'waitlistForget', 'backup', 'restore', 'forgetAgain', 'erase'] as const;
 type Call = (typeof CALLS)[number];
 

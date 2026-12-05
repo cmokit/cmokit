@@ -12,7 +12,7 @@ import { MAKE_STEPS } from './make.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
-  [K in 'status' | 'disconnect' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'offersList' | 'pieceSave' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
+  [K in 'status' | 'disconnect' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'offersList' | 'pieceSave' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
 export interface Context {
@@ -350,7 +350,8 @@ export const TOOLS: Tool[] = [
       + 'still to film, put it together, record the voiceover, add the track, make each hook\'s version, post it and share it to the '
       + 'Story, each with the values to paste and whether the person has marked it done. Call it once the person approves the piece, '
       + 'and whenever they come back to make it. Where Claude shows cards, the person sees the make card, one step at a time, '
-      + 'and taps Done on each there; Done on the post step records the piece as posted. Otherwise give the steps one message at a time.',
+      + 'and taps Done on each there; Done on the post step finds the post on the brand\'s Instagram and records it. Otherwise give '
+      + 'the steps one message at a time, and once they say it is posted, call posts_find.',
     inputSchema: object({ id: string('The piece.') }, ['id']),
     annotations: readOnly('Make and post a piece'),
     card: 'make',
@@ -363,7 +364,8 @@ export const TOOLS: Tool[] = [
     name: 'piece_step',
     title: 'Mark a step done',
     description: 'Marks one step of making and posting a piece done, by the piece\'s id and the step, and answers the steps as they '
-      + 'now stand. Only the make card calls it, when the person taps Done there; Done on the post step records the piece as posted.',
+      + 'now stand. Only the make card calls it, when the person taps Done there; Done on the post step finds the post on the '
+      + 'brand\'s Instagram account by its caption and records it, or records the piece posted when no Instagram is connected.',
     inputSchema: object({
       id: string('The piece.'),
       step: choice(MAKE_STEPS, 'The step, as piece_make gives it.'),
@@ -375,6 +377,20 @@ export const TOOLS: Tool[] = [
       if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the piece\'s id.');
       return customer.pieceStep(person, args.id, String(args.step ?? ''));
     },
+  },
+  {
+    name: 'posts_find',
+    title: 'Find posted pieces on Instagram',
+    description: 'Finds the brand\'s approved pieces among the recent posts on its Instagram account, each by the caption saved on '
+      + 'it, and records each one found as posted, with its link, when it went up and its cover. It answers the posts found now, '
+      + 'the approved pieces not found yet, and any post whose caption matches more than one piece, which is left for the person '
+      + 'to say which. Call it when the person says they posted a piece, and before reading results or proposing a boost for a '
+      + 'piece not recorded as posted. Where Claude shows cards the make card finds the post itself, when the person taps Done '
+      + 'on its post step. Then offer the boost for each post found. A piece not found was posted under another caption, or not '
+      + 'yet: ask for its link and save it with piece_save. A Story is never found, since an account\'s posts leave Stories out.',
+    inputSchema: object({}),
+    annotations: { title: 'Find posted pieces on Instagram', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    call: (_args, { customer, person }) => customer.postsFind(person),
   },
   {
     name: 'work_status',

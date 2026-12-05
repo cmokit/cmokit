@@ -1,6 +1,8 @@
 // The make card (ADR-0049, CNT-17): the steps to make and post an approved piece, one at a time, each
 // with what to do and the values to copy or the page to open, and Done. Done is the person's tap: only
-// this card calls the tool that marks a step done, and Done on the post step records the piece posted.
+// this card calls the tool that marks a step done, and Done on the post step finds the post on the
+// brand's Instagram and records it. The post found shows with its cover, a link to it and a button
+// that asks Claude to propose its boost.
 import { useEffect, useState } from 'react';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
@@ -10,12 +12,14 @@ import { about, firstShown, progress, type MakeItem, type MakeStep, type Making 
 
 export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
 
-export function MakeCard({ making, done, open }: {
+export function MakeCard({ making, done, open, ask }: {
   making: Making | null;
   /** Marks the step done on the piece, and answers what to tell the person if it did not work. */
   done(step: MakeStep): Promise<Outcome | null>;
   /** Opens a page outside Claude, which Claude confirms with the person. */
   open(url: string): Promise<Outcome | null>;
+  /** Sends Claude a message in the person's words, as if they had typed it. */
+  ask(text: string): Promise<Outcome | null>;
 }) {
   const [shown, setShown] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -57,8 +61,12 @@ export function MakeCard({ making, done, open }: {
         <p className="m-0 text-sm">{step.does}</p>
         {step.items.map((item, i) => <Item key={`${item.label}-${i}`} item={item} open={async (url) => setNotice(await open(url))} />)}
       </section>
-      {step.step === 'post' && step.done && making.piece.posted && (
-        <p className="m-0 text-xs text-muted">Recorded as posted on {new Date(making.piece.posted).toLocaleDateString('en', { month: 'short', day: 'numeric' })}.</p>
+      {step.step === 'post' && step.done && making.piece.post && (
+        <Posted post={making.piece.post} at={making.piece.posted} boost={making.piece.kind !== 'story'}
+          open={async (url) => setNotice(await open(url))} ask={async () => setNotice(await ask(`Propose the boost for ${making.piece.id}.`))} />
+      )}
+      {step.step === 'post' && step.done && !making.piece.post && making.piece.posted && (
+        <p className="m-0 text-xs text-muted">Recorded as posted on {day(making.piece.posted)}.</p>
       )}
       <div className="flex gap-2">
         <Button variant="outline" size="md" disabled={index === 0 || busy} onClick={() => { setNotice(null); setShown(index - 1); }}>Back</Button>
@@ -67,6 +75,28 @@ export function MakeCard({ making, done, open }: {
           : <Button variant="primary" size="md" className="flex-1" disabled={busy} onClick={markDone}>{busy ? 'Saving…' : step.step === 'post' ? 'Done, it\'s posted' : 'Done'}</Button>}
       </div>
     </div>
+  );
+}
+
+const day = (at: string) => new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric' });
+
+/** The post CMOKit found on the brand's Instagram: its cover, when it went up, a link to it, and the boost. */
+function Posted({ post, at, boost, open, ask }: {
+  post: { link: string; cover: string | null }; at: string | null; boost: boolean; open(url: string): void; ask(): void;
+}) {
+  // Instagram stops serving a cover's address after a while, and the card shows none then.
+  const [cover, setCover] = useState(post.cover);
+  return (
+    <section aria-label="Your post" className="flex items-center gap-3 rounded-md border border-line bg-surface p-2">
+      {cover && <img src={cover} alt="" onError={() => setCover(null)} className="h-20 w-[45px] shrink-0 rounded object-cover" />}
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <p className="m-0 text-sm">Found on your Instagram{at ? `, posted ${day(at)}` : ''}.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => open(post.link)}>Open</Button>
+          {boost && <Button onClick={ask}>Propose a boost</Button>}
+        </div>
+      </div>
+    </section>
   );
 }
 

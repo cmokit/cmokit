@@ -1,7 +1,9 @@
 // The make card's connection to Claude, through the MCP Apps SDK (ADR-0049). The host hands the card
 // piece_make's result. Done calls the server's card-only tool, which marks the step done on the piece,
-// and records it posted on the post step, and answers the steps as they now stand; the model never
-// calls it. Open opens a page outside Claude by the host's open-link, which Claude confirms.
+// and on the post step finds the post on the brand's Instagram and records it, and answers the steps
+// as they now stand; the model never calls it. Open opens a page outside Claude by the host's
+// open-link, which Claude confirms. Propose a boost sends Claude a message in the person's words, so
+// the boost card comes up, and the boost still waits for their Approve there.
 import { type App } from '@modelcontextprotocol/ext-apps';
 import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { StrictMode, useState } from 'react';
@@ -50,7 +52,17 @@ function Root() {
     return isError ? { tone: 'error', text: 'Claude did not open the link.' } : null;
   };
 
-  return <MakeCard making={making} done={done} open={open} />;
+  const ask = async (text: string): Promise<Outcome | null> => {
+    if (!app) return NOT_YET;
+    try {
+      const { isError } = await app.sendMessage({ role: 'user', content: [{ type: 'text', text }] });
+      return isError ? { tone: 'error', text: 'Claude did not take the message. Ask in the chat instead.' } : null;
+    } catch (failed) {
+      return { tone: 'error', text: `That did not work: ${(failed as Error).message}` };
+    }
+  };
+
+  return <MakeCard making={making} done={done} open={open} ask={ask} />;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);
