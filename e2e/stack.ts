@@ -120,7 +120,6 @@ async function answer(request: Request): Promise<Response> {
   if (url.origin === MCP_ORIGIN) {
     if (url.pathname === '/health') return new Response('ok');
     if (url.pathname === '/stand-in/brands' && request.method === 'POST') return seed(request);
-    if (url.pathname === '/stand-in/login') return login(url);
     if (url.pathname === '/oauth2/authorize') return authorize(request, url);
     if (url.pathname === '/stand-in/as') {
       const token = url.searchParams.get('token') ?? '';
@@ -130,6 +129,8 @@ async function answer(request: Request): Promise<Response> {
     if (url.pathname === '/host.js') return new Response(host, { headers: { 'content-type': 'text/javascript' } });
     if (url.pathname === '/host') return hostPage(url.searchParams.get('tool') ?? '');
   }
+  // On the account page's origin, which its forms' form-action allows (see instagramStandIn).
+  if (url.origin === APP_ORIGIN && url.pathname === '/stand-in/login') return login(url);
   return handle(request);
 }
 

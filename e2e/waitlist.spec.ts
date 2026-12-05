@@ -1,5 +1,5 @@
 // The waitlist card (ADR-0049): the most engaged people waiting, activating them with a second tap to
-// confirm, and the full list in full screen.
+// confirm, and the full list in full screen, where they now show under Activated.
 
 import { expect, test } from '@playwright/test';
 import { call, seed, seen, settle, showCard } from './flow.ts';
@@ -29,6 +29,8 @@ test('a creator activates the most engaged people on the waitlist', async ({ pag
   await test.step('Open the full list', async () => {
     await card.getByRole('button', { name: 'Open full list' }).click();
     await expect(page.locator('body.fullscreen')).toBeVisible();
+    await settle(page);
+    await card.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Activated/ }).click();
     await expect(card.getByText('sam@example.com')).toBeVisible();
     await settle(page);
   });

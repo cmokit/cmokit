@@ -5,7 +5,7 @@
 
 import { Customer, aesGcmVault, tally, type AdAccount, type EventSummary, type Events, type InstagramApp, type InstagramMedia, type MetaAdAccount, type MetaAdsApp } from '../packages/content/src/index.ts';
 import { KEY, approvePiece, brandSave, sqlite } from '../packages/content/test/fixtures.ts';
-import { CAPTIONS, MCP_ORIGIN, POSTED_LINK, type Seeded } from './names.ts';
+import { APP_ORIGIN, CAPTIONS, MCP_ORIGIN, POSTED_LINK, type Seeded } from './names.ts';
 
 const DAY = 86_400_000;
 const CALENDAR_KEY = 'stand-in-calendar-key';
@@ -14,9 +14,13 @@ const SYSTEM_TOKEN = 'stand-in-system-token';
 const HANDLE = 'brightwater.studio';
 const INSTAGRAM_ID = 'ig-brightwater';
 
-/** The posts the stand-in Instagram has on the brand's account, newest first: the two the demo's pieces were posted as. */
+/**
+ * The posts the stand-in Instagram has on the brand's account, newest first: the two the demo's pieces
+ * were posted as. The approved piece's post went up just now, after the piece was made, since CMOKit
+ * matches a post only to a piece made before it.
+ */
 const POSTS = (now: number): InstagramMedia[] => [
-  { id: 'm-made', link: 'https://www.instagram.com/reel/BWMADE1/', caption: CAPTIONS.made, kind: 'Reel', at: new Date(now - DAY / 24).toISOString(), cover: `${MCP_ORIGIN}/stand-in/cover.svg` },
+  { id: 'm-made', link: 'https://www.instagram.com/reel/BWMADE1/', caption: CAPTIONS.made, kind: 'Reel', at: new Date(now).toISOString(), cover: `${MCP_ORIGIN}/stand-in/cover.svg` },
   { id: 'm-posted', link: POSTED_LINK, caption: CAPTIONS.posted, kind: 'Reel', at: new Date(now - 3 * DAY).toISOString(), cover: `${MCP_ORIGIN}/stand-in/cover.svg` },
 ];
 
@@ -35,11 +39,15 @@ export function eventsStandIn(now: number): Events {
   };
 }
 
-/** Instagram: the brand's account and its recent posts. Its login comes straight back, as the stand-in login page shows. */
+/**
+ * Instagram: the brand's account and its recent posts. Its login comes straight back, as the stand-in
+ * login page shows. The login page is on the account page's own origin, because the account page's
+ * forms may post only to itself and to Facebook, and a stand-in can't be Facebook.
+ */
 export function instagramStandIn(): InstagramApp {
   const posts = () => POSTS(Date.now());
   return {
-    loginUrl: (state) => `${MCP_ORIGIN}/stand-in/login?state=${encodeURIComponent(state)}&for=instagram`,
+    loginUrl: (state) => `${APP_ORIGIN}/stand-in/login?state=${encodeURIComponent(state)}&for=instagram`,
     connect: async () => ({ token: PORTFOLIO_TOKEN, id: INSTAGRAM_ID, username: HANDLE }),
     reelComments: async () => ({ reels: 2, comments: [] }),
     recent: async () => posts(),
@@ -56,7 +64,7 @@ const SHARED: AdAccount = { id: AD_ACCOUNT.id, name: AD_ACCOUNT.name, currency: 
 /** Meta ads: one funded ad account that can run ads as the brand's Instagram, and a boost that runs. */
 export function metaStandIn(): MetaAdsApp {
   return {
-    loginUrl: (state) => `${MCP_ORIGIN}/stand-in/login?state=${encodeURIComponent(state)}&for=meta`,
+    loginUrl: (state) => `${APP_ORIGIN}/stand-in/login?state=${encodeURIComponent(state)}&for=meta`,
     connect: async () => ({ token: SYSTEM_TOKEN, id: 'su-brightwater', adAccounts: [SHARED] }),
     assets: async () => ({ pages: [{ id: 'page-brightwater', name: 'Brightwater Studio', instagram: { id: INSTAGRAM_ID, username: HANDLE } }], adAccounts: [AD_ACCOUNT] }),
     locales: async (_token, q) => [{ key: 6, name: 'English (US)' }].filter((l) => l.name.toLowerCase().startsWith(q.toLowerCase())),

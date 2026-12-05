@@ -1,5 +1,5 @@
 // The status card (ADR-0049): what is done and left this week, the whole list in full screen, and a
-// step's button, which sends Claude the step's own words.
+// step's button there, which sends Claude the step's own words and puts the card back in the chat.
 
 import { expect, test } from '@playwright/test';
 import { seed, seen, settle, showCard } from './flow.ts';
@@ -21,8 +21,8 @@ test('a creator sees what is done and left, and starts the next step', async ({ 
     await settle(page);
   });
 
-  await test.step('Tap the next step, and Claude gets its words', async () => {
-    await card.getByRole('region', { name: 'Next' }).getByRole('button').first().click();
+  await test.step('Tap a step, and Claude gets its words', async () => {
+    await card.getByRole('list', { name: 'Left' }).getByRole('button').first().click();
     await expect(page.locator('body.fullscreen')).toHaveCount(0);
     const { messages, modes } = await seen(page);
     expect(modes).toEqual(['fullscreen', 'inline']);
