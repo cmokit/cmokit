@@ -227,9 +227,9 @@ test('the Graph client boosts a post with a paused campaign it starts last, and 
 test('a boost for an experiment shows its hypothesis, metric, win bar and read date, and a closed or undesigned one is refused', async () => {
   const { customer } = await setup();
   const design = {
-    variable: 'the hook', held: 'length, music and caption', metric: 'follows per dollar', prediction: '1.5 times the offer hook',
-    vehicle: 'paid', read_on: '2026-11-16', detects: 'only a large difference at this budget', win_bar: 'at least 3 follows and 1.5 times the next piece per dollar',
-    tiebreakers: ['hook rate'], certainty: 'directional',
+    variable: 'the hook', held: 'length, music and caption', metric: { count: 'follows', per: 'dollar' }, prediction: '1.5 times the offer hook',
+    vehicle: 'paid', detects: 'only a large difference at this budget', win_bar: { at_least: 3, times: 1.5 },
+    tiebreakers: [{ count: 'hook_rate', per: 'piece' }], certainty: 'directional',
   };
   const { id } = await customer.experimentSave('ada', { step: 'proposed', hypothesis: 'Because founders reply to the tension, we believe a tension hook wins.', why: 'Replies quote it.' });
   await assert.rejects(customer.boostPropose('ada', { ...INPUT, experiment: id }), /has no design yet/);
@@ -238,12 +238,12 @@ test('a boost for an experiment shows its hypothesis, metric, win bar and read d
   const { boost } = await customer.boostPropose('ada', { ...INPUT, experiment: id });
   assert.deepEqual(boost.experiment, {
     id, hypothesis: 'Because founders reply to the tension, we believe a tension hook wins.', metric: 'follows per dollar',
-    win_bar: 'at least 3 follows and 1.5 times the next piece per dollar', read_on: '2026-11-16',
+    win_bar: 'at least 3 follows and 1.5 times the next piece\'s follows per dollar', read_on: null, reads: 'the day after its last boost ends',
   });
   assert.deepEqual(terms(boost).slice(6), [
     { label: 'Testing', value: `${id}: Because founders reply to the tension, we believe a tension hook wins.` },
-    { label: 'Judged by', value: 'follows per dollar; a win is at least 3 follows and 1.5 times the next piece per dollar' },
-    { label: 'Read on', value: 'Nov 16, 2026' },
+    { label: 'Judged by', value: 'follows per dollar; a win is at least 3 follows and 1.5 times the next piece\'s follows per dollar' },
+    { label: 'Read', value: 'The day after its last boost ends' },
   ]);
 
   await brandSave(customer, 'ada', { base_version: 0, reason: 'The table is promoted', offers: [{ id: 'table', name: 'Table', pattern: 'series' }] });

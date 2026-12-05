@@ -100,6 +100,19 @@ export async function approvePiece(customer: Customer, person: string, id: strin
   return customer.pieceApprove(person, id, shown.piece.updated_at);
 }
 
+/** Starts an experiment as the person's tap on Start on the plan card does. */
+export async function startExperiment(customer: Customer, person: string, id: string) {
+  const shown = await customer.experimentShow(id);
+  return customer.experimentsStart(person, { ids: [id], seen: shown.seen });
+}
+
+/** Drafts, approves and posts a planned piece on a day. */
+export async function postPiece(customer: Customer, id: string, posted_at: string) {
+  await customer.pieceSave('ada', { id, signal: 'drafted', brief: { title: `Piece ${id}` } });
+  await approvePiece(customer, 'ada', id);
+  return customer.pieceSave('ada', { id, signal: 'posted', posted_at });
+}
+
 /** A brief with only a title, for tests that don't care about its fields. */
 export const brief = (title: string) => ({ title });
 

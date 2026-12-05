@@ -152,7 +152,7 @@ test('MCP over Streamable HTTP, statelessly: initialize, notifications, tools', 
   assert.equal((await handle(new Request(`${ORIGIN}/customers/acme/mcp`, { headers: { authorization: 'Bearer ada-token' } }))).status, 405);
   const listed = await (await rpc('acme', 'ada-token', 'tools/list')).json() as any;
   assert.deepEqual(listed.result.tools.map((t: { name: string }) => t.name), [
-    'account_status', 'setup_check', 'boost_propose', 'boost_change', 'boost_results', 'brand_read', 'brand_change', 'brand_history', 'offers_list', 'piece_save', 'piece_show', 'piece_make', 'posts_find', 'work_status', 'pieces_list', 'experiment_save', 'experiments_list', 'results_read', 'funnel_read', 'waitlist_list',
+    'account_status', 'setup_check', 'boost_propose', 'boost_change', 'boost_results', 'brand_read', 'brand_change', 'brand_history', 'offers_list', 'piece_save', 'piece_show', 'piece_make', 'posts_find', 'work_status', 'pieces_list', 'experiment_save', 'experiments_list', 'plan_show', 'experiment_show', 'results_read', 'funnel_read', 'waitlist_list',
     'waitlist_activate', 'waitlist_decline',
   ]);
   assert.equal(listed.result.tools.find((t: { name: string }) => t.name === 'waitlist_list')._meta, undefined, 'no card without a built card');
@@ -229,6 +229,7 @@ test('with the cards built, the waitlist and setup tools name theirs, and a card
       status: '<!doctype html><html><head><title>status</title></head><body>status</body></html>',
       brief: '<!doctype html><html><head><title>brief</title></head><body>brief</body></html>',
       brand: '<!doctype html><html><head><title>brand</title></head><body>brand</body></html>',
+      plan: '<!doctype html><html><head><title>plan</title></head><body>plan</body></html>',
     },
   });
   const rpc = async (method: string, params: object = {}) => (await (await handle(new Request(`${ORIGIN}/customers/acme/mcp`, {
@@ -251,7 +252,7 @@ test('with the cards built, the waitlist and setup tools name theirs, and a card
     ['ui://cmokit/waitlist.html', 'text/html;profile=mcp-app'], ['ui://cmokit/setup.html', 'text/html;profile=mcp-app'],
     ['ui://cmokit/boost.html', 'text/html;profile=mcp-app'], ['ui://cmokit/make.html', 'text/html;profile=mcp-app'],
     ['ui://cmokit/status.html', 'text/html;profile=mcp-app'], ['ui://cmokit/brief.html', 'text/html;profile=mcp-app'],
-    ['ui://cmokit/brand.html', 'text/html;profile=mcp-app'],
+    ['ui://cmokit/brand.html', 'text/html;profile=mcp-app'], ['ui://cmokit/plan.html', 'text/html;profile=mcp-app'],
   ]);
   assert.deepEqual(tools.find((t) => t.name === 'boost_approve')!._meta.ui, { resourceUri: 'ui://cmokit/boost.html', visibility: ['app'] }, 'only the card spends');
   assert.deepEqual(tools.find((t) => t.name === 'boost_propose')!._meta.ui, { resourceUri: 'ui://cmokit/boost.html' });
@@ -262,6 +263,9 @@ test('with the cards built, the waitlist and setup tools name theirs, and a card
   assert.deepEqual(tools.find((t) => t.name === 'piece_approve')!._meta.ui, { resourceUri: 'ui://cmokit/brief.html', visibility: ['app'] }, 'only the card approves a piece');
   assert.deepEqual(tools.find((t) => t.name === 'brand_change')!._meta.ui, { resourceUri: 'ui://cmokit/brand.html' });
   assert.deepEqual(tools.find((t) => t.name === 'brand_approve')!._meta.ui, { resourceUri: 'ui://cmokit/brand.html', visibility: ['app'] }, 'only the card saves the brand context');
+  assert.deepEqual(tools.find((t) => t.name === 'plan_show')!._meta.ui, { resourceUri: 'ui://cmokit/plan.html' });
+  assert.deepEqual(tools.find((t) => t.name === 'experiment_show')!._meta.ui, { resourceUri: 'ui://cmokit/plan.html' });
+  assert.deepEqual(tools.find((t) => t.name === 'experiments_start')!._meta.ui, { resourceUri: 'ui://cmokit/plan.html', visibility: ['app'] }, 'only the card starts an experiment');
   assert.match((await rpc('resources/read', { uri: 'ui://cmokit/setup.html' })).result.contents[0].text, /<title>setup<\/title>/);
 
   const disconnected = (await rpc('tools/call', { name: 'connection_disconnect', arguments: { vendor: 'stand-in' } })).result;

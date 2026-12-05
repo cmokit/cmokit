@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { counts, next, statusOf } from '../apps/status/view.ts';
-import type { Boost, Experiment, Piece } from '../src/customer.ts';
+import type { Boost, Experiment, ExperimentShown, Piece } from '../src/customer.ts';
 import { experimentSection, pieceLines, pieceTitle, setupSection, workStatus } from '../src/status.ts';
 import { approvePiece, readyCustomer } from './fixtures.ts';
 
@@ -83,8 +83,8 @@ test('a promoted piece is boosted once posted, and a boost waiting, running or f
 });
 
 test('an experiment is started when proposed and read when its read is due', () => {
-  const experiment = (status: Experiment['status'], read_on?: string) =>
-    ({ id: 'EXP-001', status, hypothesis: 'Tension hook', design: read_on ? { vehicle: 'organic', read_on } : null, result: null }) as unknown as Experiment;
+  const experiment = (status: Experiment['status'], read_on?: string, due = false) =>
+    ({ id: 'EXP-001', status, hypothesis: 'Tension hook', design: read_on ? { vehicle: 'trial_reels' } : null, result: null, read_on: read_on ?? null, due, words: null, read: null }) as unknown as ExperimentShown;
 
   const proposed = experimentSection(experiment('proposed'), [], [], '2026-12-04');
   assert.equal(proposed.title, 'EXP-001: Tension hook');
@@ -94,7 +94,7 @@ test('an experiment is started when proposed and read when its read is due', () 
   assert.equal(early.about, 'Read on Dec 10');
   assert.deepEqual(early.left, []);
 
-  const due = experimentSection(experiment('running', '2026-12-01'), [], [], '2026-12-04');
+  const due = experimentSection(experiment('running', '2026-12-01', true), [], [], '2026-12-04');
   assert.equal(due.about, 'Read due since Dec 1');
   assert.deepEqual(due.left.map((l) => l.action!.ask), ['Read EXP-001\'s results.']);
 });

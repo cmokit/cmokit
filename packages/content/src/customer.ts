@@ -10,6 +10,10 @@ import { shortcode, type InstagramApp } from './instagram.ts';
 import { MetaError, type AdAccount, type BoostNumbers, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaPage } from './meta.ts';
 import { PLATFORMS, destinationProblem, trackedLink, type Platform } from './links.ts';
 import { MAKE_STEPS, making, makeSteps, type MakeStepId, type Making } from './make.ts';
+import {
+  COUNTS, PERS, RATES, countWords, designWords, fromWritten, goalResult, judge, readOn, resolveWeek, weekDays,
+  type Metric, type Read, type WinBar,
+} from './experiments.ts';
 import { workStatus, type SetupRead, type WorkStatus } from './status.ts';
 import { migrate, schemaVersion, type Migration } from './migrations.ts';
 import type { Row, Sql } from './sql.ts';
@@ -73,6 +77,8 @@ export const RESULT_LABELS = ['finding', 'lean', 'too_early'] as const;
 export const DECISIONS = ['refine', 'adopt', 'new_hypothesis'] as const;
 /** The steps an experiment's decision record is saved at, in order; abandoned ends it at any open step. */
 export const EXPERIMENT_STEPS = ['proposed', 'designed', 'started', 'analyzed', 'concluded', 'abandoned'] as const;
+/** The steps Claude saves; started is the person's tap on Start or Approve on the plan card (CNT-34). */
+export const EXPERIMENT_SAVES = ['proposed', 'designed', 'analyzed', 'concluded', 'abandoned'] as const;
 
 /** How an experiment is designed, fixed once it starts. */
 export interface Design {
@@ -80,18 +86,47 @@ export interface Design {
   variable: string;
   /** What is held the same. */
   held: string;
-  /** The primary metric. */
-  metric: string;
+  /** The primary metric: what is counted, and what it is divided by. */
+  metric: Metric;
   prediction: string;
   vehicle: (typeof VEHICLES)[number];
-  /** The day it is read, as YYYY-MM-DD; no call is made before it. */
-  read_on: string;
   /** What the test can and cannot detect at the brand's numbers. */
   detects: string;
-  win_bar: string;
-  /** The signals that decide the direction when results are too few, in order. */
-  tiebreakers: string[];
+  win_bar: WinBar;
+  /** The metrics that decide the direction when every piece has fewer results than the win bar's least, in order. */
+  tiebreakers: Metric[];
   certainty: (typeof CERTAINTIES)[number];
+  /**
+   * The metric, win bar, tiebreakers and read date as they were written before CMOKit checked them, on a
+   * record designed before then; the checked ones above were read from these words.
+   */
+  written?: { metric: string; win_bar: string; tiebreakers: string[]; read_on: string };
+}
+
+/**
+ * An experiment as CMOKit shows it: its record, with what the server works out from its pieces (CNT-34):
+ * the day it is read, whether that has come, its design in words, and the read of its win bar.
+ */
+export interface ExperimentShown extends Experiment {
+  /** The day it is read, as YYYY-MM-DD, or null until what sets it has happened. */
+  read_on: string | null;
+  due: boolean;
+  /** Its metric, win bar, tiebreakers and when it is read, in words; null before it is designed. */
+  words: ReturnType<typeof designWords> | null;
+  /** Whether the win bar was met and the label that follows, once it is running with two pieces or more. */
+  read: Read | null;
+}
+
+/** A week's plan, or one experiment, as the plan card shows it for the person to start (CNT-34). */
+export interface Plan {
+  /** The ISO week and its Monday and Sunday; null when it shows one experiment. */
+  week: { id: string; from: string; to: string } | null;
+  pieces: { id: string; title: string | null; format: Piece['format']; kind: Piece['kind']; audience: Piece['audience']; offer: string; offer_name: string; experiment: string | null; status: Piece['status'] }[];
+  experiments: ExperimentShown[];
+  /** The experiments that wait for the person's Start: proposed, with a design. */
+  waiting: string[];
+  /** A fingerprint of what the card shows, which Start must match, so the person starts only what they saw. */
+  seen: string;
 }
 
 /**
@@ -132,7 +167,7 @@ export interface ExperimentInput {
   options?: { option: string; reason: string }[];
   supersedes?: string;
   offer?: string;
-  design?: Partial<Record<keyof Design, unknown>>;
+  design?: Partial<Record<Exclude<keyof Design, 'written'>, unknown>>;
   against_prediction?: string;
   label?: string;
   decision?: string;
@@ -530,6 +565,26 @@ export const MIGRATIONS: readonly Migration[] = [
         sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, brief, approved, beats, handoff }), row.id);
       }
     },
+  },  {
+    version: 7,
+    name: 'experiment designs give their metric, win bar and tiebreakers as fields, and CMOKit sets the read date',
+    up(sql) {
+      // Designs kept before CMOKit checked them wrote the metric, win bar and tiebreakers as words and
+      // carried a read date the model chose. The fields are read from those words, the content skill's
+      // defaults filling what can't be read, and the words, the read date with them, stay as written.
+      for (const row of sql.all('SELECT id, record FROM experiments')) {
+        const experiment = JSON.parse(row.record as string) as Omit<Experiment, 'design'> & { design: (Omit<Design, 'metric' | 'win_bar' | 'tiebreakers'> & { metric: unknown; win_bar: unknown; tiebreakers: unknown; read_on?: string }) | null };
+        const design = experiment.design;
+        if (!design || typeof design.metric !== 'string') continue;
+        const written = {
+          metric: design.metric, win_bar: String(design.win_bar ?? ''),
+          tiebreakers: Array.isArray(design.tiebreakers) ? (design.tiebreakers as unknown[]).map(String) : [], read_on: design.read_on ?? '',
+        };
+        const { read_on: _readOn, ...kept } = design;
+        const read = fromWritten(written, design.vehicle, experiment.goal);
+        sql.all('UPDATE experiments SET record = ? WHERE id = ?', JSON.stringify({ ...experiment, design: { ...kept, ...read, written } }), row.id);
+      }
+    },
   },
 ];
 /** A store's records as the nightly backup keeps them: each table's rows, and the schema version they are at. */
@@ -693,7 +748,9 @@ export interface BoostTest {
   hypothesis: string;
   metric: string;
   win_bar: string;
-  read_on: string;
+  /** The day it is read, once what sets it has happened; until then, reads says when. */
+  read_on: string | null;
+  reads?: string;
 }
 
 /** A boost of one of the brand's Instagram posts, from its proposal to its results (ADR-0054). */
@@ -1172,7 +1229,7 @@ export class Customer {
       }
       const id = this.#newId();
       piece = {
-        id, week: week(input.week), offer: offer.id,
+        id, week: this.#week(input.week ?? 'next'), offer: offer.id,
         format: oneOf(input.format, FORMATS, 'format'), kind: oneOf(input.kind, KINDS, 'kind'),
         audience: oneOf(input.audience ?? 'primary', AUDIENCES, 'audience'),
         destination, platforms: (input.platforms ?? ['instagram']).map((p) => oneOf(p, PLATFORMS, 'platform')),
@@ -1270,7 +1327,7 @@ export class Customer {
     if (!piece.brief) throw new Refusal(`Piece ${piece.id} has no brief yet; draft it with piece_save first.`);
     const { context } = await this.brandRead();
     const offer = context.offers.find((o) => o.id === piece.offer);
-    const experiment = piece.experiment ? this.#experiment(piece.experiment) : null;
+    const experiment = piece.experiment ? await this.#shown(this.#experiment(piece.experiment)) : null;
     return {
       piece: {
         id: piece.id, kind: piece.kind, format: piece.format, audience: piece.audience, offer: piece.offer, destination: piece.destination,
@@ -1280,7 +1337,7 @@ export class Customer {
       offer: offer ? { name: offer.name, goal: offer.goal ?? null } : null,
       experiment: experiment ? {
         id: experiment.id, status: experiment.status, hypothesis: experiment.hypothesis,
-        metric: experiment.design?.metric ?? null, read_on: experiment.design?.read_on ?? null,
+        metric: experiment.words?.metric ?? null, read_on: experiment.read_on,
       } : null,
     };
   }
@@ -1323,11 +1380,11 @@ export class Customer {
   async workStatus(filter: { experiment?: string } = {}, link?: string): Promise<WorkStatus> {
     const now = iso(this.#now());
     const named = !!filter.experiment;
-    const experiments = named
+    const experiments = await Promise.all((named
       ? [this.#experiment(filter.experiment!)]
-      : this.#experiments().filter((e) => e.status === 'proposed' || e.status === 'running');
+      : this.#experiments().filter((e) => e.status === 'proposed' || e.status === 'running')).map((e) => this.#shown(e)));
     const pieces = await this.piecesList();
-    const boosts = this.#sql.all('SELECT record FROM boosts ORDER BY at DESC').map((r) => JSON.parse(r.record as string) as Boost);
+    const boosts = this.#boosts();
     const inView = new Set(experiments.map((e) => e.id));
     const boosting = experiments.some((e) => e.design?.vehicle === 'paid')
       || boosts.some((b) => pieces.some((p) => p.id === b.piece && (!named || (p.experiment && inView.has(p.experiment)))));
@@ -1388,6 +1445,7 @@ export class Customer {
   }
 
   async piecesList(filter: { week?: string; status?: string; format?: string; audience?: string; offer?: string; kind?: string; experiment?: string } = {}): Promise<Piece[]> {
+    if (filter.week !== undefined) filter = { ...filter, week: this.#week(filter.week) };
     return this.#sql.all('SELECT record FROM pieces').map((row) => JSON.parse(row.record as string) as Piece)
       .filter((p) => Object.entries(filter).every(([name, value]) => value === undefined || p[name as keyof typeof filter] === value))
       .sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -1488,12 +1546,14 @@ export class Customer {
 
   /**
    * Saves one step of an experiment's decision record: proposed with its hypothesis, the evidence and
-   * the options passed over; designed with how it runs and is judged, copying the offer's goal; started;
-   * analyzed with its result and label; concluded with the next decision; or abandoned with a reason.
-   * A concluded or abandoned record is never rewritten, and a design is fixed once it starts.
+   * the options passed over; designed with how it runs and is judged, copying the offer's goal; analyzed
+   * with its result, labelled by the read of its win bar; concluded with the next decision; or abandoned
+   * with a reason. It never starts one: only the person's Start on the plan card does (CNT-34). A
+   * concluded or abandoned record is never rewritten, and a design is fixed once it starts.
    */
-  async experimentSave(person: string, input: ExperimentInput): Promise<Experiment> {
-    const step = oneOf(input.step, EXPERIMENT_STEPS, 'step');
+  async experimentSave(person: string, input: ExperimentInput): Promise<ExperimentShown> {
+    if (input.step === 'started') throw new Refusal('Only the person starts an experiment, by tapping Start on the plan card. Show it to them with experiment_show or plan_show.');
+    const step = oneOf(input.step, EXPERIMENT_SAVES, 'step');
     const now = iso(this.#now());
     let experiment: Experiment;
     if (step === 'proposed') {
@@ -1517,22 +1577,29 @@ export class Customer {
           if (experiment.status !== 'proposed') throw new Refusal(`Experiment ${experiment.id}'s design is fixed once it starts; abandon it and propose a refinement that supersedes it.`);
           if (input.offer !== undefined) experiment.offer = (await this.#offer(input.offer)).id;
           if (input.options !== undefined) experiment.options = options(input.options);
-          experiment.design = design(input.design);
+          experiment.goal = null;
           if (experiment.offer) {
             const offer = await this.#offer(experiment.offer);
-            if (!offer.goal) throw new Refusal(`Offer ${offer.id} has no goal yet. Ask the person what it is for, save it with brand_change, then design the experiment.`);
+            if (!offer.goal) throw new Refusal(`Offer ${offer.id} has no goal yet. Ask the person what it is for, propose it with brand_change, then design the experiment.`);
             experiment.goal = offer.goal;
           }
+          experiment.design = design(input.design, experiment.goal);
           break;
         }
-        case 'started':
-          if (experiment.status !== 'proposed' || !experiment.design) throw new Refusal(`Save experiment ${experiment.id}'s design before it starts.`);
-          experiment.status = 'running';
-          break;
-        case 'analyzed':
+        case 'analyzed': {
           if (experiment.status !== 'running') throw new Refusal(`Experiment ${experiment.id} has not started, so there is nothing to analyze.`);
-          experiment.result = { against_prediction: text(input.against_prediction, 'result against the prediction, as against_prediction').trim(), label: oneOf(input.label, RESULT_LABELS, 'label') };
+          const shown = await this.#shown(experiment);
+          if (!shown.due) throw new Refusal(shown.read_on ? `Experiment ${experiment.id} is read on ${shown.read_on}, not before.` : `Experiment ${experiment.id} has no read date yet: it is read ${shown.words!.reads}.`);
+          let label: (typeof RESULT_LABELS)[number];
+          if (shown.read) {
+            if (input.label !== undefined && input.label !== shown.read.label) throw new Refusal(`CMOKit labels it ${shown.read.label.replace('_', ' ')} from its win bar: ${shown.read.why} Leave out the label.`);
+            label = shown.read.label;
+          } else {
+            label = oneOf(input.label, RESULT_LABELS, 'label, which CMOKit can\'t work out with fewer than two pieces,');
+          }
+          experiment.result = { against_prediction: text(input.against_prediction, 'result against the prediction, as against_prediction').trim(), label };
           break;
+        }
         case 'concluded':
           if (!experiment.result) throw new Refusal(`Analyze experiment ${experiment.id} before concluding it.`);
           experiment.next = { decision: oneOf(input.decision, DECISIONS, 'decision'), why: text(input.reason, 'reason for the decision, as reason').trim() };
@@ -1544,26 +1611,91 @@ export class Customer {
           break;
       }
     }
-    experiment.history.push({ step, at: now, by: person });
-    experiment.updated_at = now;
-    const { pieces: _pieces, ...record } = experiment;
-    this.#sql.all('INSERT INTO experiments (id, record) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET record = excluded.record', experiment.id, JSON.stringify(record));
-    return this.#withPieces(experiment);
+    this.#keepExperiment(experiment, step, person, now);
+    return this.#shown(experiment);
   }
 
   /**
    * The brand's experiments, oldest first, by status, offer, or words in the variable or the metric,
-   * each with its pieces and whether its read date has come, so earlier decisions are read before a
-   * new experiment is proposed.
+   * each with its pieces, its read date and whether it has come, and the read of its win bar, so earlier
+   * decisions are read before a new experiment is proposed.
    */
-  async experimentsList(filter: { status?: string; offer?: string; variable?: string; metric?: string } = {}): Promise<{ experiments: (Experiment & { due: boolean })[] }> {
+  async experimentsList(filter: { status?: string; offer?: string; variable?: string; metric?: string } = {}): Promise<{ experiments: ExperimentShown[] }> {
     const has = (value: string | undefined, words: string | undefined) => !words || (value ?? '').toLowerCase().includes(words.toLowerCase());
-    const today = iso(this.#now()).slice(0, 10);
-    const experiments = this.#experiments()
-      .filter((e) => (!filter.status || e.status === filter.status) && (!filter.offer || e.offer === filter.offer)
-        && has(e.design?.variable, filter.variable) && has(e.design?.metric, filter.metric))
-      .map((e) => ({ ...this.#withPieces(e), due: isDue(e, today) }));
+    const shown = await Promise.all(this.#experiments().map((e) => this.#shown(e)));
+    const experiments = shown.filter((e) => (!filter.status || e.status === filter.status) && (!filter.offer || e.offer === filter.offer)
+      && has(e.design?.variable, filter.variable) && has(e.words?.metric, filter.metric));
     return { experiments };
+  }
+
+  /** A week's plan for the plan card: its pieces in order and the experiments they are for. It changes nothing. */
+  async planShow(week: string): Promise<Plan> {
+    const id = this.#week(week);
+    const pieces = (await this.piecesList()).filter((p) => p.week === id);
+    const ids = [...new Set(pieces.flatMap((p) => (p.experiment ? [p.experiment] : [])))];
+    return this.#plan({ id, ...weekDays(id) }, pieces, ids.map((e) => this.#experiment(e)));
+  }
+
+  /** One experiment for the plan card, with its pieces. It changes nothing. */
+  async experimentShow(id: string): Promise<Plan> {
+    const experiment = this.#experiment(id);
+    return this.#plan(null, (await this.piecesList()).filter((p) => p.experiment === experiment.id), [experiment]);
+  }
+
+  /**
+   * Starts the experiments the plan card showed, by the person who tapped Start or Approve there (CNT-34).
+   * Only the card calls it. seen is the fingerprint of what the card showed: anything changed since is
+   * refused, so the person starts only what they saw. One already running is left as it is.
+   */
+  async experimentsStart(person: string, input: { ids: string[]; seen: string; week?: string }): Promise<Plan> {
+    if (!Array.isArray(input.ids) || !input.ids.length) throw new Refusal('Name the experiments to start.');
+    const experiments = input.ids.map((id) => this.#experiment(id));
+    const view = input.week ? await this.planShow(input.week) : await this.experimentShow(experiments[0]!.id);
+    if (experiments.some((e) => !view.experiments.some((v) => v.id === e.id))) throw new Refusal('Start only the experiments the card shows.');
+    if (view.seen !== input.seen) throw new Refusal('The plan changed after this card showed it. Ask Claude to show it again, and start what you see.');
+    for (const experiment of experiments) {
+      if (experiment.status === 'running') continue;
+      if (experiment.status !== 'proposed') throw new Refusal(`Experiment ${experiment.id} is ${experiment.status}, so it can't start.`);
+      if (!experiment.design) throw new Refusal(`Experiment ${experiment.id} has no design yet. Ask Claude to design it first.`);
+    }
+    const now = iso(this.#now());
+    for (const experiment of experiments.filter((e) => e.status === 'proposed')) {
+      experiment.status = 'running';
+      this.#keepExperiment(experiment, 'started', person, now);
+    }
+    return input.week ? this.planShow(input.week) : this.experimentShow(experiments[0]!.id);
+  }
+
+  async #plan(week: Plan['week'], pieces: Piece[], records: Experiment[]): Promise<Plan> {
+    const { context } = await this.brandRead();
+    const experiments = await Promise.all(records.map((e) => this.#shown(e)));
+    // What the card shows, hashed, so Start is refused if any of it changed since, even within the same moment.
+    const seen = (await hash(JSON.stringify({ pieces: pieces.map(({ id, status, brief, offer, experiment }) => ({ id, status, brief, offer, experiment })), experiments: records.map(({ id, status, hypothesis, design }) => ({ id, status, hypothesis, design })) }))).slice(0, 16);
+    return {
+      week,
+      pieces: pieces.map((p) => ({
+        id: p.id, title: p.brief?.title ?? null, format: p.format, kind: p.kind, audience: p.audience, offer: p.offer,
+        offer_name: context.offers.find((o) => o.id === p.offer)?.name ?? p.offer, experiment: p.experiment, status: p.status,
+      })),
+      experiments,
+      waiting: experiments.filter((e) => e.status === 'proposed' && e.design).map((e) => e.id),
+      seen,
+    };
+  }
+
+  #keepExperiment(experiment: Experiment, step: (typeof EXPERIMENT_STEPS)[number], person: string, now: string) {
+    experiment.history.push({ step, at: now, by: person });
+    experiment.updated_at = now;
+    const { pieces: _pieces, ...record } = experiment as ExperimentShown;
+    for (const computed of ['read_on', 'due', 'words', 'read'] as const) delete (record as Partial<ExperimentShown>)[computed];
+    this.#sql.all('INSERT INTO experiments (id, record) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET record = excluded.record', experiment.id, JSON.stringify(record));
+  }
+
+  /** this or next week, from today, or an ISO week as given. */
+  #week(value: string): string {
+    const week = resolveWeek(value, iso(this.#now()).slice(0, 10));
+    if (!week) throw new Refusal('week must be this, next, or an ISO week such as 2026-W46.');
+    return week;
   }
 
   #experiments(): Experiment[] {
@@ -1576,10 +1708,33 @@ export class Customer {
     return { ...JSON.parse(row.record as string), pieces: [] } as Experiment;
   }
 
-  #withPieces(experiment: Experiment): Experiment {
-    const pieces = this.#sql.all('SELECT record FROM pieces').map((row) => JSON.parse(row.record as string) as Piece)
-      .filter((p) => p.experiment === experiment.id).sort((a, b) => a.created_at.localeCompare(b.created_at)).map((p) => p.id);
-    return { ...experiment, pieces };
+  /** An experiment with its pieces, its read date, its design in words and the read of its win bar. */
+  async #shown(experiment: Experiment): Promise<ExperimentShown> {
+    const pieces = (await this.piecesList()).filter((p) => p.experiment === experiment.id);
+    const boosts = this.#boosts();
+    const read_on = readOn(experiment, pieces, boosts);
+    const today = iso(this.#now()).slice(0, 10);
+    const running = experiment.status === 'running' || experiment.result !== null;
+    return {
+      ...experiment, pieces: pieces.map((p) => p.id), read_on,
+      due: experiment.status === 'running' && !experiment.result && read_on !== null && read_on <= today,
+      words: experiment.design ? designWords(experiment.design, experiment.goal) : null,
+      read: running && experiment.design ? judge(experiment.design, pieces, { goal: experiment.goal, joins: this.#joins(), boosts }) : null,
+    };
+  }
+
+  #boosts(): Boost[] {
+    return this.#sql.all('SELECT record FROM boosts ORDER BY at DESC').map((r) => JSON.parse(r.record as string) as Boost);
+  }
+
+  /** Waitlist joins by the piece they came from, by utm_content. */
+  #joins(): Map<string, number> {
+    const joins = new Map<string, number>();
+    for (const row of this.#sql.all('SELECT source FROM waitlist WHERE source IS NOT NULL')) {
+      const content = (JSON.parse(row.source as string) as Record<string, string>).utm_content;
+      if (content) joins.set(content, (joins.get(content) ?? 0) + 1);
+    }
+    return joins;
   }
 
   async #offer(id: string): Promise<Offer> {
@@ -1591,29 +1746,22 @@ export class Customer {
 
   /**
    * Running experiments whose read date has come and that are not yet analyzed, each with its goal's
-   * result for each of its pieces as far as it is counted: joins from the waitlist by utm_content,
+   * result for each of its pieces as far as it is counted (joins from the waitlist by utm_content,
    * registrations and ticket revenue as the event platform was last read, and the rest as reported;
-   * null where nothing is counted yet.
+   * null where nothing is counted yet), and the read of its win bar.
    */
   async #due() {
-    const today = iso(this.#now()).slice(0, 10);
-    const due = this.#experiments().filter((e) => isDue(e, today));
+    const due = (await this.experimentsList()).experiments.filter((e) => e.due);
     if (!due.length) return [];
-    const joins = new Map<string, number>();
-    for (const row of this.#sql.all('SELECT source FROM waitlist WHERE source IS NOT NULL')) {
-      const content = (JSON.parse(row.source as string) as Record<string, string>).utm_content;
-      if (content) joins.set(content, (joins.get(content) ?? 0) + 1);
-    }
+    const joins = this.#joins();
     const pieces = await this.piecesList();
-    return due.map((e) => {
-      const own = pieces.filter((p) => p.experiment === e.id);
-      return {
-        id: e.id, hypothesis: e.hypothesis, offer: e.offer, goal: e.goal, read_on: e.design!.read_on,
-        metric: e.design!.metric, win_bar: e.design!.win_bar, tiebreakers: e.design!.tiebreakers,
-        counted_from: e.goal ? GOAL_SOURCES[e.goal.result] : null,
-        pieces: own.map((p) => ({ id: p.id, result: e.goal ? goalResult(e.goal.result, p, joins) : null })),
-      };
-    });
+    return due.map((e) => ({
+      id: e.id, hypothesis: e.hypothesis, offer: e.offer, goal: e.goal, read_on: e.read_on,
+      metric: e.words!.metric, win_bar: e.words!.win_bar, tiebreakers: e.words!.tiebreakers,
+      counted_from: e.goal ? GOAL_SOURCES[e.goal.result] : null,
+      pieces: pieces.filter((p) => p.experiment === e.id).map((p) => ({ id: p.id, result: e.goal ? goalResult(e.goal.result, p, joins) : null })),
+      read: e.read,
+    }));
   }
 
   // The waitlist (LEAD-04, ADR-0043). Joining gives no access; a user of the brand activates each person.
@@ -1977,6 +2125,7 @@ export class Customer {
       if (!can.eligible) throw new Refusal(`Meta can't boost that post: ${can.reasons.join('; ') || 'it gave no reason'}.`);
     }
 
+    const tests = experiment ? await this.#shown(experiment) : null;
     const currency = account.currency;
     const current = account.spendCap === '0' ? null : major(Number(account.spendCap), currency);
     const limit = input.spend_limit ?? current;
@@ -1992,9 +2141,9 @@ export class Customer {
       piece: piece?.id ?? null,
       goal,
       link: tracked,
-      experiment: experiment?.design ? {
-        id: experiment.id, hypothesis: experiment.hypothesis, metric: experiment.design.metric,
-        win_bar: experiment.design.win_bar, read_on: experiment.design.read_on,
+      experiment: tests?.words ? {
+        id: tests.id, hypothesis: tests.hypothesis, metric: tests.words.metric,
+        win_bar: tests.words.win_bar, read_on: tests.read_on, reads: tests.words.reads,
       } : null,
       post: { id: post.id, link: post.link, caption: post.caption, kind: post.kind },
       ad_account: { id: account.id, name: account.name, currency },
@@ -2757,33 +2906,37 @@ function withHandoff(piece: Piece, given: HandoffInput): void {
   };
 }
 
-function design(given: ExperimentInput['design']): Design {
-  if (!given || typeof given !== 'object') throw new Refusal('Give the design: variable, held, metric, prediction, vehicle, read_on, detects, win_bar, tiebreakers and certainty.');
-  const field = (name: keyof Design) => text(typeof given[name] === 'string' ? given[name] as string : undefined, `design's ${name}`).trim();
-  const readOn = field('read_on');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(readOn)) throw new Refusal('read_on must be a date, YYYY-MM-DD.');
-  isoDate(readOn);
+function design(given: ExperimentInput['design'], goal: Goal | null): Design {
+  if (!given || typeof given !== 'object') throw new Refusal('Give the design: variable, held, metric, prediction, vehicle, detects, win_bar, tiebreakers and certainty.');
+  const field = (name: 'variable' | 'held' | 'prediction' | 'detects') => text(typeof given[name] === 'string' ? given[name] as string : undefined, `design's ${name}`).trim();
+  const metric = metricOf(given.metric, 'metric', goal);
+  const bar = given.win_bar as Partial<WinBar> | undefined;
+  if (!bar || typeof bar !== 'object') throw new Refusal('Give the win bar as at_least and times.');
+  const rates = RATES.includes(metric.count);
+  const atLeast = rates ? 0 : bar.at_least;
+  if (!Number.isInteger(atLeast) || (atLeast as number) < 0) throw new Refusal('The win bar\'s at_least must be a whole number of results, 0 or more.');
+  if (typeof bar.times !== 'number' || !(bar.times > 1)) throw new Refusal('The win bar\'s times must be a number above 1, such as 1.5.');
   const tiebreakers = given.tiebreakers ?? [];
-  if (!Array.isArray(tiebreakers) || tiebreakers.some((t) => typeof t !== 'string' || !t.trim())) throw new Refusal('tiebreakers must be a list of signals, in order.');
+  if (!Array.isArray(tiebreakers)) throw new Refusal('tiebreakers must be a list of metrics, in order.');
   return {
-    variable: field('variable'), held: field('held'), metric: field('metric'), prediction: field('prediction'),
-    vehicle: oneOf(given.vehicle as string, VEHICLES, 'vehicle'), read_on: readOn, detects: field('detects'), win_bar: field('win_bar'),
-    tiebreakers: (tiebreakers as string[]).map((t) => t.trim()), certainty: oneOf(given.certainty as string, CERTAINTIES, 'certainty'),
+    variable: field('variable'), held: field('held'), metric, prediction: field('prediction'),
+    vehicle: oneOf(given.vehicle as string, VEHICLES, 'vehicle'), detects: field('detects'),
+    win_bar: { at_least: atLeast as number, times: bar.times },
+    tiebreakers: tiebreakers.map((t, i) => metricOf(t, `tiebreaker ${i + 1}`, goal)),
+    certainty: oneOf(given.certainty as string, CERTAINTIES, 'certainty'),
   };
 }
 
-function isDue(experiment: Experiment, today: string): boolean {
-  return experiment.status === 'running' && !experiment.result && !!experiment.design && experiment.design.read_on <= today;
-}
-
-/** A piece's count of its goal's result, or null where nothing is counted yet. */
-function goalResult(result: GoalResult, piece: Piece, joins: Map<string, number>): number | null {
-  switch (result) {
-    case 'joins': return joins.get(piece.id) ?? 0;
-    case 'registrations': return piece.results?.registrations ?? null;
-    case 'ticket_revenue': return piece.results ? piece.results.revenue?.amount ?? 0 : null;
-    default: return piece.reported[result] ?? null;
-  }
+/** A metric as given, checked: a count CMOKit can read, divided by what it can be divided by. */
+function metricOf(given: unknown, name: string, goal: Goal | null): Metric {
+  const metric = given as Partial<Metric> | undefined;
+  if (!metric || typeof metric !== 'object') throw new Refusal(`Give the ${name} as a count and what it is per.`);
+  const count = oneOf(metric.count, COUNTS, `The ${name}'s count`);
+  const per = oneOf(metric.per, PERS, `The ${name}'s per`);
+  if (count === 'goal' && !goal) throw new Refusal(`The ${name} counts the goal, but the experiment's offer has no goal.`);
+  if (RATES.includes(count) && per !== 'piece') throw new Refusal(`${countWords(count, goal)} is already a rate, so the ${name} is per piece.`);
+  if (!RATES.includes(count) && per === 'piece' && count !== 'goal') throw new Refusal(`Divide the ${name}'s ${countWords(count, goal)} by reach or dollar so pieces with different reach compare fairly.`);
+  return { count, per };
 }
 
 function group(rows: { [key: string]: unknown; events: Piece['results']; reported: Piece['reported'] }[], by: 'format' | 'audience' | 'kind' | 'offer') {
@@ -2807,12 +2960,6 @@ function oneOf<T extends string>(value: string | undefined, allowed: readonly T[
 function text(value: string | undefined, name: string): string {
   if (typeof value !== 'string' || value.trim() === '') throw new Refusal(`Give the ${name}.`);
   return value;
-}
-
-/** An ISO week such as 2026-W46. */
-function week(value: string | undefined): string {
-  if (!/^\d{4}-W\d{2}$/.test(value ?? '')) throw new Refusal('week must be an ISO week, such as 2026-W46.');
-  return value!;
 }
 
 function isoDate(value: string): string {

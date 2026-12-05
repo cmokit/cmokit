@@ -102,8 +102,9 @@ person's tap on the card's **Approve and run** does, and it runs exactly what th
 
 A boost either tests something or doesn't. A test belongs to an experiment, designed as the content
 skill's step 1 designs one: a hypothesis with its evidence, one variable changed boldly, the primary
-metric (the result of the offer's goal per dollar for a direct piece), the win bar and the read
-date, saved with `experiment_save`. Call `experiments_list` first, so an old test isn't run again
+metric (the result of the offer's goal per dollar for a direct piece) and the win bar, saved with
+`experiment_save`; CMOKit reads it the day after its last boost ends. Only the person starts it, on
+its plan card (`experiment_show`). Call `experiments_list` first, so an old test isn't run again
 for no reason. A plain boost, with no experiment, is allowed: say that it tests nothing, and the card
 labels it so.
 
@@ -123,7 +124,8 @@ labels it so.
 3. Ask the person for the budget (a day or in all) and the end date. Suggest no figure they haven't
    named. A daily budget needs
    more than a day to run. A test runs at least 7 days, and changing its budget, audience or creative
-   while it runs restarts Meta's learning, so set the end date on or after the read date.
+   while it runs restarts Meta's learning. The end date sets the read date: it is read the day after
+   the last boost ends.
 4. **What the budget can show.** For a test, work out with code what the budget the person named
    buys: its results are the budget divided by the cost per result, taken from the brand's earlier
    boosts (`boost_results`) or the person's own estimate, never invented. To see a 2 times difference
@@ -151,7 +153,7 @@ labels it so.
    spend limit. Fix what it names and propose again.
 9. The card shows the goal, the post, budget, the most it can spend, dates, audience, spend limit, who
    pays for an ad aimed at the EU, and the
-   experiment's hypothesis, metric, win bar and read date, or that it is a plain boost. Tell the
+   experiment's hypothesis, metric, win bar and when it is read, or that it is a plain boost. Tell the
    person to check them and tap **Approve and run**. A proposal lasts an hour; anything changed needs
    a new proposal.
 10. On approval, CMOKit sets the spend limit where it changes and runs the boost on Meta, which

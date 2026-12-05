@@ -119,7 +119,7 @@ unasked (the experiment brief, below). `references/experiments-and-timing.md` ho
    audience), named in its `why`. An abandoned or too-early record can be picked up as a refinement
    that supersedes it.
 6. **Hypotheses.** Propose one or two experiments for the week, each written as "Because [evidence],
-   we believe [one change] for [audience] will move [metric] to [prediction] by [read date]."
+   we believe [one change] for [audience] will move [metric] to [prediction] by [when it is read]."
    * Name the evidence, strongest first: the brand's own past results, its customers' words, a
      story from the harvest, the research references, outliers the person saw. A hypothesis with no
      evidence is a guess; say so.
@@ -137,22 +137,28 @@ unasked (the experiment brief, below). `references/experiments-and-timing.md` ho
      (step 8). A paid test: the `paid` skill.
    * **Primary metric**, by the piece's job: discovery, sends per reach; the bond with followers,
      likes per reach and saves; a story piece, shares, saves and follows; a direct piece, the result
-     of its offer's goal, per reach (per dollar when paid).
-   * The **prediction**, the **read date**, and what is held the same.
+     of its offer's goal, per reach (per dollar when paid). Give it as a count (`goal`, `shares` for
+     sends, `saves`, `likes`, `comments`, `follows`, `link_clicks`, `hook_rate` or
+     `completion_rate`) and what it is `per` (`reach`, `dollar`, or `piece` for the two rates).
+   * The **prediction** and what is held the same. Give no read date: CMOKit sets it from what
+     happens (3 days after the last trial reel posts, 7 after the last tracked-link piece posts, the
+     day after the last boost ends, 7 after a page change starts) and shows it in words until then.
    * What the test **can and cannot detect** at this brand's numbers, in one sentence.
-   * The **win bar**, set now and changed only before the test starts. For a small test the default
-     is at least 3 of the goal's results and at least 1.5 times the next piece's results per reach
-     (per dollar when paid).
-   * The **tiebreakers**, which decide the direction when every side has fewer than 3 results:
-     hook rate (the share of views not skipped in the first 3 seconds), then completion rate, then
-     link taps per reach (per dollar when paid).
+   * The **win bar**, set now and changed only before the test starts, as `at_least` (the least
+     count the leader needs) and `times` (how many times the next piece's value). For a small test
+     the default is at least 3 of the goal's results and 1.5 times the next piece's results per reach
+     (per dollar when paid). A rate needs no least: give 0.
+   * The **tiebreakers**, metrics like the primary one, which decide the direction when every side
+     has fewer results than the least: hook rate (the share of views not skipped in the first 3
+     seconds), then completion rate, both per piece, then link taps per reach (per dollar when paid).
    * How sure the read will be: `directional` when the numbers can only choose a direction, so a
      win is a lean, or `finding` when they can support one.
 
    Save each experiment with `experiment_save`, step `proposed`, then step `designed`. Designing is
-   refused while the experiment's offer has no goal: ask for one (item 2) first.
-8. **The experiment brief.** Before the person approves the plan, show each experiment in about six
-   plain lines, even if they ask nothing:
+   refused while the experiment's offer has no goal: ask for one (item 2) first. The answer gives
+   the design in words, as the person will see it; use those words.
+8. **The experiment brief.** Before the person approves the plan, explain each experiment in about
+   six plain lines, even if they ask nothing; the plan card shows its design, not why:
    * **What we're testing and why:** the one change, the evidence, and what was passed over.
    * **How it works:** the vehicle, how long it runs, what it costs, and what stays the same.
    * **What you'll know at the end:** the primary metric and the win bar. For a direct piece, the
@@ -167,11 +173,16 @@ unasked (the experiment brief, below). `references/experiments-and-timing.md` ho
    a trial reel where the question allows, so a test costs no follower reach. Give each a format
    (teaser, spotlight, recap or community question; a last call is a teaser), a kind, an audience, a
    destination and a link route.
-10. Save each with `piece_save`, signal `planned`, its ISO `week`, its `offer` id and its
-    `experiment` id. The answer carries its tracked link for each platform; use only that link, never
-    build one. A piece planned before its experiment was saved joins it with signal `linked` and the
-    experiment's id, as soon as the experiment exists. Once the person approves the plan, save each experiment with step `started`: its
-    design is then fixed.
+10. Save each with `piece_save`, signal `planned`, its `week` (`next`, the default, or `this` for a
+    piece this week), its `offer` id and its `experiment` id. The answer carries its tracked link for
+    each platform; use only that link, never build one. A piece planned before its experiment was
+    saved joins it with signal `linked` and the experiment's id, as soon as the experiment exists.
+11. Show the week with `plan_show` (`next` unless the plan is for this week). Only the person starts
+    an experiment: Approve on the plan card starts every designed experiment it shows, and fixes its
+    design; Start on one experiment's card (`experiment_show`) starts that one. Change sends you what
+    they want changed: save it, then show the plan again. Where Claude shows no cards, say the plan
+    can't be approved here. When the person asks to start an experiment, show it with
+    `experiment_show`.
 
 ### The story harvest (weekly, before planning)
 
@@ -308,20 +319,26 @@ music blocks a boost, and licensed music blocks a partnership ad.
   rate; `results_read` gives sends per reach.
 * When the person wants to promote a posted piece with paid ads, the `paid` skill does it.
 * Once a week (the person, or a scheduled task they set up), call `results_read` for the last four
-  weeks. Analyze each experiment in `experiments_due`, and no experiment before its read date:
+  weeks. Analyze each experiment in `experiments_due`, and no experiment before its read date. Each
+  comes with CMOKit's `read`: each piece's value of the metric, whether the win bar was met, what
+  decided it, the label and why. Explain that read; don't redo it:
   1. Compare rates per reach at the same age (trial reels at 72 hours, other pieces at 7 days), never
      counts. Compare trial reels only with trial reels, and paid pieces never with organic ones as
      like for like.
-  2. Hold the result of the offer's goal, per piece, against the prediction and the win bar. When
-     every side has fewer than 3 results, the tiebreakers decide the direction, in order.
-  3. Label it: a **finding** only when the design said `finding` and the win bar was met; a **lean**
-     when it points one way but the numbers are too small to call, which is every win in a
-     directional read; **too early** when nothing separates the sides or the numbers aren't in.
+  2. Hold the result of the offer's goal, per piece, against the prediction. The read has already
+     held it against the win bar, and the tiebreakers in order when every side had fewer results
+     than the least.
+  3. The label is the read's: a **finding** only when the design said `finding` and the win bar was
+     met; a **lean** when it points one way but the numbers are too small to call, which is every
+     win in a directional read; **too early** when nothing separates the sides or a number isn't in.
+     When it's too early because a number is missing, ask the person for it, save it with
+     `reported`, and read again.
   4. Before naming why a piece won, compare it with a similar piece that did worse, and name the beat
      where its retention dropped, with the media picked for that beat in each (`pieces_list`). Never say a creative works for a segment from an ad's age or gender
      breakdowns: Meta picks each creative's audience.
-  5. Save it with `experiment_save`, step `analyzed`, the result against the prediction in one line,
-     and the label.
+  5. Save it with `experiment_save`, step `analyzed`, the result against the prediction in one line.
+     Give no label: CMOKit records its read's. Only an experiment with a single piece has no read;
+     label that one yourself. Show it with `experiment_show` so the person sees the read.
 * **Decide**, with the person, and save the decision with step `concluded` and why: **refine** (the
   same hypothesis, a better design, next cycle, as a new record that supersedes it), **adopt** (it
   becomes the plan's default; say when that rests on a lean), or **new hypothesis**. A concluded
@@ -373,7 +390,8 @@ same weekly pass as step 7, or whenever the person asks how the page converts.
    the worst source, names what it changes and what it should move, and is an experiment like any
    other (step 1): before it goes live, work out with code the smallest join rate the page's visits
    can tell apart from today's by the read date, and say it in the brief, so the person knows whether
-   the change is bold enough to show. Fix the read date then; it is the one look.
+   the change is bold enough to show. CMOKit reads it 7 days after the person starts it; that is
+   the one look.
    For the page's stage: the headline's promise, the button's words, proof beside the form, or
    the form higher on the page. For the Reels' stage: how the Reel asks people to comment their
    code. For a source: the Reel or link that sends it, so its promise matches the page.

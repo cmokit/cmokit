@@ -1,0 +1,60 @@
+// The plan card's connection to Claude, through the MCP Apps SDK (ADR-0049, CNT-34). The host hands the
+// card plan_show's or experiment_show's result. Start and Approve call the server's card-only tool,
+// which starts the experiments the card showed and answers the plan as it now stands; the model never
+// calls it. Change and Read send Claude a message in the person's words.
+import { type App } from '@modelcontextprotocol/ext-apps';
+import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
+import { StrictMode, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import '../theme.css';
+import { PlanCard, type Outcome } from './card.tsx';
+import { planOf, startArguments, type Plan } from './view.ts';
+
+type Result = { structuredContent?: unknown; content?: { type: string; text?: string }[]; isError?: boolean };
+
+const textOf = (result: Result): string => result.content?.find((c) => c.type === 'text')?.text ?? 'That did not work.';
+const NOT_YET: Outcome = { tone: 'error', text: 'The card is not connected to Claude yet. Try again in a moment.' };
+
+function Root() {
+  const [shown, setShown] = useState<Plan | null>(null);
+  const { app, error } = useApp({
+    appInfo: { name: 'cmokit-plan', version: '0.1.0' },
+    capabilities: {},
+    onAppCreated: (created: App) => {
+      created.ontoolresult = (result) => {
+        const read = planOf((result as Result).structuredContent);
+        if (read) setShown(read);
+      };
+    },
+  });
+  useHostStyles(app, app?.getHostContext());
+
+  if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
+
+  const start = async (plan: Plan): Promise<Outcome | null> => {
+    if (!app) return NOT_YET;
+    try {
+      const result = await app.callServerTool({ name: 'experiments_start', arguments: startArguments(plan) }) as Result;
+      if (result.isError) return { tone: 'error', text: textOf(result) };
+      const fresh = planOf(result.structuredContent);
+      if (fresh) setShown(fresh);
+      return null;
+    } catch (failed) {
+      return { tone: 'error', text: `Could not reach CMOKit: ${(failed as Error).message}` };
+    }
+  };
+
+  const ask = async (text: string): Promise<Outcome | null> => {
+    if (!app) return NOT_YET;
+    try {
+      const { isError } = await app.sendMessage({ role: 'user', content: [{ type: 'text', text }] });
+      return isError ? { tone: 'error', text: 'Claude did not take the message. Ask in the chat instead.' } : null;
+    } catch (failed) {
+      return { tone: 'error', text: `That did not work: ${(failed as Error).message}` };
+    }
+  };
+
+  return <PlanCard shown={shown} start={start} ask={ask} />;
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);
