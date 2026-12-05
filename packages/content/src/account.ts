@@ -93,10 +93,13 @@ const INVITE = '__Host-cmokit-invite';
 const INVITE_SECONDS = 3600;
 /** The connect step a link opened before signing in: the vendor and brand, kept to go back to after it. */
 const CONNECT = '__Host-cmokit-connect';
-/** The connections a link opens a step for: Instagram and the brand's Meta ad accounts (ADR-0045, ADR-0054). */
-const CONNECTS = ['instagram', 'meta'] as const;
+/**
+ * The connections that have a page of their own, where a link from Claude connects or disconnects one:
+ * the event platform, Instagram and the brand's Meta ad accounts (ADR-0019, ADR-0045, ADR-0054).
+ */
+const CONNECTS = ['events', 'instagram', 'meta'] as const;
 type Connects = typeof CONNECTS[number];
-const PATHS = new Set(['/portal.js', '/', '/waitlist', '/account', '/client.json', '/signin', '/callback', '/signout', '/export', '/brands', '/brands/name', '/brands/switch', '/brands/invite', '/brands/invite/cancel', '/brands/remove', '/invite', '/waitlist/activate', '/waitlist/sites', '/instagram/connect', '/instagram/count', '/instagram/disconnect', '/meta/connect', '/meta/disconnect', '/account/delete', '/ways']);
+const PATHS = new Set(['/portal.js', '/', '/waitlist', '/account', '/client.json', '/signin', '/callback', '/signout', '/export', '/brands', '/brands/name', '/brands/switch', '/brands/invite', '/brands/invite/cancel', '/brands/remove', '/invite', '/waitlist/activate', '/waitlist/sites', '/events/connect', '/events/disconnect', '/instagram/connect', '/instagram/count', '/instagram/disconnect', '/meta/connect', '/meta/disconnect', '/account/delete', '/ways']);
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const TOKEN = /^[A-Za-z0-9_-]{32}$/;
 const BRAND_NAME = /^[\p{L}\p{N}][\p{L}\p{N} .&'-]{0,59}$/u;
@@ -177,10 +180,10 @@ export async function handleAccount(request: Request, url: URL, account: Account
     return redirect('/invite', cookie(INVITE, invited(value) ? value : '', invited(value) ? INVITE_SECONDS : 0));
   }
 
-  const changes = ['POST /brands', 'POST /brands/name', 'POST /brands/switch', 'POST /brands/invite', 'POST /brands/invite/cancel', 'POST /brands/remove', 'POST /invite', 'POST /waitlist/activate', 'POST /waitlist/sites', 'POST /instagram/connect', 'POST /instagram/count', 'POST /instagram/disconnect', 'POST /meta/connect', 'POST /meta/disconnect', 'POST /account/delete', 'POST /ways'].includes(route);
+  const changes = ['POST /brands', 'POST /brands/name', 'POST /brands/switch', 'POST /brands/invite', 'POST /brands/invite/cancel', 'POST /brands/remove', 'POST /invite', 'POST /waitlist/activate', 'POST /waitlist/sites', 'POST /events/connect', 'POST /events/disconnect', 'POST /instagram/connect', 'POST /instagram/count', 'POST /instagram/disconnect', 'POST /meta/connect', 'POST /meta/disconnect', 'POST /account/delete', 'POST /ways'].includes(route);
   const tab = ({ 'GET /': 'home', 'GET /waitlist': 'waitlist', 'GET /account': 'account' } as Record<string, AccountTab>)[route];
-  // A connect step: the link account_status gives for a connection the account page makes, naming the brand.
-  const connecting = ({ 'GET /instagram/connect': 'instagram', 'GET /meta/connect': 'meta' } as Record<string, Connects>)[route];
+  // A connection's page: the link account_status gives to connect or disconnect it, naming the brand.
+  const connecting = ({ 'GET /events/connect': 'events', 'GET /instagram/connect': 'instagram', 'GET /meta/connect': 'meta' } as Record<string, Connects>)[route];
   if (!tab && !connecting && route !== 'GET /export' && route !== 'GET /invite' && !changes) return new Response('Not found', { status: 404 });
   // A change comes only from the account page's own forms; the session cookie is SameSite=Lax too. The
   // pages' referrer policy is same-origin, because under no-referrer Safari sends a form's Origin as
@@ -248,13 +251,15 @@ export async function handleAccount(request: Request, url: URL, account: Account
     if (!mine?.some((b) => b.slug === to) || !(await context.customer(to).isUser(checked.person))) return seeOther('/account?brand=unknown');
     return switchTo(to, '/?brand=switched');
   }
-  // The connect step shows the brand its link names, while it is the person's, and makes it the one shown.
+  // A connection's page shows the brand its link names, while it is the person's, and makes it the one shown.
   if (connecting) {
     const to = url.searchParams.get('b') ?? '';
-    const offered = connecting === 'meta' ? context.instagram && context.meta : context.instagram;
+    const offered = connecting === 'events' || (connecting === 'meta' ? context.instagram && context.meta : context.instagram);
     const theirs = SLUG.test(to) && (mine ? mine.some((b) => b.slug === to) : (await context.served(checked)) === to);
     if (!offered || !theirs || !(await context.customer(to).isUser(checked.person))) return seeOther('/');
-    return connectPage({ vendor: connecting, name: mine?.find((b) => b.slug === to)?.name ?? null }, cookie(BRAND, to, BRAND_SECONDS));
+    const connection = await context.customer(to).connection(connecting);
+    const name = mine?.find((b) => b.slug === to)?.name ?? null;
+    return connectPage({ vendor: connecting, name, label: connection.label, connected: connection.name }, cookie(BRAND, to, BRAND_SECONDS));
   }
   const picked = readCookie(request, BRAND);
   const slug = picked && mine?.some((b) => b.slug === picked) ? picked : await context.served(checked);
@@ -325,6 +330,17 @@ export async function handleAccount(request: Request, url: URL, account: Account
     return seeOther(`/waitlist?sites=${saved ? 'saved' : 'invalid'}`);
   }
 
+  if (route === 'POST /events/connect') {
+    if (!customer || slug === undefined) return new Response('Not found', { status: 404 });
+    return seeOther(await customer.eventsLink(checked.person, `${account.origin}/customers/${slug}`));
+  }
+
+  if (route === 'POST /events/disconnect') {
+    if (!customer) return new Response('Not found', { status: 404 });
+    await customer.eventsDisconnect();
+    return seeOther('/?events=disconnected');
+  }
+
   if (route === 'POST /instagram/connect') {
     const { instagram } = context;
     if (!customer || slug === undefined || !instagram) return new Response('Not found', { status: 404 });
@@ -391,6 +407,7 @@ export async function handleAccount(request: Request, url: URL, account: Account
   if (customer && slug !== undefined) {
     const base = `${account.origin}/customers/${slug}`;
     const status = await customer.status(checked.person, base, {
+      events: `${account.origin}${connectPath('events', slug)}`,
       ...(context.instagram ? { instagram: `${account.origin}${connectPath('instagram', slug)}` } : {}),
       ...(context.meta ? { meta: `${account.origin}${connectPath('meta', slug)}` } : {}),
     });
@@ -480,6 +497,7 @@ function notice(url: URL): AccountView['notice'] {
   if (activated === 'done') return info('Activated. CMOKit sends no email yet, so tell them yourself.');
   if (activated === 'missing') return error('That address is not on the waitlist.');
   if (activated === 'declined') return error('That person was declined. Restore them in Claude before activating them.');
+  if (url.searchParams.get('events') === 'disconnected') return info('Disconnected. CMOKit no longer holds its key.');
   const meta = url.searchParams.get('meta');
   if (meta === 'connected') return info('Meta ads connected.');
   if (meta === 'disconnected') return info('Meta ads disconnected. Your ad accounts at Meta are unchanged.');

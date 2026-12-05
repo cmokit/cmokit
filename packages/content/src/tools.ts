@@ -5,7 +5,7 @@
 
 import {
   AI_LEVELS, AUDIENCES, CERTAINTIES, DECISIONS, EXPERIMENT_SAVES, FORMATS, GOAL_RESULTS, KINDS, NUMBERS, RESULT_LABELS, PATTERNS, REJECTIONS, Refusal, SECTIONS,
-  BOOST_GOALS, MEDIA_SOURCES, MEDIA_STATES, PAID_PLATFORMS, SAVES, SPECIAL_AD_CATEGORIES, VEHICLES, type BoostChangeInput, type BoostInput, type Customer, type ExperimentInput,
+  BOOST_GOALS, MEDIA_SOURCES, MEDIA_STATES, PAID_PLATFORMS, SAVES, SPECIAL_AD_CATEGORIES, VEHICLES, type BoostChangeInput, type BoostInput, type ConnectionPages, type Customer, type ExperimentInput,
 } from './customer.ts';
 import { COUNTS, PERS } from './experiments.ts';
 import { PLATFORMS } from './links.ts';
@@ -13,7 +13,7 @@ import { MAKE_STEPS } from './make.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
-  [K in 'status' | 'disconnect' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
+  [K in 'status' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
 export interface Context {
@@ -21,15 +21,17 @@ export interface Context {
   /** The customer's own address, such as https://content.example/customers/acme. */
   base: string;
   customer: CustomerCalls;
-  /** The account page's address where the brand connects its Instagram, when this server offers it (ADR-0045). */
+  /** Instagram's page on the account page, where it is connected and disconnected, when this server offers it (ADR-0045). */
   instagram?: string;
-  /** The account page's address where the brand connects its Meta ad accounts, when this server offers it (ADR-0054). */
+  /** The Meta ad accounts' page on the account page, when this server offers it (ADR-0054). */
   meta?: string;
+  /** The event platform's page on the account page, when this server has an account page (ADR-0019). */
+  events?: string;
 }
 
 /** The account page's addresses for what is connected there, as status takes them. */
-function connectAt(instagram?: string, meta?: string): { instagram?: string; meta?: string } {
-  return { ...(instagram ? { instagram } : {}), ...(meta ? { meta } : {}) };
+function connectAt(instagram?: string, meta?: string, events?: string): ConnectionPages {
+  return { ...(instagram ? { instagram } : {}), ...(meta ? { meta } : {}), ...(events ? { events } : {}) };
 }
 
 export interface Tool {
@@ -93,28 +95,14 @@ export const TOOLS: Tool[] = [
       + 'connection. Give the person the link to open in a browser; they enter any key there, never in the '
       + 'conversation. A link works once and expires within minutes. The event platform, marked optional, is '
       + 'needed only by a brand that sells events; Instagram and Meta ads, also optional, link to their connect step on the account page, which signs the person in first, and Meta ads is needed only to promote posts. Meta connects ad accounts only in a computer\'s web browser, so tell a person on their phone to open the Meta ads link on a computer. When the beta terms are missing, no other '
-      + 'tool works until the person opens their link and accepts them there. Where Claude shows cards, the '
-      + 'person sees the status as a card, with Connect on each missing connection and Disconnect on each one there.',
+      + 'tool works until the person opens their link and accepts them there. Each connection is connected and '
+      + 'disconnected on its page in the account page, in the browser: a missing one links there, and a ready one '
+      + 'gives its page to disconnect it. Where Claude shows cards, the person sees the status as a card, with '
+      + 'Connect on each missing connection and Disconnect on each one there, each opening that page.',
     inputSchema: object({}),
     annotations: readOnly('Account status'),
     card: 'setup',
-    call: (_args, { customer, person, base, instagram, meta }) => customer.status(person, base, connectAt(instagram, meta)),
-  },
-  {
-    name: 'connection_disconnect',
-    title: 'Disconnect a connection',
-    description: 'Forgets one of the brand\'s connections and its key or token, by the vendor account_status lists, '
-      + 'and answers the account status as it now stands. Only the setup card calls it, when the person taps '
-      + 'Disconnect there and confirms.',
-    inputSchema: object({ vendor: string('The connection\'s vendor, as account_status lists it.') }, ['vendor']),
-    annotations: { title: 'Disconnect a connection', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-    card: 'setup',
-    cardOnly: true,
-    call: async (args, { customer, person, base, instagram, meta }) => {
-      if (typeof args.vendor !== 'string' || !args.vendor) throw new Refusal('Give the connection\'s vendor, as account_status lists it.');
-      await customer.disconnect(args.vendor);
-      return customer.status(person, base, connectAt(instagram, meta));
-    },
+    call: (_args, { customer, person, base, instagram, meta, events }) => customer.status(person, base, connectAt(instagram, meta, events)),
   },
   {
     name: 'setup_check',

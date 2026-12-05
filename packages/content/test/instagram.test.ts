@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Customer, MetaError, aesGcmVault, createContentServer, instagramApp, metaAdsApp, type InstagramApp, type MetaAdsApp, type ReelComment, type Tokens } from '../src/index.ts';
-import { KEY, T0, eventsStandIn, sqlite, portal } from './fixtures.ts';
+import { CALENDAR_KEY, KEY, T0, eventsStandIn, sqlite, portal } from './fixtures.ts';
 
 const APP = 'https://app.example';
 const SITE = 'https://brand.example';
@@ -205,6 +205,47 @@ test('the Meta ads link opens its connect step for the brand, after signing in, 
   const home = (await (await get('/', '__Host-cmokit-session=ada-token')).text()).replace(/<!-- -->/g, '');
   assert.equal(home.match(/Connect Meta ads/g)?.length, 1);
   assert.match(home, /Instagram \(optional\): <a[^>]*href="https:\/\/app\.example\/instagram\/connect\?b=acme"/);
+});
+
+test('each connection\'s page connects it, and once it is there shows what it is connected as and disconnects it', async () => {
+  const { handle, post, connectBrand, customer } = setup();
+  await customer.addUser('ada');
+  const page = async (path: string) => (await handle(new Request(`${APP}${path}`, { headers: { cookie: '__Host-cmokit-session=ada-token' } }))).text();
+
+  // The event platform: Connect makes a one-time link to its key page, on the account page's origin.
+  assert.match(await page('/events/connect?b=acme'), /<form method="post" action="\/events\/connect">[\s\S]*Connect Stand-in Events/);
+  const started = await post('/events/connect');
+  assert.equal(started.status, 303);
+  const link = new URL(started.headers.get('location')!);
+  assert.equal(`${link.origin}${link.pathname}`, `${APP}/customers/acme/connect`);
+  assert.equal((await customer.connect(link.searchParams.get('t')!, CALENDAR_KEY)).ok, true);
+  const events = await page('/events/connect?b=acme');
+  assert.match(events, /Connected: Table calendar\./);
+  assert.match(events, /<form method="post" action="\/events\/disconnect">/);
+  assert.equal((await post('/events/disconnect')).headers.get('location'), '/?events=disconnected');
+  assert.deepEqual(await customer.connection('events'), { label: 'Stand-in Events', name: null });
+
+  // Instagram and Meta ads: their page disconnects them once they are there.
+  await connectBrand();
+  const instagram = await page('/instagram/connect?b=acme');
+  assert.match(instagram, /Connected: @acmebrand\./);
+  assert.match(instagram, /action="\/instagram\/disconnect"/);
+  await customer.metaSave('ada', 'su-1', 'system-token', [{ id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active' }]);
+  assert.match(await page('/meta/connect?b=acme'), /Connected: Acme ads\.[\s\S]*action="\/meta\/disconnect"/);
+});
+
+test('account_status links each connection to its page on the account page, for the brand Claude serves', async () => {
+  const { handle, customer } = setup();
+  await customer.addUser('ada');
+  await customer.instagramSave('ada', '999', 'acmebrand', 'token');
+  const answer = await (await handle(new Request('https://mcp.example/customers/acme/mcp', {
+    method: 'POST', headers: { authorization: 'Bearer ada-token', 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'account_status', arguments: {} } }),
+  }))).json() as any;
+  const status = answer.result.structuredContent;
+  assert.equal(status.connections.find((c: any) => c.vendor === 'instagram').page, `${APP}/instagram/connect?b=acme`);
+  assert.equal(status.missing.find((m: any) => m.what === 'event platform').link, `${APP}/events/connect?b=acme`);
+  assert.equal(status.missing.find((m: any) => m.what === 'meta ads').link, `${APP}/meta/connect?b=acme`);
 });
 
 test('without the ads configuration, Meta ads are not offered', async () => {

@@ -1,6 +1,7 @@
 // The setup card (ADR-0019, ADR-0049, ADR-0054): each of the brand's connections, ready or missing,
 // inline in the conversation with no scrolling of its own. A missing one has Connect, which opens its
-// one-time link outside Claude; a ready one has Disconnect, which a second tap confirms.
+// link outside Claude; a ready one has Disconnect, which opens its page on the account page, where the
+// person disconnects it (ADR-0019).
 import { useState } from 'react';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
@@ -13,18 +14,16 @@ export function SetupCard({ status, connect, disconnect }: {
   status: Status | null;
   /** Opens a missing row's link, and answers what to tell the person. */
   connect(row: Row): Promise<Outcome | null>;
-  /** Forgets a ready row's connection on the server, and answers what to tell the person. */
-  disconnect(row: Row): Promise<Outcome>;
+  /** Opens a ready row's page, where it is disconnected, and answers what to tell the person. */
+  disconnect(row: Row): Promise<Outcome | null>;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<string | null>(null);
   const [notice, setNotice] = useState<Outcome | null>(null);
 
   if (status === null) return <Skeleton />;
   const list = rows(status);
   const run = async (row: Row, act: (row: Row) => Promise<Outcome | null>) => {
     setBusy(row.key);
-    setConfirming(null);
     setNotice(await act(row));
     setBusy(null);
   };
@@ -53,16 +52,12 @@ export function SetupCard({ status, connect, disconnect }: {
                 <Button variant="primary" disabled={busy !== null} onClick={() => run(row, connect)}>
                   {busy === row.key ? 'Opening…' : connectLabel(row)}
                 </Button>
-              ) : (
-                <Button variant={confirming === row.key ? 'danger' : 'outline'} disabled={busy !== null}
-                  onClick={() => (confirming === row.key ? run(row, disconnect) : setConfirming(row.key))}>
-                  {busy === row.key ? 'Disconnecting…' : confirming === row.key ? 'Confirm' : 'Disconnect'}
+              ) : row.page ? (
+                <Button variant="outline" disabled={busy !== null} onClick={() => run(row, disconnect)}>
+                  {busy === row.key ? 'Opening…' : 'Disconnect'}
                 </Button>
-              )}
+              ) : null}
             </div>
-            {confirming === row.key && (
-              <p className="m-0 text-xs text-muted">CMOKit forgets this connection and its key. Connecting again takes a new sign-in. Tap Confirm to disconnect.</p>
-            )}
           </li>
         ))}
       </ul>

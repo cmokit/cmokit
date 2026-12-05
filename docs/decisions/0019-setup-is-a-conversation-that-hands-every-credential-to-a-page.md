@@ -54,6 +54,14 @@ straight to CMOKit.
 > vendor, keeps it encrypted in the customer's object (ADR-0030), and tells the conversation only
 > that the connection works, never the credential. The MCP server has no tool that accepts a
 > credential, and its instructions tell the model to stop a person who starts pasting one.
+>
+> Where CMOKit has its account page (ADR-0041), each connection has a page there, which names the
+> brand: `/events/connect`, `/instagram/connect` and `/meta/connect`. A missing connection's link
+> opens its page, whose button starts the vendor's sign-in or makes the one-time link to the key's
+> page. A connection that is there gives its page too, which shows what it is connected as and
+> disconnects it. The conversation and its cards only link to these pages; no tool connects or
+> disconnects anything. Without the account page, the key's page is linked straight from the
+> conversation, and a connection is disconnected nowhere else.
 
 Setup, one connection at a time:
 
@@ -103,7 +111,8 @@ sequenceDiagram
 
 Tests assert that no MCP tool's input schema accepts a credential, that a link is refused after use,
 after expiry and for another person or customer, and that no tool result or log carries a stored
-credential.
+credential. They also assert that `account_status` links each connection to its page on the account
+page, that each page connects and disconnects its connection, and that no MCP tool disconnects one.
 
 ## Pros and Cons of the Options
 

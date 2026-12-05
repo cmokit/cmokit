@@ -1,8 +1,9 @@
 // The setup card's connection to Claude, through the MCP Apps SDK (ADR-0049). The host hands the card
 // account_status's result. Connect asks account_status again for a fresh one-time link, as each works
 // once and expires within minutes, and opens it with the host's open-link, which Claude confirms with
-// the person. When the person comes back to the conversation, the card reads the status again.
-// Disconnect calls the server's card-only tool, which answers the status as it now stands.
+// the person. Disconnect opens the connection's page on the account page the same way, where the person
+// disconnects it (ADR-0019): the card changes nothing itself. When the person comes back to the
+// conversation, the card reads the status again.
 import { type App } from '@modelcontextprotocol/ext-apps';
 import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { StrictMode, useEffect, useRef, useState } from 'react';
@@ -70,17 +71,16 @@ function Root() {
     }
   };
 
-  const disconnect = async (row: Row): Promise<Outcome> => {
-    if (!app || !row.vendor) return { tone: 'error', text: 'The card is not connected to Claude yet. Try again in a moment.' };
-    try {
-      const result = await app.callServerTool({ name: 'connection_disconnect', arguments: { vendor: row.vendor } }) as Result;
-      if (result.isError) return { tone: 'error', text: textOf(result) };
-      const fresh = statusOf(result);
-      if (fresh) setStatus(fresh);
-      return { tone: 'info', text: `Disconnected ${row.label}.` };
-    } catch (failed) {
-      return { tone: 'error', text: `Could not reach CMOKit: ${(failed as Error).message}` };
+  const disconnect = async (row: Row): Promise<Outcome | null> => {
+    if (!app) return { tone: 'error', text: 'The card is not connected to Claude yet. Try again in a moment.' };
+    if (!row.page) return { tone: 'info', text: `Ask Claude where to disconnect ${row.label}.` };
+    opened.current = true;
+    const { isError } = await app.openLink({ url: row.page }).catch(() => ({ isError: true }));
+    if (isError) {
+      opened.current = false;
+      return { tone: 'error', text: `Claude did not open the link. Ask Claude for ${row.label}'s page instead.` };
     }
+    return null;
   };
 
   return <SetupCard status={status} connect={connect} disconnect={disconnect} />;
