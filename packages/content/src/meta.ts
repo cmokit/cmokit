@@ -9,16 +9,37 @@ export const GRAPH_VERSION = 'v27.0';
 const LOGIN = 'https://www.facebook.com/dialog/oauth';
 const GRAPH = `https://graph.facebook.com/${GRAPH_VERSION}`;
 
-/** A refusal by Meta, with what it said and its error code. */
+/** A refusal by Meta, with what it said, its error code and subcode, and the trace Meta's support asks for. */
 export class MetaError extends Error {
   override name = 'MetaError';
   /** Meta's error code, where it gave one. */
   readonly code?: number;
-  constructor(message: string, code?: number) {
+  /** Meta's error subcode, which says which case of the code it is. */
+  readonly subcode?: number;
+  /** Meta's trace ID for the request, which its support and developer tools look up. */
+  readonly trace?: string;
+  constructor(message: string, code?: number, more: { subcode?: number; trace?: string } = {}) {
     super(message);
     if (code !== undefined) this.code = code;
+    if (more.subcode !== undefined) this.subcode = more.subcode;
+    if (more.trace !== undefined) this.trace = more.trace;
+  }
+
+  /** Meta's code, subcode and trace in a line, such as "code 10, subcode 2207050, trace Abc"; empty when it gave none. */
+  get detail(): string {
+    return [
+      this.code !== undefined && `code ${this.code}`,
+      this.subcode !== undefined && `subcode ${this.subcode}`,
+      this.trace && `trace ${this.trace}`,
+    ].filter(Boolean).join(', ');
   }
 }
+
+/** A MetaError from the error in a Graph answer, with the message given. */
+const refused = (message: string, error: Record<string, any>) => new MetaError(message, typeof error.code === 'number' ? error.code : undefined, {
+  ...(typeof error.error_subcode === 'number' ? { subcode: error.error_subcode } : {}),
+  ...(typeof error.fbtrace_id === 'string' ? { trace: error.fbtrace_id } : {}),
+});
 
 /** The Meta app every connection logs in through. */
 export interface MetaAppOptions {
@@ -40,7 +61,7 @@ export function metaGraph(options: MetaAppOptions) {
     const response = await get(url.toString());
     const body = await response.json().catch(() => ({})) as Record<string, any>;
     if (!response.ok || body.error) {
-      throw new MetaError(String(body.error?.message ?? `Meta answered ${response.status}`), typeof body.error?.code === 'number' ? body.error.code : undefined);
+      throw refused(String(body.error?.message ?? `Meta answered ${response.status}`), body.error ?? {});
     }
     return body;
   };
@@ -54,7 +75,7 @@ export function metaGraph(options: MetaAppOptions) {
       const error = answer.error ?? {};
       // Meta's error_user_msg says what to change, where it gives one.
       const message = String(error.error_user_msg ?? error.message ?? `Meta answered ${response.status}`);
-      throw new MetaError(message, typeof error.code === 'number' ? error.code : undefined);
+      throw refused(message, error);
     }
     return answer;
   };
