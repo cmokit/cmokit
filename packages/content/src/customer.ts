@@ -2471,7 +2471,7 @@ function iso(at: number): string {
 /** Minor units to the currency's main unit, by the number of decimals the currency has. */
 /** A Meta refusal, as the person's to hear. */
 function meta(error: unknown): never {
-  if (error instanceof MetaError) throw new Refusal(`Meta refused: ${error.message}`);
+  if (error instanceof MetaError) throw new Refusal(`Meta refused: ${error.message}${error.detail ? ` (${error.detail})` : ''}`);
   throw error;
 }
 

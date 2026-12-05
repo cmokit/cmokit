@@ -16,7 +16,7 @@ function setup(refuse = false) {
     loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '' }), reelComments: async () => ({ reels: 0, comments: [] }), post: async () => null,
     async audio(token, account, search) {
       asked.push(`${token} ${account} ${search.type} ${search.query ?? ''}`);
-      if (refuse) throw new MetaError('(#10) Application does not have permission for this action', 10);
+      if (refuse) throw new MetaError('(#10) Application does not have permission for this action', 10, { subcode: 2207050, trace: 'AbcTrace' });
       return TRACKS;
     },
   };
@@ -37,7 +37,20 @@ test('music is searched through the brand\'s Instagram connection, and only trac
 test('a refusal from Meta, such as a missing permission, is the person\'s to hear', async () => {
   const { customer } = setup(true);
   await customer.instagramSave('ada', 'ig-1', 'acmebrand', 'portfolio-token');
-  await assert.rejects(customer.audioSearch({ type: 'original_sound' }), (error: unknown) => error instanceof Refusal && /Meta refused: \(#10\)/.test(error.message));
+  await assert.rejects(customer.audioSearch({ type: 'original_sound' }), (error: unknown) => error instanceof Refusal
+    && error.message === 'Meta refused: (#10) Application does not have permission for this action (code 10, subcode 2207050, trace AbcTrace)');
+});
+
+test('Meta\'s code, subcode and trace come with its refusal, so the cause is known from the first try', async () => {
+  const app = instagramApp({
+    appId: 'app', appSecret: 'secret', configId: 'cfg', redirectUri: 'https://app.example/instagram/callback',
+    fetch: (async () => Response.json({ error: { message: 'Authorization Error', type: 'OAuthException', code: 10, error_subcode: 2207050, fbtrace_id: 'AbcTrace' } }, { status: 403 })) as typeof fetch,
+  });
+  const refused = await app.audio('portfolio', '17841', { type: 'music' }).catch((error: unknown) => error as MetaError);
+  assert.ok(refused instanceof MetaError);
+  assert.deepEqual([refused.message, refused.code, refused.subcode, refused.trace], ['Authorization Error', 10, 2207050, 'AbcTrace']);
+  assert.equal(refused.detail, 'code 10, subcode 2207050, trace AbcTrace');
+  assert.equal(new MetaError('No token').detail, '', 'nothing to add when Meta gave none');
 });
 
 test('the audio_search tool is read-only and passes the search on', async () => {
