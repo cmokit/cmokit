@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { about, approvable, approval, beatHeading, beatMedia, briefOf, changeMessage, facts, makeMessage, state, values } from '../apps/brief/view.ts';
+import { readyCustomer } from './fixtures.ts';
+
+async function drafted() {
+  const { customer } = await readyCustomer();
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://table.example/' });
+  await customer.pieceSave('ada', { id: 'p1', signal: 'media', beats: [{ beat: 1, options: [
+    { media: 'IMG_1.mov', source: 'own', state: 'dropped', why: 'Blurry' }, { media: 'IMG_2.mov', source: 'own', state: 'picked', why: 'Sharp' },
+  ] }] });
+  await customer.pieceSave('ada', {
+    id: 'p1', signal: 'drafted',
+    brief: {
+      title: 'The quiet table', emotion: 'calm', seconds: 12, promote: false, ai: { level: 'L1', check: 'Captions only' },
+      beats: [{ beat: 1, from: 0, to: 2, text: 'Founders, breathe', need: 'Close on coffee' }, { beat: 2, text: 'Sit with us' }],
+    },
+    handoff: { hooks: [{ text: 'Founders, breathe', frame: 'Steam off a cup' }], caption: 'Join us Thursday.', alt_text: ['A table'], music: { search: 'calm piano' } },
+  });
+  return customer;
+}
+
+test('the brief card shows the brief as fields, and waits for Approve until it is approved', async () => {
+  const customer = await drafted();
+  const shown = briefOf(await customer.pieceShow('p1'))!;
+  assert.ok(shown);
+  assert.equal(briefOf({ piece: { id: 'p1' } }), undefined, 'anything without a brief is not shown');
+  assert.equal(about(shown), 'Reel for Table');
+  assert.deepEqual(state(shown), { text: 'To approve', variant: 'quiet' });
+  assert.equal(approvable(shown), true);
+  assert.equal(approval(shown), null);
+  assert.deepEqual(facts(shown), [
+    { label: 'Emotion', value: 'calm' },
+    { label: 'Length', value: '12 seconds' },
+    { label: 'Promote', value: 'No' },
+    { label: 'AI', value: 'L1: Captions only' },
+  ]);
+  assert.deepEqual(shown.beats.map(beatHeading), ['Beat 1 · 0 to 2 s', 'Beat 2']);
+  assert.deepEqual(shown.beats.map(beatMedia), ['IMG_2.mov', null], 'the pick, not the drop');
+  assert.deepEqual(values(shown), [
+    { label: 'Caption', value: 'Join us Thursday.' },
+    { label: 'Alt text, 1', value: 'A table' },
+    { label: 'Music', value: 'Search for calm piano' },
+  ]);
+  assert.equal(changeMessage(shown, ' slower start '), 'Change the brief for The quiet table (piece p1): slower start');
+
+  const approved = briefOf(await customer.pieceApprove('ada', 'p1', shown.piece.updated_at))!;
+  assert.deepEqual(state(approved), { text: 'Approved', variant: 'accent' });
+  assert.equal(approvable(approved), false);
+  assert.equal(approval(approved), 'Approved by ada on Nov 9, 2026.');
+  assert.equal(makeMessage(approved), 'Open the make card for The quiet table (piece p1).');
+});

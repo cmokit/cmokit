@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { about, firstShown, makingOf, progress } from '../apps/make/view.ts';
-import { readyCustomer } from './fixtures.ts';
+import { approvePiece, readyCustomer } from './fixtures.ts';
 
 const option = (media: string, extra: Record<string, unknown> = {}) => ({ media, source: 'own', state: 'option', ...extra });
 
 const HANDOFF = {
   hooks: [{ text: 'Your notes are a mess', line: 'Your notes are a mess.' }, { text: 'Stop losing ideas' }],
-  screens: [{ beat: 1, text: 'Your notes are a mess' }, { beat: 2, text: 'One place for all of it' }],
   script: 'Your notes are a mess. Here is one place for all of it.',
   cover: 'Show the mess',
   caption: 'One place for every idea. Join the waitlist: link in bio.',
@@ -15,6 +14,9 @@ const HANDOFF = {
   comment_word: 'MESS',
   music: { search: 'calm minimal electronic' },
 };
+
+/** The brief's beat sheet: each beat's on-screen text. */
+const SHEET = [{ beat: 1, text: 'Your notes are a mess' }, { beat: 2, text: 'One place for all of it' }];
 
 async function approvedReel(handoff: Record<string, unknown> = HANDOFF) {
   const made = await readyCustomer();
@@ -26,8 +28,8 @@ async function approvedReel(handoff: Record<string, unknown> = HANDOFF) {
       { beat: 2, need: 'the brand page', options: [option('https://cmokit.example/', { state: 'picked', why: 'The real page' })] },
     ],
   });
-  await customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: '# Show the mess', handoff: handoff as never });
-  await customer.pieceSave('ada', { id: 'p1', signal: 'approved' });
+  await customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: { title: 'Show the mess', beats: SHEET }, handoff: handoff as never });
+  await approvePiece(customer, 'ada', 'p1');
   return made;
 }
 
@@ -75,8 +77,8 @@ test('before anything is picked, a beat\'s planned recording is still a step to 
       { beat: 3, need: 'the waitlist page', options: [option('screen recording of the waitlist page', { source: 'film' }), option('a still', { source: 'own' })] },
     ],
   });
-  await customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: '# Show the mess', handoff: { hooks: [{ text: 'One hook' }], caption: 'A caption' } as never });
-  await customer.pieceSave('ada', { id: 'p1', signal: 'approved' });
+  await customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: { title: 'Show the mess' }, handoff: { hooks: [{ text: 'One hook' }], caption: 'A caption' } as never });
+  await approvePiece(customer, 'ada', 'p1');
   const making = await customer.pieceMake('p1');
   const step = (id: string) => making.steps.find((s) => s.step === id)!;
   assert.deepEqual(step('film').items, [
@@ -91,16 +93,17 @@ test('before anything is picked, a beat\'s planned recording is still a step to 
 test('a carousel posts with its alt text, and its hand-off values are checked', async () => {
   const { customer } = await readyCustomer();
   await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'carousel', destination: 'https://table.example/' });
-  const draft = (handoff: unknown) => customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: '# Slides', handoff: handoff as never });
+  const draft = (handoff: unknown, beats: { beat: number; text: string }[] = []) =>
+    customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: { title: 'Slides', beats }, handoff: handoff as never });
   await assert.rejects(draft({ alt_text: ['x'.repeat(101)] }), /keep each under 100/);
   await assert.rejects(draft({ hooks: [{ line: 'no text' }] }), /hook 1's on-screen text/);
   await assert.rejects(draft({ music: { title: 'No words' } }), /search words/);
-  await assert.rejects(draft({ screens: [{ beat: 1, text: 'a' }, { beat: 1, text: 'b' }] }), /given twice/);
+  await assert.rejects(draft({}, [{ beat: 1, text: 'a' }, { beat: 1, text: 'b' }]), /in the brief twice/);
   await assert.rejects(customer.pieceSave('ada', { id: 'p1', signal: 'shown', handoff: {} }), /with the brief/);
-  const saved = await draft({ screens: [{ beat: 1, text: 'First slide' }], caption: 'Swipe', alt_text: ['A desk', 'A plan'] });
-  assert.deepEqual(saved.beats, [{ beat: 1, need: null, text: 'First slide', options: [] }], 'a screen for a beat not saved yet adds the beat');
+  const saved = await draft({ caption: 'Swipe', alt_text: ['A desk', 'A plan'] }, [{ beat: 1, text: 'First slide' }]);
+  assert.deepEqual(saved.beats, [{ beat: 1, need: null, text: 'First slide', line: null, seconds: null, options: [] }], 'a line of the sheet for a beat not saved yet adds the beat');
   await assert.rejects(customer.pieceMake('p1'), /only an approved piece/);
-  await customer.pieceSave('ada', { id: 'p1', signal: 'approved' });
+  await approvePiece(customer, 'ada', 'p1');
   const making = await customer.pieceMake('p1');
   assert.deepEqual(making.steps.map((s) => s.step), ['build', 'post']);
   assert.equal(making.steps[0]!.title, 'Make the slides');
@@ -111,8 +114,8 @@ test('a media save keeps each beat\'s on-screen text, and the next draft replace
   const { customer } = await approvedReel();
   const media = await customer.pieceSave('ada', { id: 'p1', signal: 'media', beats: [{ beat: 1, need: 'the notes app', options: [] }] });
   assert.equal(media.beats[0]!.text, 'Your notes are a mess');
-  const edited = await customer.pieceSave('ada', { id: 'p1', signal: 'edited', brief: '# Show the mess, again', handoff: { caption: 'New caption' } });
-  assert.deepEqual(edited.beats.map((b) => b.text), [null, null], 'screens left out are cleared');
+  const edited = await customer.pieceSave('ada', { id: 'p1', signal: 'edited', brief: { title: 'Show the mess, again' }, handoff: { caption: 'New caption' } });
+  assert.deepEqual(edited.beats.map((b) => b.text), [null, null], 'a sheet left out clears the on-screen text');
   assert.equal(edited.handoff!.caption, 'New caption');
   assert.equal(edited.handoff!.script, null);
 });

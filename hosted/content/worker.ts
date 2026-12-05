@@ -10,10 +10,12 @@ import setup from '@cmokit/content/apps/setup.html';
 import boost from '@cmokit/content/apps/boost.html';
 import make from '@cmokit/content/apps/make.html';
 import status from '@cmokit/content/apps/status.html';
+import brief from '@cmokit/content/apps/brief.html';
+import brand from '@cmokit/content/apps/brand.html';
 import { portal } from '@cmokit/content/apps/portal.js';
 import { fonts } from '../fonts/fonts.ts';
 
-const { worker, Customer, Access } = createContentWorker({ tokens: issuerTokens, fonts, apps: { waitlist, setup, boost, make, status }, portal });
+const { worker, Customer, Access } = createContentWorker({ tokens: issuerTokens, fonts, apps: { waitlist, setup, boost, make, status, brief, brand }, portal });
 
 export { Customer, Access };
 export default worker;

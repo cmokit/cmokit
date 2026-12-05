@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Refusal, instagramApp, type InstagramApp, type InstagramMedia } from '../src/index.ts';
 import { TOOLS } from '../src/tools.ts';
-import { readyCustomer } from './fixtures.ts';
+import { approvePiece, readyCustomer } from './fixtures.ts';
 
 const CAPTION = 'One place for every idea.\nJoin the waitlist: link in bio.';
 const REEL = 'https://www.instagram.com/reel/ABC123/';
@@ -21,8 +21,8 @@ async function brand(posts: InstagramMedia[] = [], connected = true) {
   const { customer } = made;
   if (connected) await customer.instagramSave('ada', 'ig-1', 'acmebrand', 'portfolio-token');
   await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://table.example/' });
-  await customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: '# Show the mess', handoff: { hooks: [{ text: 'One hook' }], caption: CAPTION } as never });
-  await customer.pieceSave('ada', { id: 'p1', signal: 'approved' });
+  await customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: { title: 'Show the mess' }, handoff: { hooks: [{ text: 'One hook' }], caption: CAPTION } as never });
+  await approvePiece(customer, 'ada', 'p1');
   return { ...made, posts };
 }
 
@@ -90,8 +90,8 @@ test('a piece not on the account yet is waiting, and a post two pieces could be 
   assert.deepEqual(await customer.postsFind('ada'), { account: 'acmebrand', found: [], waiting: [{ piece: 'p1', caption: CAPTION }], unclear: [] });
 
   await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://table.example/' });
-  await customer.pieceSave('ada', { id: 'p2', signal: 'drafted', brief: '# Another', handoff: { hooks: [{ text: 'Two' }], caption: CAPTION } as never });
-  await customer.pieceSave('ada', { id: 'p2', signal: 'approved' });
+  await customer.pieceSave('ada', { id: 'p2', signal: 'drafted', brief: { title: 'Another' }, handoff: { hooks: [{ text: 'Two' }], caption: CAPTION } as never });
+  await approvePiece(customer, 'ada', 'p2');
   posts.push(media('ABC123', CAPTION));
   const found = await customer.postsFind('ada');
   assert.deepEqual(found.unclear, [{ link: 'https://www.instagram.com/reel/ABC123/', pieces: ['p1', 'p2'] }]);
@@ -105,8 +105,8 @@ test('finding posts needs the brand\'s Instagram connected, and a Story is never
 
   const story = await brand([media('ABC123', 'Join the waitlist')]);
   await story.customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'story', destination: 'https://table.example/' });
-  await story.customer.pieceSave('ada', { id: 'p2', signal: 'drafted', brief: '# Story', handoff: { caption: 'Join the waitlist' } as never });
-  await story.customer.pieceSave('ada', { id: 'p2', signal: 'approved' });
+  await story.customer.pieceSave('ada', { id: 'p2', signal: 'drafted', brief: { title: 'Story' }, handoff: { caption: 'Join the waitlist' } as never });
+  await approvePiece(story.customer, 'ada', 'p2');
   const found = await story.customer.postsFind('ada');
   assert.deepEqual([found.found, found.waiting.map((w) => w.piece)], [[], ['p1']]);
 });

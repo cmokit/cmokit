@@ -7,7 +7,7 @@ decision-makers: [Geoff]
 
 # ADR-0023: The brand context is kept by CMOKit's server, versioned, and read through its connector before every draft
 
-**Requirements served:** `CNT-01`, `CNT-05`, `CNT-06`, `CNT-08`, `CNT-09`, `CNT-22`, `CNT-27`, `HST-13`.
+**Requirements served:** `CNT-01`, `CNT-05`, `CNT-06`, `CNT-08`, `CNT-09`, `CNT-22`, `CNT-27`, `CNT-34`, `HST-13`.
 
 ## Context and Problem Statement
 
@@ -61,9 +61,14 @@ whose every change is a version with its reason.
 > through the connector at the start of every task. The brand context is the customer's, not the
 > content skill's: the coding-agent skill reads the same version for the variant pages it writes
 > (`CNT-27`). A change, proposed by the skill from signals
-> (ADR-0025) or asked for by the person, is shown to the person as a difference, and saved as a new
-> version only after they approve it, with its reason and the signals behind it. Any earlier version
-> can be restored, which is itself a new version. The person sees the brand context by asking for it
+> (ADR-0025) or asked for by the person, is proposed with `brand_change`, which saves nothing: the
+> brand card (ADR-0049) shows the person the context before and after, section by section, and only
+> their tap on Approve there saves it as a new version, through `brand_approve`, a tool only the card
+> calls (`CNT-34`). The version records who tapped, the reason and the signals behind it. Change on the
+> card sends Claude the person's words, and Claude proposes again; a newer proposal replaces one still
+> waiting, and a proposal made from a version that is no longer current is refused at the tap. Claude
+> drafts; it never approves. Any earlier version can be restored, which is itself a new version, and
+> approved on the card the same way. The person sees the brand context by asking for it
 > in any conversation, where the skill shows it in full or as a Claude Doc, and edits it by saying what
 > to change. A Claude Doc made from it is a copy, labeled as one. The brand context is exported as
 > Markdown with its history.
@@ -79,9 +84,10 @@ sequenceDiagram
 
   C->>U: onboarding, on the path that fits what the brand has (ADR-0024)
   Note over C,U: gather, what and why, positioning, audiences,<br/>values and lines, voice, examples and tells
-  U-->>C: confirms
-  C->>S: brand_change, first version
-  Note over S: every later change is a new version,<br/>with its reason, after the person approves a diff
+  C->>S: brand_change, the first version proposed
+  S-->>U: the brand card, before and after
+  U->>S: taps Approve, brand_approve saves version 1
+  Note over S: every later change is proposed the same way<br/>and saved only by the person's tap
   C->>S: brand_read, at the start of every task
   C->>S: brand_history
 ```
@@ -94,13 +100,18 @@ sequenceDiagram
 * Bad, because the person cannot edit the brand context directly in a document; a Doc they edit by
   hand changes nothing until they ask Claude to make the change.
 * Bad, because without CMOKit's connector, the skill has no brand context to read (ADR-0034).
+* Bad, because a host that shows no cards cannot save a change: the approval is a tap on the card.
 * Neutral, because the brand context is the customer's data on CMOKit's server, exported on request
   and deleted with the account.
 
 ### Confirmation
 
-Tests of the server assert that a change is saved only through the tool that records an approval,
-that every save is a new version with a reason, and that restoring a version restores it exactly.
+Tests of the server assert that `brand_change` saves nothing, that a change is saved only through
+`brand_approve`, which only the brand card can call, that a newer proposal replaces one still waiting
+and a stale one is refused, that every save is a new version with a reason and the person who tapped,
+and that restoring a version restores it exactly (`packages/content/test/customer.test.ts`,
+`packages/content/test/server.test.ts`). `packages/content/test/brand-card.test.ts` asserts the card
+shows what each section takes out and puts in, and the offers and targeting that change.
 Evals assert the skill reads the brand context before its first draft in a conversation.
 
 ## Pros and Cons of the Options

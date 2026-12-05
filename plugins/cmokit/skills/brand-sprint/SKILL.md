@@ -85,8 +85,8 @@ rather than smoothing it over, and never keep anything the transcript did not sa
   adjectives or personality types. A menu supplies the words, and no evidence shows that picking an
   archetype helps a brand. If the founder names an archetype or a framework themselves, keep it as
   their word and ask what it means to them.
-* This may take two sittings. If they stop, offer to save the sections confirmed so far (as
-  below); the rest stays empty, and next time you continue from `brand_read`.
+* This may take two sittings. If they stop, offer to propose the sections confirmed so far for
+  their Approve (as below); the rest stays empty, and next time you continue from `brand_read`.
 
 ## A facilitated session
 
@@ -194,10 +194,13 @@ is your paraphrase: once they confirm it, it is saved as the result, never in qu
 **In their words**. A quote the transcript does not hold is never saved.
 
 Leave `examples` and `ai_tells` alone, and every other section you did not work on. Colours and fonts
-go nowhere; they are the design system's. Show each section in full, beside what it replaces on a
-rebrand, and save with `brand_change` (`approved: true`, the version you read as `base_version`, a
-one-line `reason` naming the sprint) only once the founder confirms. Send only the sections that
-changed.
+go nowhere; they are the design system's. Once the founder has confirmed each section, propose them
+with `brand_change` (the version you read as `base_version`, a one-line `reason` naming the sprint),
+sending only the sections that changed. The brand card shows each section in full, beside what it
+replaces on a rebrand, and only the founder's tap on Approve there saves it: you cannot save it, so
+never ask "save it?" in words, and never say it is saved until the card shows it. If they tap Change,
+their request comes back as a message: revise and propose again. Where Claude shows no cards, say
+that the context can be saved only where the cards show.
 
 ## After
 

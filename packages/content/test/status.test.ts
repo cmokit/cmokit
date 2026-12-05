@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { counts, next, statusOf } from '../apps/status/view.ts';
 import type { Boost, Experiment, Piece } from '../src/customer.ts';
 import { experimentSection, pieceLines, pieceTitle, setupSection, workStatus } from '../src/status.ts';
-import { readyCustomer } from './fixtures.ts';
+import { approvePiece, readyCustomer } from './fixtures.ts';
 
 const HANDOFF = { hooks: [{ text: 'Your notes are a mess' }], caption: 'One place for every idea.', story: 'Join the waitlist', music: { search: 'calm' } };
 const plan = { signal: 'planned' as const, week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://table.example/' };
@@ -14,13 +14,13 @@ async function piecesAtEachStage() {
   const { customer } = made;
   const planned = await customer.pieceSave('ada', plan);
   const drafted = await customer.pieceSave('ada', plan);
-  await customer.pieceSave('ada', { id: drafted.id, signal: 'drafted', brief: '# Drafted one' });
+  await customer.pieceSave('ada', { id: drafted.id, signal: 'drafted', brief: { title: 'Drafted one' } });
   const bare = await customer.pieceSave('ada', plan);
-  await customer.pieceSave('ada', { id: bare.id, signal: 'drafted', brief: '# No values' });
-  await customer.pieceSave('ada', { id: bare.id, signal: 'approved' });
+  await customer.pieceSave('ada', { id: bare.id, signal: 'drafted', brief: { title: 'No values' } });
+  await approvePiece(customer, 'ada', bare.id);
   const ready = await customer.pieceSave('ada', plan);
-  await customer.pieceSave('ada', { id: ready.id, signal: 'drafted', brief: '# Show the mess', handoff: HANDOFF as never });
-  await customer.pieceSave('ada', { id: ready.id, signal: 'approved' });
+  await customer.pieceSave('ada', { id: ready.id, signal: 'drafted', brief: { title: 'Show the mess' }, handoff: HANDOFF as never });
+  await approvePiece(customer, 'ada', ready.id);
   const ids = { planned: planned.id, drafted: drafted.id, bare: bare.id, ready: ready.id };
   return { ...made, ids };
 }

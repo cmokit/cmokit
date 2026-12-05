@@ -62,8 +62,9 @@ the person's Claude that steers the next plan and proposes brand context changes
 of evidence", because results then change both what is made and how it is written, and the same small
 rule keeps either from chasing one piece.
 
-> **Signals.** When a piece's draft is shown, approved, rejected, edited or posted, the skill records
-> it on the piece (ADR-0029): the draft, the words the person approved, the rejection's reason (one of
+> **Signals.** When a piece's draft is shown, rejected, edited or posted, the skill records it on the
+> piece (ADR-0029), and the person's tap on Approve on the brief card records its approval (`CNT-34`):
+> the draft, the brief the person approved, the rejection's reason (one of
 > a short list, and free text), the brand context version it was written from, and later its
 > results.
 >
@@ -87,8 +88,8 @@ rule keeps either from chasing one piece.
 > **The brand context.** The review also reads the week's signals with the current brand context and
 > proposes at most three changes, each a difference to the context with the signals and results that
 > support it (from results, only a finding), such as five edits that each shortened a hook, or an audience whose pieces converted at
-> twice the other's. The person approves, changes or declines each; an approved change is saved as a
-> new version with its reason and its evidence (ADR-0023). A change that results later contradict is
+> twice the other's. The person approves, changes or declines each, approving only by a tap on the
+> brand card (ADR-0023); an approved change is saved as a new version with its reason and its evidence (ADR-0023). A change that results later contradict is
 > proposed for undoing in a later review, and the person can restore any earlier version at any time.
 
 A weekly review:
@@ -111,8 +112,10 @@ sequenceDiagram
   Note over C: finding, lean or too early,<br/>then refine, adopt or a new hypothesis
   C-->>W: next plan, about 1 piece in 5 exploring
   C-->>W: up to 3 brand context changes, each with evidence
-  W->>C: approve a change
-  C->>S: brand_change
+  W->>C: wants a change
+  C->>S: brand_change, proposed
+  S-->>W: brand card, before and after
+  W->>S: Approve on the card (brand_approve)
 ```
 
 ### Consequences

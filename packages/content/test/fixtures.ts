@@ -77,13 +77,31 @@ export async function readyCustomer(guests: Record<string, GuestFacts[]> = {}, m
   const { missing } = await customer.status('ada', 'https://content.example/customers/acme');
   const token = new URL(missing[0].link).searchParams.get('t')!;
   await customer.connect(token, CALENDAR_KEY);
-  await customer.brandChange('ada', {
-    approved: true, base_version: 0, reason: 'First version, from the brand sprint',
+  await brandSave(customer, 'ada', {
+    base_version: 0, reason: 'First version, from the brand sprint',
     sections: { positioning: 'A breakfast for founders.', voice: 'Warm, plain, short.\n\n- **No** hype' },
     offers: [{ id: 'table', name: 'Table', pattern: 'series', aliases: ['Table (formerly Startup Lean Coffee)'] }],
   });
   return made;
 }
+
+type BrandChange = Parameters<Customer['brandChange']>[1];
+
+/** Proposes a brand context change and approves it, as the person's tap on the brand card does. */
+export async function brandSave(customer: Customer, person: string, change: BrandChange) {
+  const { proposal } = await customer.brandChange(person, change);
+  const saved = await customer.brandApprove(person, proposal.id);
+  return { version: saved.proposal.saved! };
+}
+
+/** Approves a piece's brief as shown, as the person's tap on the brief card does. */
+export async function approvePiece(customer: Customer, person: string, id: string) {
+  const shown = await customer.pieceShow(id);
+  return customer.pieceApprove(person, id, shown.piece.updated_at);
+}
+
+/** A brief with only a title, for tests that don't care about its fields. */
+export const brief = (title: string) => ({ title });
 
 export const guest = (content: string | null, revenue = 0, checkedIn = false): GuestFacts =>
   ({ registered: true, checkedIn, content, revenue, currency: revenue ? 'usd' : null });

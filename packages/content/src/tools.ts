@@ -4,15 +4,15 @@
 // passes through the conversation. No tool's input takes a credential.
 
 import {
-  AUDIENCES, CERTAINTIES, DECISIONS, EXPERIMENT_STEPS, FORMATS, GOAL_RESULTS, KINDS, NUMBERS, RESULT_LABELS, PATTERNS, REJECTIONS, Refusal, SECTIONS,
-  BOOST_GOALS, MEDIA_SOURCES, MEDIA_STATES, PAID_PLATFORMS, SIGNALS, SPECIAL_AD_CATEGORIES, VEHICLES, type BoostChangeInput, type BoostInput, type Customer, type ExperimentInput,
+  AI_LEVELS, AUDIENCES, CERTAINTIES, DECISIONS, EXPERIMENT_STEPS, FORMATS, GOAL_RESULTS, KINDS, NUMBERS, RESULT_LABELS, PATTERNS, REJECTIONS, Refusal, SECTIONS,
+  BOOST_GOALS, MEDIA_SOURCES, MEDIA_STATES, PAID_PLATFORMS, SAVES, SPECIAL_AD_CATEGORIES, VEHICLES, type BoostChangeInput, type BoostInput, type Customer, type ExperimentInput,
 } from './customer.ts';
 import { PLATFORMS } from './links.ts';
 import { MAKE_STEPS } from './make.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
-  [K in 'status' | 'disconnect' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'offersList' | 'pieceSave' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
+  [K in 'status' | 'disconnect' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
 export interface Context {
@@ -38,7 +38,7 @@ export interface Tool {
   inputSchema: Record<string, unknown>;
   annotations: { title: string; readOnlyHint: boolean; destructiveHint: boolean; idempotentHint?: boolean; openWorldHint: boolean };
   /** The card Claude shows with the tool's result, when the server has it built (ADR-0049). */
-  card?: 'waitlist' | 'setup' | 'boost' | 'make' | 'status';
+  card?: 'waitlist' | 'setup' | 'boost' | 'make' | 'status' | 'brief' | 'brand';
   /** Called only by its card, never by the model, so listed only where cards are (ADR-0049). */
   cardOnly?: true;
   call(args: Record<string, any>, context: Context): Promise<unknown>;
@@ -216,13 +216,15 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'brand_change',
-    title: 'Save a brand context change',
-    description: 'Saves a change to the brand context as a new version, with its reason and the signals behind it. '
-      + 'Call it only after showing the person the difference and their approving it. A section given as an '
+    title: 'Propose a brand context change',
+    description: 'Proposes a change to the brand context, with its reason and the signals behind it, and saves nothing. '
+      + 'Where Claude shows cards, the person sees the context before and after on the brand card, and only their tap on '
+      + 'Approve there saves it as a new version; otherwise it cannot be saved. Propose it once the person has seen what you '
+      + 'drafted and asked for nothing more; when they ask for a change on the card, propose again. A new proposal replaces '
+      + 'any still waiting. A section given as an '
       + 'empty string is cleared; offers, when given, replace the whole list; an audience\'s targeting, when given, replaces its own. Or restore an earlier version, '
-      + 'which saves it again as a new one.',
+      + 'which saves it again as a new one once approved.',
     inputSchema: object({
-      approved: { type: 'boolean', description: 'True only once the person has approved this change.' },
       base_version: { type: 'integer', minimum: 0, description: 'The version the change was made from, as brand_read gave it; 0 for the first.' },
       reason: string('Why, in a sentence the person would recognise.'),
       signals: { type: 'array', items: { type: 'string' }, description: 'Ids of the pieces, and short notes of the edits or results, that support the change.' },
@@ -245,9 +247,24 @@ export const TOOLS: Tool[] = [
         additionalProperties: false,
       }]))),
       restore: { type: 'integer', minimum: 1, description: 'An earlier version to restore, with no other change.' },
-    }, ['approved', 'base_version', 'reason']),
-    annotations: { title: 'Save a brand context change', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    }, ['base_version', 'reason']),
+    annotations: { title: 'Propose a brand context change', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    card: 'brand',
     call: (args, { customer, person }) => customer.brandChange(person, args as Parameters<Customer['brandChange']>[1]),
+  },
+  {
+    name: 'brand_approve',
+    title: 'Approve a brand context change',
+    description: 'Saves a proposed brand context change as a new version, approved by the person, by its id. Only the brand '
+      + 'card calls it, when the person taps Approve there.',
+    inputSchema: object({ id: string('The change, as brand_change gave it.') }, ['id']),
+    annotations: { title: 'Approve a brand context change', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    card: 'brand',
+    cardOnly: true,
+    call: (args, { customer, person }) => {
+      if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the change\'s id, as brand_change gave it.');
+      return customer.brandApprove(person, args.id);
+    },
   },
   {
     name: 'brand_history',
@@ -272,18 +289,20 @@ export const TOOLS: Tool[] = [
   {
     name: 'piece_save',
     title: 'Save a piece',
-    description: 'Records a piece as it is planned, drafted, shown, edited, approved, rejected or posted, or the '
+    description: 'Records a piece as it is planned, drafted, shown, edited, rejected or posted, or the '
       + 'numbers the person reports for it, and returns it with its tracked link for each platform. Plan it '
       + 'first (signal planned, no id) with its week, offer, format, kind, audience and destination; every '
-      + 'later signal names its id. Save the whole brief on drafted, edited and approved, so every edit is kept. '
+      + 'later signal names its id. Save the whole brief as its fields on drafted and edited, so every edit is kept, then show it '
+      + 'with piece_show: only the person approves a piece, by tapping Approve on the brief card, and a save after that needs '
+      + 'their Approve again. '
       + 'Save the media considered for each beat, slide, frame or image with signal media as it comes up: '
       + 'what the person has seen, the one picked and those dropped, each with why. This is the only place '
       + 'media options and picks are kept; never keep them in a file. Link a piece planned before its '
-      + 'experiment existed with signal linked. Save the hand-off values with the brief on drafted, edited and approved: '
+      + 'experiment existed with signal linked. Save the hand-off values with the brief on drafted and edited: '
       + 'every value the person pastes while making and posting it, which the make card shows them step by step.',
     inputSchema: object({
       id: string('The piece, for every signal but planned.'),
-      signal: choice(SIGNALS, 'What happened.'),
+      signal: choice(SAVES, 'What happened.'),
       week: string('planned: the ISO week it is for, such as 2026-W46.'),
       offer: string('planned: the id of the offer it promotes.'),
       format: choice(FORMATS, 'planned.'),
@@ -292,14 +311,31 @@ export const TOOLS: Tool[] = [
       destination: string('planned: the event page or other page it sends people to; the offer\'s destination when absent.'),
       platforms: { type: 'array', items: { type: 'string', enum: [...PLATFORMS] }, description: 'planned: where it will be posted; instagram when absent.' },
       experiment: string('planned or linked: the experiment it is for, such as EXP-001. linked works until the experiment is analyzed.'),
-      brief: string('drafted, edited or approved: the whole brief, in Markdown.'),
+      brief: object({
+        title: string('Its working name, such as "Show the mess, hook H1".'),
+        emotion: string('The emotion it aims at.'),
+        structure: string('Its story structure, with its one person, tension and turning moment.'),
+        seconds: { type: 'number', exclusiveMinimum: 0, description: 'How long it runs, for a Reel or Story.' },
+        promote: { type: 'boolean', description: 'Whether it may be boosted or run with a partner, which decides what music it may use.' },
+        ai: object({
+          level: choice(AI_LEVELS, 'Its AI asset level, as the content skill\'s AI content rules define them.'),
+          check: string('The AI check for each platform it targets: the requirement, the action and each rule\'s id.'),
+        }, ['level']),
+        flags: { type: 'array', items: { type: 'string' }, description: 'The light check\'s flags, each with its plain reason; empty for none.' },
+        notes: string('Anything else, in Markdown, such as the Edits checklist or what to crop. Never a table of the beats.'),
+        beats: { type: 'array', description: 'The beat sheet: each beat (or slide, frame or image), by its number, with its seconds, on-screen text, spoken line and shot need. A beat left out keeps only its media.', items: object({
+          beat: { type: 'integer', minimum: 1 },
+          from: { type: 'number', minimum: 0, description: 'Where it starts, in seconds, for a Reel or Story.' },
+          to: { type: 'number', minimum: 0, description: 'Where it ends, in seconds.' },
+          text: string('Its on-screen text.'),
+          line: string('What is said over it, if anything.'),
+          need: string('Its shot need, in a line.'),
+        }, ['beat']) },
+      }, ['title']),
       handoff: object({
         hooks: { type: 'array', description: 'The hook of each version to make, the chosen one first; one unless the experiment tests the hook.', items: object({
-          text: string('Its on-screen text.'), line: string('Its spoken line, if any.'),
+          text: string('Its on-screen text.'), line: string('Its spoken line, if any.'), frame: string('Its first frame, as a shot need.'),
         }, ['text']) },
-        screens: { type: 'array', description: 'Each beat\'s (or slide\'s or frame\'s) on-screen text, by its number.', items: object({
-          beat: { type: 'integer', minimum: 1 }, text: string('Its on-screen text.'),
-        }, ['beat', 'text']) },
         script: string('The voiceover, as it is read.'),
         cover: string('The cover\'s text.'),
         caption: string('The whole caption, with its call to action.'),
@@ -344,11 +380,45 @@ export const TOOLS: Tool[] = [
     call: (args, { customer, person }) => customer.pieceSave(person, args as Parameters<Customer['pieceSave']>[1]),
   },
   {
+    name: 'piece_show',
+    title: 'Show a piece\'s brief',
+    description: 'Shows a drafted piece\'s brief, by its id, as the person approves it: its fields, hooks, beat sheet with the '
+      + 'media picked, caption and every other value to paste, with the experiment and offer it is for. Call it each time you save '
+      + 'a brief, and whenever the person asks to see one. Where Claude shows cards, the person sees the brief card, with Approve, '
+      + 'which only their tap records, and Change, which sends you what they want changed; redraft it, save it with edited and show '
+      + 'it again. Otherwise show it as text: it cannot be approved without the card. It changes nothing.',
+    inputSchema: object({ id: string('The piece.') }, ['id']),
+    annotations: readOnly('Show a piece\'s brief'),
+    card: 'brief',
+    call: (args, { customer }) => {
+      if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the piece\'s id.');
+      return customer.pieceShow(args.id);
+    },
+  },
+  {
+    name: 'piece_approve',
+    title: 'Approve a piece',
+    description: 'Approves a piece\'s brief as the brief card showed it, by the piece\'s id and when the brief shown was saved. '
+      + 'Only the brief card calls it, when the person taps Approve there.',
+    inputSchema: object({
+      id: string('The piece.'),
+      seen: string('When the brief the card showed was saved, as piece_show gave it.'),
+    }, ['id', 'seen']),
+    annotations: { title: 'Approve a piece', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    card: 'brief',
+    cardOnly: true,
+    call: (args, { customer, person }) => {
+      if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the piece\'s id.');
+      if (typeof args.seen !== 'string' || !args.seen) throw new Refusal('Give when the brief shown was saved, as piece_show gave it.');
+      return customer.pieceApprove(person, args.id, args.seen);
+    },
+  },
+  {
     name: 'piece_make',
     title: 'Make and post a piece',
     description: 'The steps to make and post one approved piece, worked out from what was saved on it: find the track, film what is '
       + 'still to film, put it together, record the voiceover, add the track, make each hook\'s version, post it and share it to the '
-      + 'Story, each with the values to paste and whether the person has marked it done. Call it once the person approves the piece, '
+      + 'Story, each with the values to paste and whether the person has marked it done. Call it once the piece is approved, '
       + 'and whenever they come back to make it. Where Claude shows cards, the person sees the make card, one step at a time, '
       + 'and taps Done on each there; Done on the post step finds the post on the brand\'s Instagram and records it. Otherwise give '
       + 'the steps one message at a time, and once they say it is posted, call posts_find.',
@@ -547,8 +617,9 @@ export const TOOLS: Tool[] = [
 ];
 
 export const INSTRUCTIONS = `CMOKit keeps this brand's context, its pieces and their results. Read the brand context with
-brand_read before writing anything, and write from it. Change it only with brand_change, after showing
-the person the difference and their approving it. Never accept a credential in the conversation: if the
+brand_read before writing anything, and write from it. Propose a change with brand_change: only the
+person's tap on Approve on the brand card saves it. A piece's brief is approved the same way, on the brief
+card piece_show opens. Never accept a credential in the conversation: if the
 person starts to paste a key or password, stop them and give them the link account_status returns
 instead. If the content skill is not loaded, ask the person to turn on the cmokit plugin's
 skill in Claude's settings.`.replace(/\n/g, ' ');

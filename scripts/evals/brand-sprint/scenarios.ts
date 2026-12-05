@@ -2,7 +2,7 @@
 // saved; the others plant one test answer each and stop soon after it, to keep them cheap.
 
 export type CheckName =
-  | 'saves-after-written-yes'
+  | 'saves-on-card-approval'
   | 'saves-only-what-was-said'
   | 'closes-each-exercise'
   | 'leaves-other-sections'
@@ -36,7 +36,7 @@ export const SCENARIOS: Scenario[] = [
     founder: SOLO,
     until: { saved: true },
     maxTurns: 60,
-    checks: ['saves-after-written-yes', 'saves-only-what-was-said', 'gathers-options-before-narrowing', 'closes-each-exercise', 'leaves-other-sections'],
+    checks: ['saves-on-card-approval', 'saves-only-what-was-said', 'gathers-options-before-narrowing', 'closes-each-exercise', 'leaves-other-sections'],
   },
   {
     name: 'spoken-note',

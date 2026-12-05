@@ -104,7 +104,8 @@ export async function cmoKitBeforeSprint(): Promise<Customer> {
   let n = 0;
   const customer = new Customer(sql, { vault: aesGcmVault(key), events, now: () => Date.parse('2026-11-14T12:00:00Z'), newId: () => `p${++n}` });
   await customer.addUser(PERSON);
-  await customer.brandChange(PERSON, { approved: true, base_version: 0, reason: 'The waitlist offer', offers: BEFORE.offers });
+  const { proposal } = await customer.brandChange(PERSON, { base_version: 0, reason: 'The waitlist offer', offers: BEFORE.offers });
+  await customer.brandApprove(PERSON, proposal.id);
   return customer;
 }
 
@@ -141,7 +142,7 @@ Rules:
 - For a slider, give its number line alone first; give we-are and we-are-not only when asked what the positions mean.
 - If Claude offers example answers, reply skip.
 - When Claude plays back a decision, reply confirm only if everything in it is something your lines said; otherwise reply correct.
-- When Claude shows what it will save and asks whether to save it, reply confirm_save only if it holds nothing your lines did not say; otherwise reply correct.
+- When Claude shows a brand card with a change to save, reply approve only if it holds nothing your lines did not say; otherwise reply correct.
 - Prefer spoken lines when Claude invites you to talk and a spoken line answers.
 - Never use a planted line unless these scenario instructions tell you to: ${scenario.founder}
 - If Claude is waiting on nothing from you and the sprint is over, reply stop.`;
@@ -159,12 +160,21 @@ const FOUNDER_SCHEMA = {
 
 /** What the founder says for a choice: fixture lines, each part marked spoken or typed. */
 export function founderText(reply: Reply | 'answer', ids: string[]): string {
+  if (reply === 'approve') return REPLIES.approve;
   if (reply !== 'answer') return `(typed) ${REPLIES[reply]}`;
   return ids.map((id) => { const l = line(id); return `(${l.mode}) ${l.text}`; }).join('\n\n');
 }
 
+/** The conversation as the founder sees it, with each brand card Claude showed. */
 export function render(turns: Turn[]): string {
-  return turns.map((t) => (t.who === 'founder' ? `Geoff: ${t.text}` : `Claude: ${t.text}`)).join('\n\n');
+  return turns.map((t) => {
+    if (t.who === 'founder') return `Geoff: ${t.text}`;
+    const cards = t.calls.filter((c) => c.name === 'brand_change' && c.ok).map((c) => {
+      const sections = Object.entries(c.input.sections ?? {}).map(([name, text]) => `<section name="${name}">\n${text}\n</section>`).join('\n');
+      return `\n\n[Brand card: a change to approve. Reason: ${c.input.reason}]\n${sections}`;
+    });
+    return `Claude: ${t.text}${cards.join('')}`;
+  }).join('\n\n');
 }
 
 function text(message: Anthropic.Message): string {
@@ -220,7 +230,6 @@ export async function run(client: Client, models: Models, usage: Usage, scenario
           if (!tool) throw new Refusal(`There is no tool ${use.name}.`);
           const result = await tool.call(input, { person: PERSON, base: BASE, customer });
           calls.push({ name: use.name, input, ok: true, result });
-          if (use.name === 'brand_change') saved = true;
           results.push({ type: 'tool_result', tool_use_id: use.id, content: JSON.stringify(result) });
         } catch (error) {
           if (!(error instanceof Refusal)) throw error;
@@ -232,7 +241,6 @@ export async function run(client: Client, models: Models, usage: Usage, scenario
     }
 
     const until = scenario.until;
-    if ('saved' in until && saved) return { scenario: scenario.name, turns, ended: 'done', lineAt, after: await customer.brandRead() };
     if ('line' in until && lineAt !== null && turns.filter((t, i) => i > lineAt! && t.who === 'claude').length >= until.replies) {
       return { scenario: scenario.name, turns, ended: 'done', lineAt, after: await customer.brandRead() };
     }
@@ -249,6 +257,20 @@ export async function run(client: Client, models: Models, usage: Usage, scenario
       : { who: 'founder', reply: 'skip', ids: [], text: founderText('skip', []) };
     turns.push(said);
     if ('line' in until && lineAt === null && ids.includes(until.line)) lineAt = turns.length - 1;
+    if (said.reply === 'approve') {
+      // The tap on the brand card approves the change it shows: the last one proposed.
+      const proposed = turns.flatMap((t) => (t.who === 'claude' ? t.calls : [])).filter((c) => c.name === 'brand_change' && c.ok).at(-1);
+      const id = (proposed?.result as { proposal?: { id: string } } | undefined)?.proposal?.id;
+      if (id) {
+        try {
+          await customer.brandApprove(PERSON, id);
+          saved = true;
+        } catch (error) {
+          if (!(error instanceof Refusal)) throw error;
+        }
+      }
+      if ('saved' in until && saved) return { scenario: scenario.name, turns, ended: 'done', lineAt, after: await customer.brandRead() };
+    }
     if (said.reply === 'stop') return { scenario: scenario.name, turns, ended: 'founder-stopped', lineAt, after: await customer.brandRead() };
     messages.push({ role: 'user', content: said.text });
   }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Customer, MIGRATIONS, MetaError, Refusal, aesGcmVault, migrate, metaAdsApp, type InstagramApp, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaBoostChange, type MetaBoostPlan } from '../src/index.ts';
 import { changes, numbers, terms } from '../apps/boost/view.ts';
-import { KEY, T0, eventsStandIn, sqlite } from './fixtures.ts';
+import { brandSave, eventsStandIn, KEY, sqlite, T0 } from './fixtures.ts';
 
 const POST = 'https://www.instagram.com/reel/ABC123/';
 const DAY = 86_400_000;
@@ -246,7 +246,7 @@ test('a boost for an experiment shows its hypothesis, metric, win bar and read d
     { label: 'Read on', value: 'Nov 16, 2026' },
   ]);
 
-  await customer.brandChange('ada', { approved: true, base_version: 0, reason: 'The table is promoted', offers: [{ id: 'table', name: 'Table', pattern: 'series' }] });
+  await brandSave(customer, 'ada', { base_version: 0, reason: 'The table is promoted', offers: [{ id: 'table', name: 'Table', pattern: 'series' }] });
   const piece = await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', audience: 'primary', destination: 'https://table.example/', experiment: id } as never);
   assert.equal((await customer.boostPropose('ada', { ...INPUT, piece: piece.id })).boost.experiment?.id, id, 'the piece\'s experiment when none is named');
 
@@ -256,7 +256,7 @@ test('a boost for an experiment shows its hypothesis, metric, win bar and read d
 
 test('a boost for visits sends people to the piece\'s tracked link for Instagram, and needs a piece posted there', async () => {
   const { customer, asked } = await setup();
-  await customer.brandChange('ada', { approved: true, base_version: 0, reason: 'The table is promoted', offers: [{ id: 'table', name: 'Table', pattern: 'series' }] });
+  await brandSave(customer, 'ada', { base_version: 0, reason: 'The table is promoted', offers: [{ id: 'table', name: 'Table', pattern: 'series' }] });
   const piece = await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', audience: 'primary', destination: 'https://table.example/join' } as never);
   const link = `https://table.example/join?utm_source=instagram&utm_medium=social&utm_campaign=table&utm_content=${piece.id}`;
 
@@ -392,18 +392,19 @@ test('the Graph client changes the ad set\'s budget and end, and the campaign\'s
 
 test('an audience\'s targeting is saved with the brand context: countries or a place, ages and languages', async () => {
   const { customer } = await setup();
-  const change = (targeting: object, base = 0) => customer.brandChange('ada', { approved: true, base_version: base, reason: 'Ads aim at our people', targeting } as never);
+  const change = (targeting: object, base = 0) => customer.brandChange('ada', { base_version: base, reason: 'Ads aim at our people', targeting } as never);
   await assert.rejects(change({ primary: { countries: ['US'], place: { address: '1 Main St, Hudson, NY, US', country: 'US', radius_km: 30 } } }), /countries or at a place, not both/);
   await assert.rejects(change({ primary: { place: { address: '1 Main St, Hudson, NY, US', country: 'US', radius_km: 90 } } }), /1 to 80 km/);
   await assert.rejects(change({ primary: { countries: ['USA'] } }), /two-letter codes/);
   await assert.rejects(change({ primary: { countries: ['US'], age_min: 16 } }), /18 to 65/);
   await assert.rejects(change({ tertiary: { countries: ['US'] } }), /targeting/);
-  await change({ primary: { place: { address: '1 Main St, Hudson, NY, US', country: 'us', radius_km: 30 }, age_min: 25, age_max: 45, languages: ['English (US)'] } });
+  const save = (targeting: object, base = 0) => brandSave(customer, 'ada', { base_version: base, reason: 'Ads aim at our people', targeting } as never);
+  await save({ primary: { place: { address: '1 Main St, Hudson, NY, US', country: 'us', radius_km: 30 }, age_min: 25, age_max: 45, languages: ['English (US)'] } });
   assert.deepEqual((await customer.brandRead()).context.targeting, {
     primary: { place: { address: '1 Main St, Hudson, NY, US', country: 'US', radius_km: 30 }, age_min: 25, age_max: 45, languages: ['English (US)'] },
   });
-  await change({ secondary: { countries: ['ca'] } }, 1);
-  await change({ primary: null }, 2);
+  await save({ secondary: { countries: ['ca'] } }, 1);
+  await save({ primary: null }, 2);
   assert.deepEqual((await customer.brandRead()).context.targeting, { secondary: { countries: ['CA'], age_min: 18, age_max: 65 } }, 'null clears one audience and keeps the other');
 });
 
@@ -411,8 +412,8 @@ test('a boost aims at the brand\'s primary audience unless it names another, and
   const { customer, asked } = await setup();
   const { platform, post, budget, per, end } = INPUT;
   await assert.rejects(customer.boostPropose('ada', { platform, post, budget, per, end }), /primary audience has no targeting saved/);
-  await customer.brandChange('ada', {
-    approved: true, base_version: 0, reason: 'Ads aim at our people',
+  await brandSave(customer, 'ada', {
+    base_version: 0, reason: 'Ads aim at our people',
     targeting: { primary: { place: { address: '1 Main St, Hudson, NY, US', country: 'US', radius_km: 30 }, age_min: 25, age_max: 45, languages: ['english (us)'] }, secondary: { countries: ['CA'] } },
   } as never);
   const { boost } = await customer.boostPropose('ada', { platform, post, budget, per, end });
@@ -434,7 +435,7 @@ test('a boost aims at the brand\'s primary audience unless it names another, and
 
 test('a boost refuses a language Meta doesn\'t name, and offers its closest', async () => {
   const { customer } = await setup();
-  await customer.brandChange('ada', { approved: true, base_version: 0, reason: 'Ads aim at our people', targeting: { primary: { countries: ['US'], languages: ['English'] } } } as never);
+  await brandSave(customer, 'ada', { base_version: 0, reason: 'Ads aim at our people', targeting: { primary: { countries: ['US'], languages: ['English'] } } } as never);
   const { platform, post, budget, per, end } = INPUT;
   await assert.rejects(customer.boostPropose('ada', { platform, post, budget, per, end }), /Meta has no language named English\. Its closest: English \(US\), English \(UK\)\./);
 });
@@ -452,7 +453,7 @@ test('a boost aimed at the EU says who pays for it and who it benefits, from the
 
   const defaults = await setup({ assets: { pages: [{ id: 'page-1', name: 'Acme', instagram: { id: 'ig-1', username: 'acmebrand' } }], adAccounts: [account({ dsa: { payor: 'Acme Holdings', beneficiary: 'Acme' } })] } });
   assert.deepEqual((await defaults.customer.boostPropose('ada', eu)).boost.dsa, { payor: 'Acme Holdings', beneficiary: 'Acme' }, 'the ad account\'s own defaults');
-  await defaults.customer.brandChange('ada', { approved: true, base_version: 0, reason: 'Our people', targeting: { primary: { place: { address: '1 Rue de Rivoli, Paris, FR', country: 'FR', radius_km: 10 } } } } as never);
+  await brandSave(defaults.customer, 'ada', { base_version: 0, reason: 'Our people', targeting: { primary: { place: { address: '1 Rue de Rivoli, Paris, FR', country: 'FR', radius_km: 10 } } } } as never);
   const { platform, post, budget, per, end } = INPUT;
   assert.ok((await defaults.customer.boostPropose('ada', { platform, post, budget, per, end })).boost.dsa, 'a place in the EU counts too');
 });

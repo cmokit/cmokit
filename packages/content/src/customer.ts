@@ -29,6 +29,10 @@ export const FORMATS = ['teaser', 'spotlight', 'recap', 'community_question'] as
 export const KINDS = ['reel', 'carousel', 'photo', 'story'] as const;
 export const AUDIENCES = ['primary', 'secondary'] as const;
 export const SIGNALS = ['planned', 'drafted', 'shown', 'edited', 'approved', 'rejected', 'posted', 'reported', 'media', 'linked'] as const;
+/** The signals piece_save records: every one but approved, which only the person's tap on the brief card records (CNT-34). */
+export const SAVES = ['planned', 'drafted', 'shown', 'edited', 'rejected', 'posted', 'reported', 'media', 'linked'] as const;
+/** How a piece's images, video and voice were made, as the content skill's AI content rules define each level. */
+export const AI_LEVELS = ['L0', 'L1', 'L2', 'L3', 'L4', 'L5', 'L6'] as const;
 /** Where a beat's media comes from: the person's own, stock, still to be filmed, or a text card. */
 export const MEDIA_SOURCES = ['own', 'stock', 'film', 'card'] as const;
 /** Where a media option stands: still an option, the one picked for its beat, or dropped. */
@@ -206,8 +210,9 @@ export interface Piece {
   platforms: Platform[];
   status: 'planned' | 'drafted' | 'approved' | 'rejected' | 'posted';
   brand_version: number | null;
-  brief: string | null;
-  approved: string | null;
+  brief: Brief | null;
+  /** Who approved the brief as it stands, and when, by their tap on the brief card (CNT-34); null until then, and again once it is edited. */
+  approved: { by: string; at: string } | null;
   rejection: { reason: string; note: string | null } | null;
   /** The experiment it was planned for or linked to, if any. */
   experiment: string | null;
@@ -231,15 +236,42 @@ export interface Piece {
 }
 
 /**
- * One beat, slide, frame or image of a piece, and every piece of media considered for it (CNT-14):
- * which the person has seen, the one picked and those dropped, each with why.
+ * A piece's brief, as fields (CNT-34): what the brief card shows for the person to approve. The beat
+ * sheet is the piece's beats, and the values to paste are its hand-off values, so neither is repeated here.
+ */
+export interface Brief {
+  /** What the piece is called while it is made, such as "Show the mess, hook H1". */
+  title: string;
+  /** The emotion it aims at. */
+  emotion: string | null;
+  /** Its story structure, with its one person, tension and turning moment. */
+  structure: string | null;
+  /** How long it runs, in seconds, for a Reel or Story. */
+  seconds: number | null;
+  /** Whether it may be boosted or run with a partner, which decides what music it may use. */
+  promote: boolean | null;
+  /** Its AI asset level, and the AI check's requirement and action for each platform it targets. */
+  ai: { level: (typeof AI_LEVELS)[number]; check: string | null } | null;
+  /** The light check's flags, each with its plain reason. */
+  flags: string[];
+  /** Anything else, in Markdown, such as the Edits checklist or what to crop. Never a table of the beats. */
+  notes: string | null;
+}
+
+/**
+ * One beat, slide, frame or image of a piece: its line of the brief's beat sheet, and every piece of
+ * media considered for it (CNT-14): which the person has seen, the one picked and those dropped, each with why.
  */
 export interface Beat {
   beat: number;
+  /** Where it starts and ends in the piece, in seconds, for a Reel or Story. */
+  seconds: { from: number; to: number } | null;
   /** The shot need, in a line. */
   need: string | null;
-  /** Its on-screen text, saved with the brief's hand-off values. */
+  /** Its on-screen text. */
   text: string | null;
+  /** What is said over it, if anything. */
+  line: string | null;
   options: MediaOption[];
 }
 
@@ -249,8 +281,8 @@ export interface Beat {
  * text, the caption, alt text, the Story sticker's text, the word people comment to get a message, and the music.
  */
 export interface Handoff {
-  /** One for each version to make; most pieces have one. */
-  hooks: { text: string; line: string | null }[];
+  /** One for each version to make; most pieces have one. Each has its first frame, as a shot need. */
+  hooks: { text: string; line: string | null; frame: string | null }[];
   script: string | null;
   cover: string | null;
   caption: string | null;
@@ -263,10 +295,9 @@ export interface Handoff {
   music: { search: string; title: string | null; artist: string | null } | null;
 }
 
-/** The hand-off values as `piece_save` takes them, with each beat's on-screen text. */
+/** The hand-off values as `piece_save` takes them. */
 export interface HandoffInput {
-  hooks?: { text?: unknown; line?: unknown }[];
-  screens?: { beat?: unknown; text?: unknown }[];
+  hooks?: { text?: unknown; line?: unknown; frame?: unknown }[];
   script?: string; cover?: string; caption?: string; alt_text?: string[]; story?: string; comment_word?: string;
   music?: { search?: unknown; title?: unknown; artist?: unknown };
 }
@@ -280,6 +311,54 @@ export interface MediaOption {
   state: (typeof MEDIA_STATES)[number];
   /** Why it was picked or dropped, in the person's words where they gave them. */
   why: string | null;
+}
+
+/** The brief as `piece_save` takes it, with its beat sheet. */
+export interface BriefInput {
+  title?: unknown; emotion?: unknown; structure?: unknown; seconds?: unknown; promote?: unknown;
+  ai?: { level?: unknown; check?: unknown }; flags?: unknown; notes?: unknown;
+  beats?: { beat?: unknown; from?: unknown; to?: unknown; text?: unknown; line?: unknown; need?: unknown }[];
+}
+
+/** What the brief card shows (CNT-34): a drafted piece's brief and everything it says, to approve or change. */
+export interface BriefShown {
+  piece: {
+    id: string; kind: Piece['kind']; format: Piece['format']; audience: Piece['audience']; offer: string; destination: string;
+    status: Piece['status']; brand_version: number | null; link: string | null;
+    /** When it was last saved: Approve approves the brief as it stood then, and nothing saved after. */
+    updated_at: string;
+  };
+  brief: Brief;
+  approved: Piece['approved'];
+  beats: Beat[];
+  handoff: Handoff | null;
+  /** The offer it promotes, by name, with the goal it is judged by. */
+  offer: { name: string; goal: Goal | null } | null;
+  /** The experiment it is for, from the experiment's own record. */
+  experiment: { id: string; status: Experiment['status']; hypothesis: string; metric: string | null; read_on: string | null } | null;
+}
+
+/** A change to the brand context waiting for the person's Approve on the brand card (CNT-34, ADR-0023). */
+export interface BrandProposal {
+  id: string;
+  /** The version it was made from; it is saved only while that is still the current one. */
+  base_version: number;
+  reason: string;
+  signals: string[];
+  restored_from: number | null;
+  /** The whole context it would save. */
+  context: BrandContext;
+  by: string;
+  at: string;
+  /** The version it was saved as, once approved. */
+  saved: number | null;
+}
+
+/** What the brand card shows: a proposed change, the context before and after it, and whether it is saved. */
+export interface BrandProposed {
+  proposal: Omit<BrandProposal, 'context'>;
+  before: BrandContext;
+  after: BrandContext;
 }
 
 /** What finding the brand's posted pieces on its Instagram account answers. */
@@ -423,13 +502,42 @@ export const MIGRATIONS: readonly Migration[] = [
       }
     },
   },
+  {
+    version: 6,
+    name: 'briefs are fields, approvals name who tapped Approve, and brand changes wait on the brand card',
+    up(sql) {
+      sql.all('CREATE TABLE IF NOT EXISTS brand_proposals (id TEXT PRIMARY KEY, person TEXT NOT NULL, at INTEGER NOT NULL, record TEXT NOT NULL)');
+      // Pieces kept before the brief card had their brief as Markdown, with the beat sheet as a table in it,
+      // and their approval as a copy of the brief. The Markdown becomes the notes, less its title and its
+      // table, which fill the beats where they had nothing; the approval names its person and time from
+      // the approved signal. The signals still hold every brief as it was saved.
+      for (const row of sql.all('SELECT id, record FROM pieces')) {
+        const piece = JSON.parse(row.record as string) as Omit<Piece, 'brief' | 'approved'> & { brief: unknown; approved: unknown };
+        if (piece.brief !== null && typeof piece.brief === 'object' && (piece.approved === null || typeof piece.approved === 'object')) continue;
+        let beats: Beat[] = (piece.beats ?? []).map((b) => ({ ...b, seconds: b.seconds ?? null, line: b.line ?? null }));
+        let brief: Brief | null = null;
+        if (typeof piece.brief === 'string') {
+          const read = briefFromMarkdown(piece.id, piece.brief);
+          brief = read.brief;
+          beats = mergeSheet(beats, read.sheet);
+        }
+        let approved: Piece['approved'] = null;
+        if (piece.approved !== null && piece.approved !== undefined) {
+          const signal = sql.all("SELECT person, at FROM signals WHERE piece = ? AND kind = 'approved' ORDER BY at DESC LIMIT 1", piece.id)[0];
+          approved = { by: (signal?.person as string | undefined) ?? 'unknown', at: signal ? iso(signal.at as number) : piece.updated_at };
+        }
+        const handoff = piece.handoff ? { ...piece.handoff, hooks: piece.handoff.hooks.map((h) => ({ ...h, frame: h.frame ?? null })) } : piece.handoff ?? null;
+        sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, brief, approved, beats, handoff }), row.id);
+      }
+    },
+  },
 ];
 /** A store's records as the nightly backup keeps them: each table's rows, and the schema version they are at. */
 export interface StoreBackup {
   version: number;
   tables: Record<string, Row[]>;
 }
-const TABLES = ['users', 'settings', 'connections', 'links', 'brand', 'pieces', 'signals', 'terms', 'waitlist', 'instagram_starts', 'claude', 'visits', 'invites', 'boosts', 'experiments'];
+const TABLES = ['users', 'settings', 'connections', 'links', 'brand', 'pieces', 'signals', 'terms', 'waitlist', 'instagram_starts', 'claude', 'visits', 'invites', 'boosts', 'experiments', 'brand_proposals'];
 /** The most site addresses a brand's waitlist accepts joins from. */
 const MAX_SITES = 10;
 
@@ -922,20 +1030,20 @@ export class Customer {
   }
 
   /**
-   * Saves a change the person approved as a new version: new text for some sections, a new list of
-   * offers, or an earlier version restored exactly. Refused unless it says it was approved, and unless
-   * it was made from the current version, so two conversations cannot overwrite each other.
+   * Proposes a change to the brand context (ADR-0023, CNT-34): new text for some sections, a new list of
+   * offers, new targeting, or an earlier version restored exactly. Nothing is saved: the brand card shows
+   * the person the context before and after, and only their tap on Approve there saves it, with
+   * brandApprove. Every proposal is kept; a newer one replaces any still waiting, which can then no longer be approved.
    */
   async brandChange(person: string, change: {
-    approved: boolean; reason: string; base_version: number; signals?: string[];
+    reason: string; base_version: number; signals?: string[];
     sections?: Partial<Record<Section, string>>; offers?: Offer[]; restore?: number;
     targeting?: Partial<Record<string, Targeting | null>>;
-  }): Promise<{ version: number }> {
-    if (change.approved !== true) throw new Refusal('A brand context change is saved only after the person approves it; set approved once they have.');
+  }): Promise<BrandProposed> {
     if (!change.reason?.trim()) throw new Refusal('Give the reason for the change.');
     const current = await this.brandRead();
     if (change.base_version !== current.version) {
-      throw new Refusal(`The brand context is now version ${current.version}, not ${change.base_version}. Read it again and show the person the difference.`);
+      throw new Refusal(`The brand context is now version ${current.version}, not ${change.base_version}. Read it again and propose the change from it.`);
     }
     let context: BrandContext;
     let restoredFrom: number | null = null;
@@ -963,13 +1071,53 @@ export class Customer {
         sections, offers: change.offers ? offers(change.offers) : current.context.offers,
         ...(Object.keys(targets).length ? { targeting: targets } : {}),
       };
+      if (JSON.stringify(context) === JSON.stringify(current.context)) throw new Refusal('That changes nothing in the brand context.');
     }
+    const now = this.#now();
+    // Proposals are kept, numbered in order; only the newest can be approved.
+    const count = Number(this.#sql.all('SELECT COUNT(*) AS n FROM brand_proposals')[0]!.n);
+    const proposal: BrandProposal = {
+      id: `c${count + 1}`, base_version: current.version, reason: change.reason.trim(), signals: change.signals ?? [],
+      restored_from: restoredFrom, context, by: person, at: iso(now), saved: null,
+    };
+    this.#sql.all('INSERT INTO brand_proposals (id, person, at, record) VALUES (?, ?, ?, ?)', proposal.id, person, now, JSON.stringify(proposal));
+    return this.#proposed(proposal);
+  }
+
+  /**
+   * Saves a proposed change as a new version, approved by the person who tapped Approve on the brand card
+   * (CNT-34). Only the card calls it. Refused once the context has moved on from the version the change
+   * was made from, so two conversations cannot overwrite each other; a second tap answers the version saved.
+   */
+  async brandApprove(person: string, id: string): Promise<BrandProposed> {
+    const row = this.#sql.all('SELECT record FROM brand_proposals WHERE id = ?', id)[0];
+    if (!row) throw new Refusal(`There is no proposed change ${id}.`);
+    const proposal = JSON.parse(row.record as string) as BrandProposal;
+    if (proposal.saved !== null) return this.#proposed(proposal);
+    const newest = this.#sql.all('SELECT id FROM brand_proposals ORDER BY rowid DESC LIMIT 1')[0]!.id;
+    if (newest !== id) throw new Refusal('This change is no longer waiting: a newer one replaced it. Ask Claude to show the change again.');
+    const current = await this.brandRead();
+    if (current.version !== proposal.base_version) {
+      throw new Refusal(`The brand context changed to version ${current.version} after this was proposed. Ask Claude to propose it again from the current version.`);
+    }
+    const now = this.#now();
     const version = current.version + 1;
-    this.#sql.all(
-      'INSERT INTO brand (version, context, approved_by, at, reason, signals, restored_from) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      version, JSON.stringify(context), person, this.#now(), change.reason.trim(), JSON.stringify(change.signals ?? []), restoredFrom,
-    );
-    return { version };
+    proposal.saved = version;
+    this.#sql.transaction(() => {
+      this.#sql.all(
+        'INSERT INTO brand (version, context, approved_by, at, reason, signals, restored_from) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        version, JSON.stringify(proposal.context), person, now, proposal.reason, JSON.stringify(proposal.signals), proposal.restored_from,
+      );
+      this.#sql.all('UPDATE brand_proposals SET record = ? WHERE id = ?', JSON.stringify(proposal), id);
+    });
+    return this.#proposed(proposal);
+  }
+
+  /** A proposal as the brand card shows it, with the context it was made from. */
+  #proposed(proposal: BrandProposal): BrandProposed {
+    const { context, ...rest } = proposal;
+    const before = this.#versions().find((v) => v.version === proposal.base_version)?.context ?? { sections: {}, offers: [] };
+    return { proposal: rest, before, after: context };
   }
 
   // What is being sold (ADR-0032).
@@ -996,9 +1144,9 @@ export class Customer {
   // Pieces and their signals (ADR-0025, ADR-0029, ADR-0031).
 
   async pieceSave(person: string, input: {
-    id?: string; signal: (typeof SIGNALS)[number];
+    id?: string; signal: (typeof SAVES)[number];
     week?: string; offer?: string; format?: string; kind?: string; audience?: string; destination?: string; platforms?: string[];
-    brief?: string; reason?: string; note?: string; experiment?: string;
+    brief?: BriefInput; reason?: string; note?: string; experiment?: string;
     platform?: string; posted_at?: string; url?: string; trial?: boolean;
     numbers?: Record<string, number>; currency?: string;
     beats?: { beat?: unknown; need?: unknown; options?: unknown }[];
@@ -1006,6 +1154,9 @@ export class Customer {
   }): Promise<Piece> {
     const now = this.#now();
     let piece: Piece;
+    if ((input.signal as string) === 'approved') {
+      throw new Refusal('Only the person approves a piece, by tapping Approve on the brief card. Show it to them with piece_show.');
+    }
     if (input.signal === 'planned') {
       if (input.id) throw new Refusal('A piece is planned once; leave out its id.');
       const { context, version } = await this.brandRead();
@@ -1030,25 +1181,24 @@ export class Customer {
       };
     } else {
       piece = this.#piece(input.id);
-      if (input.handoff !== undefined) {
-        if (!['drafted', 'edited', 'approved'].includes(input.signal)) throw new Refusal('Save the hand-off values with the brief, on drafted, edited or approved.');
-        withHandoff(piece, input.handoff);
+      if (input.handoff !== undefined && input.signal !== 'drafted' && input.signal !== 'edited') {
+        throw new Refusal('Save the hand-off values with the brief, on drafted or edited.');
       }
       switch (input.signal) {
         case 'drafted':
-        case 'edited':
-          piece.brief = text(input.brief, 'brief');
+        case 'edited': {
+          // A saved brief needs the person's Approve on the brief card again, even once approved before.
+          const { brief, sheet } = briefOf(input.brief);
+          piece.brief = brief;
+          piece.beats = mergeSheet(piece.beats, sheet, true);
+          if (input.handoff !== undefined) withHandoff(piece, input.handoff);
           piece.brand_version = (await this.brandRead()).version || null;
           piece.status = 'drafted';
+          piece.approved = null;
           piece.rejection = null;
           break;
+        }
         case 'shown':
-          break;
-        case 'approved':
-          if (input.brief !== undefined) piece.brief = text(input.brief, 'brief');
-          if (!piece.brief) throw new Refusal('Save the draft before approving it.');
-          piece.approved = piece.brief;
-          piece.status = 'approved';
           break;
         case 'rejected':
           piece.rejection = { reason: oneOf(input.reason, REJECTIONS, 'reason'), note: input.note?.trim() || null };
@@ -1081,9 +1231,13 @@ export class Customer {
           }
           break;
         case 'media': {
-          // The beats named replace those beats; every other beat is kept as it was.
-          // A beat's on-screen text is saved with the brief, so a media save keeps it.
-          const given = beats(input.beats).map((g) => ({ ...g, text: piece.beats.find((b) => b.beat === g.beat)?.text ?? null }));
+          // The beats named replace those beats' media; every other beat is kept as it was. A beat's
+          // seconds, on-screen text and spoken line are the brief's, so a media save keeps them, and
+          // keeps its shot need unless it gives one.
+          const given = beats(input.beats).map((g) => {
+            const was = piece.beats.find((b) => b.beat === g.beat);
+            return { ...g, need: g.need ?? was?.need ?? null, seconds: was?.seconds ?? null, text: was?.text ?? null, line: was?.line ?? null };
+          });
           const kept = piece.beats.filter((b) => !given.some((g) => g.beat === b.beat));
           piece.beats = [...kept, ...given].sort((a, b) => a.beat - b.beat);
           break;
@@ -1099,7 +1253,7 @@ export class Customer {
           break;
         }
         default:
-          throw new Refusal(`signal must be one of ${SIGNALS.join(', ')}`);
+          throw new Refusal(`signal must be one of ${SAVES.join(', ')}`);
       }
       piece.updated_at = iso(now);
     }
@@ -1108,6 +1262,50 @@ export class Customer {
     const { id: _id, signal, ...data } = input;
     this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, signal, person, JSON.stringify(data));
     return piece;
+  }
+
+  /** A drafted or approved piece's brief and everything it says, for the brief card (CNT-34). It changes nothing. */
+  async pieceShow(id: string): Promise<BriefShown> {
+    const piece = this.#piece(id);
+    if (!piece.brief) throw new Refusal(`Piece ${piece.id} has no brief yet; draft it with piece_save first.`);
+    const { context } = await this.brandRead();
+    const offer = context.offers.find((o) => o.id === piece.offer);
+    const experiment = piece.experiment ? this.#experiment(piece.experiment) : null;
+    return {
+      piece: {
+        id: piece.id, kind: piece.kind, format: piece.format, audience: piece.audience, offer: piece.offer, destination: piece.destination,
+        status: piece.status, brand_version: piece.brand_version, link: piece.links.instagram ?? Object.values(piece.links)[0] ?? null, updated_at: piece.updated_at,
+      },
+      brief: piece.brief, approved: piece.approved, beats: piece.beats, handoff: piece.handoff,
+      offer: offer ? { name: offer.name, goal: offer.goal ?? null } : null,
+      experiment: experiment ? {
+        id: experiment.id, status: experiment.status, hypothesis: experiment.hypothesis,
+        metric: experiment.design?.metric ?? null, read_on: experiment.design?.read_on ?? null,
+      } : null,
+    };
+  }
+
+  /**
+   * Approves a piece's brief as the brief card showed it, by the person who tapped Approve there (CNT-34).
+   * Only the card calls it. seen is when the brief the card showed was saved: one saved since is refused,
+   * so the person approves only what they saw. A second tap records nothing and answers the piece as approved.
+   */
+  async pieceApprove(person: string, id: string, seen: string): Promise<BriefShown> {
+    const piece = this.#piece(id);
+    // A brief saved since an approval clears it, so an approved piece's brief is the one approved.
+    if (piece.approved) return this.pieceShow(id);
+    if (piece.status === 'planned' || !piece.brief) throw new Refusal(`Piece ${piece.id} has no brief yet to approve.`);
+    if (piece.status === 'rejected') throw new Refusal(`Piece ${piece.id} was rejected. Ask Claude to redraft it, then approve the new brief.`);
+    if (piece.status === 'posted') throw new Refusal(`Piece ${piece.id} is already posted.`);
+    if (seen !== piece.updated_at) throw new Refusal('The brief changed after this card showed it. Ask Claude to show it again, and approve what you see.');
+    const now = this.#now();
+    piece.approved = { by: person, at: iso(now) };
+    piece.status = 'approved';
+    piece.updated_at = iso(now);
+    this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
+    this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'approved', person,
+      JSON.stringify({ brief: piece.brief, beats: piece.beats, handoff: piece.handoff }));
+    return this.pieceShow(id);
   }
 
   /** The steps to make and post an approved piece, for the make card (CNT-17). */
@@ -2410,13 +2608,124 @@ function beats(given: unknown): Beat[] {
       return { media, source: oneOf(option.source as string | undefined, MEDIA_SOURCES, 'source'), watched: option.watched === true, state, why };
     });
     if (list.filter((o) => o.state === 'picked').length > 1) throw new Refusal(`Beat ${beat} has more than one pick; pick one, and leave or drop the rest.`);
-    return { beat, need: typeof need === 'string' && need.trim() ? need.trim() : null, text: null, options: list };
+    return { beat, seconds: null, need: typeof need === 'string' && need.trim() ? need.trim() : null, text: null, line: null, options: list };
   });
+}
+
+/** One line of a brief's beat sheet: a beat's seconds, on-screen text, spoken line and shot need. */
+type SheetLine = Pick<Beat, 'beat' | 'seconds' | 'text' | 'line' | 'need'>;
+
+/** A Markdown table, which a brief's notes never hold: the beat sheet is the piece's beats. */
+const TABLE = /^\s*\|.*\|\s*$\n^\s*\|?\s*:?-{3,}/m;
+
+/** The brief as `piece_save` gives it on drafted and edited: its fields, and its beat sheet. */
+function briefOf(given: BriefInput | undefined): { brief: Brief; sheet: SheetLine[] } {
+  if (!given || typeof given !== 'object' || Array.isArray(given)) throw new Refusal('Give the brief as its fields: title, emotion, structure, seconds, promote, ai, flags, notes and beats.');
+  const line = (value: unknown, name: string): string | null => {
+    if (value === undefined || value === null) return null;
+    if (typeof value !== 'string') throw new Refusal(`The brief's ${name} must be text.`);
+    return value.trim() || null;
+  };
+  const number = (value: unknown, name: string): number | null => {
+    if (value === undefined || value === null) return null;
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Refusal(`The brief's ${name} must be a number of zero or more.`);
+    return value;
+  };
+  const title = line(given.title, 'title');
+  if (!title) throw new Refusal('Give the brief its title, such as the piece\'s working name.');
+  const notes = line(given.notes, 'notes');
+  if (notes && TABLE.test(notes)) throw new Refusal('Keep the beat sheet in the brief\'s beats, not as a table in its notes.');
+  if (given.promote !== undefined && given.promote !== null && typeof given.promote !== 'boolean') throw new Refusal('The brief\'s promote must be true or false.');
+  let ai: Brief['ai'] = null;
+  if (given.ai !== undefined && given.ai !== null) {
+    if (typeof given.ai !== 'object') throw new Refusal('Give the brief\'s ai as its level and check.');
+    ai = { level: oneOf(given.ai.level as string | undefined, AI_LEVELS, 'ai level'), check: line(given.ai.check, 'AI check') };
+  }
+  if (given.flags !== undefined && (!Array.isArray(given.flags) || given.flags.some((f) => typeof f !== 'string' || !f.trim()))) {
+    throw new Refusal('Give the light check\'s flags as a list of text, empty for none.');
+  }
+  const seconds = number(given.seconds, 'seconds');
+  const brief: Brief = {
+    title, emotion: line(given.emotion, 'emotion'), structure: line(given.structure, 'structure'), seconds: seconds || null,
+    promote: typeof given.promote === 'boolean' ? given.promote : null, ai, flags: ((given.flags ?? []) as string[]).map((f) => f.trim()), notes,
+  };
+  const beats = given.beats ?? [];
+  if (!Array.isArray(beats)) throw new Refusal('Give the brief\'s beats as a list: each beat\'s number, seconds, on-screen text, spoken line and shot need.');
+  const seen = new Set<number>();
+  const sheet = beats.map((b): SheetLine => {
+    const beat = b?.beat;
+    if (typeof beat !== 'number' || !Number.isInteger(beat) || beat < 1) throw new Refusal('Each of the brief\'s beats needs its number, counting from 1.');
+    if (seen.has(beat)) throw new Refusal(`Beat ${beat} is in the brief twice.`);
+    seen.add(beat);
+    const from = number(b.from, `beat ${beat} from`);
+    const to = number(b.to, `beat ${beat} to`);
+    if ((from === null) !== (to === null)) throw new Refusal(`Give beat ${beat} both from and to, or neither.`);
+    if (from !== null && to !== null && to <= from) throw new Refusal(`Beat ${beat} must end after it starts.`);
+    return {
+      beat, seconds: from !== null && to !== null ? { from, to } : null,
+      text: line(b.text, `beat ${beat} on-screen text`), line: line(b.line, `beat ${beat} spoken line`), need: line(b.need, `beat ${beat} shot need`),
+    };
+  });
+  return { brief, sheet };
+}
+
+/**
+ * The beats with a beat sheet laid over them, keeping each beat's media. With replace, as when a brief is
+ * saved, the sheet is the whole of it: a beat it leaves out keeps only its media and shot need. Without,
+ * as when old briefs were read, it only fills what a beat lacks.
+ */
+function mergeSheet(beats: Beat[], sheet: SheetLine[], replace = false): Beat[] {
+  const merged = beats.map((b) => {
+    const s = sheet.find((l) => l.beat === b.beat);
+    if (replace) return { ...b, seconds: s?.seconds ?? null, text: s?.text ?? null, line: s?.line ?? null, need: s?.need ?? b.need };
+    return s ? { ...b, seconds: b.seconds ?? s.seconds, text: b.text ?? s.text, line: b.line ?? s.line, need: b.need ?? s.need } : b;
+  });
+  for (const s of sheet) if (!merged.some((b) => b.beat === s.beat)) merged.push({ ...s, options: [] });
+  return merged.sort((a, b) => a.beat - b.beat);
+}
+
+/**
+ * A brief kept as Markdown before briefs were fields: its title from its first heading, its notes the
+ * rest, and the beat sheet read from its table where the table has a beat column. A table read is taken
+ * out of the notes; one that can't be read stays.
+ */
+export function briefFromMarkdown(id: string, markdown: string): { brief: Brief; sheet: SheetLine[] } {
+  const lines = markdown.split('\n');
+  const heading = lines.findIndex((l) => /^#\s+\S/.test(l));
+  const title = heading >= 0 ? lines[heading]!.replace(/^#\s+/, '').trim() : `Piece ${id}`;
+  if (heading >= 0) lines.splice(heading, 1);
+  const sheet: SheetLine[] = [];
+  const start = lines.findIndex((l, i) => /^\s*\|/.test(l) && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1] ?? ''));
+  if (start >= 0) {
+    let end = start;
+    while (end < lines.length && /^\s*\|/.test(lines[end]!)) end++;
+    const cells = (row: string) => row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+    const header = cells(lines[start]!).map((c) => c.toLowerCase());
+    const column = (...names: string[]) => header.findIndex((h) => names.some((n) => h.includes(n)));
+    const at = { beat: column('beat', 'slide', 'frame'), seconds: column('second', 'time'), need: column('shot', 'need'), text: column('on-screen', 'text'), line: column('spoken', 'voice', 'line') };
+    const cell = (row: string[], i: number) => {
+      const value = i >= 0 ? row[i]?.trim() ?? '' : '';
+      return value && !/^\(.*\)$/.test(value) ? value : null;
+    };
+    if (at.beat >= 0) {
+      for (const row of lines.slice(start + 2, end).map(cells)) {
+        const beat = Number(row[at.beat]?.match(/\d+/)?.[0]);
+        if (!Number.isInteger(beat) || beat < 1 || sheet.some((s) => s.beat === beat)) continue;
+        const span = cell(row, at.seconds)?.match(/(\d+(?:\.\d+)?)\s*(?:to|-|–)\s*(\d+(?:\.\d+)?)/);
+        const from = span ? Number(span[1]) : NaN;
+        const to = span ? Number(span[2]) : NaN;
+        sheet.push({ beat, seconds: to > from ? { from, to } : null, text: cell(row, at.text), line: cell(row, at.line), need: cell(row, at.need) });
+      }
+      if (sheet.length) lines.splice(start, end - start);
+    }
+  }
+  const notes = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() || null;
+  return { brief: { title, emotion: null, structure: null, seconds: null, promote: null, ai: null, flags: [], notes }, sheet };
 }
 
 /**
  * Saves a piece's hand-off values, as `piece_save` gives them with the brief: all of them at once,
- * so a value left out is cleared, and each beat's on-screen text on its beat.
+ * so a value left out is cleared. Each beat's on-screen text is the brief's beat sheet's.
  */
 function withHandoff(piece: Piece, given: HandoffInput): void {
   if (!given || typeof given !== 'object') throw new Refusal('Give the hand-off values as an object.');
@@ -2428,7 +2737,7 @@ function withHandoff(piece: Piece, given: HandoffInput): void {
   const hooks = (given.hooks ?? []).map((h, i) => {
     const hookText = line(h?.text, `Hook ${i + 1}'s on-screen text`);
     if (!hookText) throw new Refusal(`Give hook ${i + 1}'s on-screen text.`);
-    return { text: hookText, line: line(h?.line, `Hook ${i + 1}'s spoken line`) };
+    return { text: hookText, line: line(h?.line, `Hook ${i + 1}'s spoken line`), frame: line(h?.frame, `Hook ${i + 1}'s first frame`) };
   });
   if (given.alt_text !== undefined && (!Array.isArray(given.alt_text) || given.alt_text.some((a) => typeof a !== 'string' || !a.trim()))) {
     throw new Refusal('Give alt_text as a list of text, one for each photo or slide.');
@@ -2442,24 +2751,10 @@ function withHandoff(piece: Piece, given: HandoffInput): void {
     if (!search) throw new Refusal('Give the music\'s search words, even once a track is picked.');
     music = { search, title: line(given.music?.title, 'The track\'s title'), artist: line(given.music?.artist, 'The track\'s artist') };
   }
-  const screens = given.screens ?? [];
-  if (!Array.isArray(screens)) throw new Refusal('Give screens as a list: each beat\'s number and its on-screen text.');
-  const seen = new Set<number>();
-  const texts = screens.map((s) => {
-    const beat = s?.beat;
-    if (typeof beat !== 'number' || !Number.isInteger(beat) || beat < 1) throw new Refusal('Each screen needs its beat\'s number, counting from 1.');
-    if (seen.has(beat)) throw new Refusal(`Beat ${beat}'s screen is given twice.`);
-    seen.add(beat);
-    return { beat, text: line(s?.text, `Beat ${beat}'s on-screen text`) };
-  });
   piece.handoff = {
     hooks, script: line(given.script, 'The script'), cover: line(given.cover, 'The cover\'s text'), caption: line(given.caption, 'The caption'),
     alt_text: altText, story: line(given.story, 'The Story sticker\'s text'), comment_word: line(given.comment_word, 'The comment word'), music,
   };
-  // Every beat's text is set from this save: a beat with none given has none, and a beat named that the piece lacks is added.
-  const beatsNow = piece.beats.map((b) => ({ ...b, text: texts.find((t) => t.beat === b.beat)?.text ?? null }));
-  for (const t of texts) if (!beatsNow.some((b) => b.beat === t.beat)) beatsNow.push({ beat: t.beat, need: null, text: t.text, options: [] });
-  piece.beats = beatsNow.sort((a, b) => a.beat - b.beat);
 }
 
 function design(given: ExperimentInput['design']): Design {
