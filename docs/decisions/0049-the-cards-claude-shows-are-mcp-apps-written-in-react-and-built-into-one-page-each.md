@@ -7,7 +7,7 @@ decision-makers: [Geoff]
 
 # ADR-0049: The cards Claude shows are MCP Apps, written in React and built into one page each
 
-**Requirements served:** `LEAD-04`, `HST-17`.
+**Requirements served:** `LEAD-04`, `HST-17`, `CNT-34`.
 
 ## Context and Problem Statement
 
@@ -64,6 +64,13 @@ difference, and the host can load a card before the tool is called.
 > A card starts a step that has its own card or needs Claude, such as the status card's buttons, only
 > by the host's `ui/message`, which sends Claude a message in the person's words as if they had typed
 > it; the step's own card then asks for whatever it posts, spends or approves.
+> A decision is recorded only by the person's tap on a card, through a tool only that card calls
+> (`CNT-34`): Approve on the boost card runs a boost (`boost_approve`), Approve on the brief card
+> approves a piece's brief as the card showed it (`piece_approve`, refused if the brief was saved again
+> since), and Approve on the brand card saves a proposed brand context change (`brand_approve`,
+> ADR-0023). The model's own tools draft and propose; none of them records an approval. Change on
+> the brief and brand cards sends Claude the person's words by `ui/message`, and Claude saves a new
+> draft or proposal, which the card shows again.
 > A card follows Claude's design guidelines for MCP Apps: inline it fits its content with no scrolling
 > of its own, at most a handful of items, at most two buttons and visible controls in place of menus,
 > and a list longer than that opens full screen from the card's own button, by `requestDisplayMode`.
@@ -75,7 +82,10 @@ difference, and the host can load a card before the tool is called.
 
 * Good, because the waitlist is worked on where the person already is, on a phone too.
 * Good, because the protocol's helpers and shadcn's components are used as they are published.
-* Good, because a self-hosted deployment that passes no pages gets the same tools in text.
+* Good, because a self-hosted deployment that passes no pages gets the same tools in text, except
+  the approvals.
+* Bad, because a deployment that passes no pages cannot approve a brief or save a brand context
+  change, since only a card records a decision; the built pages ship in the package for that reason.
 * Bad, because a card is about 520 KB, 144 KB gzipped, most of it the SDK and its schema library.
 * Bad, because the repository now has a build step for source Node cannot run, and React and Vite
   to keep current.
@@ -88,7 +98,10 @@ is marked for the app, and without the cards nothing changes and the card-only t
 `packages/content/test/waitlist-card.test.ts`: the card's filters, sorts and search, and its theme
 matching the look's tokens in light and dark. `packages/content/test/setup-card.test.ts`: the setup
 card's rows and the fresh link Connect opens. `packages/content/test/make.test.ts`: the make card's
-steps, its progress and Done. `packages/content/test/status.test.ts`: the status card's sections,
+steps, its progress and Done. `packages/content/test/brief-card.test.ts`: the brief card's fields,
+its state and the messages Change and Make it send. `packages/content/test/brand-card.test.ts`: the
+brand card's word-by-word changes, offers and targeting. `server.test.ts` also asserts that
+`piece_approve` and `brand_approve` are marked for the app alone. `packages/content/test/status.test.ts`: the status card's sections,
 what each piece, boost and experiment has done and left, the message or page each button starts,
 and the thing to do next. `npm run check:hosted` bundles the cards into the
 hosted Worker.

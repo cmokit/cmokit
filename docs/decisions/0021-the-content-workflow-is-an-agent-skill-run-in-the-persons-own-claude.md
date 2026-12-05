@@ -7,7 +7,7 @@ decision-makers: [Geoff]
 
 # ADR-0021: The content workflow and its opinions are an agent skill, run in the person's own Claude
 
-**Requirements served:** `CNT-06`, `CNT-10`, `CNT-14`, `CNT-19`, `CNT-22`, `HST-08`, `HST-09`, `LOOP-01`.
+**Requirements served:** `CNT-06`, `CNT-10`, `CNT-14`, `CNT-19`, `CNT-22`, `CNT-34`, `HST-08`, `HST-09`, `LOOP-01`.
 
 ## Context and Problem Statement
 
@@ -57,7 +57,12 @@ person uses, and a scheduled task runs it each week on the person's own plan.
 > reaches CMOKit only through CMOKit's connector (ADR-0029). The weekly loop is closed by the
 > person's own Claude: at setup the skill offers a weekly scheduled task that reads last week's
 > results and drafts next week's plan, and the person approves what it drafted when they next open
-> Claude. Without a scheduled task, the person starts the week themselves.
+> Claude. Without a scheduled task, the person starts the week themselves. Claude drafts and
+> interprets; every step that records a decision, a value to paste or a number is a card backed by
+> CMOKit's tools, and the person's tap there records it (`CNT-34`, ADR-0049). A piece's brief is
+> saved as fields (title, emotion, structure, length, promote, AI level and check, the light check's
+> flags, notes, and a beat sheet of seconds, on-screen text, spoken line and shot need) with its
+> hand-off values, and approved only by Approve on the brief card that `piece_show` opens.
 
 A piece, from the plan to the person posting it:
 
@@ -79,6 +84,10 @@ sequenceDiagram
   C->>D: visuals in the brand's design system (ADR-0027)
   C->>C: light check, word lists and a reading, flags only (ADR-0033)
   C->>C: AI-content check, asset level, stop on a prohibited use (ADR-0037)
+  C->>S: piece_save, the brief as fields with its beats and hand-off values
+  C->>S: piece_show
+  S-->>U: brief card, the brief as fields
+  U->>S: Approve on the card (piece_approve)
   C-->>U: one hand-off card
   U->>T: edit and post (ADR-0028)
   U-->>C: posted
@@ -95,6 +104,8 @@ sequenceDiagram
 * Bad, because the skill's behaviour depends on the model the person's Claude runs, which CMOKit does
   not choose; evals catch regressions only on the models they run against.
 * Neutral, because a scheduled run drafts and never approves, so nothing changes without the person.
+* Neutral, because a brief is approved only on its card, so a host that shows no cards can draft a
+  piece but cannot approve it.
 
 ### Confirmation
 

@@ -152,7 +152,7 @@ test('MCP over Streamable HTTP, statelessly: initialize, notifications, tools', 
   assert.equal((await handle(new Request(`${ORIGIN}/customers/acme/mcp`, { headers: { authorization: 'Bearer ada-token' } }))).status, 405);
   const listed = await (await rpc('acme', 'ada-token', 'tools/list')).json() as any;
   assert.deepEqual(listed.result.tools.map((t: { name: string }) => t.name), [
-    'account_status', 'setup_check', 'boost_propose', 'boost_change', 'boost_results', 'brand_read', 'brand_change', 'brand_history', 'offers_list', 'piece_save', 'piece_make', 'posts_find', 'work_status', 'pieces_list', 'experiment_save', 'experiments_list', 'results_read', 'funnel_read', 'waitlist_list',
+    'account_status', 'setup_check', 'boost_propose', 'boost_change', 'boost_results', 'brand_read', 'brand_change', 'brand_history', 'offers_list', 'piece_save', 'piece_show', 'piece_make', 'posts_find', 'work_status', 'pieces_list', 'experiment_save', 'experiments_list', 'results_read', 'funnel_read', 'waitlist_list',
     'waitlist_activate', 'waitlist_decline',
   ]);
   assert.equal(listed.result.tools.find((t: { name: string }) => t.name === 'waitlist_list')._meta, undefined, 'no card without a built card');
@@ -183,9 +183,9 @@ test('a tool call reaches only its customer\'s records, and a refusal is a tool 
   assert.equal(planned.structuredContent.links.instagram, 'https://luma.com/table-nov?utm_source=instagram&utm_medium=social&utm_campaign=table&utm_content=p1');
   assert.equal((await call('acme', 'ada-token', 'pieces_list')).structuredContent.items.length, 1);
   assert.equal((await call('globex', 'bob-token', 'pieces_list')).structuredContent.items.length, 0);
-  const refused = await call('acme', 'ada-token', 'brand_change', { approved: false, base_version: 1, reason: 'x', sections: { voice: 'y' } });
+  const refused = await call('acme', 'ada-token', 'brand_change', { base_version: 0, reason: 'x', sections: { voice: 'y' } });
   assert.equal(refused.isError, true);
-  assert.match(refused.content[0].text, /approves/);
+  assert.match(refused.content[0].text, /now version 1/);
   const status = await call('acme', 'ada-token', 'account_status');
   assert.doesNotMatch(JSON.stringify(status), new RegExp(CALENDAR_KEY), 'no result carries a stored credential');
 });
@@ -227,6 +227,8 @@ test('with the cards built, the waitlist and setup tools name theirs, and a card
       boost: '<!doctype html><html><head><title>boost</title></head><body>boost</body></html>',
       make: '<!doctype html><html><head><title>make</title></head><body>make</body></html>',
       status: '<!doctype html><html><head><title>status</title></head><body>status</body></html>',
+      brief: '<!doctype html><html><head><title>brief</title></head><body>brief</body></html>',
+      brand: '<!doctype html><html><head><title>brand</title></head><body>brand</body></html>',
     },
   });
   const rpc = async (method: string, params: object = {}) => (await (await handle(new Request(`${ORIGIN}/customers/acme/mcp`, {
@@ -248,13 +250,18 @@ test('with the cards built, the waitlist and setup tools name theirs, and a card
   assert.deepEqual(listed.map((r: { uri: string; mimeType: string }) => [r.uri, r.mimeType]), [
     ['ui://cmokit/waitlist.html', 'text/html;profile=mcp-app'], ['ui://cmokit/setup.html', 'text/html;profile=mcp-app'],
     ['ui://cmokit/boost.html', 'text/html;profile=mcp-app'], ['ui://cmokit/make.html', 'text/html;profile=mcp-app'],
-    ['ui://cmokit/status.html', 'text/html;profile=mcp-app'],
+    ['ui://cmokit/status.html', 'text/html;profile=mcp-app'], ['ui://cmokit/brief.html', 'text/html;profile=mcp-app'],
+    ['ui://cmokit/brand.html', 'text/html;profile=mcp-app'],
   ]);
   assert.deepEqual(tools.find((t) => t.name === 'boost_approve')!._meta.ui, { resourceUri: 'ui://cmokit/boost.html', visibility: ['app'] }, 'only the card spends');
   assert.deepEqual(tools.find((t) => t.name === 'boost_propose')!._meta.ui, { resourceUri: 'ui://cmokit/boost.html' });
   assert.deepEqual(tools.find((t) => t.name === 'piece_make')!._meta.ui, { resourceUri: 'ui://cmokit/make.html' });
   assert.deepEqual(tools.find((t) => t.name === 'piece_step')!._meta.ui, { resourceUri: 'ui://cmokit/make.html', visibility: ['app'] }, 'only the card marks a step done');
   assert.deepEqual(tools.find((t) => t.name === 'work_status')!._meta.ui, { resourceUri: 'ui://cmokit/status.html' });
+  assert.deepEqual(tools.find((t) => t.name === 'piece_show')!._meta.ui, { resourceUri: 'ui://cmokit/brief.html' });
+  assert.deepEqual(tools.find((t) => t.name === 'piece_approve')!._meta.ui, { resourceUri: 'ui://cmokit/brief.html', visibility: ['app'] }, 'only the card approves a piece');
+  assert.deepEqual(tools.find((t) => t.name === 'brand_change')!._meta.ui, { resourceUri: 'ui://cmokit/brand.html' });
+  assert.deepEqual(tools.find((t) => t.name === 'brand_approve')!._meta.ui, { resourceUri: 'ui://cmokit/brand.html', visibility: ['app'] }, 'only the card saves the brand context');
   assert.match((await rpc('resources/read', { uri: 'ui://cmokit/setup.html' })).result.contents[0].text, /<title>setup<\/title>/);
 
   const disconnected = (await rpc('tools/call', { name: 'connection_disconnect', arguments: { vendor: 'stand-in' } })).result;

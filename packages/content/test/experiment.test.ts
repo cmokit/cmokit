@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readyCustomer } from './fixtures.ts';
+import { approvePiece, brandSave, readyCustomer } from './fixtures.ts';
 import { Refusal } from '../src/customer.ts';
 
 const DAY = 86_400_000;
@@ -19,8 +19,8 @@ const DESIGN = {
 
 async function withGoal(result = 'joins') {
   const made = await readyCustomer();
-  await made.customer.brandChange('ada', {
-    approved: true, base_version: 1, reason: 'The table is promoted to build its waitlist',
+  await brandSave(made.customer, 'ada', {
+    base_version: 1, reason: 'The table is promoted to build its waitlist',
     offers: [{ id: 'table', name: 'Table', pattern: 'series', destination: 'https://table.example/', goal: { result, target: 40, by: '2026-12-15' } as never }],
   });
   return made;
@@ -30,9 +30,9 @@ test('an offer keeps the goal it is promoted for, and a goal is checked when sav
   const { customer } = await withGoal('registrations');
   assert.deepEqual((await customer.brandRead()).context.offers[0].goal, { result: 'registrations', target: 40, by: '2026-12-15' });
   const offer = (goal: unknown) => [{ id: 'table', name: 'Table', pattern: 'series' as const, goal: goal as never }];
-  await assert.rejects(customer.brandChange('ada', { approved: true, base_version: 2, reason: 'x', offers: offer({ result: 'vibes' }) }), /goal result must be one of joins/);
-  await assert.rejects(customer.brandChange('ada', { approved: true, base_version: 2, reason: 'x', offers: offer({ result: 'joins', target: 0 }) }), /above zero/);
-  await assert.rejects(customer.brandChange('ada', { approved: true, base_version: 2, reason: 'x', offers: offer({ result: 'joins', by: 'Friday' }) }), /YYYY-MM-DD/);
+  await assert.rejects(customer.brandChange('ada', { base_version: 2, reason: 'x', offers: offer({ result: 'vibes' }) }), /goal result must be one of joins/);
+  await assert.rejects(customer.brandChange('ada', { base_version: 2, reason: 'x', offers: offer({ result: 'joins', target: 0 }) }), /above zero/);
+  await assert.rejects(customer.brandChange('ada', { base_version: 2, reason: 'x', offers: offer({ result: 'joins', by: 'Friday' }) }), /YYYY-MM-DD/);
 });
 
 test('an experiment\'s decision record moves from proposal to conclusion and is never rewritten after', async () => {
@@ -142,8 +142,8 @@ test('a goal\'s result is counted where it is kept: the event platform, or what 
 test('a trial reel is marked as one, and sends per reach comes from the shares and reach reported', async () => {
   const { customer } = await withGoal();
   await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel' });
-  await customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: 'b' });
-  await customer.pieceSave('ada', { id: 'p1', signal: 'approved' });
+  await customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: { title: 'b' } });
+  await approvePiece(customer, 'ada', 'p1');
   const posted = await customer.pieceSave('ada', { id: 'p1', signal: 'posted', posted_at: '2026-11-10', trial: true });
   assert.deepEqual(posted.posts[0], { platform: 'instagram', at: '2026-11-10', url: null, trial: true });
   await customer.pieceSave('ada', { id: 'p1', signal: 'reported', numbers: { reach: 2000, shares: 30, non_follower_reach: 1700 } });
@@ -166,8 +166,8 @@ test('a piece planned before its experiment links to it later, until the experim
 
   await customer.experimentSave('ada', { id: 'EXP-001', step: 'designed', design: DESIGN });
   await customer.experimentSave('ada', { id: 'EXP-001', step: 'started' });
-  await customer.pieceSave('ada', { id: 'p2', signal: 'drafted', brief: 'b' });
-  await customer.pieceSave('ada', { id: 'p2', signal: 'approved' });
+  await customer.pieceSave('ada', { id: 'p2', signal: 'drafted', brief: { title: 'b' } });
+  await approvePiece(customer, 'ada', 'p2');
   await customer.pieceSave('ada', { id: 'p2', signal: 'posted' });
   await customer.pieceSave('ada', { id: 'p2', signal: 'linked', experiment: 'EXP-001' });
   assert.deepEqual((await customer.experimentsList()).experiments[0].pieces, ['p1', 'p2'], 'a running experiment still takes a piece posted before it was linked');

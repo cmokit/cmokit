@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Customer, aesGcmVault, type Events } from '../src/index.ts';
-import { CALENDAR_KEY, KEY, T0, eventsStandIn, sqlite } from './fixtures.ts';
+import { approvePiece, brandSave, CALENDAR_KEY, eventsStandIn, KEY, sqlite, T0 } from './fixtures.ts';
 
 // A brand's object takes the next request while one waits on an outside call (ADR-0030). These hold an
 // outside call open, run a second request meanwhile, then let the first finish.
@@ -52,13 +52,13 @@ test('a one-time link given twice while the event platform checks the key connec
 test('numbers reported while results are read from the event platform are kept', async () => {
   const { customer: made, gate } = customer();
   await made.connect(await linkFrom(made), CALENDAR_KEY);
-  await made.brandChange('ada', {
-    approved: true, base_version: 0, reason: 'First', sections: { voice: 'Warm' },
+  await brandSave(made, 'ada', {
+    base_version: 0, reason: 'First', sections: { voice: 'Warm' },
     offers: [{ id: 'table', name: 'Table', pattern: 'series' }],
   });
   await made.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://luma.com/table-nov' });
-  await made.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: 'Hook' });
-  await made.pieceSave('ada', { id: 'p1', signal: 'approved' });
+  await made.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: { title: 'Hook' } });
+  await approvePiece(made, 'ada', 'p1');
   await made.pieceSave('ada', { id: 'p1', signal: 'posted', posted_at: '2026-11-10' });
 
   gate.list = hold();

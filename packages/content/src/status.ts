@@ -42,8 +42,7 @@ const KINDS = { reel: 'Reel', carousel: 'Carousel', photo: 'Photo post', story: 
 
 /** A piece's name: its brief's title, or its kind and id before it has one. */
 export function pieceTitle(piece: Piece): string {
-  const heading = piece.brief?.match(/^#\s+(.+)$/m)?.[1]?.trim();
-  return heading || `${KINDS[piece.kind]} ${piece.id}`;
+  return piece.brief?.title || `${KINDS[piece.kind]} ${piece.id}`;
 }
 
 const day = (at: string) => new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });

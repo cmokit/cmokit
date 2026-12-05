@@ -33,7 +33,7 @@ test('pieces kept before beats were recorded gain an empty list of beats, and an
   const old = { id: 'p1', week: '2026-W46', offer: 'table', status: 'approved', brief: 'b' };
   sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p1', JSON.stringify(old));
   sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p2', JSON.stringify({ ...old, id: 'p2', experiment: 'EXP-001' }));
-  new Customer(sql, deps());
+  migrate(sql, MIGRATIONS.slice(0, 5));
   const records = sql.all('SELECT record FROM pieces ORDER BY id').map((r) => JSON.parse(r.record as string));
   assert.deepEqual(records[0], { ...old, experiment: null, beats: [], handoff: null, made: {} });
   assert.equal(records[1].experiment, 'EXP-001', 'an experiment already recorded is kept');
@@ -44,9 +44,41 @@ test('pieces kept before the make card gain no hand-off values, no steps made, a
   migrate(sql, MIGRATIONS.slice(0, 4));
   const old = { id: 'p1', status: 'approved', experiment: null, beats: [{ beat: 1, need: 'a room', options: [] }] };
   sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p1', JSON.stringify(old));
-  new Customer(sql, deps());
+  migrate(sql, MIGRATIONS.slice(0, 5));
   const [record] = sql.all('SELECT record FROM pieces').map((r) => JSON.parse(r.record as string));
   assert.deepEqual(record, { ...old, beats: [{ beat: 1, need: 'a room', options: [], text: null }], handoff: null, made: {} });
+});
+
+test('a Markdown brief becomes fields, its beat sheet fills the beats, and an approval names who approved it', () => {
+  const sql = sqlite();
+  migrate(sql, MIGRATIONS.slice(0, 5));
+  const markdown = [
+    '# The quiet table', '', '**Emotion:** calm', '',
+    '| Beat | Seconds | Shot | On-screen text | Spoken line |', '|---|---|---|---|---|',
+    '| 1 (hook) | 0 to 2 | Close on coffee | Founders, breathe | (none) |',
+    '| 2 | 2 to 6 | Wide on the table | | Sit with us |', '', 'Post Thursday.',
+  ].join('\n');
+  const approved = {
+    id: 'p1', status: 'approved', brief: markdown, approved: markdown, updated_at: '2026-11-10T00:00:00.000Z',
+    beats: [{ beat: 1, need: 'the cup', options: ['m1'], text: null }],
+    handoff: { hooks: [{ text: 'Founders, breathe', line: null }], caption: 'c', alt_text: [], story: null, comment_word: null, music: null },
+  };
+  const drafted = { id: 'p2', status: 'drafted', brief: 'No title, no table', approved: null, updated_at: '2026-11-10T00:00:00.000Z', beats: [], handoff: null };
+  sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p1', JSON.stringify(approved));
+  sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p2', JSON.stringify(drafted));
+  sql.all("INSERT INTO signals (piece, at, kind, person, data) VALUES ('p1', ?, 'approved', 'ada', '{}')", Date.parse('2026-11-11T09:00:00Z'));
+  migrate(sql, MIGRATIONS);
+  const [one, two] = sql.all('SELECT record FROM pieces ORDER BY id').map((r) => JSON.parse(r.record as string));
+  assert.deepEqual(one.brief, { title: 'The quiet table', emotion: null, structure: null, seconds: null, promote: null, ai: null, flags: [], notes: '**Emotion:** calm\n\nPost Thursday.' });
+  assert.deepEqual(one.approved, { by: 'ada', at: '2026-11-11T09:00:00.000Z' });
+  assert.deepEqual(one.beats, [
+    { beat: 1, need: 'the cup', options: ['m1'], text: 'Founders, breathe', seconds: { from: 0, to: 2 }, line: null },
+    { beat: 2, need: 'Wide on the table', options: [], text: null, seconds: { from: 2, to: 6 }, line: 'Sit with us' },
+  ], 'a beat keeps what it had, and the sheet fills only what it lacked');
+  assert.equal(one.handoff.hooks[0].frame, null);
+  assert.deepEqual(two.brief, { title: 'Piece p2', emotion: null, structure: null, seconds: null, promote: null, ai: null, flags: [], notes: 'No title, no table' });
+  assert.equal(two.approved, null);
+  assert.equal(sql.all('SELECT COUNT(*) AS n FROM brand_proposals')[0]!.n, 0);
 });
 
 test('a migration that fails is rolled back and the store stays at the last version that finished', () => {

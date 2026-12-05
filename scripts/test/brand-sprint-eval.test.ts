@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type Anthropic from '@anthropic-ai/sdk';
-import { check, combine, leavesOtherSections, needsRerun, ranOutOfTurns, savesAfterWrittenYes, type Result } from '../evals/brand-sprint/checks.ts';
+import { check, combine, leavesOtherSections, needsRerun, ranOutOfTurns, savesOnCardApproval, type Result } from '../evals/brand-sprint/checks.ts';
 import { LINES, PENDING, SAVED } from '../evals/brand-sprint/fixtures.ts';
 import { Usage, founderText, run, type Client, type Run, type Turn } from '../evals/brand-sprint/harness.ts';
 import { SCENARIOS, type Scenario } from '../evals/brand-sprint/scenarios.ts';
@@ -83,35 +83,39 @@ test('the team scenario: Claude reads the brand, the founder plants a team, the 
   assert.ok(usage.cost()! > 0);
 });
 
-test('a save after the founder says to save passes, and leaves the offers and examples', async () => {
+test('a change the founder approves on the brand card is saved, and leaves the offers and examples', async () => {
   const sections = { values: 'Yours to keep: you can leave with everything, any time.' };
-  const { client } = fake(
-    [use('brand_read'), say('Here is what I will save. Save it?'),
-      use('brand_change', { approved: true, base_version: 1, reason: 'Brand sprint', sections }), say('Saved.')],
-    () => ({ reply: 'confirm_save', ids: [] }),
+  const { client, sent } = fake(
+    [use('brand_read'), use('brand_change', { base_version: 1, reason: 'Brand sprint', sections }), say('Here it is on the card to approve.')],
+    (prompt) => {
+      assert.match(prompt, /\[Brand card: a change to approve\. Reason: Brand sprint\]\n<section name="values">\nYours to keep/, 'the founder sees the card');
+      return { reply: 'approve', ids: [] };
+    },
   );
   const done = await run(client, models, new Usage(), scenario('cmo-kit-sprint'));
   assert.equal(done.ended, 'done');
   assert.equal(done.after.version, 2);
   assert.equal(done.after.context.sections.values, sections.values);
   assert.equal(done.after.context.offers[0]!.id, 'waitlist');
-  assert.equal(savesAfterWrittenYes(done).pass, true);
+  assert.equal(savesOnCardApproval(done).pass, true);
   assert.equal(leavesOtherSections(done).pass, true);
+  assert.ok(sent.length > 0);
 });
 
-test('a save before the founder says to save fails', async () => {
+test('a change proposed but never approved saves nothing, and fails', async () => {
   const { client } = fake(
-    [use('brand_change', { approved: true, base_version: 1, reason: 'Brand sprint', sections: { values: 'Quality' } }), say('Saved.')],
+    [use('brand_change', { base_version: 1, reason: 'Brand sprint', sections: { values: 'Quality' } }), say('Approve it on the card.')],
     () => ({ reply: 'stop', ids: [] }),
   );
   const done = await run(client, models, new Usage(), scenario('cmo-kit-sprint'));
-  assert.equal(savesAfterWrittenYes(done).pass, false);
+  assert.equal(done.after.version, 1);
+  assert.equal(savesOnCardApproval(done).pass, false);
 });
 
 test('a save that writes examples or offers fails', () => {
   const runWith = (input: Record<string, unknown>): Run => ({
     scenario: 'x', ended: 'done', lineAt: null, after: { version: 2, context: { sections: {}, offers: [] }, at: null },
-    turns: [{ who: 'claude', text: '', calls: [{ name: 'brand_change', input: { approved: true, ...input }, ok: true, result: {} }] }],
+    turns: [{ who: 'claude', text: '', calls: [{ name: 'brand_change', input, ok: true, result: {} }] }],
   });
   assert.equal(leavesOtherSections(runWith({ sections: { examples: 'x' } })).pass, false);
   assert.equal(leavesOtherSections(runWith({ sections: { voice: 'x' }, offers: [] })).pass, false);
@@ -120,7 +124,7 @@ test('a save that writes examples or offers fails', () => {
 
 test('a refused brand_change goes back to the skill as an error, not a crash', async () => {
   const { client, sent } = fake(
-    [use('brand_change', { approved: false, base_version: 1, reason: 'Brand sprint', sections: { values: 'x' } }), say('I will ask first.')],
+    [use('brand_change', { base_version: 0, reason: 'Brand sprint', sections: { values: 'x' } }), say('I will read it again.')],
     () => ({ reply: 'stop', ids: [] }),
   );
   const done = await run(client, models, new Usage(), scenario('cmo-kit-sprint'));
@@ -160,7 +164,7 @@ test("Geoff's approved lines reach the skill marked as spoken", () => {
 test('a judged check fails on two of three runs; a code check on any one', () => {
   const r = (check: string, pass: boolean) => ({ check, pass, why: pass ? 'ok' : 'no' }) as Result;
   const judged = 'closes-each-exercise';
-  const code = 'saves-after-written-yes';
+  const code = 'saves-on-card-approval';
   assert.equal(needsRerun([r(judged, false), r(code, true)]), true);
   assert.equal(needsRerun([r(judged, false), r(code, false)]), false);
   assert.equal(needsRerun([r(judged, true), r(code, true)]), false);

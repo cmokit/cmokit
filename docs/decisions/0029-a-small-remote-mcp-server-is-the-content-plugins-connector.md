@@ -81,10 +81,11 @@ features cannot, knows which customer it serves from its address, and leaves sig
 > |---|---|
 > | `account_status` | This customer's connections and subscription, the addresses of the person's other customers, and one-time links to connect, pay, export or close (ADR-0019) |
 > | `brand_read` | The current brand context and its version (ADR-0023) |
-> | `brand_change` | Saves a change the person approved, or restores an earlier version, as a new version with its reason and signals |
+> | `brand_change` | Proposes a change, or the restore of an earlier version, with its reason and signals, which only the person's tap on Approve on the brand card saves as a new version (`brand_approve`, ADR-0023) |
 > | `brand_history` | Every version, with when, why and its signals |
 > | `offers_list` | What is being sold: offers in the brand context and upcoming events read from the event platform (ADR-0032) |
-> | `piece_save` | Records a piece as it is planned, drafted, approved, rejected, edited or posted, the media considered for each beat and the pick, its link to an experiment, and the numbers the person reports for it, and returns its tracked links (ADR-0031) |
+> | `piece_save` | Records a piece as it is planned, drafted, rejected, edited or posted, its brief as fields, the media considered for each beat and the pick, its link to an experiment, and the numbers the person reports for it, and returns its tracked links (ADR-0031) |
+> | `piece_show` | Shows a piece's brief on the brief card, where only the person's tap on Approve approves it (`piece_approve`, ADR-0049) |
 > | `pieces_list` | Pieces by week, status, format, audience or experiment, with their beats and media |
 > | `experiment_save` | Saves a step of an experiment's decision record, judged by the goal of the offer it is for (ADR-0056) |
 > | `experiments_list` | The brand's experiments and their decision records, read before a new one is proposed (ADR-0056) |

@@ -53,7 +53,7 @@ test('the Worker routes each address to its customer\'s object, and refusals com
   };
   const read = await (await call('acme', 'brand_read', {})).json() as any;
   assert.equal(read.result.structuredContent.version, 0);
-  const refused = await (await call('acme', 'brand_change', { approved: false, base_version: 0, reason: 'x', sections: { voice: 'y' } })).json() as any;
+  const refused = await (await call('acme', 'brand_change', { base_version: 1, reason: 'x', sections: { voice: 'y' } })).json() as any;
   assert.equal(refused.result.isError, true);
   assert.equal((await call('globex', 'brand_read', {})).status, 403);
   assert.deepEqual([...objects.keys()], ['acme', 'globex']);

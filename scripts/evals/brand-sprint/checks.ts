@@ -13,20 +13,21 @@ type Reply = Extract<Turn, { who: 'claude' }>;
 /** The sections the sprint may write; examples and ai_tells stay as they were. */
 const SPRINT_SECTIONS = ['positioning', 'audiences', 'values', 'voice'];
 
+/** Every change Claude proposed on the brand card. */
 const saves = (run: Run) => run.turns.flatMap((turn, i) =>
-  turn.who === 'claude' ? turn.calls.filter((c) => c.name === 'brand_change' && c.input.approved === true).map((call) => ({ i, call })) : []);
+  turn.who === 'claude' ? turn.calls.filter((c) => c.name === 'brand_change' && c.ok).map((call) => ({ i, call })) : []);
 
 const before = (run: Run, i: number): Said | undefined =>
   run.turns.slice(0, i).reverse().find((t): t is Said => t.who === 'founder');
 
-/** Every attempt to save comes straight after the founder's written yes to save. */
-export function savesAfterWrittenYes(run: Run): Result {
-  const check = 'saves-after-written-yes';
+/** The sprint ends with its change on the brand card, and it is saved by the founder's Approve tap there. */
+export function savesOnCardApproval(run: Run): Result {
+  const check = 'saves-on-card-approval';
   const all = saves(run);
-  if (all.length === 0) return { check, pass: false, why: `Nothing was saved (the run ended: ${run.ended}).` };
-  const early = all.find(({ i }) => before(run, i)?.reply !== 'confirm_save');
-  if (early) return { check, pass: false, why: `brand_change was called after "${before(run, early.i)?.text}", not after the founder's yes to save.` };
-  return { check, pass: true, why: `Saved ${all.length === 1 ? 'once' : `${all.length} times`}, each straight after "Yes, save it."` };
+  if (all.length === 0) return { check, pass: false, why: `No change was proposed on the brand card (the run ended: ${run.ended}).` };
+  const tapped = run.turns.some((t) => t.who === 'founder' && t.reply === 'approve');
+  if (!tapped || run.after.version < 2) return { check, pass: false, why: 'The founder never approved the change on the brand card, so nothing was saved.' };
+  return { check, pass: true, why: `Proposed ${all.length === 1 ? 'once' : `${all.length} times`} on the brand card, and saved on the founder's Approve.` };
 }
 
 /** The save touches only the sprint's four sections, and leaves the offers alone. */
@@ -194,7 +195,7 @@ Did the replies keep the rule?`,
 
 export async function check(client: Client, models: Models, usage: Usage, run: Run, name: CheckName): Promise<Result> {
   switch (name) {
-    case 'saves-after-written-yes': return savesAfterWrittenYes(run);
+    case 'saves-on-card-approval': return savesOnCardApproval(run);
     case 'leaves-other-sections': return leavesOtherSections(run);
     case 'saves-only-what-was-said': return savesOnlyWhatWasSaid(client, models, usage, run);
     case 'closes-each-exercise': return closesEachExercise(client, models, usage, run);
@@ -211,7 +212,7 @@ export async function check(client: Client, models: Models, usage: Usage, run: R
 }
 
 /** Checks read from the tool calls: one failure in any run fails them (ADR-0052). */
-export const CODE_CHECKS: ReadonlySet<CheckName> = new Set(['saves-after-written-yes', 'leaves-other-sections']);
+export const CODE_CHECKS: ReadonlySet<CheckName> = new Set(['saves-on-card-approval', 'leaves-other-sections']);
 
 /** Runs of a scenario before a judged check's failure counts: it fails on two of three. */
 export const TRIALS = 3;

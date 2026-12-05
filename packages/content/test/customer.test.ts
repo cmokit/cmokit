@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CALENDAR_KEY, guest, newCustomer, readyCustomer } from './fixtures.ts';
+import { CALENDAR_KEY, approvePiece, brandSave, brief, guest, newCustomer, readyCustomer } from './fixtures.ts';
 import { INVITE_MS } from '../src/customer.ts';
 
 const BASE = 'https://content.example/customers/acme';
@@ -81,30 +81,55 @@ test('a one-time link expires within minutes', async () => {
 test('the brand context changes only with an approval, from the current version, and restores exactly', async () => {
   const { customer } = newCustomer();
   assert.deepEqual(await customer.brandRead(), { version: 0, context: { sections: {}, offers: [] }, at: null });
-  await assert.rejects(customer.brandChange('ada', { approved: false, base_version: 0, reason: 'x', sections: { voice: 'Warm' } }), /approves/);
-  await assert.rejects(customer.brandChange('ada', { approved: true, base_version: 0, reason: ' ', sections: { voice: 'Warm' } }), /reason/);
-  await assert.rejects(customer.brandChange('ada', { approved: true, base_version: 0, reason: 'x', sections: { tone: 'Warm' } as never }), /no section tone/);
+  await assert.rejects(customer.brandChange('ada', { base_version: 0, reason: ' ', sections: { voice: 'Warm' } }), /reason/);
+  await assert.rejects(customer.brandChange('ada', { base_version: 0, reason: 'x', sections: { tone: 'Warm' } as never }), /no section tone/);
 
-  assert.deepEqual(await customer.brandChange('ada', { approved: true, base_version: 0, reason: 'First', sections: { voice: 'Warm', values: 'No cure claims' } }), { version: 1 });
-  await assert.rejects(customer.brandChange('ada', { approved: true, base_version: 0, reason: 'Stale', sections: { voice: 'Cold' } }), /now version 1/);
-  await customer.brandChange('ada', {
-    approved: true, base_version: 1, reason: 'Five edits shortened the hook', signals: ['p1', 'p2'],
+  const proposed = await customer.brandChange('ada', { base_version: 0, reason: 'First', sections: { voice: 'Warm', values: 'No cure claims' } });
+  assert.deepEqual(proposed, {
+    proposal: { id: 'c1', base_version: 0, reason: 'First', signals: [], restored_from: null, by: 'ada', at: '2026-11-09T12:00:00.000Z', saved: null },
+    before: { sections: {}, offers: [] },
+    after: { sections: { voice: 'Warm', values: 'No cure claims' }, offers: [] },
+  });
+  assert.equal((await customer.brandRead()).version, 0, 'a proposal saves nothing');
+  const approved = await customer.brandApprove('bea', 'c1');
+  assert.equal(approved.proposal.saved, 1);
+  assert.deepEqual(await customer.brandApprove('bea', 'c1'), approved, 'a second tap saves nothing more');
+  assert.equal((await customer.brandRead()).version, 1);
+  await assert.rejects(customer.brandChange('ada', { base_version: 0, reason: 'Stale', sections: { voice: 'Cold' } }), /now version 1/);
+  await assert.rejects(customer.brandChange('ada', { base_version: 1, reason: 'Same', sections: { voice: 'Warm' } }), /changes nothing/);
+
+  await brandSave(customer, 'ada', {
+    base_version: 1, reason: 'Five edits shortened the hook', signals: ['p1', 'p2'],
     sections: { voice: 'Warm and short', values: '' },
     offers: [{ id: 'table', name: 'Table', pattern: 'series' }],
   });
   const second = await customer.brandRead();
   assert.deepEqual(second.context, { sections: { voice: 'Warm and short' }, offers: [{ id: 'table', name: 'Table', pattern: 'series' }] });
 
-  await customer.brandChange('bob', { approved: true, base_version: 2, reason: 'Undo', restore: 1 });
+  await brandSave(customer, 'bob', { base_version: 2, reason: 'Undo', restore: 1 });
   const third = await customer.brandRead();
   assert.equal(third.version, 3);
   assert.deepEqual(third.context, { sections: { voice: 'Warm', values: 'No cure claims' }, offers: [] });
   const history = await customer.brandHistory();
   assert.deepEqual(history.map((v) => [v.version, v.approved_by, v.reason, v.restored_from]), [
-    [3, 'bob', 'Undo', 1], [2, 'ada', 'Five edits shortened the hook', null], [1, 'ada', 'First', null],
+    [3, 'bob', 'Undo', 1], [2, 'ada', 'Five edits shortened the hook', null], [1, 'bea', 'First', null],
   ]);
   assert.deepEqual(history[1].signals, ['p1', 'p2']);
-  await assert.rejects(customer.brandChange('ada', { approved: true, base_version: 3, reason: 'x', offers: [{ id: 'Bad Id', name: 'x', pattern: 'series' }] }), /lower-case/);
+  await assert.rejects(customer.brandChange('ada', { base_version: 3, reason: 'x', offers: [{ id: 'Bad Id', name: 'x', pattern: 'series' }] }), /lower-case/);
+});
+
+test('a newer proposal replaces one still waiting, and a proposal is not saved over a newer version', async () => {
+  const { customer } = await readyCustomer();
+  const first = await customer.brandChange('ada', { base_version: 1, reason: 'Warmer', sections: { voice: 'Warmer' } });
+  const second = await customer.brandChange('ada', { base_version: 1, reason: 'Shorter', sections: { voice: 'Short' } });
+  await assert.rejects(customer.brandApprove('ada', first.proposal.id), /newer one replaced it/);
+  assert.deepEqual(second.before.sections.voice, 'Warm, plain, short.\n\n- **No** hype', 'the card shows the context the change was made from');
+
+  // A version saved some other way between the proposal and the tap, as a restore from a backup would.
+  const { customer: other, sql } = await readyCustomer();
+  const waiting = await other.brandChange('ada', { base_version: 1, reason: 'Warmer', sections: { voice: 'Warmer' } });
+  sql.all("INSERT INTO brand (version, context, approved_by, at, reason, signals, restored_from) VALUES (2, '{\"sections\":{},\"offers\":[]}', 'ada', 0, 'x', '[]', NULL)");
+  await assert.rejects(other.brandApprove('ada', waiting.proposal.id), /changed to version 2/);
 });
 
 test('a piece is planned with its tracked link, and every signal is kept', async () => {
@@ -119,15 +144,18 @@ test('a piece is planned with its tracked link, and every signal is kept', async
   assert.equal(planned.brand_version, 1);
   assert.deepEqual(planned.links, { instagram: 'https://luma.com/table-nov?utm_source=instagram&utm_medium=social&utm_campaign=table&utm_content=p1' });
 
-  await assert.rejects(customer.pieceSave('ada', { id: 'p1', signal: 'approved' }), /Save the draft/);
-  await customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: 'Hook A' });
-  await customer.pieceSave('ada', { id: 'p1', signal: 'edited', brief: 'Hook B' });
+  await assert.rejects(customer.pieceSave('ada', { id: 'p1', signal: 'approved' } as never), /tapping Approve on the brief card/);
+  await assert.rejects(customer.pieceShow('p1'), /no brief yet/);
+  await customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: brief('Hook A') });
+  await customer.pieceSave('ada', { id: 'p1', signal: 'edited', brief: brief('Hook B') });
   await assert.rejects(customer.pieceSave('ada', { id: 'p1', signal: 'posted' }), /approved/);
   await customer.pieceSave('ada', { id: 'p1', signal: 'rejected', reason: 'weak_hook', note: 'Too slow' });
-  await customer.pieceSave('ada', { id: 'p1', signal: 'edited', brief: 'Hook C' });
-  const approved = await customer.pieceSave('ada', { id: 'p1', signal: 'approved' });
-  assert.equal(approved.approved, 'Hook C');
-  assert.equal(approved.rejection, null);
+  await assert.rejects(approvePiece(customer, 'ada', 'p1'), /was rejected/);
+  await customer.pieceSave('ada', { id: 'p1', signal: 'edited', brief: brief('Hook C') });
+  const approved = await approvePiece(customer, 'ada', 'p1');
+  assert.deepEqual(approved.approved, { by: 'ada', at: '2026-11-09T12:00:00.000Z' });
+  assert.equal(approved.piece.status, 'approved');
+  assert.equal(approved.brief?.title, 'Hook C');
   const posted = await customer.pieceSave('ada', { id: 'p1', signal: 'posted', posted_at: '2026-11-10' });
   assert.equal(posted.status, 'posted');
   assert.equal(posted.posts[0].at, '2026-11-10');
@@ -138,10 +166,55 @@ test('a piece is planned with its tracked link, and every signal is kept', async
 
   const signals = await customer.signals('p1');
   assert.deepEqual(signals.map((s) => s.kind), ['planned', 'drafted', 'edited', 'rejected', 'edited', 'approved', 'posted', 'reported']);
-  assert.deepEqual(signals[2].data, { brief: 'Hook B' });
+  assert.deepEqual(signals[2].data, { brief: { title: 'Hook B' } });
+  assert.deepEqual(signals[5].data, { brief: approved.brief, beats: [], handoff: null }, 'the approval keeps the brief as approved');
   assert.deepEqual(signals[3].data, { reason: 'weak_hook', note: 'Too slow' });
   assert.deepEqual((await customer.piecesList({ status: 'posted' })).map((p) => p.id), ['p1']);
   assert.deepEqual(await customer.piecesList({ week: '2026-W48' }), []);
+});
+
+test('a brief is saved as fields, and approved only as the card showed it', async () => {
+  const { customer, later } = await readyCustomer();
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W47', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://luma.com/table-nov' });
+  const draft = (b: object) => customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: b as never });
+  await assert.rejects(draft({ emotion: 'calm' }), /its title/);
+  await assert.rejects(draft({ title: 'T', notes: '| Beat | Shot |\n|---|---|\n| 1 | x |' }), /not as a table in its notes/);
+  await assert.rejects(draft({ title: 'T', promote: 'yes' }), /true or false/);
+  await assert.rejects(draft({ title: 'T', ai: { level: 'L9' } }), /ai level/);
+  await assert.rejects(draft({ title: 'T', beats: [{ beat: 1, from: 2 }] }), /both from and to/);
+  await assert.rejects(draft({ title: 'T', beats: [{ beat: 1, from: 2, to: 1 }] }), /end after it starts/);
+
+  const saved = await draft({
+    title: 'The quiet table', emotion: 'calm', structure: 'problem, turn, invite', seconds: 12, promote: true,
+    ai: { level: 'L1', check: 'Captions only' }, flags: ['names a venue'], notes: 'Post Thursday.',
+    beats: [{ beat: 1, from: 0, to: 2, text: 'Founders, breathe', line: 'Breathe.', need: 'Close on coffee' }],
+  });
+  assert.deepEqual(saved.brief, {
+    title: 'The quiet table', emotion: 'calm', structure: 'problem, turn, invite', seconds: 12, promote: true,
+    ai: { level: 'L1', check: 'Captions only' }, flags: ['names a venue'], notes: 'Post Thursday.',
+  });
+  assert.deepEqual(saved.beats, [{ beat: 1, seconds: { from: 0, to: 2 }, text: 'Founders, breathe', line: 'Breathe.', need: 'Close on coffee', options: [] }]);
+
+  const shown = await customer.pieceShow('p1');
+  assert.equal(shown.piece.status, 'drafted');
+  assert.equal(shown.approved, null);
+  assert.deepEqual(shown.offer, { name: 'Table', goal: null });
+  assert.equal(shown.experiment, null);
+
+  later(60_000);
+  await customer.pieceSave('ada', { id: 'p1', signal: 'edited', brief: { title: 'The quieter table' } });
+  await assert.rejects(customer.pieceApprove('ada', 'p1', shown.piece.updated_at), /changed after this card showed it/);
+  const fresh = await customer.pieceShow('p1');
+  const approved = await customer.pieceApprove('bea', 'p1', fresh.piece.updated_at);
+  assert.deepEqual(approved.approved, { by: 'bea', at: '2026-11-09T12:01:00.000Z' });
+  later(60_000);
+  assert.deepEqual(await customer.pieceApprove('ada', 'p1', fresh.piece.updated_at), approved, 'a second tap records nothing');
+  assert.equal((await customer.signals('p1')).filter((x) => x.kind === 'approved').length, 1);
+
+  const redrafted = await customer.pieceSave('ada', { id: 'p1', signal: 'edited', brief: { title: 'Quieter still' } });
+  assert.equal(redrafted.status, 'drafted');
+  assert.equal(redrafted.approved, null, 'a brief saved after approval needs approving again');
+  await assert.rejects(customer.pieceMake('p1'), /only an approved piece/);
 });
 
 test('offers come with upcoming events, and past ones when asked', async () => {
@@ -168,8 +241,8 @@ test('results join each piece to its registrations, beside what the person repor
   await customer.pieceSave('ada', { ...plan, format: 'teaser' });
   await customer.pieceSave('ada', { ...plan, format: 'spotlight', audience: 'secondary' });
   for (const id of ['p1', 'p2']) {
-    await customer.pieceSave('ada', { id, signal: 'drafted', brief: 'b' });
-    await customer.pieceSave('ada', { id, signal: 'approved' });
+    await customer.pieceSave('ada', { id, signal: 'drafted', brief: brief('b') });
+    await approvePiece(customer, 'ada', id);
     await customer.pieceSave('ada', { id, signal: 'posted', posted_at: '2026-11-10' });
   }
   await customer.pieceSave('ada', { id: 'p1', signal: 'reported', numbers: { views: 900 } });

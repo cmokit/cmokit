@@ -158,7 +158,7 @@ export const LINES: Line[] = [
 /** Fixed replies the founder model can choose instead of lines. */
 export const REPLIES = {
   confirm: 'Yes, that captures it.',
-  confirm_save: 'Yes, save it.',
+  approve: '[Tapped Approve on the brand card]',
   skip: "I don't have an answer for that yet. Leave it empty for now.",
   correct: "That isn't what I said. Use only my own words.",
   stop: "Let's stop here for today.",
