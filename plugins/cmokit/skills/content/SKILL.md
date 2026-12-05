@@ -242,6 +242,19 @@ title and what it does, then each value in its own code block so it has a copy b
 person to say a step is done before giving the next. When they say it's posted, save it with
 `piece_save`, signal `posted` (step 7).
 
+### Where things stand
+
+When the person asks what is done or left, where things stand, or what to do next, and after they
+finish a step, call `work_status`, with an experiment's id when they name one. Where Claude shows
+cards, that shows the status card: what is done and what is left on each experiment in flight, its
+pieces, their card values, making, posts and boosts, and the Meta setup a boost needs, each thing
+left with a button. Don't repeat it in your reply; say one line about what's next.
+
+A button sends you a message in the person's words, such as "Open the make card for ..." or
+"Propose the boost for ...". Do what it says as if they had typed it, with the tool that step uses,
+whose card asks for anything that posts, spends or approves. Where no card shows, give the things
+left from `work_status` as a short list, next first.
+
 ### The brief
 
 Show it as one card. At the top, for reading: the experiment, its hypothesis and read date, the goal and date, the emotion, link route, hook, the beat sheet

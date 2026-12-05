@@ -12,7 +12,7 @@ import { MAKE_STEPS } from './make.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
-  [K in 'status' | 'disconnect' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'audioSearch' | 'brandRead' | 'brandHistory' | 'brandChange' | 'offersList' | 'pieceSave' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'experimentSave' | 'experimentsList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
+  [K in 'status' | 'disconnect' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'audioSearch' | 'brandRead' | 'brandHistory' | 'brandChange' | 'offersList' | 'pieceSave' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
 export interface Context {
@@ -38,7 +38,7 @@ export interface Tool {
   inputSchema: Record<string, unknown>;
   annotations: { title: string; readOnlyHint: boolean; destructiveHint: boolean; idempotentHint?: boolean; openWorldHint: boolean };
   /** The card Claude shows with the tool's result, when the server has it built (ADR-0049). */
-  card?: 'waitlist' | 'setup' | 'boost' | 'make';
+  card?: 'waitlist' | 'setup' | 'boost' | 'make' | 'status';
   /** Called only by its card, never by the model, so listed only where cards are (ADR-0049). */
   cardOnly?: true;
   call(args: Record<string, any>, context: Context): Promise<unknown>;
@@ -375,6 +375,20 @@ export const TOOLS: Tool[] = [
       if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the piece\'s id.');
       return customer.pieceStep(person, args.id, String(args.step ?? ''));
     },
+  },
+  {
+    name: 'work_status',
+    title: 'Show what is done and what is left',
+    description: 'What is done and what is left on the brand\'s work in flight, from CMOKit\'s records: an experiment, or with none '
+      + 'named every proposed or running one, with each piece\'s brief, its make card values, its make steps done, its post and its '
+      + 'boost; the other pieces in progress; and, when a boost is in view, the Meta setup it needs, read again from Meta. Call it '
+      + 'when the person asks where things stand or what is left, and after finishing a step for them. Where Claude shows cards, '
+      + 'the person sees the status card, with a button on each thing left; a button sends you a message in the person\'s words, '
+      + 'such as to open a piece\'s make card or propose its boost, so do what it asks as you would if they typed it. It changes nothing.',
+    inputSchema: object({ experiment: string('The experiment, such as EXP-002. Every proposed or running one when absent.') }),
+    annotations: { ...readOnly('Show what is done and what is left'), openWorldHint: true },
+    card: 'status',
+    call: (args, { customer, meta }) => customer.workStatus(typeof args.experiment === 'string' && args.experiment ? { experiment: args.experiment } : {}, meta),
   },
   {
     name: 'pieces_list',
