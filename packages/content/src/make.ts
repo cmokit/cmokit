@@ -46,6 +46,10 @@ const BUILD: Record<Piece['kind'], { title: string; does: string }> = {
 
 const isLink = (value: string) => /^https:\/\/\S+$/.test(value);
 
+/** The media a beat will use: its pick, or, before anything is picked, its first option not dropped. */
+const chosen = (beat: Piece['beats'][number]) =>
+  beat.options.find((o) => o.state === 'picked') ?? beat.options.find((o) => o.state === 'option');
+
 /** The piece's steps, each with what it shows and whether it is done. A step with nothing to do is left out. */
 export function makeSteps(piece: Piece): MakeStep[] {
   const handoff = piece.handoff;
@@ -65,22 +69,22 @@ export function makeSteps(piece: Piece): MakeStep[] {
     });
   }
 
-  // Only what is still to be filmed: a beat whose pick is media to film.
-  const toFilm = piece.beats.filter((b) => b.options.some((o) => o.state === 'picked' && o.source === 'film'));
+  // Only what is still to be filmed: a beat whose chosen media is to film, picked or not yet.
+  const toFilm = piece.beats.filter((b) => chosen(b)?.source === 'film');
   if (toFilm.length) {
     steps.push({
       step: 'film',
       title: 'Film what is still to film',
       does: 'Film each of these on your phone, held upright.',
-      items: toFilm.map((b) => ({ label: `Beat ${b.beat}`, text: b.need ?? b.options.find((o) => o.state === 'picked')!.media })),
+      items: toFilm.map((b) => ({ label: `Beat ${b.beat}`, text: b.need ?? chosen(b)!.media })),
     });
   }
 
-  const screens = piece.beats.filter((b) => b.text || b.options.some((o) => o.state === 'picked'));
+  const screens = piece.beats.filter((b) => b.text || chosen(b));
   if (screens.length || handoff?.cover) {
     const items: MakeItem[] = [];
     for (const b of screens) {
-      const pick = b.options.find((o) => o.state === 'picked');
+      const pick = chosen(b);
       if (pick) items.push({ label: `Beat ${b.beat}, use`, ...(isLink(pick.media) ? { text: pick.media, open: pick.media } : { text: pick.media }) });
       if (b.text) items.push({ label: `Beat ${b.beat}, text`, copy: b.text });
     }

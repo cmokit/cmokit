@@ -62,6 +62,32 @@ test('a step with nothing to do is left out, and a picked track is named', async
   assert.match(making.steps[0]!.does, /"Quiet Hours" by Lumen/);
 });
 
+test('before anything is picked, a beat\'s planned recording is still a step to film', async () => {
+  const { customer } = await readyCustomer();
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://table.example/' });
+  await customer.pieceSave('ada', {
+    id: 'p1', signal: 'media', beats: [
+      { beat: 1, need: 'the question typed in the chat', options: [option('screen recording of the question', { source: 'film' })] },
+      { beat: 2, need: 'the stock clips', options: [
+        option('screen recording of the clips', { source: 'film', state: 'dropped', why: 'Too slow' }),
+        option('Text card: Stock clips', { source: 'card' }),
+      ] },
+      { beat: 3, need: 'the waitlist page', options: [option('screen recording of the waitlist page', { source: 'film' }), option('a still', { source: 'own' })] },
+    ],
+  });
+  await customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: '# Show the mess', handoff: { hooks: [{ text: 'One hook' }], caption: 'A caption' } as never });
+  await customer.pieceSave('ada', { id: 'p1', signal: 'approved' });
+  const making = await customer.pieceMake('p1');
+  const step = (id: string) => making.steps.find((s) => s.step === id)!;
+  assert.deepEqual(step('film').items, [
+    { label: 'Beat 1', text: 'the question typed in the chat' },
+    { label: 'Beat 3', text: 'the waitlist page' },
+  ], 'each beat\'s first option not dropped, so a dropped recording is not filmed');
+  assert.deepEqual(step('build').items.map((i) => i.text), [
+    'screen recording of the question', 'Text card: Stock clips', 'screen recording of the waitlist page',
+  ]);
+});
+
 test('a carousel posts with its alt text, and its hand-off values are checked', async () => {
   const { customer } = await readyCustomer();
   await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'carousel', destination: 'https://table.example/' });
