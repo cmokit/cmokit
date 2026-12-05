@@ -14,7 +14,7 @@ export interface Boost {
   goal: 'engagement' | 'visits';
   link: string | null;
   /** The experiment it tests; null, or absent on a boost proposed before experiments, for a plain boost. */
-  experiment?: { id: string; hypothesis: string; metric: string; win_bar: string; read_on: string } | null;
+  experiment?: { id: string; hypothesis: string; metric: string; win_bar: string; read_on: string | null; reads?: string } | null;
   post: { id: string; link: string; caption: string; kind: string };
   ad_account: { id: string; name: string; currency: string };
   budget: { amount: number; per: 'day' | 'total' };
@@ -109,6 +109,8 @@ export function changes(boost: Boost): { label: string; value: string }[] {
   ];
 }
 
+const sentence = (words: string) => `${words[0]!.toUpperCase()}${words.slice(1)}`;
+
 /** What the boost tests and how it is judged, or that it is a plain boost that tests nothing. */
 export function test(boost: Boost): { label: string; value: string }[] {
   const e = boost.experiment;
@@ -116,7 +118,7 @@ export function test(boost: Boost): { label: string; value: string }[] {
   return [
     { label: 'Testing', value: `${e.id}: ${e.hypothesis.length > 140 ? `${e.hypothesis.slice(0, 140)}…` : e.hypothesis}` },
     { label: 'Judged by', value: `${e.metric}; a win is ${e.win_bar}` },
-    { label: 'Read on', value: day(`${e.read_on}T00:00:00Z`) },
+    { label: 'Read', value: e.read_on ? day(`${e.read_on}T00:00:00Z`) : sentence(e.reads ?? 'the day after its last boost ends') },
   ];
 }
 

@@ -159,6 +159,7 @@ export interface Apps {
   status: string;
   brief: string;
   brand: string;
+  plan: string;
 }
 
 const LAPSED = "This customer's subscription has lapsed, so its records are closed until it is paid. "
@@ -337,7 +338,7 @@ function initialized(id: string | number | null, params: Record<string, any>, ap
 }
 
 /** The cards a tool's result can show, by the MCP Apps extension's ui:// addresses (ADR-0049). */
-export const CARDS = { waitlist: 'ui://cmokit/waitlist.html', setup: 'ui://cmokit/setup.html', boost: 'ui://cmokit/boost.html', make: 'ui://cmokit/make.html', status: 'ui://cmokit/status.html', brief: 'ui://cmokit/brief.html', brand: 'ui://cmokit/brand.html' } as const;
+export const CARDS = { waitlist: 'ui://cmokit/waitlist.html', setup: 'ui://cmokit/setup.html', boost: 'ui://cmokit/boost.html', make: 'ui://cmokit/make.html', status: 'ui://cmokit/status.html', brief: 'ui://cmokit/brief.html', brand: 'ui://cmokit/brand.html', plan: 'ui://cmokit/plan.html' } as const;
 const CARD_LIST = [
   { card: 'waitlist', title: 'Waitlist', description: 'The brand\'s waitlist, to sort, filter, activate and decline.' },
   { card: 'setup', title: 'Setup', description: 'Each of the brand\'s connections, ready or missing, to connect or disconnect.' },
@@ -346,6 +347,7 @@ const CARD_LIST = [
   { card: 'status', title: 'Done and left', description: 'What is done and what is left on the brand\'s work in flight, with a button that starts each thing left.' },
   { card: 'brief', title: 'Brief', description: 'A piece\'s brief, to approve or ask to change.' },
   { card: 'brand', title: 'Brand context change', description: 'A change to the brand context, before and after, to approve or ask to change.' },
+  { card: 'plan', title: 'Plan', description: 'A week\'s plan, or one experiment, with its design and read, to approve and start or ask to change.' },
 ] as const;
 /** Where Claude serves the font its style variables name (Anthropic Sans), which a card loads. */
 const HOST_FONTS = 'https://assets.claude.ai';

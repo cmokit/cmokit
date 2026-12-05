@@ -81,6 +81,27 @@ test('a Markdown brief becomes fields, its beat sheet fills the beats, and an ap
   assert.equal(sql.all('SELECT COUNT(*) AS n FROM brand_proposals')[0]!.n, 0);
 });
 
+test('an experiment design written in words gains its metric, win bar and tiebreakers as fields, and keeps the words and read date', () => {
+  const sql = sqlite();
+  migrate(sql, MIGRATIONS.slice(0, 6));
+  const design = {
+    variable: 'the hook', held: 'the rest', metric: 'Waitlist joins per dollar, read from the boost', prediction: 'p', vehicle: 'paid',
+    read_on: '2026-12-14', detects: 'd', win_bar: 'at least 3 joins and at least 1.5 times the joins per dollar of the next hook',
+    tiebreakers: ['hook rate', 'completion rate', 'link taps per dollar', 'vibes'], certainty: 'directional',
+  };
+  const running = { id: 'EXP-002', status: 'running', goal: { result: 'joins' }, design, history: [] };
+  sql.all('INSERT INTO experiments (id, record) VALUES (?, ?)', 'EXP-002', JSON.stringify(running));
+  sql.all('INSERT INTO experiments (id, record) VALUES (?, ?)', 'EXP-003', JSON.stringify({ id: 'EXP-003', status: 'proposed', goal: null, design: null, history: [] }));
+  migrate(sql, MIGRATIONS);
+  const [two, three] = sql.all('SELECT record FROM experiments ORDER BY id').map((r) => JSON.parse(r.record as string));
+  assert.deepEqual(two.design.metric, { count: 'goal', per: 'dollar' });
+  assert.deepEqual(two.design.win_bar, { at_least: 3, times: 1.5 });
+  assert.deepEqual(two.design.tiebreakers, [{ count: 'hook_rate', per: 'piece' }, { count: 'completion_rate', per: 'piece' }, { count: 'link_clicks', per: 'dollar' }], 'what can\'t be read is dropped');
+  assert.equal(two.design.read_on, undefined, 'CMOKit sets the read date now');
+  assert.deepEqual(two.design.written, { metric: design.metric, win_bar: design.win_bar, tiebreakers: design.tiebreakers, read_on: '2026-12-14' });
+  assert.equal(three.design, null, 'an undesigned experiment is left as it is');
+});
+
 test('a migration that fails is rolled back and the store stays at the last version that finished', () => {
   const sql = sqlite();
   const migrations: Migration[] = [

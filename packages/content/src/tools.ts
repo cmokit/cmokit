@@ -4,15 +4,16 @@
 // passes through the conversation. No tool's input takes a credential.
 
 import {
-  AI_LEVELS, AUDIENCES, CERTAINTIES, DECISIONS, EXPERIMENT_STEPS, FORMATS, GOAL_RESULTS, KINDS, NUMBERS, RESULT_LABELS, PATTERNS, REJECTIONS, Refusal, SECTIONS,
+  AI_LEVELS, AUDIENCES, CERTAINTIES, DECISIONS, EXPERIMENT_SAVES, FORMATS, GOAL_RESULTS, KINDS, NUMBERS, RESULT_LABELS, PATTERNS, REJECTIONS, Refusal, SECTIONS,
   BOOST_GOALS, MEDIA_SOURCES, MEDIA_STATES, PAID_PLATFORMS, SAVES, SPECIAL_AD_CATEGORIES, VEHICLES, type BoostChangeInput, type BoostInput, type Customer, type ExperimentInput,
 } from './customer.ts';
+import { COUNTS, PERS } from './experiments.ts';
 import { PLATFORMS } from './links.ts';
 import { MAKE_STEPS } from './make.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
-  [K in 'status' | 'disconnect' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
+  [K in 'status' | 'disconnect' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
 export interface Context {
@@ -38,7 +39,7 @@ export interface Tool {
   inputSchema: Record<string, unknown>;
   annotations: { title: string; readOnlyHint: boolean; destructiveHint: boolean; idempotentHint?: boolean; openWorldHint: boolean };
   /** The card Claude shows with the tool's result, when the server has it built (ADR-0049). */
-  card?: 'waitlist' | 'setup' | 'boost' | 'make' | 'status' | 'brief' | 'brand';
+  card?: 'waitlist' | 'setup' | 'boost' | 'make' | 'status' | 'brief' | 'brand' | 'plan';
   /** Called only by its card, never by the model, so listed only where cards are (ADR-0049). */
   cardOnly?: true;
   call(args: Record<string, any>, context: Context): Promise<unknown>;
@@ -49,6 +50,14 @@ const choice = (values: readonly string[], description: string) => ({ type: 'str
 const object = (properties: Record<string, unknown>, required: string[] = []) => ({
   type: 'object', properties, ...(required.length ? { required } : {}), additionalProperties: false,
 });
+
+const metric = (description: string) => object({
+  count: choice(COUNTS, 'goal: the offer\'s goal, such as joins; shares (sends), saves, likes, comments, follows: as reported; link_clicks: '
+    + 'link taps, from the boost when per dollar; hook_rate: the share who did not skip in the first seconds; completion_rate: the average '
+    + 'watch time over the Reel\'s length.'),
+  per: choice(PERS, 'reach or dollar to compare pieces fairly; piece for hook_rate and completion_rate, which are already rates, or a goal counted per piece.'),
+}, ['count', 'per']);
+const week = string('this or next, from today, or an ISO week such as 2026-W46.');
 
 const offer = object({
   id: string('Lower-case letters, digits and hyphens. It is the campaign on every tracked link, so keep it once chosen.'),
@@ -303,7 +312,7 @@ export const TOOLS: Tool[] = [
     inputSchema: object({
       id: string('The piece, for every signal but planned.'),
       signal: choice(SAVES, 'What happened.'),
-      week: string('planned: the ISO week it is for, such as 2026-W46.'),
+      week: string('planned: this or next, from today, or an ISO week such as 2026-W46; next when absent.'),
       offer: string('planned: the id of the offer it promotes.'),
       format: choice(FORMATS, 'planned.'),
       kind: choice(KINDS, 'planned.'),
@@ -481,7 +490,7 @@ export const TOOLS: Tool[] = [
     title: 'List pieces',
     description: 'Pieces by week, status, format, kind, audience, offer or experiment, oldest first, each with its beats and the media considered for each.',
     inputSchema: object({
-      week: string('An ISO week, such as 2026-W46.'),
+      week,
       status: choice(['planned', 'drafted', 'approved', 'rejected', 'posted'], ''),
       format: choice(FORMATS, ''),
       kind: choice(KINDS, ''),
@@ -498,12 +507,14 @@ export const TOOLS: Tool[] = [
     description: 'Saves one step of an experiment\'s decision record and returns the record with its pieces. proposed (no id): '
       + 'the hypothesis, why (the evidence, and why it beat the other candidates now), the options considered and passed over '
       + 'each with its reason, the offer it is for, and the earlier experiment it supersedes. designed: the design, fixed once it '
-      + 'starts, which copies the offer\'s goal and is refused while the offer has none. started, once the person approves the '
-      + 'plan. analyzed: the result against the prediction and its label. concluded: the next decision and why. abandoned: the '
+      + 'starts, which copies the offer\'s goal and is refused while the offer has none; CMOKit sets the day it is read from when its '
+      + 'pieces post or its boosts end, so give none. Only the person starts it, by tapping Start or Approve on the plan card: show it '
+      + 'with experiment_show or plan_show. analyzed, once its read is due: the result against the prediction; CMOKit checks the win bar '
+      + 'and gives the label, so give one only when its read says it can\'t. concluded: the next decision and why. abandoned: the '
       + 'reason. A concluded or abandoned record is never rewritten. Read experiments_list before proposing one.',
     inputSchema: object({
       id: string('The experiment, such as EXP-001, for every step but proposed.'),
-      step: choice(EXPERIMENT_STEPS, 'What happened.'),
+      step: choice(EXPERIMENT_SAVES, 'What happened.'),
       hypothesis: string('proposed: "Because [evidence], we believe [one change] for [audience] will move [metric] to [prediction] by [date]."'),
       why: string('proposed: the evidence, and why this hypothesis beat the other candidates now.'),
       options: { type: 'array', items: object({ option: string('A hypothesis or design passed over.'), reason: string('Why.') }, ['option', 'reason']),
@@ -513,17 +524,19 @@ export const TOOLS: Tool[] = [
       design: object({
         variable: string('The one thing changed.'),
         held: string('What is held the same.'),
-        metric: string('The primary metric, such as joins per dollar or sends per reach.'),
+        metric: metric('The primary metric, such as joins per dollar or sends per reach.'),
         prediction: string('The predicted value.'),
         vehicle: choice(VEHICLES, 'trial_reels: shown first to non-followers; tracked_link: a posted piece\'s link; page_change: a page before and after; paid: a boost.'),
-        read_on: string('The day it is read, as YYYY-MM-DD; no call is made before it.'),
         detects: string('What the test can and cannot detect at the brand\'s numbers.'),
-        win_bar: string('What counts as a win, set now, such as at least 3 joins and 1.5 times the next piece per dollar.'),
-        tiebreakers: { type: 'array', items: { type: 'string' }, description: 'The signals that decide the direction when results are too few, in order.' },
+        win_bar: object({
+          at_least: { type: 'integer', minimum: 0, description: 'The least of the count the leading piece needs, such as 3 joins; 0 for a rate.' },
+          times: { type: 'number', exclusiveMinimum: 1, description: 'How many times the next piece\'s metric the leader needs, such as 1.5.' },
+        }, ['at_least', 'times']),
+        tiebreakers: { type: 'array', items: metric('A tiebreaker.'), description: 'The metrics that decide the direction when every piece has fewer results than at_least, in order.' },
         certainty: choice(CERTAINTIES, 'directional for a read that chooses a direction, labelled a lean if it wins; finding when the numbers can support one.'),
-      }, ['variable', 'held', 'metric', 'prediction', 'vehicle', 'read_on', 'detects', 'win_bar', 'certainty']),
+      }, ['variable', 'held', 'metric', 'prediction', 'vehicle', 'detects', 'win_bar', 'certainty']),
       against_prediction: string('analyzed: the result against the prediction, as rates at the same age.'),
-      label: choice(RESULT_LABELS, 'analyzed: finding, lean or too_early.'),
+      label: choice(RESULT_LABELS, 'analyzed: finding, lean or too_early, only when CMOKit can\'t read it; otherwise its read gives the label.'),
       decision: choice(DECISIONS, 'concluded: refine, adopt or new_hypothesis.'),
       reason: string('concluded: why that decision; abandoned: why it was abandoned.'),
     }, ['step']),
@@ -534,7 +547,8 @@ export const TOOLS: Tool[] = [
     name: 'experiments_list',
     title: 'List experiments',
     description: 'The brand\'s experiments and their decision records, oldest first, by status, offer, or words in the variable or '
-      + 'the metric, each with its pieces and whether its read date has come. Read it before proposing an experiment: one '
+      + 'the metric, each with its pieces, its design in words, the day it is read and whether that has come, and the read of its '
+      + 'win bar once it runs. Read it before proposing an experiment: one '
       + 'already tested or passed over is proposed again only with new evidence, named in the new one\'s why.',
     inputSchema: object({
       status: choice(['proposed', 'running', 'concluded', 'abandoned'], ''),
@@ -546,12 +560,61 @@ export const TOOLS: Tool[] = [
     call: (args, { customer }) => customer.experimentsList(args),
   },
   {
+    name: 'plan_show',
+    title: 'Show the week\'s plan',
+    description: 'Shows a week\'s plan as the person approves it: its pieces by offer, format, kind and audience, and each experiment '
+      + 'they test with its hypothesis, metric, win bar, tiebreakers and when it is read. Call it once the week\'s pieces are planned '
+      + 'and their experiments designed, and whenever the person asks to see the plan. Where Claude shows cards, the person sees the '
+      + 'plan card, with Approve, which only their tap records and which starts the experiments it shows, and Change, which sends '
+      + 'you what they want changed. Otherwise show it as text: experiments start only from the card. It changes nothing.',
+    inputSchema: object({ week }),
+    annotations: readOnly('Show the week\'s plan'),
+    card: 'plan',
+    call: (args, { customer }) => customer.planShow(typeof args.week === 'string' && args.week ? args.week : 'next'),
+  },
+  {
+    name: 'experiment_show',
+    title: 'Show an experiment',
+    description: 'Shows one experiment, by its id, with its pieces: its hypothesis, design in words, when it is read and, once it '
+      + 'runs, the read of its win bar and the label that follows. Call it when the person asks to see one or to start one. Where '
+      + 'Claude shows cards, the person sees the plan card for it, with Start on a designed, proposed experiment, which only their '
+      + 'tap records, and Change. It changes nothing.',
+    inputSchema: object({ id: string('The experiment, such as EXP-002.') }, ['id']),
+    annotations: readOnly('Show an experiment'),
+    card: 'plan',
+    call: (args, { customer }) => {
+      if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the experiment\'s id.');
+      return customer.experimentShow(args.id);
+    },
+  },
+  {
+    name: 'experiments_start',
+    title: 'Start experiments',
+    description: 'Starts the designed experiments the plan card showed, by their ids and the fingerprint of what it showed. Only the '
+      + 'plan card calls it, when the person taps Start or Approve there.',
+    inputSchema: object({
+      ids: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'The experiments to start, as the card shows them waiting.' },
+      seen: string('The fingerprint of what the card showed, as plan_show or experiment_show gave it as seen.'),
+      week: string('The week the card showed, as an ISO week; absent for one experiment.'),
+    }, ['ids', 'seen']),
+    annotations: { title: 'Start experiments', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    card: 'plan',
+    cardOnly: true,
+    call: (args, { customer, person }) => {
+      if (typeof args.seen !== 'string' || !args.seen) throw new Refusal('Give the fingerprint of what the card showed, as seen.');
+      return customer.experimentsStart(person, {
+        ids: Array.isArray(args.ids) ? args.ids.filter((id: unknown): id is string => typeof id === 'string') : [], seen: args.seen,
+        ...(typeof args.week === 'string' && args.week ? { week: args.week } : {}),
+      });
+    },
+  },
+  {
     name: 'results_read',
     title: 'Read results',
     description: 'Results for the pieces posted in a period: registrations, check-ins and revenue read from the '
       + 'event platform per piece, beside the numbers the person reported and sends per reach, and totals by format, audience, kind '
       + 'and offer with each group\'s count of pieces. It also lists the running experiments whose read date has come, each '
-      + 'with its goal\'s result per piece, to analyze. Never a guest\'s name or address.',
+      + 'with its goal\'s result per piece and CMOKit\'s read of its win bar, with the label that follows, to analyze. Never a guest\'s name or address.',
     inputSchema: object({
       from: string('The first day, as YYYY-MM-DD.'),
       to: string('The last day, as YYYY-MM-DD.'),

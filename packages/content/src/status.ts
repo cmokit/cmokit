@@ -5,7 +5,7 @@
 // card's button does: a message the person sends Claude, which brings up that step's own card, or a
 // page to open. Nothing here posts, spends or approves.
 
-import type { Boost, Experiment, Piece, SetupPiece } from './customer.ts';
+import type { Boost, ExperimentShown, Piece, SetupPiece } from './customer.ts';
 import { makeSteps } from './make.ts';
 
 /** What a button does: send Claude a message in the person's words, or open a page outside Claude. */
@@ -108,16 +108,16 @@ export function pieceLines(piece: Piece, boosts: Boost[], promoted: boolean): { 
 }
 
 /** An experiment's section: its pieces' lines, then starting it or reading it. */
-export function experimentSection(experiment: Experiment, pieces: Piece[], boosts: Boost[], today: string): StatusSection {
+export function experimentSection(experiment: ExperimentShown, pieces: Piece[], boosts: Boost[], today: string): StatusSection {
   const promoted = experiment.design?.vehicle === 'paid';
   const section: StatusSection = { title: `${experiment.id}: ${experiment.hypothesis}`, done: [], left: [] };
-  const readOn = experiment.design?.read_on;
+  const readOn = experiment.read_on;
   if (experiment.status === 'proposed') {
     section.about = 'Proposed, not started';
     section.left.push({ what: `Start ${experiment.id}`, action: { label: 'Review', ask: `Show me ${experiment.id} to start it.` } });
   } else if (experiment.status === 'running') {
-    const due = !experiment.result && !!readOn && readOn <= today;
-    section.about = readOn ? (due ? `Read due since ${day(readOn)}` : `Read on ${day(readOn)}`) : 'Running';
+    const due = experiment.due;
+    section.about = readOn ? (due ? `Read due since ${day(readOn)}` : `Read on ${day(readOn)}`) : experiment.words ? `Running, read ${experiment.words.reads}` : 'Running';
     if (due) section.left.push({ what: `Read ${experiment.id}'s results`, action: { label: 'Read', ask: `Read ${experiment.id}'s results.` } });
   } else {
     section.about = experiment.status === 'concluded' ? 'Concluded' : 'Abandoned';
@@ -153,7 +153,7 @@ export function setupSection(setup: SetupRead): StatusSection | null {
  * named, then the brand's other pieces in flight, then the Meta setup when a boost is in view.
  */
 export function workStatus(input: {
-  experiments: Experiment[];
+  experiments: ExperimentShown[];
   pieces: Piece[];
   boosts: Boost[];
   setup: SetupRead;
