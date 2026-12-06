@@ -47,7 +47,9 @@ refuses the Audio API to the token the brand's connection holds, and the only to
 cost the person a second sign-in.
 
 > We will give each piece's music as its kind, mood, tempo and search words, and the person will pick
-> the track in Edits. CMOKit will not search, store or attach music.
+> the track in Edits. The track is optional: a quiet bed at about 10 to 20 percent under the voice, or
+> none when the voice carries the piece, and the make card's track step has a Skip. CMOKit will not
+> search, store or attach music.
 
 ### Consequences
 

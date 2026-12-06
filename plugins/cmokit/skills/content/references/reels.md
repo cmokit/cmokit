@@ -115,7 +115,7 @@ ahead of filming.
   twice, one transition style, mostly straight cuts.
 * Text style: the brand's font and two colours from its design system, set once in Edits.
 * Captions on for any speech; check the words.
-* Music: the kind, mood and search words from the music section below, kept under the voice.
+* Music: the kind, mood and search words from the music section below, kept under the voice, or none.
 * Originality: no other app's watermark, no reposts, no borders, not mostly text.
 
 ## Music (step 5)
@@ -123,7 +123,7 @@ ahead of filming.
 Pick the kind first:
 
 1. **Original audio** when the piece is voice-led: a spoken spotlight keeps its own sound, with a
-   quiet track under it or none.
+   quiet track under it or none. The track is optional; the person may skip it.
 2. **Royalty-free, from Meta's Sound Collection,** when the brief says `Promote: yes`. A Reel with
    copyrighted music cannot be boosted, and licensed music cannot run as a partnership ad; Instagram
    points creators to royalty-free tracks in Meta's library (Instagram's partnership ads page,
@@ -138,14 +138,14 @@ Then fit it to the piece (ours):
 * Mood from the story structure: calm for behind the scenes, building for a countdown or last call,
   warm for what people said, steady for three things.
 * A tempo whose beat lands on the cuts, with the first strong beat or the drop on the hook.
-* Low under any voice.
+* Low under any voice: about 10 to 20 percent in Edits, so the words stay clear.
 * Two or three search words the person types in Edits: a mood, a genre and a tempo, such as "warm
   acoustic upbeat". Never name a song you have not seen in the account's own library, because what an
   account may use varies by account.
 
 The person picks the track in Edits from those words, hearing each first. When they tell you which
 one, the brief names it, with where it should start when the drop matters. When the brief says
-`Promote: yes`, remind them to pick music Meta allows in ads, because a Reel with music that is not
+`Promote: yes` and they use a track, remind them to pick music Meta allows in ads, because a Reel with music that is not
 allowed cannot be boosted; the boost's own check reports it before anything is spent.
 
 ## Alt text (step 6)

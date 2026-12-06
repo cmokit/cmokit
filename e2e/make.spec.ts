@@ -1,6 +1,7 @@
 // The make card (ADR-0049): an approved piece's steps listed in order, the clips step first with Got it
-// on each beat, then each step one at a time with Done, and Done on the post step, which finds the post
-// on the brand's Instagram and records it; then a boost for it, whose button then reads Sent.
+// on each beat, then each step one at a time with Done, or Skip on the optional track, and Done on the
+// post step, which finds the post on the brand's Instagram and records it; then a boost for it, whose
+// button then reads Sent.
 
 import { expect, test } from '@playwright/test';
 import { CAPTIONS } from './names.ts';
@@ -13,7 +14,7 @@ test('a creator makes and posts an approved Reel, step by step', async ({ page, 
     const card = await showCard(page, brand, 'piece_make', { args: { id }, say: 'Let\'s make the wobble Reel.' });
     await expect(card.getByRole('heading', { name: 'Make and post' })).toBeVisible();
     await expect(card.getByText('Start here: step 1, Get your clips')).toBeVisible();
-    await expect(card.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveCount(6);
+    await expect(card.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveCount(5);
     await expect(card.getByRole('region', { name: /^Step 1 of \d+$/ })).toBeVisible();
     await settle(page);
     return card;
@@ -38,8 +39,10 @@ test('a creator makes and posts an approved Reel, step by step', async ({ page, 
     for (let i = 0; i < 12; i++) {
       const posting = card.getByRole('button', { name: 'Done, it\'s posted' });
       if (await posting.isVisible()) break;
+      const skip = card.getByRole('button', { name: 'Skip' });
       const done = card.getByRole('button', { name: 'Done', exact: true });
-      if (await done.isVisible()) await done.click();
+      if (await skip.isVisible()) await skip.click();
+      else if (await done.isVisible()) await done.click();
       else await card.getByRole('button', { name: 'Next' }).click();
       await settle(page);
     }

@@ -236,7 +236,8 @@ Steps for a Reel; a carousel or photo post works the same with slides in place o
 5. **Finishing.** Write the Edits checklist from `references/reels.md`. Ask Claude Design, with the
    person's design system, for the cover frame and any text cards (for a carousel, its slides). Pick
    the music as `references/reels.md` describes: its kind, mood, tempo and search words, which the
-   person uses to pick the track in Edits.
+   person uses to pick the track in Edits. The track is optional: on a voice-led piece, say they can
+   leave it out.
 6. **Caption, call to action and checks.** Write the caption, alt text for each photo or slide (under
    100 characters each), the same-day Story's text for its link sticker, and the DM keyword if they
    use one. Then run the light check and the AI content rules below.
@@ -262,10 +263,10 @@ in your reply; say one line about what to look at.
 
 Once the brief card shows the piece approved, and whenever the person comes back to make it, call
 `piece_make` with its id. Where Claude shows cards, that shows the make card: where to start and every
-step in order, then one step at a time (get the clips, put it together, voiceover, find the track, add
-it, each hook's version, post, Story), each with its values to copy, and a Done the person taps. The
+step in order, then one step at a time (get the clips, put it together, voiceover, add a track, each
+hook's version, post, Story), each with its values to copy, and a Done the person taps. The
 clips step lists each beat with how its clip is got and whether it is ready, and a Got it the person
-taps on each; a clip CMOKit recorded is ready already. Done on the post step finds the post on the brand's Instagram by its
+taps on each; a clip CMOKit recorded is ready already. The track step is optional and has a Skip. Done on the post step finds the post on the brand's Instagram by its
 caption and records it, then shows it with a button to propose its boost. Don't repeat the steps or
 values in your reply; say one line about what comes first.
 
@@ -307,7 +308,7 @@ like) as the reason something works. Flag any part of another account's post reu
 and more than five hashtags. Flag a quote from a real person unless the person noted
 their consent. Show each flag beside the draft with a plain reason. Flags never block; the person may
 post anyway. Say that this is not legal advice. Remind them to use music the account may use
-commercially, and flag a piece marked `Promote: yes` whose music is not royalty-free: copyrighted
+commercially, and flag a piece marked `Promote: yes` that uses a track that is not royalty-free: copyrighted
 music blocks a boost, and licensed music blocks a partnership ad.
 
 ## 7. Posted, and the weekly review: analyze and decide

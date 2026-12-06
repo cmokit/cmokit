@@ -116,6 +116,16 @@ test('a piece whose film step was done has every beat\'s clip got at that time, 
   assert.deepEqual(two.captured, {}, 'nothing got where the film step was not done');
 });
 
+test('the find-the-track step is dropped, and a done add-the-track step stays done', () => {
+  const sql = sqlite();
+  migrate(sql, MIGRATIONS.slice(0, 8));
+  const old = { id: 'p1', week: '2026-W46', offer: 'table', status: 'approved', beats: [], captured: {}, made: { track: '2026-12-01T10:00:00.000Z', music: '2026-12-01T11:00:00.000Z' } };
+  sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p1', JSON.stringify(old));
+  migrate(sql, MIGRATIONS.slice(0, 9));
+  const [piece] = sql.all('SELECT record FROM pieces').map((r) => JSON.parse(r.record as string));
+  assert.deepEqual(piece.made, { music: '2026-12-01T11:00:00.000Z' });
+});
+
 test('a migration that fails is rolled back and the store stays at the last version that finished', () => {
   const sql = sqlite();
   const migrations: Migration[] = [

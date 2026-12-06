@@ -112,7 +112,12 @@ export function MakeCard({ making, done, open, ask }: {
         <Button variant="outline" size="md" disabled={index === 0 || busy} onClick={() => go(index - 1)}>Back</Button>
         {step.done || step.beats
           ? <Button variant="primary" size="md" className="flex-1" disabled={last || busy} onClick={() => go(index + 1)}>{last ? 'All done' : 'Next'}</Button>
-          : <Button variant="primary" size="md" className="flex-1" disabled={busy} onClick={markDone}>{busy ? 'Saving…' : step.step === 'post' ? 'Done, it\'s posted' : 'Done'}</Button>}
+          : (
+            <>
+              {step.optional && <Button variant="outline" size="md" disabled={busy} onClick={markDone}>Skip</Button>}
+              <Button variant="primary" size="md" className="flex-1" disabled={busy} onClick={markDone}>{busy ? 'Saving…' : step.step === 'post' ? 'Done, it\'s posted' : 'Done'}</Button>
+            </>
+          )}
       </div>
     </div>
   );
