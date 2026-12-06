@@ -1,0 +1,88 @@
+// A piece's brief as fields (ADR-0049, CNT-34): its facts, hooks, beats, the values to paste and its
+// notes. The brief card shows it to approve one piece, and the plan card shows it under each piece
+// so Approve the week approves every brief as the person saw it.
+import type { ReactNode } from 'react';
+import { Button } from '../ui/button.tsx';
+import { MarkdownText } from '../ui/markdown.tsx';
+import { beatHeading, beatMedia, facts, mediaLink, values, type BriefShown, type Fact } from './view.ts';
+
+export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
+
+export function BriefBody({ shown, open, told, name }: {
+  shown: BriefShown;
+  /** Opens a link, as a beat's clip, and answers what to tell the person if it did not open. */
+  open(url: string): Promise<Outcome | null>;
+  /** Tells the person what opening a link came to. */
+  told(outcome: Outcome | null): void;
+  /** Names the brief's parts after it, where more than one brief is shown. */
+  name?: string;
+}) {
+  const { brief, beats, handoff } = shown;
+  const named = (part: string) => (name ? `${name}: ${part.toLowerCase()}` : part);
+  return (
+    <>
+      <Facts lines={facts(shown)} label={named('The brief')} />
+      {handoff && handoff.hooks.length > 0 && (
+        <Section title={handoff.hooks.length === 1 ? 'Hook' : 'Hooks'} label={named(handoff.hooks.length === 1 ? 'Hook' : 'Hooks')}>
+          {handoff.hooks.map((hook, i) => (
+            <div key={i} className="flex flex-col gap-0.5 text-sm">
+              <p className="m-0 font-medium">{handoff.hooks.length > 1 ? `${i + 1}. ` : ''}{hook.text}</p>
+              {hook.line && <p className="m-0 text-muted">Said: {hook.line}</p>}
+              {hook.frame && <p className="m-0 text-muted">First frame: {hook.frame}</p>}
+            </div>
+          ))}
+        </Section>
+      )}
+      {beats.length > 0 && (
+        <Section title="Beats" label={named('Beats')}>
+          {beats.map((beat) => {
+            const media = beatMedia(beat);
+            const link = mediaLink(media);
+            return (
+              <div key={beat.beat} className="flex flex-col gap-0.5 border-t border-line pt-2 text-sm first:border-t-0 first:pt-0">
+                <p className="m-0 text-xs font-medium text-muted">{beatHeading(beat)}</p>
+                {beat.need && <p className="m-0">{beat.need}</p>}
+                {beat.text && <p className="m-0"><span className="text-muted">On screen: </span>{beat.text}</p>}
+                {beat.line && <p className="m-0"><span className="text-muted">Said: </span>{beat.line}</p>}
+                {media && !link && <p className="m-0 [overflow-wrap:anywhere]"><span className="text-muted">Use: </span>{media}</p>}
+                {link && (
+                  <p className="m-0 flex items-center gap-2"><span className="text-muted">Use: the clip</span>
+                    <Button variant="outline" size="sm" onClick={async () => told(await open(link))}>Open</Button></p>
+                )}
+              </div>
+            );
+          })}
+        </Section>
+      )}
+      <Facts lines={values(shown)} label={named('To paste')} />
+      {brief.notes && (
+        <Section title="Notes" label={named('Notes')}>
+          <MarkdownText text={brief.notes} className="text-sm" />
+        </Section>
+      )}
+    </>
+  );
+}
+
+export function Section({ title, label, children }: { title: string; label?: string; children: ReactNode }) {
+  return (
+    <section aria-label={label ?? title} className="flex flex-col gap-2 rounded-md border border-line bg-surface px-3 py-2">
+      <h3 className="m-0 text-sm font-semibold">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+export function Facts({ lines, label }: { lines: Fact[]; label: string }) {
+  if (!lines.length) return null;
+  return (
+    <dl aria-label={label} className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+      {lines.map((line) => (
+        <div key={line.label} className="contents">
+          <dt className="text-muted">{line.label}</dt>
+          <dd className="m-0 [overflow-wrap:anywhere]">{line.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

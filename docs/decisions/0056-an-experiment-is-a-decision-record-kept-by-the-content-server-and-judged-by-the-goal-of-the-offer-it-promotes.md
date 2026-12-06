@@ -71,9 +71,9 @@ promote many things each by its own measure.
 > win bar is the least count the leader needs and how many times the next piece's value it must be.
 > The server checks each: a rate is per piece, a goal needs a goal, and a win bar's times is above 1.
 > Started is not a step Claude saves: the person starts an experiment by tapping Start on the plan
-> card (`experiment_show`) or Approve on the week's plan (`plan_show`), which call
-> `experiments_start`, a tool only the card can call (ADR-0049). It starts only what the card showed,
-> refused if any of it changed since. Designing copies
+> card (`experiment_show`), which calls `experiments_start`, or Approve the week on the week's plan
+> (`plan_show`), which calls `plan_approve` and approves the week's briefs with it; only the card can
+> call either (ADR-0049). Each starts only what the card showed, refused if any of it changed since. Designing copies
 > the offer's goal into the record and is refused while the offer has none; a test with nothing to
 > sell names no offer. The design is fixed once it starts. A concluded or abandoned record is never
 > changed; a refinement is a new record that supersedes it. Records are numbered from `EXP-001`

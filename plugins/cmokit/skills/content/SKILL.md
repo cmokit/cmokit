@@ -49,7 +49,8 @@ not as current. A platform's own rule in `references/ai-content-policies.md` out
 
 You draft and interpret; the person decides, by a tap on a card. A brand context change is saved
 only by their tap on Approve on the brand card that `brand_change` shows, and a piece is approved
-only by Approve on the brief card that `piece_show` shows. You cannot approve either, so never ask
+only by Approve on the brief card that `piece_show` shows or by Approve the week on the plan card
+that `plan_show` shows. You cannot approve either, so never ask
 "save it?" or "approve it?" in words, and never say something is saved or approved until the card
 shows it. When they tap Change, their request comes back to you as a message: draft again and
 propose or save again. Where Claude shows no cards, nothing can be approved: say so. The weekly
@@ -214,8 +215,9 @@ unasked (the experiment brief, below). `references/experiments-and-timing.md` ho
     each platform; use only that link, never build one. A piece planned before its experiment was
     saved joins it with signal `linked` and the experiment's id, as soon as the experiment exists.
 11. Show the week with `plan_show` (`next` unless the plan is for this week). Only the person starts
-    an experiment: Approve on the plan card starts every designed experiment it shows, and fixes its
-    design; Start on one experiment's card (`experiment_show`) starts that one. Change sends you what
+    an experiment: Approve the week on the plan card starts every designed experiment it shows, and
+    fixes its design, and approves every drafted brief it shows; Start on one experiment's card
+    (`experiment_show`) starts that one. Change sends you what
     they want changed: save it, then show the plan again. Where Claude shows no cards, say the plan
     can't be approved here. When the person asks to start an experiment, show it with
     `experiment_show`.
@@ -245,7 +247,7 @@ Steps for a Reel; a carousel or photo post works the same with slides in place o
    otherwise the one the person picks, with anything new they add. Write the hook first: three
    options, each with its first frame, on-screen text and spoken line, which say the same thing,
    work with the sound off and promise the payoff within 3 seconds, the strongest first, as the
-   chosen one, with a few words why; the person swaps it with Change on the brief card. Where the
+   chosen one, with a few words why; the person swaps it with Change on the brief or plan card. Where the
    piece's experiment tests the hook, the options differ only in what it varies. Then one story in beats that pays the
    chosen hook off, in one of the story structures in `references/reels.md`; by default before, turn,
    after, with one person, one tension and one turning moment in time order, taken from the week's
@@ -294,14 +296,16 @@ one is picked. Save every value each time, because a save replaces them all. Whe
 it, save it again with `edited`; when they reject it, with `rejected`, a reason from the list and
 their words.
 
-Then call `piece_show` with its id. Where Claude shows cards, that shows the brief card: the brief
-as fields, with Approve, Change and, once approved, Make it. Only their tap on Approve approves the
-piece, as the card showed it; a save after that needs their Approve again. Don't repeat the brief
+In the weekly run, show the week's briefs on the plan card (step 1, item 11) instead: each piece
+opens to its brief there, and Approve the week approves them all. Otherwise call `piece_show` with its
+id. Where Claude shows cards, that shows the brief card: the brief as fields, with Approve, Change
+and, once approved, Make it. Only their tap on Approve, or on Approve the week, approves the piece, as
+the card showed it; a save after that needs their Approve again, on its brief card. Don't repeat the brief
 in your reply; say one line about what to look at.
 
 ### Make and post
 
-Once the brief card shows the piece approved, and whenever the person comes back to make it, call
+Once the piece is approved, and whenever the person comes back to make it, call
 `piece_make` with its id. Where Claude shows cards, that shows the make card: where to start and every
 step in order, then one step at a time (get the clips, put it together, voiceover, add a track, each
 hook's version, post, Story), each with its values to copy, and a Done the person taps. The
@@ -423,8 +427,9 @@ with nothing in it; where nothing needs the person, say so first.
    context changes you propose, each for the person's Approve on the brand card.
 4. **The waitlist page** (step 8): its weakest stage, and a page change when you propose one.
 5. **Next week:** each experiment, explained as step 1's item 8 says, and each piece with its hook,
-   every brief drafted. Show the plan card with `plan_show`; each brief card (`piece_show`) approves
-   its piece.
+   every brief drafted. Show the plan card with `plan_show`: it shows each brief, and Approve the
+   week approves them all with the plan. A brief card (`piece_show`) approves one piece on its own,
+   such as a piece added or redrafted after the week was approved.
 6. **The week's questions,** together at the end: the story harvest's first question, any number to
    report, any missing goal or media. Ask the next one once they answer.
 
@@ -500,5 +505,5 @@ Apply these in step 6, before any piece is handed off for posting. The rules the
 8. **Conflicts.** If the person states a platform rule that contradicts the file, do not overwrite
    the file or quietly follow either. Say that they conflict and suggest that a maintainer run the
    policy refresh.
-9. **Approval.** A person approves every piece, on the brief card, before it is handed off. The AI
-   check never replaces that step.
+9. **Approval.** A person approves every piece, on its brief card or with the week on the plan card,
+   before it is handed off. The AI check never replaces that step.

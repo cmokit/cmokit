@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { about, action, changeMessage, facts, heading, pieceLine, plainPieces, planOf, readLine, startArguments, started, state } from '../apps/plan/view.ts';
+import { about, action, approveArguments, approveLine, changeMessage, facts, heading, pieceLine, plainPieces, planOf, readLine, startArguments, started, state } from '../apps/plan/view.ts';
 import { brandSave, readyCustomer } from './fixtures.ts';
 
 const DESIGN = {
@@ -35,9 +35,11 @@ test('a piece is planned for next week unless a week is given, and the week\'s p
   assert.deepEqual(plan.week, { id: '2026-W47', from: '2026-11-16', to: '2026-11-22' });
   assert.equal(heading(plan), 'Plan for Nov 16 to Nov 22');
   assert.equal(about(plan), '2 pieces, 1 experiment, week 47');
-  assert.deepEqual(plan.waiting, ['EXP-001']);
-  assert.deepEqual(action(plan), { label: 'Approve', busy: 'Approving…' });
-  assert.deepEqual(startArguments(plan), { ids: ['EXP-001'], seen: plan.seen, week: '2026-W47' });
+  assert.deepEqual(plan.waiting, { experiments: ['EXP-001'], briefs: [] });
+  assert.deepEqual(action(plan), { label: 'Approve the week', busy: 'Approving…' });
+  assert.deepEqual(approveArguments(plan), { week: '2026-W47', seen: plan.seen });
+  assert.equal(approveLine(plan), 'Approve the week starts EXP-001. 2 pieces have no brief yet, to approve once drafted.');
+  assert.equal(plan.pieces[0]!.brief, null, 'no brief before it is drafted');
   assert.deepEqual(plainPieces(plan), []);
   assert.equal(pieceLine(plan.pieces[0]!), 'Reel p1 · Reel for Table · planned');
 
@@ -61,23 +63,61 @@ test('a piece is planned for next week unless a week is given, and the week\'s p
   assert.deepEqual([thisWeek.experiments.length, plainPieces(thisWeek).map((p) => p.id), action(thisWeek)], [0, ['p3'], null], 'nothing to start');
 });
 
-test('Approve starts the experiments the plan card showed, and only those, as the person who tapped it', async () => {
+test('Start starts the one experiment its plan card showed, as the person who tapped it', async () => {
   const { customer } = await planned();
-  const plan = await customer.planShow('next');
-  await assert.rejects(customer.experimentsStart('ada', { ids: ['EXP-001'], seen: plan.seen, week: 'this' }), /only the experiments the card shows/);
+  const shown = await customer.experimentShow('EXP-001');
   await customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: { title: 'The quiet table' } });
-  await assert.rejects(customer.experimentsStart('ada', { ...startArguments(plan) }), /The plan changed after this card showed it/);
-
-  const fresh = await customer.planShow('next');
-  const after = planOf(await customer.experimentsStart('bob', startArguments(fresh)))!;
-  assert.deepEqual(state(after.experiments[0]!), { text: 'Running', variant: 'accent' });
-  assert.equal(action(after), null, 'nothing left to start');
-  assert.equal(started(after), 'Started by bob on Nov 9, 2026.');
-  assert.equal(pieceLine(after.pieces[0]!), 'The quiet table · Reel for Table · drafted');
+  await assert.rejects(customer.experimentsStart('ada', startArguments(shown)), /The plan changed after this card showed it/);
 
   const one = planOf(await customer.experimentShow('EXP-001'))!;
   assert.equal(one.week, null);
   assert.equal(heading(one), 'Experiment EXP-001');
   assert.equal(about(one), '2 pieces');
+  assert.deepEqual(one.waiting, { experiments: ['EXP-001'], briefs: [] }, 'Start approves no brief');
+  assert.deepEqual(startArguments(one), { ids: ['EXP-001'], seen: one.seen });
+  assert.deepEqual(action(one), { label: 'Start', busy: 'Starting…' });
+  assert.equal(approveLine(one), null);
+  assert.equal(one.pieces[0]!.brief, null, 'one experiment\'s card shows no briefs');
   assert.equal(changeMessage(one, 'x'), 'Change experiment EXP-001: x');
+
+  const after = planOf(await customer.experimentsStart('bob', startArguments(one)))!;
+  assert.deepEqual(state(after.experiments[0]!), { text: 'Running', variant: 'accent' });
+  assert.equal(action(after), null, 'nothing left to start');
+  assert.equal(started(after), 'Started by bob on Nov 9, 2026.');
+  assert.equal((await customer.pieceShow('p1')).piece.status, 'drafted', 'its brief still waits for its own approval');
+});
+
+test('Approve the week starts the experiments and approves the briefs the plan card showed, together, as the person who tapped it', async () => {
+  const { customer } = await planned();
+  await customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: { title: 'The quiet table', seconds: 15 }, handoff: { hooks: [{ text: 'Nobody checked their phone' }] } });
+  await customer.pieceSave('ada', { id: 'p2', signal: 'drafted', brief: { title: 'Bring a friend' } });
+  const plan = await customer.planShow('next');
+  assert.deepEqual(plan.waiting, { experiments: ['EXP-001'], briefs: ['p1', 'p2'] });
+  assert.equal(approveLine(plan), 'Approve the week starts EXP-001 and approves all 2 briefs shown.');
+  const brief = plan.pieces[0]!.brief!;
+  assert.equal(brief.brief.title, 'The quiet table');
+  assert.equal(brief.handoff?.hooks[0]?.text, 'Nobody checked their phone', 'the card shows each brief as the brief card does');
+  assert.equal(pieceLine(plan.pieces[0]!), 'The quiet table · Reel for Table · drafted');
+
+  await customer.pieceSave('ada', { id: 'p2', signal: 'drafted', brief: { title: 'Bring two friends' } });
+  await assert.rejects(customer.planApprove('ada', approveArguments(plan)), /The plan changed after this card showed it/);
+  assert.equal((await customer.experimentShow('EXP-001')).experiments[0]!.status, 'proposed', 'nothing is started when it is refused');
+  assert.equal((await customer.pieceShow('p1')).piece.status, 'drafted', 'nothing is approved when it is refused');
+
+  const fresh = await customer.planShow('next');
+  const after = planOf(await customer.planApprove('bob', approveArguments(fresh)))!;
+  assert.deepEqual(state(after.experiments[0]!), { text: 'Running', variant: 'accent' });
+  assert.deepEqual(after.pieces.map((p) => [p.id, p.status, p.brief?.approved?.by]), [['p1', 'approved', 'bob'], ['p2', 'approved', 'bob']]);
+  assert.equal((await customer.pieceShow('p2')).brief.title, 'Bring two friends', 'the brief approved is the one shown');
+  assert.deepEqual(after.waiting, { experiments: [], briefs: [] });
+  assert.equal(action(after), null, 'nothing left to approve');
+  assert.equal(started(after), 'Approved by bob on Nov 9, 2026.');
+  const again = await customer.planApprove('bob', approveArguments(fresh));
+  assert.deepEqual(again.waiting, { experiments: [], briefs: [] }, 'a second tap records nothing');
+
+  const thisWeek = await customer.planShow('this');
+  await customer.pieceSave('ada', { id: 'p3', signal: 'drafted', brief: { title: 'The table, set' } });
+  const briefsOnly = await customer.planShow('this');
+  assert.deepEqual([thisWeek.waiting, briefsOnly.waiting], [{ experiments: [], briefs: [] }, { experiments: [], briefs: ['p3'] }]);
+  assert.equal(approveLine(briefsOnly), 'Approve the week approves the brief shown.');
 });

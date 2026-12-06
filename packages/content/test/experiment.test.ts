@@ -75,11 +75,11 @@ test('an experiment\'s decision record moves from proposal to conclusion, starts
 
   await plan(customer, 'EXP-001');
   const shown = await customer.experimentShow('EXP-001');
-  assert.deepEqual(shown.waiting, ['EXP-001']);
+  assert.deepEqual(shown.waiting, { experiments: ['EXP-001'], briefs: [] });
   await assert.rejects(customer.experimentsStart('ada', { ids: ['EXP-001'], seen: '2026-01-01T00:00:00.000Z' }), /The plan changed/);
   const started = await customer.experimentsStart('bob', { ids: ['EXP-001'], seen: shown.seen });
   assert.equal(started.experiments[0]!.status, 'running');
-  assert.deepEqual(started.waiting, []);
+  assert.deepEqual(started.waiting, { experiments: [], briefs: [] });
   assert.equal((await startExperiment(customer, 'ada', 'EXP-001')).experiments[0]!.history.filter((h) => h.step === 'started').length, 1, 'starting it again changes nothing');
   await assert.rejects(customer.experimentSave('ada', { id: 'EXP-001', step: 'designed', design: DESIGN }), /fixed once it starts/);
   await assert.rejects(customer.experimentSave('ada', { id: 'EXP-001', step: 'concluded', decision: 'adopt', reason: 'x' }), /Analyze/);

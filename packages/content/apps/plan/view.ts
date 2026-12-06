@@ -1,6 +1,7 @@
 // The plan card's view of a week's plan or one experiment (ADR-0049, ADR-0056, CNT-34), kept apart from
 // the card so a test reads it: the heading, each experiment's state and design as labelled lines, the
-// read of its win bar once it runs, the pieces, and what Start or Approve sends.
+// read of its win bar once it runs, the pieces with their briefs, what Approve the week approves, and
+// what Start or Approve the week sends.
 import type { ExperimentShown, Plan } from '../../src/customer.ts';
 
 export type { ExperimentShown, Plan } from '../../src/customer.ts';
@@ -90,21 +91,49 @@ export function pieceLine(piece: Plan['pieces'][number]): string {
 /** The pieces of the plan that test no experiment shown, under their own heading. */
 export const plainPieces = (plan: Plan) => plan.pieces.filter((p) => !p.experiment || !plan.experiments.some((e) => e.id === p.experiment));
 
-/** The button that starts what waits: Approve for a week's plan, Start for one experiment; null with nothing waiting. */
+/**
+ * The button for what waits: Approve the week for a week's plan with an experiment to start or a brief
+ * to approve, Start for one experiment to start; null with nothing waiting.
+ */
 export function action(plan: Plan): { label: string; busy: string } | null {
-  if (!plan.waiting.length) return null;
-  return plan.week ? { label: 'Approve', busy: 'Approving…' } : { label: 'Start', busy: 'Starting…' };
+  if (plan.week) return plan.waiting.experiments.length || plan.waiting.briefs.length ? { label: 'Approve the week', busy: 'Approving…' } : null;
+  return plan.waiting.experiments.length ? { label: 'Start', busy: 'Starting…' } : null;
 }
 
-/** What Start or Approve calls experiments_start with: the experiments waiting, as the card shows them. */
-export const startArguments = (plan: Plan) => ({ ids: plan.waiting, seen: plan.seen, ...(plan.week ? { week: plan.week.id } : {}) });
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const names = (ids: string[]) => (ids.length < 3 ? ids.join(' and ') : `${ids.slice(0, -1).join(', ')}, and ${ids.at(-1)}`);
 
-/** Who started what and when, in a line, from the experiments' records. */
+/** What Approve the week does, in a line, above the button: what it starts and approves, and what it leaves. */
+export function approveLine(plan: Plan): string | null {
+  if (!plan.week || !action(plan)) return null;
+  const { experiments, briefs } = plan.waiting;
+  const does = [
+    experiments.length ? `starts ${names(experiments)}` : null,
+    briefs.length ? `approves ${briefs.length === 1 ? 'the brief' : `all ${briefs.length} briefs`} shown` : null,
+  ].filter((part): part is string => part !== null);
+  const undrafted = plan.pieces.filter((p) => !p.brief).length;
+  const left = undrafted ? ` ${count(undrafted, 'piece has', 'pieces have')} no brief yet, to approve once drafted.` : '';
+  return `Approve the week ${does.join(' and ')}.${left}`;
+}
+
+/** What Start calls experiments_start with: the experiment waiting, as the card shows it. */
+export const startArguments = (plan: Plan) => ({ ids: plan.waiting.experiments, seen: plan.seen });
+
+/** What Approve the week calls plan_approve with: the week and the fingerprint of what the card shows. */
+export const approveArguments = (plan: Plan) => ({ week: plan.week!.id, seen: plan.seen });
+
+/**
+ * Who last started or approved what the card shows, and when, in a line: on a week's plan, from its
+ * experiments' starts and its briefs' approvals; on one experiment, from its start.
+ */
 export function started(plan: Plan): string | null {
-  const steps = plan.experiments.flatMap((e) => e.history.filter((h) => h.step === 'started').map((h) => ({ ...h, id: e.id })));
+  const steps = [
+    ...plan.experiments.flatMap((e) => e.history.filter((h) => h.step === 'started').map(({ at, by }) => ({ at, by }))),
+    ...(plan.week ? plan.pieces.flatMap((p) => (p.brief?.approved ? [p.brief.approved] : [])) : []),
+  ];
   if (!steps.length) return null;
   const last = steps.reduce((a, b) => (a.at > b.at ? a : b));
-  return `Started by ${last.by} on ${day(last.at)}.`;
+  return `${plan.week ? 'Approved' : 'Started'} by ${last.by} on ${day(last.at)}.`;
 }
 
 /** The message Change sends Claude, in the person's words, naming the plan or the experiment. */

@@ -13,7 +13,7 @@ import { MAKE_STEPS } from './make.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
-  [K in 'status' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
+  [K in 'status' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'planApprove' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
 export interface Context {
@@ -499,7 +499,7 @@ export const TOOLS: Tool[] = [
       + 'the hypothesis, why (the evidence, and why it beat the other candidates now), the options considered and passed over '
       + 'each with its reason, the offer it is for, and the earlier experiment it supersedes. designed: the design, fixed once it '
       + 'starts, which copies the offer\'s goal and is refused while the offer has none; CMOKit sets the day it is read from when its '
-      + 'pieces post or its boosts end, so give none. Only the person starts it, by tapping Start or Approve on the plan card: show it '
+      + 'pieces post or its boosts end, so give none. Only the person starts it, by tapping Start or Approve the week on the plan card: show it '
       + 'with experiment_show or plan_show. analyzed, once its read is due: the result against the prediction; CMOKit checks the win bar '
       + 'and gives the label, so give one only when its read says it can\'t. concluded: the next decision and why. abandoned: the '
       + 'reason. A concluded or abandoned record is never rewritten. Read experiments_list before proposing one.',
@@ -553,11 +553,12 @@ export const TOOLS: Tool[] = [
   {
     name: 'plan_show',
     title: 'Show the week\'s plan',
-    description: 'Shows a week\'s plan as the person approves it: its pieces by offer, format, kind and audience, and each experiment '
-      + 'they test with its hypothesis, metric, win bar, tiebreakers and when it is read. Call it once the week\'s pieces are planned '
-      + 'and their experiments designed, and whenever the person asks to see the plan. Where Claude shows cards, the person sees the '
-      + 'plan card, with Approve, which only their tap records and which starts the experiments it shows, and Change, which sends '
-      + 'you what they want changed. Otherwise show it as text: experiments start only from the card. It changes nothing.',
+    description: 'Shows a week\'s plan as the person approves it: its pieces by offer, format, kind and audience, each drafted '
+      + 'piece\'s brief, and each experiment they test with its hypothesis, metric, win bar, tiebreakers and when it is read. Call it '
+      + 'once the week\'s pieces are planned, their briefs drafted and their experiments designed, and whenever the person asks to see '
+      + 'the plan. Where Claude shows cards, the person sees the plan card, with Approve the week, which only their tap records and '
+      + 'which starts the experiments and approves the drafted briefs it shows, and Change, which sends you what they want changed. '
+      + 'Otherwise show it as text: experiments start and briefs are approved only from a card. It changes nothing.',
     inputSchema: object({ week }),
     annotations: readOnly('Show the week\'s plan'),
     card: 'plan',
@@ -579,14 +580,32 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    name: 'plan_approve',
+    title: 'Approve the week',
+    description: 'Approves a week\'s plan as the plan card showed it, by the week and the fingerprint of what it showed: starts every '
+      + 'designed experiment and approves every drafted brief it showed, together. Only the plan card calls it, when the person taps '
+      + 'Approve the week there.',
+    inputSchema: object({
+      week: string('The week the card showed, as an ISO week.'),
+      seen: string('The fingerprint of what the card showed, as plan_show gave it as seen.'),
+    }, ['week', 'seen']),
+    annotations: { title: 'Approve the week', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    card: 'plan',
+    cardOnly: true,
+    call: (args, { customer, person }) => {
+      if (typeof args.week !== 'string' || !args.week) throw new Refusal('Give the week the card showed.');
+      if (typeof args.seen !== 'string' || !args.seen) throw new Refusal('Give the fingerprint of what the card showed, as seen.');
+      return customer.planApprove(person, { week: args.week, seen: args.seen });
+    },
+  },
+  {
     name: 'experiments_start',
     title: 'Start experiments',
-    description: 'Starts the designed experiments the plan card showed, by their ids and the fingerprint of what it showed. Only the '
-      + 'plan card calls it, when the person taps Start or Approve there.',
+    description: 'Starts the designed experiment its plan card showed, by its id and the fingerprint of what the card showed. Only the '
+      + 'plan card calls it, when the person taps Start there.',
     inputSchema: object({
-      ids: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'The experiments to start, as the card shows them waiting.' },
-      seen: string('The fingerprint of what the card showed, as plan_show or experiment_show gave it as seen.'),
-      week: string('The week the card showed, as an ISO week; absent for one experiment.'),
+      ids: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'The experiment to start, as the card shows it waiting.' },
+      seen: string('The fingerprint of what the card showed, as experiment_show gave it as seen.'),
     }, ['ids', 'seen']),
     annotations: { title: 'Start experiments', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     card: 'plan',
@@ -595,7 +614,6 @@ export const TOOLS: Tool[] = [
       if (typeof args.seen !== 'string' || !args.seen) throw new Refusal('Give the fingerprint of what the card showed, as seen.');
       return customer.experimentsStart(person, {
         ids: Array.isArray(args.ids) ? args.ids.filter((id: unknown): id is string => typeof id === 'string') : [], seen: args.seen,
-        ...(typeof args.week === 'string' && args.week ? { week: args.week } : {}),
       });
     },
   },
