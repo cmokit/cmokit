@@ -1,7 +1,7 @@
 # cmokit
 
 A plugin for Claude's chat, on the web, desktop and mobile, that plans, writes and checks one brand's
-Reels, carousels, photo posts and Stories, reviews what worked each week, and reviews how the
+Reels, carousels, photo posts and Stories, reports what worked in one weekly digest, and reviews how the
 brand's waitlist page converts, proposing one change at a time. It holds three skills:
 `content`, for everyday work; `brand-sprint`, which runs GV's Brand Sprint and a backwards press
 release once for a new brand or a rebrand, self-guided or led by a facilitator, so the content skill doesn't carry it afterwards;
@@ -24,7 +24,7 @@ Set up on the web or the desktop app; everything after works on a phone.
 | CMOKit's connector, signed in | Comes with the plugin; you sign in the first time a skill uses it |
 | The brand's event calendar, connected once | The one-time link the skill gives you |
 | For visuals: a Claude Design system, published as your default | Claude Design |
-| Optional: a weekly scheduled task that runs the review | Any conversation |
+| Optional: a weekly scheduled task that writes the weekly digest | Any conversation |
 | For `paid`: an agent with a browser, such as Claude in Chrome, to do setup steps that have no API | The agent you run Claude in; without one, you do those steps, guided one at a time |
 
 The plugin declares CMOKit's hosted address, `https://mcp.cmokit.ai/mcp`, and signing in routes you

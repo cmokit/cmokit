@@ -7,7 +7,7 @@ decision-makers: [Geoff]
 
 # ADR-0021: The content workflow and its opinions are an agent skill, run in the person's own Claude
 
-**Requirements served:** `CNT-06`, `CNT-10`, `CNT-14`, `CNT-19`, `CNT-22`, `CNT-34`, `HST-08`, `HST-09`, `LOOP-01`.
+**Requirements served:** `CNT-06`, `CNT-10`, `CNT-14`, `CNT-19`, `CNT-22`, `CNT-34`, `CNT-35`, `CNT-36`, `CNT-37`, `HST-08`, `HST-09`, `LOOP-01`.
 
 ## Context and Problem Statement
 
@@ -55,9 +55,13 @@ person uses, and a scheduled task runs it each week on the person's own plan.
 > shot list); ask for its visuals (ADR-0027); run the light check (ADR-0033); hand off for editing and
 > posting (ADR-0028); and read results weekly (ADR-0025). It runs in the person's own Claude, and
 > reaches CMOKit only through CMOKit's connector (ADR-0029). The weekly loop is closed by the
-> person's own Claude: at setup the skill offers a weekly scheduled task that reads last week's
-> results and drafts next week's plan, and the person approves what it drafted when they next open
-> Claude. Without a scheduled task, the person starts the week themselves. Claude drafts and
+> person's own Claude: at setup the skill offers a weekly scheduled task, on a day the person picks,
+> that reads last week's results, drafts next week's plan and every brief in it, and writes the
+> weekly digest (`CNT-35`); the person approves what it drafted when they next open Claude. Without
+> a scheduled task, the skill runs the week the first time the person opens Claude in a new week.
+> The skill works as a marketing specialist for the person as supervisor: it does on its own what
+> `CNT-37` lists, gathers the week's questions into the digest, and outside it tells the person
+> only what `CNT-36` lists. Claude drafts and
 > interprets; every step that records a decision, a value to paste or a number is a card backed by
 > CMOKit's tools, and the person's tap there records it (`CNT-34`, ADR-0049). A piece's brief is
 > saved as fields (title, emotion, structure, length, promote, AI level and check, the light check's
@@ -104,6 +108,8 @@ sequenceDiagram
 * Bad, because the skill's behaviour depends on the model the person's Claude runs, which CMOKit does
   not choose; evals catch regressions only on the models they run against.
 * Neutral, because a scheduled run drafts and never approves, so nothing changes without the person.
+* Bad, because the skill runs only on its schedule or when the person opens Claude, so a message
+  that `CNT-36` calls for waits until then.
 * Neutral, because a brief is approved only on its card, so a host that shows no cards can draft a
   piece but cannot approve it.
 

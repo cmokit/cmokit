@@ -67,8 +67,8 @@ happens where the missing setting is noticed, and each fallback keeps what still
 >   context is read.
 > * **No design system.** The skill writes each piece without visuals, says why, and offers to make a
 >   design system from the person's site, logo and fonts.
-> * **No scheduled task.** The person starts the week themselves; the skill offers once to schedule
->   it.
+> * **No scheduled task.** The skill runs the week the first time the person opens Claude in a new
+>   week; it offers once to schedule it.
 >
 > Setup happens on the web or the desktop app; everything after it works on a phone.
 
