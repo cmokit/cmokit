@@ -43,6 +43,7 @@ test('a creator makes and posts an approved Reel, step by step', async ({ page, 
 
   await test.step('Propose a boost for it', async () => {
     await card.getByRole('region', { name: 'Your post' }).getByRole('button', { name: 'Propose a boost' }).click();
+    await expect(page.locator('.user').last()).toHaveText(`Propose the boost for ${id}.`);
     expect((await seen(page)).messages).toEqual([`Propose the boost for ${id}.`]);
     await settle(page);
   });
