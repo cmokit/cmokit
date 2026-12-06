@@ -20,12 +20,14 @@
     "check:hosted": "wrangler deploy --dry-run --config hosted/issuer/wrangler.jsonc --outdir .wrangler/dry-run/issuer && wrangler deploy --dry-run --config hosted/content/wrangler.jsonc --outdir .wrangler/dry-run/content",
     "check:architecture": "node --conditions=cmokit-source scripts/architecture.ts --check",
     "docs": "node --conditions=cmokit-source scripts/architecture.ts",
-    "eval:brand-sprint": "node --conditions=cmokit-source scripts/eval-brand-sprint.ts"
+    "eval:brand-sprint": "node --conditions=cmokit-source scripts/eval-brand-sprint.ts",
+    "e2e": "playwright test"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^1.12.0",
     "@fontsource-variable/instrument-sans": "^5.3.0",
     "@fontsource-variable/schibsted-grotesk": "^5.3.0",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^24.19.2",
     "astro": "^7.4.2",
     "esbuild": "0.28.2",

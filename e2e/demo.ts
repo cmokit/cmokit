@@ -1,0 +1,160 @@
+// The demo brand the recorded flows run against (ADR-0057): a fictional pottery studio, Brightwater
+// Studio, on Node's SQLite, with stand-ins for the event platform, Instagram and Meta that answer from
+// the fixtures here. Nothing here reaches a real account, and nothing names a real brand or person,
+// because the recordings are published.
+
+import { Customer, aesGcmVault, tally, type AdAccount, type EventSummary, type Events, type InstagramApp, type InstagramMedia, type MetaAdAccount, type MetaAdsApp } from '../packages/content/src/index.ts';
+import { KEY, approvePiece, brandSave, sqlite } from '../packages/content/test/fixtures.ts';
+import { APP_ORIGIN, CAPTIONS, MCP_ORIGIN, POSTED_LINK, type Seeded } from './names.ts';
+
+const DAY = 86_400_000;
+const CALENDAR_KEY = 'stand-in-calendar-key';
+const PORTFOLIO_TOKEN = 'stand-in-portfolio-token';
+const SYSTEM_TOKEN = 'stand-in-system-token';
+const HANDLE = 'brightwater.studio';
+const INSTAGRAM_ID = 'ig-brightwater';
+
+/**
+ * The posts the stand-in Instagram has on the brand's account, newest first: the two the demo's pieces
+ * were posted as. The approved piece's post went up just now, after the piece was made, since CMOKit
+ * matches a post only to a piece made before it.
+ */
+const POSTS = (now: number): InstagramMedia[] => [
+  { id: 'm-made', link: 'https://www.instagram.com/reel/BWMADE1/', caption: CAPTIONS.made, kind: 'Reel', at: new Date(now).toISOString(), cover: `${MCP_ORIGIN}/stand-in/cover.svg` },
+  { id: 'm-posted', link: POSTED_LINK, caption: CAPTIONS.posted, kind: 'Reel', at: new Date(now - 3 * DAY).toISOString(), cover: `${MCP_ORIGIN}/stand-in/cover.svg` },
+];
+
+/** The event platform: one calendar with two wheel nights coming up. */
+export function eventsStandIn(now: number): Events {
+  const at = (days: number) => new Date(Math.floor(now / DAY) * DAY + days * DAY + 23 * 3_600_000).toISOString();
+  const upcoming: EventSummary[] = [
+    { id: 'evt-1', name: 'Wheel night', url: 'https://brightwater.example/wheel-night', start: at(4), end: null, timezone: 'America/New_York', venue: 'Brightwater Studio', capacity: 12, remaining: 5 },
+    { id: 'evt-2', name: 'Wheel night', url: 'https://brightwater.example/wheel-night', start: at(11), end: null, timezone: 'America/New_York', venue: 'Brightwater Studio', capacity: 12, remaining: 12 },
+  ];
+  return {
+    vendor: 'stand-in', label: 'Stand-in events', keyHelp: 'Any key works in the stand-in.',
+    verify: async (key) => (key === CALENDAR_KEY ? { id: 'cal-1', name: 'Brightwater events' } : undefined),
+    list: async (_key, range) => upcoming.filter((e) => (!range.after || e.start >= range.after) && (!range.before || e.start < range.before)),
+    tally: async () => tally([]),
+  };
+}
+
+/**
+ * Instagram: the brand's account and its recent posts. Its login comes straight back, as the stand-in
+ * login page shows. The login page is on the account page's own origin, because the account page's
+ * forms may post only to itself and to Facebook, and a stand-in can't be Facebook.
+ */
+export function instagramStandIn(): InstagramApp {
+  const posts = () => POSTS(Date.now());
+  return {
+    loginUrl: (state) => `${APP_ORIGIN}/stand-in/login?state=${encodeURIComponent(state)}&for=instagram`,
+    connect: async () => ({ token: PORTFOLIO_TOKEN, id: INSTAGRAM_ID, username: HANDLE }),
+    reelComments: async () => ({ reels: 2, comments: [] }),
+    recent: async () => posts(),
+    post: async (_token, _account, post) => posts().find((p) => p.link === post || p.id === post) ?? null,
+  };
+}
+
+const AD_ACCOUNT: MetaAdAccount = {
+  id: 'act_brightwater', name: 'Brightwater ads', currency: 'USD', status: 'active', code: 1, disableReason: 0,
+  funded: true, spendCap: '0', tasks: ['MANAGE', 'ADVERTISE', 'ANALYZE'], instagram: [INSTAGRAM_ID], dsa: null, business: 'biz-brightwater',
+};
+const SHARED: AdAccount = { id: AD_ACCOUNT.id, name: AD_ACCOUNT.name, currency: AD_ACCOUNT.currency, status: AD_ACCOUNT.status };
+
+/** Meta ads: one funded ad account that can run ads as the brand's Instagram, and a boost that runs. */
+export function metaStandIn(): MetaAdsApp {
+  return {
+    loginUrl: (state) => `${APP_ORIGIN}/stand-in/login?state=${encodeURIComponent(state)}&for=meta`,
+    connect: async () => ({ token: SYSTEM_TOKEN, id: 'su-brightwater', adAccounts: [SHARED] }),
+    assets: async () => ({ pages: [{ id: 'page-brightwater', name: 'Brightwater Studio', instagram: { id: INSTAGRAM_ID, username: HANDLE } }], adAccounts: [AD_ACCOUNT] }),
+    locales: async (_token, q) => [{ key: 6, name: 'English (US)' }].filter((l) => l.name.toLowerCase().startsWith(q.toLowerCase())),
+    partnership: async () => null,
+    boostable: async () => ({ eligible: true, reasons: [] }),
+    spendCap: async () => {},
+    boost: async (_token, _plan, made) => { made({ campaign: 'c-1', ad_set: 's-1', creative: 'cr-1', ad: 'ad-1' }); },
+    results: async () => ({ delivery: 'IN_PROCESS', spend: 0, impressions: 0, reach: 0, clicks: 0, link_clicks: 0 }),
+    change: async () => {},
+  };
+}
+
+/** The pieces and records the flows open, by what each flow shows. */
+/**
+ * Makes the demo brand for one person: its calendar and Instagram connected, Meta ads too unless
+ * `meta` is false, its brand context, a piece at each stage, an experiment designed for next week's
+ * Reels, and a waitlist with people on it.
+ */
+export async function demoBrand(person: string, options: { meta?: boolean } = {}): Promise<{ customer: Customer; seeded: Seeded }> {
+  const now = Date.now();
+  const customer = new Customer(sqlite(), { vault: aesGcmVault(KEY), events: eventsStandIn(now), instagram: instagramStandIn(), meta: metaStandIn() });
+  await customer.addUser(person);
+
+  const { missing } = await customer.status(person, `${MCP_ORIGIN}/customers/demo`);
+  const token = new URL(missing.find((m) => m.what === 'event platform')!.link).searchParams.get('t')!;
+  await customer.connect(token, CALENDAR_KEY);
+  await customer.instagramSave(person, INSTAGRAM_ID, HANDLE, PORTFOLIO_TOKEN);
+  if (options.meta !== false) await customer.metaSave(person, 'su-brightwater', SYSTEM_TOKEN, [SHARED]);
+
+  const { version } = await brandSave(customer, person, {
+    base_version: 0, reason: 'First version, from the brand sprint',
+    sections: {
+      positioning: 'A small pottery studio where beginners make something real on their first night.',
+      audiences: 'Adults new to clay who want a night off their screens, often with a friend.',
+      voice: 'Warm, plain and a little wry. Short sentences.\n\n- **No** craft jargon\n- Show hands and clay, not the room',
+    },
+    offers: [{ id: 'wheel-night', name: 'Wheel night', pattern: 'series', destination: 'https://brightwater.example/wheel-night', goal: { result: 'registrations' } }],
+    targeting: { primary: { countries: ['US'], age_min: 21, age_max: 45 } },
+  });
+
+  const reel = { offer: 'wheel-night', kind: 'reel', format: 'teaser' } as const;
+  const posted = await customer.pieceSave(person, { ...reel, signal: 'planned', week: 'this' });
+  await customer.pieceSave(person, { id: posted.id, signal: 'drafted', brief: { title: 'Bring a friend' }, handoff: { hooks: [{ text: 'Bring a friend' }], caption: CAPTIONS.posted } });
+  await approvePiece(customer, person, posted.id);
+  await customer.pieceSave(person, { id: posted.id, signal: 'posted', url: POSTED_LINK, posted_at: new Date(now - 3 * DAY).toISOString() });
+
+  const approved = await customer.pieceSave(person, { ...reel, signal: 'planned', week: 'this' });
+  await customer.pieceSave(person, {
+    id: approved.id, signal: 'drafted',
+    brief: {
+      title: 'Your first bowl will wobble', seconds: 12,
+      beats: [{ beat: 1, text: 'Your first bowl will wobble', need: 'hands on wet clay, close' }, { beat: 2, text: 'That is the point', need: 'a lopsided bowl, held up' }],
+    },
+    handoff: {
+      hooks: [{ text: 'Your first bowl will wobble', line: 'Your first bowl will wobble.' }],
+      cover: 'The wobble', caption: CAPTIONS.made, story: 'Thursday, 7pm', music: { search: 'warm acoustic guitar' },
+    },
+  });
+  await approvePiece(customer, person, approved.id);
+
+  const drafted = await customer.pieceSave(person, { ...reel, signal: 'planned', week: 'this' });
+  await customer.pieceSave(person, {
+    id: drafted.id, signal: 'drafted',
+    brief: {
+      title: 'Clay under the nails', emotion: 'calm', seconds: 15,
+      beats: [{ beat: 1, text: 'Ten minutes in', need: 'the wheel starting' }, { beat: 2, text: 'Nobody checked their phone', need: 'a table of four, laughing' }],
+    },
+    handoff: { hooks: [{ text: 'Ten minutes in, nobody checked their phone' }], caption: 'Thursday wheel night. Phones in the basket. Link in bio.' },
+  });
+
+  await customer.experimentSave(person, { step: 'proposed', offer: 'wheel-night', hypothesis: 'A friend in the hook brings more sign-ups than the bowl', why: 'Most sign-ups come in pairs' });
+  await customer.experimentSave(person, {
+    id: 'EXP-001', step: 'designed', design: {
+      variable: 'the hook', held: 'length, music and cover', metric: { count: 'goal', per: 'reach' }, prediction: 'more sign-ups per reach with a friend in the hook',
+      vehicle: 'trial_reels', detects: 'a large difference', win_bar: { at_least: 3, times: 1.5 }, tiebreakers: [{ count: 'shares', per: 'reach' }], certainty: 'directional',
+    },
+  });
+  await customer.pieceSave(person, { ...reel, signal: 'planned', experiment: 'EXP-001' });
+  await customer.pieceSave(person, { ...reel, signal: 'planned', experiment: 'EXP-001' });
+
+  for (const [email, details] of [
+    ['mara@example.com', { source: { utm_source: 'instagram', utm_content: posted.id } }],
+    ['jo@example.com', {}],
+    ['priya@example.com', { source: { utm_source: 'instagram' } }],
+    ['lee@example.com', {}],
+  ] as const) {
+    await customer.waitlistJoin(email, details);
+  }
+  const { code } = await customer.waitlistJoin('mara@example.com');
+  await customer.waitlistJoin('sam@example.com', { ref: code });
+
+  return { customer, seeded: { posted: posted.id, approved: approved.id, drafted: drafted.id, version } };
+}

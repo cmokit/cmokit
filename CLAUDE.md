@@ -17,6 +17,10 @@ test runner; CI runs both on every pull request. (ADR-0007)
 The one exception is the cards Claude shows beside tools' results: React in TSX under
 `packages/content/apps/`, built by Vite into one page each, with any logic a test needs in plain
 `.ts` beside it. (ADR-0049)
+`npm run e2e` runs the recorded flows in `e2e/`: each card and the account page in Chromium, against
+a local stack with a fictional demo brand and stand-ins for every outside service. It needs
+`npm run build` first and Chromium (`npx playwright install chromium`). CI records them on a pull
+request that changes what they show; a change to a card keeps its flow passing. (ADR-0057)
 
 ## Pull requests
 

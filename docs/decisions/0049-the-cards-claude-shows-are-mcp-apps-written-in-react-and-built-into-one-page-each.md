@@ -109,7 +109,9 @@ the plan card's week, experiments, design lines and what Approve and Start send.
 also asserts that `piece_approve`, `brand_approve` and `experiments_start` are marked for the app alone. `packages/content/test/status.test.ts`: the status card's sections,
 what each piece, boost and experiment has done and left, the message or page each button starts,
 and the thing to do next. `npm run check:hosted` bundles the cards into the
-hosted Worker.
+hosted Worker. The recorded flows in `e2e/` (ADR-0057) draw each card in a browser, in a host that
+speaks the MCP Apps protocol through the SDK's own host side, and tap through it against the content
+server: a card that fails to draw or to do what its buttons say fails the `record` workflow.
 
 ## Pros and Cons of the Options
 

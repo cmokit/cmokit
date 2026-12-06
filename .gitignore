@@ -9,3 +9,7 @@ policy-refresh-pr.md
 hosted/content/wrangler.first.json
 # Transcripts of brand-sprint eval runs (npm run eval:brand-sprint).
 .evals/
+# Recorded flows (npm run e2e): Playwright's output and the cut clips.
+test-results/
+playwright-report/
+recording/
