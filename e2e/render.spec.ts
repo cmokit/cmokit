@@ -11,7 +11,9 @@ test('CMOKit makes a Reel from its uploaded clips', async ({ page, request }) =>
   const card = await test.step('Ask Claude to make the approved Reel', async () => {
     const card = await showCard(page, brand, 'piece_make', { args: { id }, say: 'Let\'s make the wobble Reel.' });
     await expect(card.getByText('CMOKit puts this one together from your clips.')).toBeVisible();
-    await expect(card.getByRole('heading', { name: 'Upload your clips' })).toBeVisible();
+    // The clips are uploaded already, so the card opens on the voiceover; step 1 shows them ready.
+    await expect(card.getByRole('heading', { name: 'Record the voiceover' })).toBeVisible();
+    await card.getByRole('list', { name: 'Steps' }).getByRole('button', { name: /Upload your clips/ }).click();
     const clips = card.getByRole('list', { name: 'Clips' });
     await expect(clips.getByRole('listitem', { name: 'Beat 1' }).getByText('Ready')).toBeVisible();
     await expect(clips.getByRole('listitem', { name: 'Beat 2' }).getByText('Ready')).toBeVisible();
