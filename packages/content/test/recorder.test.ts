@@ -3,22 +3,10 @@
 // bucket and onto its option, served only to the brand's users.
 
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
-import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { askedMoment, clipFile, clipOf, clipPath, eraseClips, linkedClip, type MediaStore } from '../src/media.ts';
-import type { ContentEnv } from '../src/worker.ts';
-import { KEY, objectState, portal, readyCustomer } from './fixtures.ts';
-
-registerHooks({
-  resolve(specifier, context, next) {
-    if (specifier === 'cloudflare:workers') {
-      return { url: 'data:text/javascript,export class WorkerEntrypoint { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }', shortCircuit: true };
-    }
-    return next(specifier, context);
-  },
-});
-const { createContentWorker } = await import('../src/worker.ts');
+import { askedMoment, clipFile, clipOf, clipPath, eraseClips, linkedClip } from '../src/media.ts';
+import { mediaStore, readyCustomer } from './fixtures.ts';
+import { hosted } from './hosted.ts';
 
 const MP4 = new Uint8Array([0, 0, 0, 24, ...new TextEncoder().encode('ftypisom'), 0, 0, 2, 0, 1, 2, 3, 4, 5, 6, 7, 8]);
 
@@ -36,21 +24,6 @@ async function asked() {
     ],
   });
   return made;
-}
-
-/** An in-memory media bucket. */
-function mediaStore() {
-  const kept = new Map<string, Uint8Array>();
-  const store: MediaStore = {
-    put: async (key, value) => void kept.set(key, new Uint8Array(value)),
-    get: async (key) => {
-      const bytes = kept.get(key);
-      return bytes ? { body: new Response(bytes.slice()).body!, size: bytes.byteLength } : null;
-    },
-    list: async ({ prefix }) => ({ objects: [...kept.keys()].filter((k) => k.startsWith(prefix)).sort().map((key) => ({ key })), truncated: false }),
-    delete: async (keys) => { for (const key of [keys].flat()) kept.delete(key); },
-  };
-  return { kept, store };
 }
 
 test('a moment is named on a screen option, and its clip has one file, key and address', () => {
@@ -125,48 +98,6 @@ test('erasing a brand\'s clips deletes every clip under it and no other brand\'s
   assert.equal(await eraseClips(store, 'acme'), 2);
   assert.deepEqual([...kept.keys()], ['acmeco/p1/1-status.mp4']);
 });
-
-/** The Worker with one brand, acme, whose user is ada, and a media bucket. */
-async function hosted() {
-  const { worker, Customer } = createContentWorker({
-    tokens: () => ({ check: async (token) => (token === 'ta' ? { person: 'ada', audience: 'aud' } : token === 'tb' ? { person: 'bob', audience: 'aud' } : undefined) }),
-    portal,
-  });
-  const objects = new Map<string, InstanceType<typeof Customer>>();
-  const media = mediaStore();
-  const env = {
-    ISSUER_URL: 'https://auth.example', AUDIENCE: 'aud', CREDENTIAL_KEY: KEY, APP_URL: 'https://app.example',
-    WAITLIST_CUSTOMER: 'acme', CLOUDFLARE_ACCOUNT_ID: 'acct', MEDIA: media.store,
-    ISSUER: {
-      fetch: async () => new Response(null, { status: 404 }),
-      validateToken: async () => null,
-      customers: async (person: string) => (person === 'ada' ? ['acme'] : ['other']),
-      brands: async (person: string) => [{ slug: person === 'ada' ? 'acme' : 'other', name: null }],
-      addCustomer: async () => {},
-      nameCustomer: async () => true,
-      email: async () => null,
-      deletePerson: async () => {},
-    },
-    CUSTOMERS: {
-      idFromName: (name: string) => name,
-      get: (id: unknown) => ({
-        fetch: (input: string, init?: RequestInit): Promise<Response> => {
-          let object = objects.get(id as string);
-          if (!object) {
-            object = new Customer(objectState(new DatabaseSync(':memory:')), env as unknown as ContentEnv);
-            objects.set(id as string, object);
-          }
-          return object.fetch(new Request(input, init));
-        },
-      }),
-    },
-  } as unknown as ContentEnv;
-  const call = async (slug: string, method: string, ...args: unknown[]) =>
-    (await (await env.CUSTOMERS.get(env.CUSTOMERS.idFromName(slug)).fetch(`https://customer/${method}`, { method: 'POST', body: JSON.stringify(args) })).json() as { result: unknown }).result;
-  await call('acme', 'addUser', 'ada');
-  await call('other', 'addUser', 'bob');
-  return { worker, env, media, call };
-}
 
 test('the recorder\'s actions answer only a Cloudflare token that can manage the account, and keep a clip on its option', async () => {
   const { worker, env, media, call } = await hosted();

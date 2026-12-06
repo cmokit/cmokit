@@ -3,6 +3,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { Customer, aesGcmVault, tally, type EventSummary, type CustomerDeps, type Events, type GuestFacts, type Portal, type Sql } from '../src/index.ts';
 import { renderPortal } from '../apps/portal/render.tsx';
+import type { MediaStore, MultipartUpload } from '../src/media.ts';
 import type { DurableObjectState } from '../src/worker.ts';
 
 export const KEY = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i)));
@@ -121,3 +122,60 @@ export const guest = (content: string | null, revenue = 0, checkedIn = false): G
 
 /** The account page as the build makes it (ADR-0051), with its React renderer from source and a stand-in script. */
 export const portal: Portal = { render: renderPortal, script: 'export {};', style: '' };
+
+/**
+ * An in-memory media bucket, as R2: each object keeps its type, and an upload in parts keeps its parts
+ * until it is completed or aborted. `uploads` holds the uploads still open.
+ */
+export function mediaStore() {
+  const kept = new Map<string, Uint8Array>();
+  const types = new Map<string, string>();
+  const uploads = new Map<string, { key: string; type?: string; parts: Map<number, Uint8Array> }>();
+  let made = 0;
+  const resume = (key: string, uploadId: string): MultipartUpload => ({
+    key, uploadId,
+    uploadPart: async (partNumber, value) => {
+      const open = uploads.get(uploadId);
+      if (!open || open.key !== key) throw new Error('NoSuchUpload');
+      open.parts.set(partNumber, new Uint8Array(value));
+      return { partNumber, etag: `etag-${partNumber}-${value.byteLength}` };
+    },
+    complete: async (parts) => {
+      const open = uploads.get(uploadId);
+      if (!open || open.key !== key) throw new Error('NoSuchUpload');
+      const chunks = parts.map((p) => {
+        const bytes = open.parts.get(p.partNumber);
+        if (!bytes || p.etag !== `etag-${p.partNumber}-${bytes.byteLength}`) throw new Error('InvalidPart');
+        return bytes;
+      });
+      const whole = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
+      let at = 0;
+      for (const c of chunks) { whole.set(c, at); at += c.byteLength; }
+      kept.set(key, whole);
+      if (open.type) types.set(key, open.type); else types.delete(key);
+      uploads.delete(uploadId);
+      return { key, size: whole.byteLength };
+    },
+    abort: async () => void uploads.delete(uploadId),
+  });
+  const store: MediaStore = {
+    put: async (key, value, options) => {
+      kept.set(key, new Uint8Array(value));
+      if (options?.httpMetadata?.contentType) types.set(key, options.httpMetadata.contentType); else types.delete(key);
+    },
+    get: async (key) => {
+      const bytes = kept.get(key);
+      const contentType = types.get(key);
+      return bytes ? { body: new Response(bytes.slice()).body!, size: bytes.byteLength, ...(contentType ? { httpMetadata: { contentType } } : {}) } : null;
+    },
+    list: async ({ prefix }) => ({ objects: [...kept.keys()].filter((k) => k.startsWith(prefix)).sort().map((key) => ({ key })), truncated: false }),
+    delete: async (keys) => { for (const key of [keys].flat()) { kept.delete(key); types.delete(key); } },
+    createMultipartUpload: async (key, options) => {
+      const uploadId = `u${++made}`;
+      uploads.set(uploadId, { key, type: options?.httpMetadata?.contentType, parts: new Map() });
+      return resume(key, uploadId);
+    },
+    resumeMultipartUpload: resume,
+  };
+  return { kept, types, uploads, store };
+}

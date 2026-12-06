@@ -30,7 +30,7 @@ test('the one step a page asks for is its primary button', async () => {
 test('the account page is rendered on the server, hands its view to its own script as data, and runs no script inline', async () => {
   const view: AccountView = { email: 'ada@example.com', notice: { text: 'Saved </script><script>alert(1)</script>', tone: 'info' } };
   const response = portalPage(portal, view, 'home');
-  assert.equal(response.headers.get('content-security-policy'), "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; form-action 'self' https://www.facebook.com; frame-ancestors 'none'; base-uri 'none'");
+  assert.equal(response.headers.get('content-security-policy'), "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; connect-src 'self'; media-src blob:; form-action 'self' https://www.facebook.com; frame-ancestors 'none'; base-uri 'none'");
   assert.equal(response.headers.get('cache-control'), 'no-store');
   const body = await response.text();
   assert.match(body, /<meta name="referrer" content="same-origin">/);

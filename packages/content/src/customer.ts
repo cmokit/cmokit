@@ -9,7 +9,8 @@ import type { EventSummary, Events, Tally } from './events.ts';
 import { shortcode, type InstagramApp } from './instagram.ts';
 import { MetaError, type AdAccount, type BoostNumbers, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaPage } from './meta.ts';
 import { PLATFORMS, destinationProblem, trackedLink, type Platform } from './links.ts';
-import { MAKE_STEPS, making, makeSteps, type MakeStepId, type Making } from './make.ts';
+import { MAKE_STEPS, making, makeSteps, uploads, type MakeStepId, type Making, type Uploads } from './make.ts';
+import { isUploadLink } from './media.ts';
 import {
   COUNTS, PERS, RATES, countWords, designWords, fromWritten, goalResult, judge, readOn, resolveWeek, weekDays,
   type Metric, type Read, type WinBar,
@@ -273,6 +274,8 @@ export interface Piece {
   made: Partial<Record<MakeStepId, string>>;
   /** When the person tapped Got it on each beat's clip on the make card, by beat number; a media save on a beat clears its own. */
   captured: Record<string, string>;
+  /** A Reel's voiceover, recorded or uploaded by a user on the upload page (ADR-0059): its link, who and when; null until then. */
+  voice: { link: string; by: string; at: string } | null;
   /**
    * trial is true for a post that ran as a trial reel, shown first to people who don't follow the account.
    * media and cover are its Instagram media ID and Instagram's address for its cover, when CMOKit found it
@@ -629,6 +632,18 @@ export const MIGRATIONS: readonly Migration[] = [
         if (!piece.made || !('track' in piece.made)) continue;
         const { track: _track, ...made } = piece.made as Record<string, string>;
         sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, made }), row.id);
+      }
+    },
+  },
+  {
+    version: 10,
+    name: 'a Reel keeps the voiceover a user records on the upload page',
+    up(sql) {
+      // Every piece kept before has none.
+      for (const row of sql.all('SELECT id, record FROM pieces')) {
+        const piece = JSON.parse(row.record as string) as Omit<Piece, 'voice'> & { voice?: Piece['voice'] };
+        if (piece.voice !== undefined) continue;
+        sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, voice: null }), row.id);
       }
     },
   },
@@ -1312,7 +1327,7 @@ export class Customer {
         audience: oneOf(input.audience ?? 'primary', AUDIENCES, 'audience'),
         destination, platforms: (input.platforms ?? ['instagram']).map((p) => oneOf(p, PLATFORMS, 'platform')),
         status: 'planned', brand_version: version || null, brief: null, approved: null, rejection: null, experiment: input.experiment ?? null,
-        beats: [], handoff: null, made: {}, captured: {}, posts: [], reported: {}, results: null, links: {}, created_at: iso(now), updated_at: iso(now),
+        beats: [], handoff: null, made: {}, captured: {}, voice: null, posts: [], reported: {}, results: null, links: {}, created_at: iso(now), updated_at: iso(now),
       };
     } else {
       piece = this.#piece(input.id);
@@ -1449,11 +1464,54 @@ export class Customer {
       JSON.stringify({ brief: piece.brief, beats: piece.beats, handoff: piece.handoff }));
   }
 
-  /** The steps to make and post an approved piece, for the make card (CNT-17). */
-  async pieceMake(id: string): Promise<Making> {
+  /** The steps to make and post an approved piece, for the make card (CNT-17), with its upload page when there is one. */
+  async pieceMake(id: string, upload?: string): Promise<Making> {
     const piece = this.#piece(id);
     if (piece.status !== 'approved' && piece.status !== 'posted') throw new Refusal(`Piece ${piece.id} is ${piece.status}; only an approved piece is made and posted.`);
-    return making(piece);
+    return making(piece, upload);
+  }
+
+  /** What the upload page shows for a piece (ADR-0059). A rejected piece takes no uploads. */
+  async pieceUploads(id: string): Promise<Uploads> {
+    return uploads(this.#uploadable(id));
+  }
+
+  /**
+   * Puts a clip a user uploaded on its beat (ADR-0059): an option of their own, picked, whose media is
+   * the clip's link, saved as a media signal by them, so the make card shows the beat ready. The beat's
+   * upload before, if any, is replaced, and whatever was picked before stays as an option. Answers the
+   * link replaced, so the clip kept for it can go when its file differs.
+   */
+  async pieceUpload(person: string, id: string, beat: number, link: string): Promise<{ uploads: Uploads; replaced: string | null }> {
+    const piece = this.#uploadable(id);
+    const found = piece.beats.find((b) => b.beat === beat);
+    if (!found) throw new Refusal(`Piece ${piece.id} has no beat ${beat}.`);
+    const replaced = found.options.find((o) => isUploadLink(o.media))?.media ?? null;
+    const options = [
+      ...found.options.filter((o) => !isUploadLink(o.media)).map((o) => (o.state === 'picked' ? { ...o, state: 'option' as const } : o)),
+      { media: link, source: 'own' as const, watched: true, state: 'picked' as const, why: 'Uploaded on the upload page.' },
+    ];
+    const saved = await this.pieceSave(person, { id: piece.id, signal: 'media', beats: [{ beat, options }] });
+    return { uploads: uploads(saved), replaced: replaced === link ? null : replaced };
+  }
+
+  /** Keeps a Reel's voiceover a user recorded or uploaded on the upload page (ADR-0059), and answers the link it replaced. */
+  async pieceVoice(person: string, id: string, link: string): Promise<{ uploads: Uploads; replaced: string | null }> {
+    const piece = this.#uploadable(id);
+    if (piece.kind !== 'reel') throw new Refusal(`Piece ${piece.id} is a ${piece.kind}; only a Reel has a voiceover.`);
+    const replaced = piece.voice && piece.voice.link !== link ? piece.voice.link : null;
+    const now = this.#now();
+    piece.voice = { link, by: person, at: iso(now) };
+    piece.updated_at = iso(now);
+    this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
+    this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'media', person, JSON.stringify({ voice: link }));
+    return { uploads: uploads(piece), replaced };
+  }
+
+  #uploadable(id: string): Piece {
+    const piece = this.#piece(id);
+    if (piece.status === 'rejected') throw new Refusal(`Piece ${piece.id} was rejected, so it takes no clips.`);
+    return piece;
   }
 
   /**
@@ -1491,7 +1549,8 @@ export class Customer {
    * Done on the post step records the piece as posted, now, on its first platform. The clips step is
    * marked a beat at a time, by Got it on each beat still to get, and is done once every beat is ready.
    */
-  async pieceStep(person: string, id: string, step: string, beat?: number): Promise<Making> {
+  async pieceStep(person: string, id: string, step: string, beat?: number, upload?: string): Promise<Making> {
+    const making_ = (p: Piece) => making(p, upload);
     const step_ = oneOf(step, MAKE_STEPS, 'step');
     let piece = this.#piece(id);
     if (piece.status !== 'approved' && piece.status !== 'posted') throw new Refusal(`Piece ${piece.id} is ${piece.status}; only an approved piece is made and posted.`);
@@ -1501,21 +1560,21 @@ export class Customer {
       if (beat === undefined) throw new Refusal('Give the beat whose clip the person has got.');
       const found = shown.beats?.find((b) => b.beat === beat);
       if (!found) throw new Refusal(`Piece ${piece.id} has no clip to get for beat ${beat}.`);
-      if (found.ready) return making(piece);
+      if (found.ready) return making_(piece);
       const now = this.#now();
       piece.captured[String(beat)] = iso(now);
       piece.updated_at = iso(now);
       this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
       this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'made', person, JSON.stringify({ step: step_, beat }));
-      return making(piece);
+      return making_(piece);
     }
-    if (piece.made[step_]) return making(piece);
+    if (piece.made[step_]) return making_(piece);
     const findable = !!this.#deps.instagram && piece.kind !== 'story' && piece.platforms.includes('instagram')
       && !!captionKey(piece.handoff?.caption ?? '') && this.#sql.all('SELECT 1 FROM connections WHERE vendor = ?', INSTAGRAM).length > 0;
     if (step_ === 'post' && findable) {
       const { account, unclear } = await this.postsFind(person);
       piece = this.#piece(id);
-      if (piece.made.post) return making(piece);
+      if (piece.made.post) return making_(piece);
       // A post the person gave Claude the link of is found already.
       if (!piece.posts.some((post) => post.platform === 'instagram' && post.url)) {
         if (unclear.some((u) => u.pieces.includes(piece.id))) {
@@ -1533,7 +1592,7 @@ export class Customer {
     piece.updated_at = iso(now);
     this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
     this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'made', person, JSON.stringify({ step: step_ }));
-    return making(piece);
+    return making_(piece);
   }
 
   #piece(id: string | undefined): Piece {

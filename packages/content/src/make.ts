@@ -5,6 +5,7 @@
 // moment of posting: every value to paste was saved on the piece when it was drafted and approved.
 
 import type { Piece } from './customer.ts';
+import { isUploadLink } from './media.ts';
 
 /** Each step a piece can have, in the order they come: the clips first, the optional track under the voice. */
 export const MAKE_STEPS = ['clips', 'build', 'voice', 'music', 'hooks', 'post', 'story'] as const;
@@ -22,10 +23,11 @@ export interface MakeItem {
 }
 
 /**
- * How a beat's clip is got: recorded by CMOKit, waiting for CMOKit's recorder, screen recorded or
- * filmed on the person's phone, theirs or stock, or a text card made in Edits.
+ * How a beat's clip is got: recorded by CMOKit, uploaded by a user on the upload page, waiting for
+ * CMOKit's recorder, screen recorded or filmed on the person's phone, theirs or stock, or a text card
+ * made in Edits.
  */
-export type CaptureHow = 'recorded' | 'waiting' | 'screen' | 'film' | 'own' | 'stock' | 'card';
+export type CaptureHow = 'recorded' | 'uploaded' | 'waiting' | 'screen' | 'film' | 'own' | 'stock' | 'card';
 
 /** One beat on the clips step: what it shows, how its clip is got, and whether it is ready. */
 export interface MakeBeat {
@@ -62,6 +64,8 @@ export interface Making {
     /** The post CMOKit found on the brand's Instagram account, with Instagram's address for its cover, or null. */
     post: { link: string; cover: string | null } | null;
   };
+  /** The piece's upload page on the account page, where its clips and voiceover are uploaded from a phone (ADR-0059). */
+  upload?: string;
   steps: MakeStep[];
   next: MakeStepId | null;
 }
@@ -73,7 +77,8 @@ const BUILD: Record<Piece['kind'], { title: string; does: string }> = {
   story: { title: 'Make the frames', does: 'Make each frame with its text, in order. Copy each text from here.' },
 };
 
-const isLink = (value: string) => /^https:\/\/\S+$/.test(value);
+/** Whether media is a link, on https or, as a local stack's account page is, on http. */
+const isLink = (value: string) => /^https?:\/\/\S+$/.test(value);
 
 type Option = Piece['beats'][number]['options'][number];
 
@@ -92,6 +97,7 @@ export const chosen = (beat: Piece['beats'][number]) =>
 /** How the chosen option's clip is got, and what to do for it. */
 function capture(option: Option): Pick<MakeBeat, 'how' | 'does' | 'open'> {
   const open = isLink(option.media) ? { open: option.media } : {};
+  if (isUploadLink(option.media)) return { how: 'uploaded', does: 'Uploaded. Open it to save it to your phone.', ...open };
   switch (option.source) {
     case 'screen':
       if (recorded(option)) return { how: 'recorded', does: 'Recorded by CMOKit. Open it and save it to your phone.', ...open };
@@ -118,14 +124,17 @@ export function clipBeats(piece: Piece): MakeBeat[] {
     const pick = chosen(b);
     if (!pick) continue;
     const how = capture(pick);
-    const ready = how.how === 'recorded' || how.how === 'card' || !!piece.captured[String(b.beat)];
+    const ready = how.how === 'recorded' || how.how === 'uploaded' || how.how === 'card' || !!piece.captured[String(b.beat)];
     beats.push({ beat: b.beat, need: b.need ?? pick.media, ...how, ready });
   }
   return beats;
 }
 
-/** The piece's steps, each with what it shows and whether it is done. A step with nothing to do is left out. */
-export function makeSteps(piece: Piece): MakeStep[] {
+/**
+ * The piece's steps, each with what it shows and whether it is done. A step with nothing to do is left
+ * out. With the piece's upload page, the clips step links it.
+ */
+export function makeSteps(piece: Piece, upload?: string): MakeStep[] {
   const handoff = piece.handoff;
   const reel = piece.kind === 'reel';
   const steps: Omit<MakeStep, 'done'>[] = [];
@@ -135,7 +144,8 @@ export function makeSteps(piece: Piece): MakeStep[] {
   // A piece whose beats are all text cards has nothing to get.
   const clips = clipBeats(piece);
   if (clips.some((b) => b.how !== 'card')) {
-    steps.push({ step: 'clips', ...CLIPS[piece.kind], items: [], beats: clips });
+    const items: MakeItem[] = upload ? [{ label: 'Upload page', text: 'Upload clips from your phone, any size', open: upload }] : [];
+    steps.push({ step: 'clips', ...CLIPS[piece.kind], items, beats: clips });
   }
 
   const screens = piece.beats.filter((b) => b.text || chosen(b));
@@ -143,7 +153,7 @@ export function makeSteps(piece: Piece): MakeStep[] {
     const items: MakeItem[] = [];
     for (const b of screens) {
       const pick = chosen(b);
-      if (pick) items.push({ label: `Beat ${b.beat}, use`, ...(isLink(pick.media) ? { text: recorded(pick) ? 'The clip CMOKit recorded' : pick.media, open: pick.media } : { text: pick.media }) });
+      if (pick) items.push({ label: `Beat ${b.beat}, use`, ...(isLink(pick.media) ? { text: shownAs(pick), open: pick.media } : { text: pick.media }) });
       if (b.text) items.push({ label: `Beat ${b.beat}, text`, copy: b.text });
     }
     if (handoff?.cover) items.push({ label: 'Cover text', copy: handoff.cover });
@@ -154,8 +164,14 @@ export function makeSteps(piece: Piece): MakeStep[] {
     steps.push({
       step: 'voice',
       title: 'Record the voiceover',
-      does: 'In Edits, open the teleprompter, paste the script and record the voiceover over the clips.',
-      items: [{ label: 'Script', copy: handoff.script }],
+      does: piece.voice
+        ? 'Open your recording and save it to your phone, then in Edits add it under the clips as the voiceover.'
+        : `In Edits, open the teleprompter, paste the script and record the voiceover over the clips.${upload ? ' Or record it on the upload page.' : ''}`,
+      items: [
+        { label: 'Script', copy: handoff.script },
+        ...(piece.voice ? [{ label: 'Your recording', text: 'Recorded on the upload page', open: piece.voice.link }]
+          : upload ? [{ label: 'Upload page', text: 'Record it while you read the script', open: upload }] : []),
+      ],
     });
   }
 
@@ -218,9 +234,43 @@ function clipsDone(piece: Piece, beats: MakeBeat[]): string | null {
   return marked.at(-1) ?? piece.approved?.at ?? piece.updated_at;
 }
 
-/** The make card's view of a piece. */
-export function making(piece: Piece): Making {
-  const steps = makeSteps(piece);
+/** A linked clip as the build step names it. */
+function shownAs(option: Option): string {
+  if (recorded(option)) return 'The clip CMOKit recorded';
+  return isUploadLink(option.media) ? 'The clip you uploaded' : option.media;
+}
+
+/** What the upload page shows for a piece (ADR-0059): each beat that takes a clip, and a Reel's voiceover. */
+export interface Uploads {
+  piece: { id: string; kind: Piece['kind']; title: string; status: Piece['status'] };
+  /** Each beat but a text card's, with what it shows and the clip it has, if any. */
+  beats: { beat: number; need: string; how: CaptureHow | null; open: string | null }[];
+  /** A Reel's voiceover: its script, and the recording kept, if any; null for any other kind. */
+  voice: { script: string | null; link: string | null; at: string | null } | null;
+}
+
+const KIND_NAMES: Record<Piece['kind'], string> = { reel: 'Reel', carousel: 'Carousel', photo: 'Photo post', story: 'Story' };
+
+/** The upload page's view of a piece. */
+export function uploads(piece: Piece): Uploads {
+  const beats: Uploads['beats'] = [];
+  for (const b of piece.beats) {
+    const pick = chosen(b);
+    const how = pick ? capture(pick) : undefined;
+    if (how?.how === 'card') continue;
+    const has = how && (how.how === 'recorded' || how.how === 'uploaded') ? how : undefined;
+    beats.push({ beat: b.beat, need: b.need ?? b.text ?? (pick && !isLink(pick.media) ? pick.media : `Beat ${b.beat}`), how: has?.how ?? null, open: has?.open ?? null });
+  }
+  return {
+    piece: { id: piece.id, kind: piece.kind, title: piece.brief?.title ?? `${KIND_NAMES[piece.kind]} ${piece.id}`, status: piece.status },
+    beats,
+    voice: piece.kind === 'reel' ? { script: piece.handoff?.script ?? null, link: piece.voice?.link ?? null, at: piece.voice?.at ?? null } : null,
+  };
+}
+
+/** The make card's view of a piece, with the piece's upload page when there is one. */
+export function making(piece: Piece, upload?: string): Making {
+  const steps = makeSteps(piece, upload);
   const found = piece.posts.findLast((p) => p.platform === 'instagram' && p.url);
   return {
     piece: {
@@ -230,5 +280,6 @@ export function making(piece: Piece): Making {
     },
     steps,
     next: steps.find((s) => !s.done)?.step ?? null,
+    ...(upload ? { upload } : {}),
   };
 }

@@ -13,14 +13,15 @@
 // told so, with the way to CMOKit's waitlist. A person with several brands switches the one shown
 // in one step, which a cookie of the page's keeps, and a brand's user invites someone else to it by a
 // link they send, which makes whoever accepts it, signed in to their own account, a user too (HST-10,
-// HST-21).
+// HST-21). A piece's upload page takes each beat's clip and a Reel's voiceover from a phone, in parts,
+// into the brand's media (ADR-0059).
 
 import { Refusal, SECTIONS } from './customer.ts';
 import type { InstagramApp } from './instagram.ts';
 import { MetaError, type MetaAdsApp } from './meta.ts';
 import { joinSnippet } from './join.ts';
-import { clipPath, type MediaStore } from './media.ts';
-import { connectPage, deletedPage, invitePage, portalPage, portalScript, signedOutPage, type AccountTab, type AccountView, type Portal } from './pages.ts';
+import { MAX_CLIP, MAX_VOICE, UPLOAD_PART, clipLink, clipPath, mediaType, uploadFile, uploadKey, uploadName, uploadOf, type MediaStore, type UploadFor } from './media.ts';
+import { connectPage, deletedPage, invitePage, portalPage, portalScript, signedOutPage, type AccountTab, type AccountView, type Portal, type UploadView } from './pages.ts';
 import { accepted, type Billing, type CustomerPages, type Terms, type Tokens } from './index.ts';
 import type { CustomerCalls } from './tools.ts';
 
@@ -94,7 +95,7 @@ const BRAND_SECONDS = 365 * 86_400;
 /** An invite the person opened, kept while they sign in to accept it. */
 const INVITE = '__Host-cmokit-invite';
 const INVITE_SECONDS = 3600;
-/** The connect step a link opened before signing in: the vendor and brand, kept to go back to after it. */
+/** The page a link opened before signing in, kept to go back to after it: a connect step, or a piece's upload page. */
 const CONNECT = '__Host-cmokit-connect';
 /**
  * The connections that have a page of their own, where a link from Claude connects or disconnects one:
@@ -102,7 +103,12 @@ const CONNECT = '__Host-cmokit-connect';
  */
 const CONNECTS = ['events', 'instagram', 'meta'] as const;
 type Connects = typeof CONNECTS[number];
-const PATHS = new Set(['/portal.js', '/', '/waitlist', '/account', '/client.json', '/signin', '/callback', '/signout', '/export', '/brands', '/brands/name', '/brands/switch', '/brands/invite', '/brands/invite/cancel', '/brands/remove', '/invite', '/waitlist/activate', '/waitlist/sites', '/events/connect', '/events/disconnect', '/instagram/connect', '/instagram/count', '/instagram/disconnect', '/meta/connect', '/meta/disconnect', '/account/delete', '/ways']);
+const PATHS = new Set(['/portal.js', '/', '/waitlist', '/account', '/client.json', '/signin', '/callback', '/signout', '/export', '/brands', '/brands/name', '/brands/switch', '/brands/invite', '/brands/invite/cancel', '/brands/remove', '/invite', '/waitlist/activate', '/waitlist/sites', '/events/connect', '/events/disconnect', '/instagram/connect', '/instagram/count', '/instagram/disconnect', '/meta/connect', '/meta/disconnect', '/account/delete', '/ways', '/upload', '/upload/start', '/upload/part', '/upload/done', '/upload/abort']);
+/** The upload page's calls from its own script, each answered in JSON (ADR-0059). */
+const UPLOADS = ['POST /upload/start', 'PUT /upload/part', 'POST /upload/done', 'POST /upload/abort'];
+const PIECE = /^[a-z0-9]{1,40}$/;
+/** The most parts an upload takes: its largest file, in parts. */
+const MAX_PARTS = Math.ceil(MAX_CLIP / UPLOAD_PART);
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const TOKEN = /^[A-Za-z0-9_-]{32}$/;
 const BRAND_NAME = /^[\p{L}\p{N}][\p{L}\p{N} .&'-]{0,59}$/u;
@@ -162,9 +168,9 @@ export async function handleAccount(request: Request, url: URL, account: Account
       grant_type: 'authorization_code', code, redirect_uri: redirectUri, client_id: clientId, code_verifier: verifier, resource: context.audience,
     }));
     if (!token) return redirect('/signin', cookie(SIGNIN, '', 0));
-    // A person who opened an invite, or a connect step, before signing in goes back to it.
-    const step = connectStep(readCookie(request, CONNECT));
-    const headers = new Headers({ location: readCookie(request, INVITE) ? '/invite' : step ? connectPath(step.vendor, step.slug) : '/' });
+    // A person who opened an invite, a connect step or an upload page before signing in goes back to it.
+    const step = keptPath(readCookie(request, CONNECT));
+    const headers = new Headers({ location: readCookie(request, INVITE) ? '/invite' : step ?? '/' });
     headers.append('set-cookie', cookie(SIGNIN, '', 0));
     if (step) headers.append('set-cookie', cookie(CONNECT, '', 0));
     headers.append('set-cookie', cookie(SESSION, token.access_token, token.expires_in ?? 3600));
@@ -183,17 +189,20 @@ export async function handleAccount(request: Request, url: URL, account: Account
     return redirect('/invite', cookie(INVITE, invited(value) ? value : '', invited(value) ? INVITE_SECONDS : 0));
   }
 
-  const changes = ['POST /brands', 'POST /brands/name', 'POST /brands/switch', 'POST /brands/invite', 'POST /brands/invite/cancel', 'POST /brands/remove', 'POST /invite', 'POST /waitlist/activate', 'POST /waitlist/sites', 'POST /events/connect', 'POST /events/disconnect', 'POST /instagram/connect', 'POST /instagram/count', 'POST /instagram/disconnect', 'POST /meta/connect', 'POST /meta/disconnect', 'POST /account/delete', 'POST /ways'].includes(route);
+  const changes = ['POST /brands', 'POST /brands/name', 'POST /brands/switch', 'POST /brands/invite', 'POST /brands/invite/cancel', 'POST /brands/remove', 'POST /invite', 'POST /waitlist/activate', 'POST /waitlist/sites', 'POST /events/connect', 'POST /events/disconnect', 'POST /instagram/connect', 'POST /instagram/count', 'POST /instagram/disconnect', 'POST /meta/connect', 'POST /meta/disconnect', 'POST /account/delete', 'POST /ways', ...UPLOADS].includes(route);
   const tab = ({ 'GET /': 'home', 'GET /waitlist': 'waitlist', 'GET /account': 'account' } as Record<string, AccountTab>)[route];
   // A connection's page: the link account_status gives to connect or disconnect it, naming the brand.
   const connecting = ({ 'GET /events/connect': 'events', 'GET /instagram/connect': 'instagram', 'GET /meta/connect': 'meta' } as Record<string, Connects>)[route];
   // A brand's marketing clip, from the link on its beat (ADR-0058).
   const clip = request.method === 'GET' ? clipPath(url.pathname) : undefined;
-  if (!tab && !connecting && !clip && route !== 'GET /export' && route !== 'GET /invite' && !changes) return new Response('Not found', { status: 404 });
+  // A piece's upload page, from the link on its make card (ADR-0059).
+  const uploading = route === 'GET /upload';
+  if (!tab && !connecting && !clip && !uploading && route !== 'GET /export' && route !== 'GET /invite' && !changes) return new Response('Not found', { status: 404 });
   // A change comes only from the account page's own forms; the session cookie is SameSite=Lax too. The
   // pages' referrer policy is same-origin, because under no-referrer Safari sends a form's Origin as
   // "null", which refused every change made from an iPhone.
   if (changes && request.headers.get('origin') !== account.origin) {
+    if (UPLOADS.includes(route)) return problem('This upload has to be made from the upload page. Reload it and try again.', 403);
     return new Response('This change has to be made from your account page. Go back to it, reload it and try again.', {
       status: 403, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
     });
@@ -202,9 +211,12 @@ export async function handleAccount(request: Request, url: URL, account: Account
   const session = readCookie(request, SESSION);
   const checked = session ? await context.tokens.check(session) : undefined;
   if (!checked || checked.audience !== context.audience) {
-    // A connect step opened before signing in is kept, so that signing in comes back to it.
-    const step = connecting ? connectStep(`${connecting}.${url.searchParams.get('b') ?? ''}`) : undefined;
-    if (step) return signIn(undefined, cookie(CONNECT, `${step.vendor}.${step.slug}`, SIGNIN_SECONDS));
+    // The upload page's script is told, so it can say to sign in again.
+    if (UPLOADS.includes(route)) return problem('You were signed out. Reload this page to sign in again.', 401);
+    // A connect step or an upload page opened before signing in is kept, so that signing in comes back to it.
+    const b = url.searchParams.get('b') ?? '';
+    const kept = connecting ? `${connecting}.${b}` : uploading ? `upload.${b}.${url.searchParams.get('p') ?? ''}` : '';
+    if (keptPath(kept)) return signIn(undefined, cookie(CONNECT, kept, SIGNIN_SECONDS));
     return redirect('/signin', cookie(SESSION, '', 0));
   }
 
@@ -214,11 +226,19 @@ export async function handleAccount(request: Request, url: URL, account: Account
     if (!found) return new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } });
     return new Response(found.body, {
       headers: {
-        'content-type': 'video/mp4', 'content-length': String(found.size),
+        'content-type': found.httpMetadata?.contentType ?? mediaType(clip.key), 'content-length': String(found.size),
         'content-disposition': `attachment; filename="${clip.key.split('/').slice(1).join('-')}"`,
         'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff',
       },
     });
+  }
+
+  // A piece's upload page, and its script's calls, for a user of the brand alone (ADR-0059).
+  if (uploading || UPLOADS.includes(route)) {
+    const { media } = context;
+    if (!media) return uploading ? new Response('Not found', { status: 404 }) : problem('This server keeps no clips.', 404);
+    if (uploading) return uploadPage(url, checked.person, account, context);
+    return uploadCall(request, url, route, checked.person, account.origin, context, media);
   }
 
   // Adding a way in goes through the sign-in, which adds the way chosen to this person's account (ADR-0018).
@@ -539,10 +559,129 @@ export function connectPath(vendor: Connects, slug: string): string {
   return `/${vendor}/connect?b=${slug}`;
 }
 
-/** A connect step's vendor and brand, from the kept value, when well formed. */
-function connectStep(value: string | undefined): { vendor: Connects; slug: string } | undefined {
-  const [vendor, slug, more] = (value ?? '').split('.');
-  return more === undefined && (CONNECTS as readonly string[]).includes(vendor ?? '') && SLUG.test(slug ?? '') ? { vendor: vendor as Connects, slug: slug! } : undefined;
+/** The account page's path for a piece's upload page: the link piece_make gives (ADR-0059). */
+function uploadPath(slug: string, piece: string): string {
+  return `/upload?b=${slug}&p=${piece}`;
+}
+
+/**
+ * The path to go back to after signing in, from the kept value, when well formed: `<vendor>.<brand>`
+ * for a connect step, or `upload.<brand>.<piece>` for an upload page.
+ */
+function keptPath(value: string | undefined): string | undefined {
+  const [what, slug, piece, more] = (value ?? '').split('.');
+  if (more !== undefined || !SLUG.test(slug ?? '')) return undefined;
+  if (what === 'upload') return PIECE.test(piece ?? '') ? uploadPath(slug!, piece!) : undefined;
+  return piece === undefined && (CONNECTS as readonly string[]).includes(what ?? '') ? connectPath(what as Connects, slug!) : undefined;
+}
+
+/** A piece's upload page, for a user of the brand its link names; it shows that brand from now on. */
+async function uploadPage(url: URL, person: string, account: AccountOptions, context: AccountContext): Promise<Response> {
+  const slug = url.searchParams.get('b') ?? '';
+  const id = url.searchParams.get('p') ?? '';
+  if (!SLUG.test(slug) || !PIECE.test(id) || !(await context.customer(slug).isUser(person))) return seeOther('/');
+  if (!context.portal) return new Response('This deployment has no account page built.', { status: 503 });
+  const email = await account.email(person);
+  const view: AccountView = { email };
+  const name = (account.brands ? await account.brands(person) : []).find((b) => b.slug === slug)?.name ?? null;
+  const found = await context.customer(slug).pieceUploads(id).catch((error) => {
+    if (error instanceof Refusal || (error as Error).name === 'Refusal') return (error as Error).message;
+    throw error;
+  });
+  if (typeof found === 'string') view.notice = { text: found, tone: 'error' };
+  else view.upload = { ...found, brand: { slug, name }, part: UPLOAD_PART, maxClip: MAX_CLIP, maxVoice: MAX_VOICE };
+  const response = portalPage(context.portal, view, 'upload');
+  response.headers.append('set-cookie', cookie(BRAND, slug, BRAND_SECONDS));
+  return response;
+}
+
+/**
+ * The upload page's calls (ADR-0059). start checks the person is a user of the brand, the piece takes
+ * the file and its type and size are kept, and starts an upload in parts under the brand's media; part
+ * sends one part; done completes it and puts the file on its beat, or keeps it as the voiceover, and
+ * deletes the file it replaced; abort drops an upload left unfinished. Every call names the upload by
+ * its key, whose brand the person must be a user of.
+ */
+async function uploadCall(request: Request, url: URL, route: string, person: string, origin: string, context: AccountContext, media: MediaStore): Promise<Response> {
+  const refused = (error: unknown) => {
+    if (error instanceof Refusal || (error as Error).name === 'Refusal') return problem((error as Error).message);
+    throw error;
+  };
+  if (route === 'POST /upload/start') {
+    const input = await request.json().catch(() => ({})) as { b?: unknown; p?: unknown; beat?: unknown; voice?: unknown; type?: unknown; size?: unknown };
+    const slug = String(input.b ?? '');
+    const id = String(input.p ?? '');
+    if (!SLUG.test(slug) || !PIECE.test(id) || !(await context.customer(slug).isUser(person))) return problem('That piece is not one of your brand\'s.', 403);
+    const shown = await context.customer(slug).pieceUploads(id).catch(refused);
+    if (shown instanceof Response) return shown;
+    const target: UploadFor | undefined = input.voice === true ? (shown.voice ? { voice: true } : undefined)
+      : typeof input.beat === 'number' && shown.beats.some((b) => b.beat === input.beat) ? { beat: input.beat } : undefined;
+    if (!target) return problem(input.voice === true ? 'Only a Reel has a voiceover.' : 'That beat takes no clip.');
+    const file = uploadFile(target, String(input.type ?? ''), uploadName());
+    if (!file) return problem('voice' in target ? 'Upload the voiceover as an audio recording, such as M4A or MP3.' : 'Upload the clip as a video, MP4 or MOV.');
+    const max = 'voice' in target ? MAX_VOICE : MAX_CLIP;
+    const size = Number(input.size);
+    if (!Number.isInteger(size) || size < 1) return problem('That file is empty.');
+    if (size > max) return problem(`That file is over ${max / 1024 / 1024 / 1024 >= 1 ? `${max / 1024 / 1024 / 1024} GB` : `${max / 1024 / 1024} MB`}. Trim it on your phone and upload it again.`);
+    const key = uploadKey(slug, id, file);
+    const started = await media.createMultipartUpload(key, { httpMetadata: { contentType: mediaType(key) } });
+    return Response.json({ key, upload: started.uploadId, part: UPLOAD_PART }, { headers: { 'cache-control': 'no-store' } });
+  }
+
+  // Every other call names its upload by its key, and the upload ID start answered.
+  const named = route === 'PUT /upload/part' ? { k: url.searchParams.get('k'), u: url.searchParams.get('u') } : await request.json().catch(() => ({})) as { k?: unknown; u?: unknown; parts?: unknown };
+  const key = String(named.k ?? '');
+  const uploadId = String(named.u ?? '');
+  const path = clipPath(`/media/${key}`);
+  const file = key.split('/')[2] ?? '';
+  const target = uploadOf(file);
+  if (!path || !target || !uploadId || !(await context.customer(path.brand).isUser(person))) return problem('That upload is not one of your brand\'s.', 403);
+  const upload = media.resumeMultipartUpload(key, uploadId);
+
+  if (route === 'PUT /upload/part') {
+    const n = Number(url.searchParams.get('n'));
+    if (!Number.isInteger(n) || n < 1 || n > MAX_PARTS) return problem('That part has no number.');
+    const body = await request.arrayBuffer();
+    if (body.byteLength < 1 || body.byteLength > UPLOAD_PART) return problem('That part is the wrong size.');
+    const part = await upload.uploadPart(n, body).catch(() => undefined);
+    if (!part) return problem('That upload was not found. Choose the file again.');
+    return Response.json({ n: part.partNumber, etag: part.etag }, { headers: { 'cache-control': 'no-store' } });
+  }
+
+  if (route === 'POST /upload/abort') {
+    await upload.abort().catch(() => undefined);
+    return Response.json({ aborted: true }, { headers: { 'cache-control': 'no-store' } });
+  }
+
+  // done
+  const given = (named as { parts?: unknown }).parts;
+  if (!Array.isArray(given) || given.length < 1 || given.length > MAX_PARTS) return problem('Give each part sent.');
+  const parts = given.map((p: { n?: unknown; etag?: unknown }) => ({ partNumber: Number(p?.n), etag: String(p?.etag ?? '') }));
+  if (parts.some((p, i) => p.partNumber !== i + 1 || !p.etag)) return problem('Give each part sent, in order.');
+  const kept = await upload.complete(parts).catch(() => undefined) as { size?: number } | undefined;
+  if (!kept) return problem('That upload could not be finished. Choose the file again.');
+  if (typeof kept.size === 'number' && kept.size > ('voice' in target ? MAX_VOICE : MAX_CLIP)) {
+    await media.delete(key);
+    return problem('That file is too big. Trim it on your phone and upload it again.');
+  }
+  const [slug, id] = key.split('/') as [string, string];
+  const link = clipLink(origin, key);
+  const customer = context.customer(slug);
+  const saved = await ('voice' in target ? customer.pieceVoice(person, id, link) : customer.pieceUpload(person, id, target.beat, link)).catch(async (error) => {
+    // A file no beat or voiceover takes is not kept.
+    await media.delete(key);
+    return refused(error);
+  });
+  if (saved instanceof Response) return saved;
+  // The upload it replaced goes; a clip CMOKit recorded stays, kept for a re-run.
+  const before = saved.replaced?.startsWith(`${origin}/media/`) ? clipPath(saved.replaced.slice(origin.length)) : undefined;
+  if (before && before.key !== key && before.brand === slug && uploadOf(before.key.split('/')[2]!)) await media.delete(before.key);
+  return Response.json({ uploads: saved.uploads }, { headers: { 'cache-control': 'no-store' } });
+}
+
+/** An answer to the upload page's script that something was refused, for it to show. */
+function problem(text: string, status = 400): Response {
+  return Response.json({ error: text }, { status, headers: { 'cache-control': 'no-store' } });
 }
 
 function invited(value: string): boolean {

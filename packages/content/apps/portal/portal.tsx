@@ -1,8 +1,9 @@
 // The account page (ADR-0041, ADR-0051), in React: the same components render it on the server and
 // make it interactive in the browser, from one view the server builds. On a phone it is three tabs,
-// Home, Waitlist and Account, each at a path of its own; every change posts a form to the server,
-// which answers with the tab the change was made on and a notice. Until a new creator's setup is done,
-// Home leads them through it, each step marked done from what the server holds.
+// Home, Waitlist and Account, each at a path of its own, and a piece's upload page with none; every
+// change posts a form to the server, which answers with the tab the change was made on and a notice.
+// Until a new creator's setup is done, Home leads them through it, each step marked done from what the
+// server holds.
 import { useEffect, useState, type ReactNode } from 'react';
 import type { AccountTab, AccountView } from '../../src/pages.ts';
 import type { WaitlistEntry } from '../../src/customer.ts';
@@ -13,6 +14,7 @@ import { Input, Label, Textarea } from '../ui/input.tsx';
 import { MarkdownText } from '../ui/markdown.tsx';
 import { Notice } from '../ui/notice.tsx';
 import { cn } from '../ui/cn.ts';
+import { UploadPage } from './upload.tsx';
 
 type Customer = NonNullable<AccountView['customer']>;
 type Waitlist = NonNullable<Customer['waitlist']>;
@@ -51,6 +53,10 @@ export function Portal({ view, tab }: { view: AccountView; tab: AccountTab }) {
   const shownNotice = notice && (
     <Notice tone={notice.tone} onDismiss={() => setNotice(undefined)} className="mb-5">{notice.text}</Notice>
   );
+  // A piece's upload page stands alone, with no tab bar; a piece it can't show leaves the notice alone.
+  if (tab === 'upload') {
+    return <Shell>{shownNotice}{view.upload ? <UploadPage view={view.upload} /> : <Note><Link href="/">Your account</Link></Note>}</Shell>;
+  }
   const c = view.customer;
   if (!c) {
     return <Shell>{shownNotice}{view.join !== undefined ? <NotActivated view={view} /> : <NoCustomer view={view} />}</Shell>;
