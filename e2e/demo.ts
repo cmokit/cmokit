@@ -8,11 +8,11 @@ import { KEY, approvePiece, brandSave, sqlite } from '../packages/content/test/f
 import { APP_ORIGIN, CAPTIONS, MCP_ORIGIN, POSTED_LINK, type Seeded } from './names.ts';
 
 const DAY = 86_400_000;
-const CALENDAR_KEY = 'stand-in-calendar-key';
-const PORTFOLIO_TOKEN = 'stand-in-portfolio-token';
-const SYSTEM_TOKEN = 'stand-in-system-token';
+export const CALENDAR_KEY = 'stand-in-calendar-key';
+export const PORTFOLIO_TOKEN = 'stand-in-portfolio-token';
+export const SYSTEM_TOKEN = 'stand-in-system-token';
 const HANDLE = 'brightwater.studio';
-const INSTAGRAM_ID = 'ig-brightwater';
+export const INSTAGRAM_ID = 'ig-brightwater';
 
 /**
  * The posts the stand-in Instagram has on the brand's account, newest first: the two the demo's pieces
@@ -24,8 +24,11 @@ const POSTS = (now: number): InstagramMedia[] => [
   { id: 'm-posted', link: POSTED_LINK, caption: CAPTIONS.posted, kind: 'Reel', at: new Date(now - 3 * DAY).toISOString(), cover: `${MCP_ORIGIN}/stand-in/cover.svg` },
 ];
 
-/** The event platform: one calendar with two wheel nights coming up. */
-export function eventsStandIn(now: number): Events {
+/**
+ * The event platform: one calendar with two wheel nights coming up. A copied brand (ADR-0058) names
+ * its own calendar and has no events, since the stand-in can't know them.
+ */
+export function eventsStandIn(now: number, copied?: { calendar: string }): Events {
   const at = (days: number) => new Date(Math.floor(now / DAY) * DAY + days * DAY + 23 * 3_600_000).toISOString();
   const upcoming: EventSummary[] = [
     { id: 'evt-1', name: 'Wheel night', url: 'https://brightwater.example/wheel-night', start: at(4), end: null, timezone: 'America/New_York', venue: 'Brightwater Studio', capacity: 12, remaining: 5 },
@@ -33,8 +36,8 @@ export function eventsStandIn(now: number): Events {
   ];
   return {
     vendor: 'stand-in', label: 'Stand-in events', keyHelp: 'Any key works in the stand-in.',
-    verify: async (key) => (key === CALENDAR_KEY ? { id: 'cal-1', name: 'Brightwater events' } : undefined),
-    list: async (_key, range) => upcoming.filter((e) => (!range.after || e.start >= range.after) && (!range.before || e.start < range.before)),
+    verify: async (key) => (key === CALENDAR_KEY ? { id: 'cal-1', name: copied?.calendar ?? 'Brightwater events' } : undefined),
+    list: async (_key, range) => (copied ? [] : upcoming).filter((e) => (!range.after || e.start >= range.after) && (!range.before || e.start < range.before)),
     tally: async () => tally([]),
   };
 }
@@ -44,11 +47,11 @@ export function eventsStandIn(now: number): Events {
  * login page shows. The login page is on the account page's own origin, because the account page's
  * forms may post only to itself and to Facebook, and a stand-in can't be Facebook.
  */
-export function instagramStandIn(): InstagramApp {
-  const posts = () => POSTS(Date.now());
+export function instagramStandIn(copied?: { handle: string; posts(): InstagramMedia[] }): InstagramApp {
+  const posts = copied ? copied.posts : () => POSTS(Date.now());
   return {
     loginUrl: (state) => `${APP_ORIGIN}/stand-in/login?state=${encodeURIComponent(state)}&for=instagram`,
-    connect: async () => ({ token: PORTFOLIO_TOKEN, id: INSTAGRAM_ID, username: HANDLE }),
+    connect: async () => ({ token: PORTFOLIO_TOKEN, id: INSTAGRAM_ID, username: copied?.handle ?? HANDLE }),
     reelComments: async () => ({ reels: 2, comments: [] }),
     recent: async () => posts(),
     post: async (_token, _account, post) => posts().find((p) => p.link === post || p.id === post) ?? null,
@@ -61,12 +64,19 @@ const AD_ACCOUNT: MetaAdAccount = {
 };
 const SHARED: AdAccount = { id: AD_ACCOUNT.id, name: AD_ACCOUNT.name, currency: AD_ACCOUNT.currency, status: AD_ACCOUNT.status };
 
-/** Meta ads: one funded ad account that can run ads as the brand's Instagram, and a boost that runs. */
-export function metaStandIn(): MetaAdsApp {
+/** The ad account a brand shares with CMOKit, named as a copied brand (ADR-0058) names its own. */
+export const sharedAccount = (name?: string): AdAccount => ({ ...SHARED, name: name ?? SHARED.name });
+
+/**
+ * Meta ads: one funded ad account that can run ads as the brand's Instagram, and a boost that runs. A
+ * copied brand names its own ad account, Page and Instagram account.
+ */
+export function metaStandIn(copied?: { adAccount: string; page: string; handle: string }): MetaAdsApp {
+  const account = { ...AD_ACCOUNT, name: copied?.adAccount ?? AD_ACCOUNT.name };
   return {
     loginUrl: (state) => `${APP_ORIGIN}/stand-in/login?state=${encodeURIComponent(state)}&for=meta`,
-    connect: async () => ({ token: SYSTEM_TOKEN, id: 'su-brightwater', adAccounts: [SHARED] }),
-    assets: async () => ({ pages: [{ id: 'page-brightwater', name: 'Brightwater Studio', instagram: { id: INSTAGRAM_ID, username: HANDLE } }], adAccounts: [AD_ACCOUNT] }),
+    connect: async () => ({ token: SYSTEM_TOKEN, id: 'su-brightwater', adAccounts: [sharedAccount(copied?.adAccount)] }),
+    assets: async () => ({ pages: [{ id: 'page-brightwater', name: copied?.page ?? 'Brightwater Studio', instagram: { id: INSTAGRAM_ID, username: copied?.handle ?? HANDLE } }], adAccounts: [account] }),
     locales: async (_token, q) => [{ key: 6, name: 'English (US)' }].filter((l) => l.name.toLowerCase().startsWith(q.toLowerCase())),
     partnership: async () => null,
     boostable: async () => ({ eligible: true, reasons: [] }),
@@ -77,7 +87,6 @@ export function metaStandIn(): MetaAdsApp {
   };
 }
 
-/** The pieces and records the flows open, by what each flow shows. */
 /**
  * Makes the demo brand for one person: its calendar and Instagram connected, Meta ads too unless
  * `meta` is false, its brand context, a piece at each stage, an experiment designed for next week's

@@ -54,7 +54,13 @@ function Root() {
     }
   };
 
-  return <BriefCard shown={shown} approve={approve} ask={ask} />;
+  const open = async (url: string): Promise<Outcome | null> => {
+    if (!app) return NOT_YET;
+    const { isError } = await app.openLink({ url }).catch(() => ({ isError: true }));
+    return isError ? { tone: 'error', text: 'Claude did not open the link.' } : null;
+  };
+
+  return <BriefCard shown={shown} approve={approve} ask={ask} open={open} />;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);

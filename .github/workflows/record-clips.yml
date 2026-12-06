@@ -1,0 +1,55 @@
+# Records the clips a piece's beats ask for (ADR-0058). A maintainer starts it from the Actions tab
+# with the piece's id, and the brand's slug when it is not CMOKit's own. It reads a copy of the brand
+# from the content server, with its waitlist made up and its connections named only; plays each
+# moment a beat's screen option asks for against that copy on a local stack with stand-ins for every
+# outside service, in Chromium at a Reel's 1080 by 1920; and gives each clip to the server, which
+# keeps it in the media bucket and links it from the option. Nothing is uploaded as an artifact, so
+# the brand's records leave the runner only as the clips. How to ask for a moment is in
+# docs/how-to/record-marketing-clips.md.
+name: record-clips
+
+on:
+  workflow_dispatch:
+    inputs:
+      piece:
+        description: The piece's id
+        type: string
+        required: true
+      brand:
+        description: The brand's slug, when it is not CMOKit's own
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: record-clips-${{ inputs.piece }}
+  cancel-in-progress: false
+
+jobs:
+  record:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # The stack serves the built cards.
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+      - name: Record and keep the clips
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          RECORDER: ${{ github.actor }} run ${{ github.run_id }}
+          E2E_PACE: 1200
+          PIECE: ${{ inputs.piece }}
+          BRAND: ${{ inputs.brand }}
+        run: node e2e/recorder/run.ts "$PIECE" "$BRAND"

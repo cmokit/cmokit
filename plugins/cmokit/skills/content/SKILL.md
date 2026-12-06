@@ -226,7 +226,9 @@ Steps for a Reel; a carousel or photo post works the same with slides in place o
    signal `media`: each beat (or slide, frame or image) with its shot need and every option, its
    source, whether the person has seen it, and the one picked and those dropped, each with their
    reason in their words. Save again the moment they watch, pick or drop one. When they come back to
-   a piece, show each beat's options from `pieces_list`, never from memory or a file. Then they open the Edits template for that structure and drop the
+   a piece, show each beat's options from `pieces_list`, never from memory or a file. An option with
+   source `screen` is a screen recording; when its media is a link, it is a clip CMOKit recorded, which
+   the person opens from the brief card and saves to their phone. Then they open the Edits template for that structure and drop the
    picks into its slots in beat order. The first time a structure is used, they set each clip to its
    beat's seconds and save the result as the template.
 5. **Finishing.** Write the Edits checklist from `references/reels.md`. Ask Claude Design, with the

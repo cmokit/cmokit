@@ -5,6 +5,9 @@
 // screen) where the recording can see it. It is plainly marked as a stand-in, not Claude.
 //
 // /host?tool=<name>&token=<bearer>&args=<json>&say=<what the person asked>
+//
+// With bare=1, for a marketing clip (ADR-0058), it shows the card alone at full width: no chat and
+// no stand-in label, since the clip pretends to be no host at all.
 
 import { AppBridge, PostMessageTransport } from '@modelcontextprotocol/ext-apps/app-bridge';
 
@@ -23,6 +26,7 @@ const token = query.get('token') ?? '';
 const tool = query.get('tool') ?? '';
 const args = JSON.parse(query.get('args') ?? '{}') as Record<string, unknown>;
 const mobile = window.matchMedia('(max-width: 600px)').matches;
+const bare = query.get('bare') === '1';
 
 let id = 0;
 async function rpc<T>(method: string, params: object): Promise<T> {
@@ -50,8 +54,14 @@ style.textContent = `
   body.fullscreen .user, body.fullscreen .note { display: none; }
   body.fullscreen .card { position: fixed; inset: 34px 0 0 0; border-radius: 0; z-index: 1; }
   body.fullscreen iframe { height: 100% !important; }
+  body.bare { background: #fff; }
+  body.bare header, body.bare .user, body.bare .note { display: none; }
+  body.bare main { max-width: none; padding: 0; }
+  body.bare .card { border-radius: 0; box-shadow: none; }
+  body.bare.fullscreen .card { inset: 0; }
 `;
 document.head.append(style);
+document.body.classList.toggle('bare', bare);
 const header = document.createElement('header');
 header.textContent = 'Stand-in host for CI, not Claude';
 const main = document.createElement('main');

@@ -103,6 +103,10 @@ jobs:
           npx wrangler r2 bucket lock list "$bucket" | grep -qw nightly || npx wrangler r2 bucket lock add "$bucket" nightly "" --retention-days 90 --force
           npx wrangler r2 bucket lifecycle list "$bucket" | grep -q backups-expire || npx wrangler r2 bucket lifecycle add "$bucket" backups-expire "" --expire-days 91 --force
 
+      # The private bucket that keeps brands' marketing clips, served only to their users (ADR-0058).
+      - name: Make the media bucket
+        run: npx wrangler r2 bucket info cmokit-media > /dev/null 2>&1 || npx wrangler r2 bucket create cmokit-media
+
       # Before the content server changes, every brand's place in its store's history is recorded as a
       # restore point, so a deploy that harms records can be undone (docs/how-to/restore-a-brand.md).
       # The content server deployed before restore points has no mark action; only its replacement's

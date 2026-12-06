@@ -17,6 +17,7 @@
 // wires the customer's Durable Object, the vault and the event platform's adapter is worker.ts.
 
 import { connectPath, handleAccount, isAccountPath, type AccountOptions } from './account.ts';
+import type { MediaStore } from './media.ts';
 import { Refusal, type InstagramAccount, type InstagramStart, type MetaAds, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
 import type { InstagramApp } from './instagram.ts';
 import type { AdAccount, MetaAdsApp } from './meta.ts';
@@ -26,7 +27,7 @@ import { INSTRUCTIONS, TOOLS, type Context, type CustomerCalls, type Tool } from
 
 export type { AccountOptions } from './account.ts';
 export type { AccountTab, AccountView, Portal } from './pages.ts';
-export { BOOST_GOALS, Customer, MIGRATIONS, PAID_PLATFORMS, Refusal, SECTIONS, SPECIAL_AD_CATEGORIES, type Boost, type BoostInput, type BrandContext, type CustomerDeps, type Handoff, type Offer, type Piece, type PostsFound, type InstagramAccount, type InstagramStart, type MetaAds, type PaidPlatform, type SetupPiece, type StoreBackup, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
+export { BOOST_GOALS, Customer, MIGRATIONS, PAID_PLATFORMS, Refusal, SECTIONS, SPECIAL_AD_CATEGORIES, type Boost, type BoostInput, type BrandContext, type CustomerDeps, type Handoff, type Offer, type Piece, type PostsFound, type InstagramAccount, type InstagramStart, type MetaAds, type PaidPlatform, type SetupPiece, type StoreBackup, type BrandCopy, type BrandProposal, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
 export { MAKE_STEPS, makeSteps, making, type MakeItem, type MakeStep, type MakeStepId, type Making } from './make.ts';
 export { workStatus, type StatusAction, type StatusLine, type StatusSection, type WorkStatus } from './status.ts';
 export { instagramApp, type InstagramMedia, type InstagramPost, type InstagramApp, type InstagramOptions, type ReelComment } from './instagram.ts';
@@ -34,6 +35,7 @@ export { AD_ACCOUNT_STATUS, metaAdsApp, MetaError, type AdAccount, type BoostNum
 export { joinSnippet, type JoinOptions } from './join.ts';
 export { tally, type EventSummary, type Events, type GuestFacts, type Tally } from './events.ts';
 export { PLATFORMS, trackedLink, type Platform } from './links.ts';
+export { askedMoment, clipFile, clipKey, clipLink, clipOf, clipPath, eraseClips, isMoment, linkedClip, type MediaStore } from './media.ts';
 export { backUp, brandsOf, type BackupBucket, type Manifest, type NightlyDeps } from './backup.ts';
 export { deletionsSince, drill, forgetAgain, latestCopy, markPoint, recordDeletion, restoreFromCopy, restorePoints, restoreToPoint, undoRestore, type BrandStore, type Deletion, type DrillResult, type RestoreBucket, type RestoreDeps, type RestorePoint } from './restore.ts';
 export { migrate, schemaVersion, type Migration } from './migrations.ts';
@@ -152,6 +154,8 @@ export interface ContentServerOptions {
   apps?: Apps;
   /** The built account page, in React (ADR-0051); absent, the account origin serves no page. */
   portal?: Portal;
+  /** Where brands' marketing clips are kept, which the account page serves to their users (ADR-0058). */
+  media?: MediaStore;
 }
 
 /** Each card as one self-contained HTML page, as the build makes it. */
@@ -218,6 +222,7 @@ export function createContentServer(options: ContentServerOptions) {
           issuer: options.issuer, audience: options.audience, tokens: options.tokens, billing: options.billing, terms: options.terms,
           customer: options.customer,
           ...(options.portal ? { portal: options.portal } : {}),
+          ...(options.media ? { media: options.media } : {}),
           ...(instagram ? { instagram: { app: instagram, state: instagramState } } : {}),
           ...(meta ? { meta } : {}),
           served: async (checked) => {

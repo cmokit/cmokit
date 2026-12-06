@@ -37,8 +37,11 @@ export const SIGNALS = ['planned', 'drafted', 'shown', 'edited', 'approved', 're
 export const SAVES = ['planned', 'drafted', 'shown', 'edited', 'rejected', 'posted', 'reported', 'media', 'linked'] as const;
 /** How a piece's images, video and voice were made, as the content skill's AI content rules define each level. */
 export const AI_LEVELS = ['L0', 'L1', 'L2', 'L3', 'L4', 'L5', 'L6'] as const;
-/** Where a beat's media comes from: the person's own, stock, still to be filmed, or a text card. */
-export const MEDIA_SOURCES = ['own', 'stock', 'film', 'card'] as const;
+/**
+ * Where a beat's media comes from: the person's own, stock, still to be filmed, a text card, or a
+ * screen recording, which names a moment of a card for the recorder until its clip replaces it (ADR-0058).
+ */
+export const MEDIA_SOURCES = ['own', 'stock', 'film', 'card', 'screen'] as const;
 /** Where a media option stands: still an option, the one picked for its beat, or dropped. */
 export const MEDIA_STATES = ['option', 'picked', 'dropped'] as const;
 export const REJECTIONS = ['off_voice', 'wrong_offer', 'wrong_audience', 'weak_hook', 'inaccurate', 'other'] as const;
@@ -594,6 +597,16 @@ export const MIGRATIONS: readonly Migration[] = [
 export interface StoreBackup {
   version: number;
   tables: Record<string, Row[]>;
+}
+/**
+ * What a copy of a brand for the recorder holds (ADR-0058): the tables it keeps whole, and the
+ * settings it keeps; none about the brand's people, billing or accounts elsewhere.
+ */
+const COPIED = ['brand', 'brand_proposals', 'pieces', 'signals', 'experiments', 'boosts', 'visits'];
+const COPIED_SETTINGS = ['access', 'waitlist_sites', 'instagram_counted'];
+/** A copy of a brand for recording its cards, and the service and display name of each connection it has. */
+export interface BrandCopy extends StoreBackup {
+  connected: { vendor: string; name: string }[];
 }
 const TABLES = ['users', 'settings', 'connections', 'links', 'brand', 'pieces', 'signals', 'terms', 'waitlist', 'instagram_starts', 'claude', 'visits', 'invites', 'boosts', 'experiments', 'brand_proposals'];
 /** The most site addresses a brand's waitlist accepts joins from. */
@@ -2651,6 +2664,44 @@ export class Customer {
       if (email && gone.has(await forgottenHash('email', email))) this.#sql.all('DELETE FROM waitlist WHERE email = ?', email);
       if (instagram && gone.has(await forgottenHash('instagram', instagram))) this.#sql.all('DELETE FROM waitlist WHERE instagram_user = ?', instagram);
     }
+  }
+
+  /**
+   * A copy of the brand for recording its cards on CI's local stack (ADR-0058): its brand context,
+   * pieces, plans and results as stored, and none of its people's records. Waitlist entries keep their
+   * times, sources and referrals under made-up addresses, so counts read true, and each connection is
+   * its service and display name alone. It changes nothing.
+   */
+  async snapshot(): Promise<BrandCopy> {
+    const { version, tables } = await this.backup();
+    const kept: StoreBackup['tables'] = {};
+    for (const table of COPIED) if (tables[table]) kept[table] = tables[table];
+    kept.settings = (tables.settings ?? []).filter((row) => COPIED_SETTINGS.includes(row.name as string));
+    const waitlist = tables.waitlist ?? [];
+    const codes = new Map(waitlist.map((row, i) => [row.code as string, `joined${i + 1}`]));
+    kept.waitlist = waitlist.map((row, i) => ({
+      email: `joined${i + 1}@example.com`, shown: `joined${i + 1}@example.com`, code: `joined${i + 1}`,
+      referred_by: row.referred_by ? codes.get(row.referred_by as string) ?? null : null,
+      joined_at: row.joined_at, activated_at: row.activated_at, declined_at: row.declined_at ?? null,
+      source: row.source ?? null, engaged: row.engaged ?? null,
+    }));
+    const connected = (tables.connections ?? []).map((row) => ({ vendor: row.vendor as string, name: row.name as string }));
+    return { version, tables: kept, connected };
+  }
+
+  /**
+   * Puts a recorded clip on the beat whose screen option asked for its moment (ADR-0058): the option's
+   * media becomes the clip's link, saved as a media signal by the recording run, so the change is in
+   * the piece's history. An option that already holds the link is left as it is.
+   */
+  async pieceClip(by: string, id: string, beat: number, moment: string, link: string): Promise<Piece> {
+    const piece = this.#piece(id);
+    const found = piece.beats.find((b) => b.beat === beat);
+    const option = found?.options.find((o) => o.source === 'screen' && (o.media === `moment: ${moment}` || o.media === link));
+    if (!found || !option) throw new Refusal(`Beat ${beat} of piece ${id} has no screen option for the moment ${moment}.`);
+    if (option.media === link) return piece;
+    const options = found.options.map((o) => (o === option ? { ...o, media: link, watched: false } : o));
+    return this.pieceSave(by, { id, signal: 'media', beats: [{ beat, options }] });
   }
 
   /** Deletes everything the customer's object holds. */

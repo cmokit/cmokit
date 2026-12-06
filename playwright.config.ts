@@ -8,6 +8,8 @@ import { defineConfig, devices } from '@playwright/test';
 // person to follow (E2E_PACE, in milliseconds per screen); locally it is not.
 const PHONE = { width: 390, height: 844 };
 const LAPTOP = { width: 1280, height: 800 };
+const REEL = { width: 360, height: 640 };
+const REEL_VIDEO = { width: 1080, height: 1920 };
 
 export default defineConfig({
   testDir: 'e2e',
@@ -26,9 +28,16 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   // Mobile first: the person is a creator on a phone. Pull requests record the phone; main records both.
+  // The recorder's moments run only in their own project, `reel` (ADR-0058): a phone's screen drawn at
+  // three times its size, recorded at the 1080 by 1920 of a Reel.
   projects: [
-    { name: 'mobile', use: { ...devices['Pixel 7'], viewport: PHONE, video: { mode: 'on', size: PHONE } } },
-    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: LAPTOP, video: { mode: 'on', size: LAPTOP } } },
+    { name: 'mobile', testIgnore: 'recorder/**', use: { ...devices['Pixel 7'], viewport: PHONE, video: { mode: 'on', size: PHONE } } },
+    { name: 'desktop', testIgnore: 'recorder/**', use: { ...devices['Desktop Chrome'], viewport: LAPTOP, video: { mode: 'on', size: LAPTOP } } },
+    {
+      name: 'reel',
+      testMatch: 'recorder/*.spec.ts',
+      use: { ...devices['Pixel 7'], viewport: REEL, deviceScaleFactor: 3, trace: 'off', video: { mode: 'on', size: REEL_VIDEO } },
+    },
   ],
   webServer: {
     command: 'node --conditions=cmokit-source --import ./scripts/tsx.ts e2e/stack.ts',

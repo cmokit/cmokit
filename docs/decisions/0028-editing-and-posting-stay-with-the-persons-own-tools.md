@@ -65,7 +65,10 @@ and works with any app.
 > then shows with a button to propose its boost; Done is refused until the post is there. With no Instagram
 > connected, Done records the piece as posted then. Where no card shows, the skill gives the same steps one
 > message at a time and, when the person says it is posted, finds it the same way, or records it with the
-> link they give. A post whose caption matches more than one piece is left for the person to say which. A person whose Claude already has a scheduling or editing connector of their
+> link they give. A post whose caption matches more than one piece is left for the person to say which.
+> A beat's media can also be a screen recording of one of CMOKit's own cards, which CMOKit records and
+> keeps (ADR-0058); its option holds the clip's link, which the brief card opens, and the person saves
+> it to the phone and puts it together in Edits like any other clip. A person whose Claude already has a scheduling or editing connector of their
 > own may ask Claude to pass the card to it; CMOKit is not part of that. CMOKit never posts, schedules
 > or sends a direct message.
 

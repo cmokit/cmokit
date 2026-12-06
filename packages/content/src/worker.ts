@@ -27,6 +27,7 @@ import { fontResponse, type Fonts } from '@cmokit/issuer/look';
 import { backUp, brandsOf } from './backup.ts';
 import { deletionsSince, drill, markPoint, recordDeletion, restoreFromCopy, restorePoints, restoreToPoint, undoRestore, type BrandStore, type RestoreBucket, type RestoreDeps } from './restore.ts';
 import { Customer as CustomerLogic, Refusal } from './customer.ts';
+import { clipFile, clipKey, clipLink, eraseClips, isMoment, type MediaStore } from './media.ts';
 import { createContentServer, type AccountOptions, type Apps, type Billing, type CustomerPages, type Portal, type Tokens } from './index.ts';
 import { instagramApp, type InstagramApp } from './instagram.ts';
 import { metaAdsApp, type MetaAdsApp } from './meta.ts';
@@ -80,6 +81,8 @@ export interface ContentEnv {
    * manage this account's Workers, as the deploy's can (NFR-07). A variable.
    */
   CLOUDFLARE_ACCOUNT_ID?: string;
+  /** The private R2 bucket that keeps brands' marketing clips, served on the account page to their users (ADR-0058). */
+  MEDIA?: MediaStore;
   /** A Workers rate limit, keyed by the joining visitor's address, that slows joins to waitlists. */
   JOINS?: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
@@ -216,7 +219,7 @@ const CALLS = ['status', 'connection', 'eventsLink', 'eventsDisconnect', 'brandR
   'funnelVisit', 'funnelRead',
   'instagramStart', 'instagramTake', 'instagramSave', 'instagramAccount', 'instagramCount', 'instagramDisconnect',
   'metaSave', 'metaAds', 'metaDisconnect', 'setupCheck', 'boostPropose', 'boostApprove', 'boostChange', 'boostResults', 'postsFind',
-  'leave', 'waitlistForget', 'backup', 'restore', 'forgetAgain', 'erase'] as const;
+  'leave', 'waitlistForget', 'backup', 'restore', 'forgetAgain', 'erase', 'snapshot', 'pieceClip'] as const;
 type Call = (typeof CALLS)[number];
 
 /** The account page, at APP_URL, signing in through the issuer over its service binding (ADR-0041). */
@@ -301,7 +304,7 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
     }
   }
 
-  type CustomerAdmin = Pick<CustomerLogic, 'provision' | 'setAccess' | 'addUser' | 'waitlistActivated' | 'waitlistActivatedInstagram' | 'leave' | 'waitlistForget' | 'backup' | 'restore' | 'forgetAgain' | 'erase'>;
+  type CustomerAdmin = Pick<CustomerLogic, 'provision' | 'setAccess' | 'addUser' | 'waitlistActivated' | 'waitlistActivatedInstagram' | 'leave' | 'waitlistForget' | 'backup' | 'restore' | 'forgetAgain' | 'erase' | 'snapshot' | 'pieceClip'>;
   // Every call the tools, the pages and the admin make must be one the object answers.
   const covered: Exclude<keyof CustomerCalls | keyof CustomerPages | keyof CustomerAdmin, Call> extends never ? true : never = true;
   void covered;
@@ -419,7 +422,10 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
     const instagram = issuer.instagram ? await issuer.instagram(person) : null;
     // Recorded first, so a restore later does this again, even if the delete is cut short.
     if (env.BACKUPS) await recordDeletion(env.BACKUPS, person, brands, email, instagram?.id ?? null);
-    for (const slug of brands) await customerFor(env, slug).leave(person);
+    for (const slug of brands) {
+      const { erased } = await customerFor(env, slug).leave(person);
+      if (erased && env.MEDIA) await eraseClips(env.MEDIA, slug);
+    }
     if (owner) await customerFor(env, owner).waitlistForget(email, instagram?.id ?? null);
     await issuer.deletePerson!(person);
   };
@@ -434,6 +440,7 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
     if (request.method !== 'POST' || !token || !env.CLOUDFLARE_ACCOUNT_ID) return new Response(null, { status: 404 });
     const check = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID)}/workers/scripts`, { headers: { authorization: `Bearer ${token}` } });
     if (!check.ok) return new Response(null, { status: 404 });
+    if (action === 'snapshot' || action === 'clip') return recorder(request, env, action);
     const bucket = env.BACKUPS;
     if (!bucket) return Response.json({ error: 'The BACKUPS bucket is not bound.' }, { status: 500 });
     const input = await request.json().catch(() => ({})) as { brand?: string; at?: string; bookmark?: string; day?: string; since?: string; reason?: string };
@@ -482,6 +489,62 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
     return Response.json(result, { status: result && typeof result === 'object' && 'error' in result ? 500 : 200 });
   };
 
+  /**
+   * The recorder's two actions on the operator path (ADR-0058). snapshot reads a copy of a brand,
+   * CMOKit's own unless another is named, for CI's local stack. clip keeps a recorded clip, given as
+   * the request's body, in the media bucket and puts its link on the beat's screen option that asked
+   * for it, as the workflow run named in x-operator.
+   */
+  const recorder = async (request: Request, env: ContentEnv, action: 'snapshot' | 'clip'): Promise<Response> => {
+    const by = request.headers.get('x-operator');
+    const owner = env.WAITLIST_CUSTOMER?.trim();
+    let input: Record<string, unknown> = {};
+    let result: unknown;
+    let logged: unknown;
+    try {
+      if (action === 'snapshot') {
+        input = await request.json().catch(() => ({})) as { brand?: unknown };
+        const brand = typeof input.brand === 'string' && input.brand ? input.brand : owner;
+        if (!brand || !SLUG.test(brand)) return Response.json({ error: 'Name a brand, or set WAITLIST_CUSTOMER.' }, { status: 400 });
+        const copy = await customerFor(env, brand).snapshot();
+        result = copy;
+        logged = { brand, rows: Object.fromEntries(Object.entries(copy.tables).map(([table, rows]) => [table, rows.length])) };
+      } else {
+        const query = new URL(request.url).searchParams;
+        const brand = query.get('brand') || owner;
+        const piece = query.get('piece') ?? '';
+        const beat = Number(query.get('beat'));
+        const moment = query.get('moment') ?? '';
+        input = { brand, piece, beat, moment };
+        if (!env.MEDIA || !env.APP_URL) return Response.json({ error: 'The MEDIA bucket and APP_URL are needed to keep clips.' }, { status: 500 });
+        if (!brand || !SLUG.test(brand) || !/^[a-z0-9]{1,40}$/.test(piece) || !Number.isInteger(beat) || beat < 1 || beat > 999 || !isMoment(moment)) {
+          return Response.json({ error: 'Give the brand, piece, beat and moment.' }, { status: 400 });
+        }
+        const body = await request.arrayBuffer();
+        // An MP4 names its type in its first box.
+        if (body.byteLength < 12 || new TextDecoder().decode(new Uint8Array(body, 4, 4)) !== 'ftyp') {
+          return Response.json({ error: 'The body is not an MP4.' }, { status: 400 });
+        }
+        const key = clipKey(brand, piece, clipFile(beat, moment));
+        const link = clipLink(new URL(env.APP_URL).origin, key);
+        await env.MEDIA.put(key, body, { httpMetadata: { contentType: 'video/mp4' } });
+        try {
+          await customerFor(env, brand).pieceClip(`recorder, ${by ?? 'an unnamed run'}`, piece, beat, moment, link);
+        } catch (error) {
+          // A clip no option asked for is not kept.
+          await env.MEDIA.delete(key);
+          throw error;
+        }
+        result = { link, bytes: body.byteLength };
+      }
+    } catch (error) {
+      result = { error: error instanceof Error ? error.message : String(error) };
+    }
+    console.log(JSON.stringify({ operator: action, by, input, result: logged ?? result }));
+    const failed = result && typeof result === 'object' && 'error' in result;
+    return Response.json(result, { status: failed ? 500 : 200 });
+  };
+
   const worker = {
     async fetch(request: Request, env: ContentEnv): Promise<Response> {
       const path = new URL(request.url).pathname;
@@ -504,6 +567,7 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
         meta: metaAdsFor(env),
         apps: options.apps,
         ...(options.portal ? { portal: options.portal } : {}),
+        ...(env.MEDIA ? { media: env.MEDIA } : {}),
       });
       return handle(request);
     },
