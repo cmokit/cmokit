@@ -1,0 +1,181 @@
+// How each moment in the catalog is played (ADR-0058): the card shown alone, then one `test.step`,
+// which is the clip, paced for a person to read on a phone. A tap like Approve changes only the brand
+// on the runner. With no copy, each moment plays against the demo brand, as the pull request gate.
+
+import { expect, test, type APIRequestContext, type FrameLocator, type Locator, type Page } from '@playwright/test';
+import type { BrandCopy, BrandProposal, Piece } from '../../packages/content/src/index.ts';
+import { settle, showCard, type Brand } from '../flow.ts';
+import { POSTED_LINK } from '../names.ts';
+import type { MomentName } from './catalog.ts';
+
+export interface Played {
+  page: Page;
+  request: APIRequestContext;
+  brand: Brand;
+  /** The piece the moment shows, when it shows one. */
+  id: string;
+  /** The copy the brand was loaded from; none for the demo. */
+  copy: BrandCopy | undefined;
+}
+
+/** The demo's piece for each moment that shows one. */
+export const DEMO: Partial<Record<MomentName, 'drafted' | 'approved' | 'posted'>> = { brief: 'drafted', make: 'approved', boost: 'posted' };
+
+/** Scrolls the page smoothly until the target is in the middle of the screen, as a thumb would. */
+async function glide(page: Page, target: Locator): Promise<void> {
+  const box = await target.boundingBox();
+  if (!box) return;
+  const by = box.y + box.height / 2 - page.viewportSize()!.height / 2;
+  if (Math.abs(by) < 8) return;
+  await page.evaluate((top) => window.scrollBy({ top, behavior: 'smooth' }), by);
+  await page.waitForTimeout(900);
+}
+
+/** The card's frame, once its heading shows. */
+async function shown(page: Page, brand: Brand, tool: string, heading: string | RegExp, args: object = {}): Promise<FrameLocator> {
+  const card = await showCard(page, brand, tool, { args, bare: true });
+  await expect(card.getByRole('heading', { name: heading }).first()).toBeVisible();
+  return card;
+}
+
+/** The brand change waiting on the copied brand's Approve, proposed again as it was; the demo's own otherwise. */
+function waitingChange(copy: BrandCopy | undefined, version: number): object {
+  if (!copy) {
+    return {
+      base_version: version, reason: 'Most sign-ups come in pairs, so every hook invites a friend',
+      sections: { voice: 'Warm, plain and a little wry. Short sentences.\n\n- **No** craft jargon\n- Show hands and clay, not the room\n- Invite a friend in every hook' },
+    };
+  }
+  const waiting = (copy.tables.brand_proposals ?? [])
+    .map((row) => JSON.parse(row.record as string) as BrandProposal)
+    .filter((p) => p.saved === null && p.base_version === version)
+    .sort((a, b) => b.at.localeCompare(a.at))[0];
+  if (!waiting) throw new Error('No brand change is waiting on the brand card.');
+  if (waiting.restored_from !== null) return { base_version: version, reason: waiting.reason, signals: waiting.signals, restore: waiting.restored_from };
+  return {
+    base_version: version, reason: waiting.reason, signals: waiting.signals, sections: waiting.context.sections, offers: waiting.context.offers,
+    ...(waiting.context.targeting ? { targeting: waiting.context.targeting } : {}),
+  };
+}
+
+/** A piece's first Instagram post in the copy, or the demo's posted Reel. */
+function postOf(copy: BrandCopy | undefined, id: string): string {
+  if (!copy) return POSTED_LINK;
+  const row = (copy.tables.pieces ?? []).find((r) => r.id === id);
+  const url = row ? (JSON.parse(row.record as string) as Piece).posts.find((p) => p.platform === 'instagram' && p.url)?.url : undefined;
+  if (!url) throw new Error(`Piece ${id} has no Instagram post to boost.`);
+  return url;
+}
+
+export const MOMENTS: Record<MomentName, { title: string; play(played: Played): Promise<void> }> = {
+  status: {
+    title: 'What is done and what is left',
+    async play({ page, brand }) {
+      const card = await shown(page, brand, 'work_status', 'Done and left');
+      await test.step(this.title, async () => {
+        await settle(page);
+        const all = card.getByRole('button', { name: 'See everything' });
+        if (await all.isVisible()) {
+          await all.click();
+          await expect(page.locator('body.fullscreen')).toBeVisible();
+          await settle(page);
+        }
+      });
+    },
+  },
+  plan: {
+    title: 'The week\'s plan and its experiments',
+    async play({ page, brand }) {
+      const card = await shown(page, brand, 'plan_show', /^Plan for /);
+      await test.step(this.title, async () => {
+        await settle(page);
+        for (const experiment of await card.getByRole('region', { name: /^EXP-/ }).all()) {
+          await glide(page, experiment);
+          await settle(page);
+        }
+      });
+    },
+  },
+  setup: {
+    title: 'What is connected and what is left',
+    async play({ page, brand }) {
+      const card = await shown(page, brand, 'account_status', 'Setup');
+      await test.step(this.title, async () => {
+        await settle(page);
+        await glide(page, card.getByRole('listitem').last());
+        await settle(page);
+      });
+    },
+  },
+  brand: {
+    title: 'A brand change, then Approve',
+    async play({ page, brand, copy }) {
+      const card = await shown(page, brand, 'brand_change', 'Brand context change', waitingChange(copy, brand.seeded.version));
+      await test.step(this.title, async () => {
+        await settle(page);
+        const approve = card.getByRole('button', { name: 'Approve' });
+        await glide(page, approve);
+        await settle(page);
+        await approve.click();
+        await expect(card.getByText(/Saved as version/)).toBeVisible();
+        await settle(page);
+      });
+    },
+  },
+  brief: {
+    title: 'The brief, its beats, then Approve',
+    async play({ page, brand, id }) {
+      const card = await shown(page, brand, 'piece_show', /./, { id });
+      await test.step(this.title, async () => {
+        await settle(page);
+        const beats = card.getByRole('heading', { name: 'Beats' });
+        if (await beats.isVisible()) {
+          await glide(page, beats);
+          await settle(page);
+        }
+        const approve = card.getByRole('button', { name: 'Approve' });
+        if (await approve.isVisible() && await approve.isEnabled()) {
+          await glide(page, approve);
+          await settle(page);
+          await approve.click();
+          await expect(card.getByRole('button', { name: 'Make it' })).toBeVisible();
+        } else {
+          await glide(page, card.getByRole('button').last());
+        }
+        await settle(page);
+      });
+    },
+  },
+  make: {
+    title: 'Making it, step by step',
+    async play({ page, brand, id }) {
+      const card = await shown(page, brand, 'piece_make', 'Make and post', { id });
+      await test.step(this.title, async () => {
+        await settle(page);
+        for (let i = 0; i < 12; i++) {
+          if (await card.getByRole('button', { name: 'Done, it\'s posted' }).isVisible()) break;
+          const done = card.getByRole('button', { name: 'Done', exact: true });
+          const next = card.getByRole('button', { name: 'Next' });
+          if (await done.isVisible()) await done.click();
+          else if (await next.isVisible()) await next.click();
+          else break;
+          await settle(page);
+        }
+      });
+    },
+  },
+  boost: {
+    title: 'A boost, proposed',
+    async play({ page, brand, id, copy }) {
+      const end = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+      const card = await shown(page, brand, 'boost_propose', 'Boost', {
+        platform: 'meta', post: postOf(copy, id), piece: id, budget: 10, per: 'day', end, spend_limit: 70, special_ad_categories: [],
+      });
+      await test.step(this.title, async () => {
+        await settle(page);
+        await glide(page, card.getByRole('button', { name: 'Approve and run' }));
+        await settle(page);
+      });
+    },
+  },
+};

@@ -66,6 +66,11 @@ export function beatMedia(beat: Beat): string | null {
   return option?.media ?? null;
 }
 
+/** A beat's media when it is a link to open, as a screen recording's clip (ADR-0058); null when it is words. */
+export function mediaLink(media: string | null): string | null {
+  return media && /^https:\/\/\S+$/.test(media) && URL.canParse(media) ? media : null;
+}
+
 /** The hand-off values to paste, each a labelled line, leaving out what is empty. */
 export function values(shown: BriefShown): Fact[] {
   const h = shown.handoff;

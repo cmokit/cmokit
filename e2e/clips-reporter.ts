@@ -1,6 +1,7 @@
 // Keeps where each top-level `test.step` of a passing, recorded test began and ended, in
 // `test-results/clips/<flow>-<screen>.json`, for `cut-clips.ts` (ADR-0057). A failed run keeps
-// nothing, so nothing is cut from it.
+// nothing, so nothing is cut from it. A test with a `recording` annotation is kept under that name
+// instead, as the recorder names each clip after the beat it is for (ADR-0058).
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -28,8 +29,9 @@ export default class ClipsReporter implements Reporter {
 
     const screen = test.parent.project()?.name;
     const flow = basename(test.location.file, '.spec.ts');
+    const named = test.annotations.find((a) => a.type === 'recording')?.description;
     const recording: Recording = {
-      name: screen ? `${flow}-${screen}` : flow,
+      name: named ?? (screen ? `${flow}-${screen}` : flow),
       video,
       clips: clipsOf(pageOpened(result.steps) ?? result.startTime, steps),
     };

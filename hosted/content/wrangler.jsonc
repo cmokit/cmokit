@@ -33,8 +33,9 @@
   // Slows joins to every brand's waitlist from one address: 10 a minute (ADR-0043).
   "ratelimits": [{ "name": "JOINS", "namespace_id": "1043", "simple": { "limit": 10, "period": 60 } }],
   // The locked bucket the nightly backup writes every brand's records and the issuer's to (NFR-07).
-  // The deploy workflow makes it, with its lock and expiry, before deploying.
-  "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "cmokit-backups" }],
+  // The deploy workflow makes it, with its lock and expiry, before deploying. MEDIA is the private
+  // bucket of brands' marketing clips (ADR-0058), which the deploy makes too.
+  "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "cmokit-backups" }, { "binding": "MEDIA", "bucket_name": "cmokit-media" }],
   // The nightly backup, at 07:00 UTC.
   "triggers": { "crons": ["0 7 * * *"] },
   "observability": { "enabled": true }

@@ -1,0 +1,30 @@
+// The recorder's run (ADR-0058): one test per clip asked for, each on a brand of its own loaded from
+// the copy the stack was started with, named after the beat it is for so the clip reaches it. With
+// no clips asked for, every moment in the catalog plays against the demo brand: the pull request gate,
+// whose clips go in the `recordings` artifact like every other flow's.
+
+import { readFileSync } from 'node:fs';
+import { test } from '@playwright/test';
+import type { BrandCopy } from '../../packages/content/src/index.ts';
+import { seed } from '../flow.ts';
+import { CATALOG, momentProblem, type ClipRequest, type MomentName } from './catalog.ts';
+import { DEMO, MOMENTS } from './moments.ts';
+
+const copy = process.env.RECORD_COPY ? JSON.parse(readFileSync(process.env.RECORD_COPY, 'utf8')) as BrandCopy : undefined;
+const asked = process.env.RECORD_MOMENTS ? JSON.parse(process.env.RECORD_MOMENTS) as ClipRequest[] : undefined;
+if (asked && !copy) throw new Error('RECORD_MOMENTS needs RECORD_COPY: clips are recorded from a copy of the brand.');
+
+const requests: ClipRequest[] = asked ?? (Object.keys(CATALOG) as MomentName[]).map((moment, i) => ({ beat: i + 1, moment, file: `demo-${moment}` }));
+
+for (const request of requests) {
+  // The demo's moments name no piece; the demo's own stands in for it.
+  const problem = asked ? momentProblem(request.moment) : undefined;
+  test(request.file, { annotation: { type: 'recording', description: `reel-${request.file}` } }, async ({ page, request: api }) => {
+    const [name, record] = request.moment.split(' ') as [MomentName, string | undefined];
+    if (problem) throw new Error(`Beat ${request.beat}: ${problem}.`);
+    const brand = await seed(api, `reel-${request.file}`, { copy: !!copy });
+    const demo = DEMO[name];
+    const id = record ?? (demo ? brand.seeded[demo] : '');
+    await MOMENTS[name].play({ page, request: api, brand, id, copy });
+  });
+}

@@ -19,6 +19,7 @@ import { Refusal, SECTIONS } from './customer.ts';
 import type { InstagramApp } from './instagram.ts';
 import { MetaError, type MetaAdsApp } from './meta.ts';
 import { joinSnippet } from './join.ts';
+import { clipPath, type MediaStore } from './media.ts';
 import { connectPage, deletedPage, invitePage, portalPage, portalScript, signedOutPage, type AccountTab, type AccountView, type Portal } from './pages.ts';
 import { accepted, type Billing, type CustomerPages, type Terms, type Tokens } from './index.ts';
 import type { CustomerCalls } from './tools.ts';
@@ -80,6 +81,8 @@ export interface AccountContext {
   meta?: MetaAdsApp;
   /** The account page the package's build makes (ADR-0051); without it, the page is not served. */
   portal?: Portal;
+  /** Where brands' marketing clips are kept (ADR-0058); without it, no clip is served. */
+  media?: MediaStore;
 }
 
 const SESSION = '__Host-cmokit-session';
@@ -106,7 +109,7 @@ const BRAND_NAME = /^[\p{L}\p{N}][\p{L}\p{N} .&'-]{0,59}$/u;
 
 /** Whether a path is the account page's; every other path falls through to the content server. */
 export function isAccountPath(pathname: string): boolean {
-  return PATHS.has(pathname);
+  return PATHS.has(pathname) || clipPath(pathname) !== undefined;
 }
 
 export async function handleAccount(request: Request, url: URL, account: AccountOptions, context: AccountContext): Promise<Response> {
@@ -184,7 +187,9 @@ export async function handleAccount(request: Request, url: URL, account: Account
   const tab = ({ 'GET /': 'home', 'GET /waitlist': 'waitlist', 'GET /account': 'account' } as Record<string, AccountTab>)[route];
   // A connection's page: the link account_status gives to connect or disconnect it, naming the brand.
   const connecting = ({ 'GET /events/connect': 'events', 'GET /instagram/connect': 'instagram', 'GET /meta/connect': 'meta' } as Record<string, Connects>)[route];
-  if (!tab && !connecting && route !== 'GET /export' && route !== 'GET /invite' && !changes) return new Response('Not found', { status: 404 });
+  // A brand's marketing clip, from the link on its beat (ADR-0058).
+  const clip = request.method === 'GET' ? clipPath(url.pathname) : undefined;
+  if (!tab && !connecting && !clip && route !== 'GET /export' && route !== 'GET /invite' && !changes) return new Response('Not found', { status: 404 });
   // A change comes only from the account page's own forms; the session cookie is SameSite=Lax too. The
   // pages' referrer policy is same-origin, because under no-referrer Safari sends a form's Origin as
   // "null", which refused every change made from an iPhone.
@@ -201,6 +206,19 @@ export async function handleAccount(request: Request, url: URL, account: Account
     const step = connecting ? connectStep(`${connecting}.${url.searchParams.get('b') ?? ''}`) : undefined;
     if (step) return signIn(undefined, cookie(CONNECT, `${step.vendor}.${step.slug}`, SIGNIN_SECONDS));
     return redirect('/signin', cookie(SESSION, '', 0));
+  }
+
+  // A clip goes only to a user of its brand, as a download, so a phone saves it to Photos or Files.
+  if (clip) {
+    const found = context.media && await context.customer(clip.brand).isUser(checked.person) ? await context.media.get(clip.key) : null;
+    if (!found) return new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } });
+    return new Response(found.body, {
+      headers: {
+        'content-type': 'video/mp4', 'content-length': String(found.size),
+        'content-disposition': `attachment; filename="${clip.key.split('/').slice(1).join('-')}"`,
+        'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff',
+      },
+    });
   }
 
   // Adding a way in goes through the sign-in, which adds the way chosen to this person's account (ADR-0018).

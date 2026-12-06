@@ -118,7 +118,10 @@ Attractive because a changed pixel fails the build without anyone watching.
 ## More Information
 
 **Follow-on obligations.** A card or account page change that a flow shows keeps its spec passing; a
-new card gets a spec. The demo brand stays fictional. CFOKit's decision record on its tutorial clips is the source of the clip
+new card gets a spec. The demo brand stays fictional, and so does everything this workflow publishes.
+The recorder of marketing clips (ADR-0058) reuses the stack, the stand-in host, with the card shown
+alone, and the cutter, in a project of its own, `reel`, that this workflow also plays against the demo
+brand; the clips it makes of a real brand are never published here. CFOKit's decision record on its tutorial clips is the source of the clip
 mechanism; a change to one is worth carrying to the other.
 
 **Reversal cost.** Low: the workflow, `e2e/` and one dev dependency. Nothing in the product depends on it.

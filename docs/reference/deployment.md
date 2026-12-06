@@ -152,7 +152,10 @@ days, and a lifecycle rule, `backups-expire`, that deletes each after 91. The co
 as `BACKUPS`, and its cron trigger at 07:00 UTC writes each night's backup there (`NFR-07`). The "Edit
 Cloudflare Workers" template's R2 permission covers making the bucket and its rules. The deploy passes
 `CLOUDFLARE_ACCOUNT_ID` to the content server too, so its restore path can check that a caller's token
-manages this account. The `restore` workflow runs in the same `production` environment with the same
+manages this account. The deploy also makes the private R2 bucket `cmokit-media` if it is missing, with no lock or
+lifecycle rule, and the content server binds it as `MEDIA`: it holds the marketing clips the
+`record-clips` workflow records (ADR-0058), which the account page serves only to the brand's users.
+The `restore` and `record-clips` workflows run in the same `production` environment with the same
 token and nothing else; how to run it is in `docs/how-to/restore-a-brand.md`. Before the content server deploys,
 the deploy takes a restore point of every brand through the same path.
 

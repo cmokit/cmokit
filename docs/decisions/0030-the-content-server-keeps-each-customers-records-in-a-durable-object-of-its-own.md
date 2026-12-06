@@ -110,7 +110,10 @@ already relies on, and keeps the least.
 > A restore point is the object's exact bookmark, recorded in the locked bucket at
 > `points/<slug>/<at>.json` each night before the copy and before each deploy. Restores go to
 > recorded points, not to a time, because the store's lookup of a time can land minutes before it.
-> How to run each is in `docs/how-to/restore-a-brand.md`.
+> How to run each is in `docs/how-to/restore-a-brand.md`. The same path, with the same check, also
+> answers the recorder of marketing clips (ADR-0058): `snapshot` reads a copy of one brand with the
+> nightly backup's own read, leaving its people's records out, and `clip` keeps a recorded clip in the
+> media bucket and links it from the beat that asked for it.
 >
 > Export writes the customer's object as Markdown and JSON. Closing an account deletes the customer's
 > object, after its users are told. The server's logic is written against the same small SQL

@@ -9,18 +9,20 @@ import { Label, Textarea } from '../ui/input.tsx';
 import { MarkdownText } from '../ui/markdown.tsx';
 import { Notice } from '../ui/notice.tsx';
 import {
-  about, approvable, approval, beatHeading, beatMedia, changeMessage, facts, makeMessage, state, values,
+  about, approvable, approval, beatHeading, beatMedia, changeMessage, facts, makeMessage, mediaLink, state, values,
   type BriefShown, type Fact,
 } from './view.ts';
 
 export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
 
-export function BriefCard({ shown, approve, ask }: {
+export function BriefCard({ shown, approve, ask, open }: {
   shown: BriefShown | null;
   /** Records the person's approval of the brief as shown, and answers what to tell them if it did not work. */
   approve(shown: BriefShown): Promise<Outcome | null>;
   /** Sends Claude a message in the person's words, as if they had typed it. */
   ask(text: string): Promise<Outcome | null>;
+  /** Opens a link, as a beat's clip, and answers what to tell the person if it did not open. */
+  open(url: string): Promise<Outcome | null>;
 }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Outcome | null>(null);
@@ -74,13 +76,18 @@ export function BriefCard({ shown, approve, ask }: {
         <Section title="Beats">
           {beats.map((beat) => {
             const media = beatMedia(beat);
+            const link = mediaLink(media);
             return (
               <div key={beat.beat} className="flex flex-col gap-0.5 border-t border-line pt-2 text-sm first:border-t-0 first:pt-0">
                 <p className="m-0 text-xs font-medium text-muted">{beatHeading(beat)}</p>
                 {beat.need && <p className="m-0">{beat.need}</p>}
                 {beat.text && <p className="m-0"><span className="text-muted">On screen: </span>{beat.text}</p>}
                 {beat.line && <p className="m-0"><span className="text-muted">Said: </span>{beat.line}</p>}
-                {media && <p className="m-0 [overflow-wrap:anywhere]"><span className="text-muted">Use: </span>{media}</p>}
+                {media && !link && <p className="m-0 [overflow-wrap:anywhere]"><span className="text-muted">Use: </span>{media}</p>}
+                {link && (
+                  <p className="m-0 flex items-center gap-2"><span className="text-muted">Use: the clip</span>
+                    <Button variant="outline" size="sm" onClick={async () => setNotice(await open(link))}>Open</Button></p>
+                )}
               </div>
             );
           })}

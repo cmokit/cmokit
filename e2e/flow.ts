@@ -18,9 +18,12 @@ export interface Brand {
   seeded: Seeded;
 }
 
-/** A demo brand of the flow's own, seeded on the stack; without Meta when `meta` is false. */
-export async function seed(request: APIRequestContext, flow: string, options: { meta?: boolean } = {}): Promise<Brand> {
-  const response = await request.post(`${MCP_ORIGIN}/stand-in/brands`, { data: { flow, meta: options.meta !== false } });
+/**
+ * A demo brand of the flow's own, seeded on the stack; without Meta when `meta` is false. With `copy`,
+ * the brand is loaded from the copy the stack was started with instead (ADR-0058).
+ */
+export async function seed(request: APIRequestContext, flow: string, options: { meta?: boolean; copy?: boolean } = {}): Promise<Brand> {
+  const response = await request.post(`${MCP_ORIGIN}/stand-in/brands`, { data: { flow, meta: options.meta !== false, copy: options.copy === true } });
   expect(response.ok()).toBe(true);
   return await response.json() as Brand;
 }
@@ -38,10 +41,12 @@ export async function call<T = Record<string, unknown>>(request: APIRequestConte
 
 /**
  * Shows the card a tool's result names in the stand-in host, after the person's words that led to
- * it, and gives the card's frame once the card has its result.
+ * it, and gives the card's frame once the card has its result. `bare` shows the card alone.
  */
-export async function showCard(page: Page, brand: Brand, tool: string, options: { args?: object; say?: string } = {}): Promise<FrameLocator> {
-  const query = new URLSearchParams({ tool, token: brand.token, args: JSON.stringify(options.args ?? {}), ...(options.say ? { say: options.say } : {}) });
+export async function showCard(page: Page, brand: Brand, tool: string, options: { args?: object; say?: string; bare?: boolean } = {}): Promise<FrameLocator> {
+  const query = new URLSearchParams({
+    tool, token: brand.token, args: JSON.stringify(options.args ?? {}), ...(options.say ? { say: options.say } : {}), ...(options.bare ? { bare: '1' } : {}),
+  });
   await page.goto(`${MCP_ORIGIN}/host?${query}`);
   await page.waitForFunction(() => (window as unknown as { host?: { ready: boolean } }).host?.ready === true);
   return page.frameLocator('iframe[title="Card"]');

@@ -3,17 +3,21 @@
 // origins. Each flow seeds a demo brand of its own, so flows that change records never meet. Beside
 // the server it serves a stand-in host that shows a card the way Claude does, and a stand-in sign-in
 // page for Instagram and Meta. Started by Playwright as its web server: `npm run e2e`.
+//
+// Started with RECORD_COPY naming a file that holds a copy of a brand, as the recorder starts it
+// (ADR-0058), a seed that asks for the copy loads a fresh brand from it instead of the demo.
 
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { fontResponse, type Fonts } from '@cmokit/issuer/look';
-import { Customer, aesGcmVault, createContentServer, type Apps, type Tokens } from '../packages/content/src/index.ts';
+import { Customer, aesGcmVault, createContentServer, type Apps, type BrandCopy, type Tokens } from '../packages/content/src/index.ts';
 import type { Portal } from '../packages/content/src/pages.ts';
 import { KEY, sqlite } from '../packages/content/test/fixtures.ts';
 import { demoBrand, eventsStandIn, instagramStandIn, metaStandIn } from './demo.ts';
 import { APP_ORIGIN, MCP_ORIGIN, type Seeded } from './names.ts';
+import { copiedBrand } from './recorder/copied.ts';
 
 const root = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const CARDS = ['waitlist', 'setup', 'boost', 'make', 'status', 'brief', 'brand', 'plan'] as const;
@@ -30,6 +34,7 @@ const fonts: Fonts = {
 };
 const apps = Object.fromEntries(await Promise.all(CARDS.map(async (card) => [card, await readFile(root(`packages/content/dist/apps/${card}.html`), 'utf8')]))) as unknown as Apps;
 const { portal } = await import(root('packages/content/dist/apps/portal.js')) as { portal: Portal };
+const copy = process.env.RECORD_COPY ? JSON.parse(await readFile(process.env.RECORD_COPY, 'utf8')) as BrandCopy : undefined;
 const host = (await build({
   entryPoints: [root('e2e/host/host.ts')], bundle: true, format: 'esm', target: 'es2022', write: false, conditions: ['cmokit-source'],
 })).outputFiles[0].text;
@@ -105,10 +110,11 @@ function hostPage(tool: string): Response {
 }
 
 async function seed(request: Request): Promise<Response> {
-  const { flow, meta } = await request.json() as { flow?: string; meta?: boolean };
+  const { flow, meta, copy: copied } = await request.json() as { flow?: string; meta?: boolean; copy?: boolean };
+  if (copied && !copy) return new Response('The stack was started without RECORD_COPY.', { status: 400 });
   const slug = `${(flow ?? 'flow').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}-${++made}`;
   const person = `person-${slug}`;
-  const { customer, seeded } = await demoBrand(person, { meta: meta !== false });
+  const { customer, seeded } = copied ? await copiedBrand(person, copy!) : await demoBrand(person, { meta: meta !== false });
   brands.set(slug, { customer, person, seeded });
   return Response.json({ token: `demo-${slug}`, slug, seeded });
 }

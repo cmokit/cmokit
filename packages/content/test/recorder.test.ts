@@ -1,0 +1,241 @@
+// Recording marketing clips (ADR-0058): a beat's screen option names a moment, a copy of the brand
+// with none of its people's records goes to CI's local stack, and each clip comes back to the media
+// bucket and onto its option, served only to the brand's users.
+
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import { askedMoment, clipFile, clipOf, clipPath, eraseClips, linkedClip, type MediaStore } from '../src/media.ts';
+import type { ContentEnv } from '../src/worker.ts';
+import { KEY, objectState, portal, readyCustomer } from './fixtures.ts';
+
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === 'cloudflare:workers') {
+      return { url: 'data:text/javascript,export class WorkerEntrypoint { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }', shortCircuit: true };
+    }
+    return next(specifier, context);
+  },
+});
+const { createContentWorker } = await import('../src/worker.ts');
+
+const MP4 = new Uint8Array([0, 0, 0, 24, ...new TextEncoder().encode('ftypisom'), 0, 0, 2, 0, 1, 2, 3, 4, 5, 6, 7, 8]);
+
+/** A piece whose beat 2 asks for the brief card, beside a filmed option. */
+async function asked() {
+  const made = await readyCustomer();
+  const { customer } = made;
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://table.example/' });
+  await customer.pieceSave('ada', {
+    id: 'p1', signal: 'media', beats: [
+      { beat: 2, need: 'the brief, approved', options: [
+        { media: 'moment: brief p1', source: 'screen', state: 'picked', why: 'Shows the product' },
+        { media: 'film the laptop', source: 'film', state: 'option' },
+      ] },
+    ],
+  });
+  return made;
+}
+
+/** An in-memory media bucket. */
+function mediaStore() {
+  const kept = new Map<string, Uint8Array>();
+  const store: MediaStore = {
+    put: async (key, value) => void kept.set(key, new Uint8Array(value)),
+    get: async (key) => {
+      const bytes = kept.get(key);
+      return bytes ? { body: new Response(bytes.slice()).body!, size: bytes.byteLength } : null;
+    },
+    list: async ({ prefix }) => ({ objects: [...kept.keys()].filter((k) => k.startsWith(prefix)).sort().map((key) => ({ key })), truncated: false }),
+    delete: async (keys) => { for (const key of [keys].flat()) kept.delete(key); },
+  };
+  return { kept, store };
+}
+
+test('a moment is named on a screen option, and its clip has one file, key and address', () => {
+  assert.equal(askedMoment('moment: brief p1'), 'brief p1');
+  assert.equal(askedMoment('moment: status'), 'status');
+  assert.equal(askedMoment('the brief card'), undefined);
+  assert.equal(askedMoment('moment: brief ../x'), undefined);
+  assert.equal(clipFile(3, 'brief pd7w0pgrci'), '3-brief_pd7w0pgrci.mp4');
+  assert.equal(clipFile(1, 'status'), '1-status.mp4');
+  assert.throws(() => clipFile(0, 'status'));
+  assert.deepEqual(clipOf('3-brief_pd7w0pgrci.mp4'), { beat: 3, moment: 'brief pd7w0pgrci' });
+  assert.equal(clipOf('3-brief.mov'), undefined);
+  assert.deepEqual(clipPath('/media/cmokit/p1/2-brief_p1.mp4'), { brand: 'cmokit', key: 'cmokit/p1/2-brief_p1.mp4' });
+  assert.equal(clipPath('/media/cmokit/p1/../2-brief_p1.mp4'), undefined);
+  assert.deepEqual(linkedClip('https://app.example/media/cmokit/p1/2-brief_p1.mp4', 'https://app.example'), { piece: 'p1', file: '2-brief_p1.mp4' });
+  assert.equal(linkedClip('https://stock.example/media/cmokit/p1/2-brief_p1.mp4', 'https://app.example'), undefined);
+});
+
+test('a screen recording is a source of a beat\'s media', async () => {
+  const { customer } = await asked();
+  const [piece] = await customer.piecesList();
+  assert.deepEqual(piece.beats[0].options[0], { media: 'moment: brief p1', source: 'screen', watched: false, state: 'picked', why: 'Shows the product' });
+});
+
+test('a copy for the recorder keeps the brand, its pieces and its results, and none of its people\'s records', async () => {
+  const { customer } = await asked();
+  const first = await customer.waitlistJoin('ada@example.com', { source: { utm_content: 'p1' }, page: 'https://cmokit.example/?email=ada@example.com' });
+  await customer.waitlistJoin('bob@example.com', { ref: first.code });
+  await customer.inviteCreate('ada', 'Acme');
+  const copy = await customer.snapshot();
+  assert.deepEqual(Object.keys(copy.tables).sort(), ['boosts', 'brand', 'brand_proposals', 'experiments', 'pieces', 'settings', 'signals', 'visits', 'waitlist']);
+  assert.equal(copy.tables.pieces.length, 1);
+  assert.deepEqual(copy.tables.waitlist.map((row) => [row.email, row.code, row.referred_by, row.source]), [
+    ['joined1@example.com', 'joined1', null, '{"utm_content":"p1"}'],
+    ['joined2@example.com', 'joined2', 'joined1', null],
+  ], 'entries keep their sources and referrals under made-up addresses');
+  assert.ok(!JSON.stringify(copy).includes('example.com/?email'), 'no page an entry joined on');
+  assert.ok(!/ada@|bob@/.test(JSON.stringify(copy)), 'no address');
+  assert.deepEqual(copy.connected.map((c) => Object.keys(c).sort()), [['name', 'vendor']], 'a connection is its service and name alone');
+  assert.ok(!JSON.stringify(copy).includes('sealed'));
+});
+
+test('a copy loads into another store, as CI\'s local stack loads it', async () => {
+  const { customer } = await asked();
+  await customer.waitlistJoin('ada@example.com');
+  const copy = await customer.snapshot();
+  const { customer: local } = await readyCustomer();
+  await local.restore(copy);
+  assert.equal((await local.piecesList())[0].beats[0].options[0].media, 'moment: brief p1');
+  assert.equal((await local.waitlistList()).length, 1);
+  assert.equal(await local.isUser('ada'), false, 'the copy brings no users');
+});
+
+test('a clip replaces the option that asked for it, as a media signal by the run, and only that option', async () => {
+  const { customer } = await asked();
+  const link = 'https://app.example/media/acme/p1/2-brief_p1.mp4';
+  const saved = await customer.pieceClip('recorder, geoff run 7', 'p1', 2, 'brief p1', link);
+  assert.deepEqual(saved.beats[0].options.map((o) => [o.media, o.source, o.state]), [[link, 'screen', 'picked'], ['film the laptop', 'film', 'option']]);
+  assert.equal(saved.beats[0].need, 'the brief, approved');
+  const signals = (await customer.signals('p1')).filter((s) => s.kind === 'media');
+  assert.equal(signals.at(-1)!.person, 'recorder, geoff run 7');
+  const again = await customer.pieceClip('recorder, geoff run 8', 'p1', 2, 'brief p1', link);
+  assert.equal(again.beats[0].options[0].media, link, 'recording it again keeps the same link');
+  assert.equal((await customer.signals('p1')).filter((s) => s.kind === 'media').length, signals.length, 'and saves nothing new');
+  await assert.rejects(customer.pieceClip('recorder', 'p1', 1, 'brief p1', link), /no screen option/);
+  await assert.rejects(customer.pieceClip('recorder', 'p1', 2, 'status', 'https://app.example/media/acme/p1/2-status.mp4'), /no screen option/);
+});
+
+test('erasing a brand\'s clips deletes every clip under it and no other brand\'s', async () => {
+  const { kept, store } = mediaStore();
+  for (const key of ['acme/p1/1-status.mp4', 'acme/p2/2-brief_p2.mp4', 'acmeco/p1/1-status.mp4']) await store.put(key, MP4.buffer);
+  assert.equal(await eraseClips(store, 'acme'), 2);
+  assert.deepEqual([...kept.keys()], ['acmeco/p1/1-status.mp4']);
+});
+
+/** The Worker with one brand, acme, whose user is ada, and a media bucket. */
+async function hosted() {
+  const { worker, Customer } = createContentWorker({
+    tokens: () => ({ check: async (token) => (token === 'ta' ? { person: 'ada', audience: 'aud' } : token === 'tb' ? { person: 'bob', audience: 'aud' } : undefined) }),
+    portal,
+  });
+  const objects = new Map<string, InstanceType<typeof Customer>>();
+  const media = mediaStore();
+  const env = {
+    ISSUER_URL: 'https://auth.example', AUDIENCE: 'aud', CREDENTIAL_KEY: KEY, APP_URL: 'https://app.example',
+    WAITLIST_CUSTOMER: 'acme', CLOUDFLARE_ACCOUNT_ID: 'acct', MEDIA: media.store,
+    ISSUER: {
+      fetch: async () => new Response(null, { status: 404 }),
+      validateToken: async () => null,
+      customers: async (person: string) => (person === 'ada' ? ['acme'] : ['other']),
+      brands: async (person: string) => [{ slug: person === 'ada' ? 'acme' : 'other', name: null }],
+      addCustomer: async () => {},
+      nameCustomer: async () => true,
+      email: async () => null,
+      deletePerson: async () => {},
+    },
+    CUSTOMERS: {
+      idFromName: (name: string) => name,
+      get: (id: unknown) => ({
+        fetch: (input: string, init?: RequestInit): Promise<Response> => {
+          let object = objects.get(id as string);
+          if (!object) {
+            object = new Customer(objectState(new DatabaseSync(':memory:')), env as unknown as ContentEnv);
+            objects.set(id as string, object);
+          }
+          return object.fetch(new Request(input, init));
+        },
+      }),
+    },
+  } as unknown as ContentEnv;
+  const call = async (slug: string, method: string, ...args: unknown[]) =>
+    (await (await env.CUSTOMERS.get(env.CUSTOMERS.idFromName(slug)).fetch(`https://customer/${method}`, { method: 'POST', body: JSON.stringify(args) })).json() as { result: unknown }).result;
+  await call('acme', 'addUser', 'ada');
+  await call('other', 'addUser', 'bob');
+  return { worker, env, media, call };
+}
+
+test('the recorder\'s actions answer only a Cloudflare token that can manage the account, and keep a clip on its option', async () => {
+  const { worker, env, media, call } = await hosted();
+  // A piece with a screen option, made through the object as the tools make it.
+  const { proposal } = await call('acme', 'brandChange', 'ada', { base_version: 0, reason: 'First', sections: { positioning: 'A breakfast.' }, offers: [{ id: 'table', name: 'Table', pattern: 'series' }] }) as { proposal: { id: string } };
+  await call('acme', 'brandApprove', 'ada', proposal.id);
+  const { id } = await call('acme', 'pieceSave', 'ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://table.example/' }) as { id: string };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (_input: string, init?: RequestInit) =>
+    new Response(null, { status: new Headers(init?.headers).get('authorization') === 'Bearer good' ? 200 : 403 })) as typeof fetch;
+  try {
+    const operate = (path: string, token: string | null, body?: BodyInit) => worker.fetch(new Request(`https://mcp.example/operator/${path}`, {
+      method: 'POST', body: body ?? '{}', headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'x-operator': 'geoff run 9' },
+    }), env);
+    assert.equal((await operate('snapshot', null)).status, 404);
+    assert.equal((await operate('snapshot', 'bad')).status, 404);
+    assert.equal((await operate('clip?piece=p1&beat=2&moment=brief%20p1', 'bad', MP4)).status, 404);
+    assert.equal(media.kept.size, 0, 'nothing is kept for a token that cannot manage the account');
+
+    const copy = await (await operate('snapshot', 'good')).json() as { tables: Record<string, unknown[]>; connected: unknown[] };
+    assert.ok('pieces' in copy.tables, 'the copy is of WAITLIST_CUSTOMER\'s brand when none is named');
+    assert.ok(!('users' in copy.tables));
+
+    const clip = (moment: string, body: BodyInit = MP4) => operate(`clip?piece=${id}&beat=2&moment=${encodeURIComponent(moment)}`, 'good', body);
+    const unasked = await clip(`brief ${id}`);
+    assert.equal(unasked.status, 500);
+    assert.match((await unasked.json() as { error: string }).error, /no screen option/);
+    assert.equal(media.kept.size, 0, 'a clip no option asked for is not kept');
+
+    await call('acme', 'pieceSave', 'ada', { id, signal: 'media', beats: [{ beat: 2, options: [{ media: `moment: brief ${id}`, source: 'screen', state: 'option' }] }] });
+    assert.equal((await clip(`brief ${id}`, 'not a video')).status, 400);
+    assert.equal((await clip('../x')).status, 400);
+    const kept = await clip(`brief ${id}`);
+    assert.equal(kept.status, 200);
+    const link = `https://app.example/media/acme/${id}/2-brief_${id}.mp4`;
+    assert.deepEqual(await kept.json(), { link, bytes: MP4.byteLength });
+    assert.deepEqual([...media.kept.keys()], [`acme/${id}/2-brief_${id}.mp4`]);
+    const [piece] = await call('acme', 'piecesList') as { beats: { options: { media: string }[] }[] }[];
+    assert.equal(piece.beats[0].options[0].media, link);
+    assert.equal((await clip(`brief ${id}`)).status, 200, 'recording it again replaces the clip at the same link');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('the account page serves a clip only to a signed-in user of its brand, as a download', async () => {
+  const { worker, env, media } = await hosted();
+  await media.store.put('acme/p1/2-brief_p1.mp4', MP4.buffer);
+  const get = (token: string | null, path = '/media/acme/p1/2-brief_p1.mp4') => worker.fetch(new Request(`https://app.example${path}`, {
+    headers: token ? { cookie: `__Host-cmokit-session=${token}` } : {},
+  }), env);
+  const served = await get('ta');
+  assert.equal(served.status, 200);
+  assert.equal(served.headers.get('content-type'), 'video/mp4');
+  assert.match(served.headers.get('content-disposition')!, /^attachment; filename="p1-2-brief_p1.mp4"$/);
+  assert.deepEqual(new Uint8Array(await served.arrayBuffer()), MP4);
+  assert.equal((await get('tb')).status, 404, 'not to a user of another brand');
+  assert.equal((await get(null)).status, 302, 'not to someone signed out');
+  assert.equal((await get('ta', '/media/acme/p1/9-status.mp4')).status, 404);
+});
+
+test('deleting the account of a brand\'s only user deletes the brand\'s clips too', async () => {
+  const { worker, env, media } = await hosted();
+  await media.store.put('acme/p1/1-status.mp4', MP4.buffer);
+  await media.store.put('other/p1/1-status.mp4', MP4.buffer);
+  const done = await worker.fetch(new Request('https://app.example/account/delete', {
+    method: 'POST', body: new URLSearchParams({ confirm: 'delete', from: 'account' }),
+    headers: { cookie: '__Host-cmokit-session=tb', origin: 'https://app.example', 'content-type': 'application/x-www-form-urlencoded' },
+  }), env);
+  assert.equal(done.status, 200);
+  assert.deepEqual([...media.kept.keys()], ['acme/p1/1-status.mp4']);
+});

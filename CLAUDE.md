@@ -21,6 +21,8 @@ The one exception is the cards Claude shows beside tools' results: React in TSX 
 a local stack with a fictional demo brand and stand-ins for every outside service. It needs
 `npm run build` first and Chromium (`npx playwright install chromium`). CI records them on a pull
 request that changes what they show; a change to a card keeps its flow passing. (ADR-0057)
+Its `reel` project plays the marketing recorder's moments against the demo brand at 1080 by 1920; a
+change to a card keeps every moment that shows it passing. (ADR-0058)
 
 ## Pull requests
 
