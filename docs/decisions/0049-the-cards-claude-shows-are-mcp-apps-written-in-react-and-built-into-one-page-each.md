@@ -70,9 +70,11 @@ difference, and the host can load a card before the tool is called.
 > (`CNT-34`): Approve on the boost card runs a boost (`boost_approve`), Approve on the brief card
 > approves a piece's brief as the card showed it (`piece_approve`, refused if the brief was saved again
 > since), Approve on the brand card saves a proposed brand context change (`brand_approve`,
-> ADR-0023), and Start on an experiment's plan card or Approve on the week's plan starts the
-> experiments the card showed (`experiments_start`, refused if what it showed changed since,
-> ADR-0056). The model's own tools draft and propose; none of them records an approval. Change on
+> ADR-0023), Start on an experiment's plan card starts the experiment it showed
+> (`experiments_start`, ADR-0056), and Approve the week on the week's plan card, which shows each
+> drafted piece's brief, starts the experiments and approves the briefs it showed, together
+> (`plan_approve`); each is refused if what the card showed changed since. The model's own tools
+> draft and propose; none of them records an approval. Change on
 > the brief, brand and plan cards sends Claude the person's words by `ui/message`, and Claude saves a new
 > draft or proposal, which the card shows again.
 > A card follows Claude's design guidelines for MCP Apps: inline it fits its content with no scrolling
@@ -105,8 +107,9 @@ card's rows and the fresh link Connect opens. `packages/content/test/make.test.t
 steps, its progress and Done. `packages/content/test/brief-card.test.ts`: the brief card's fields,
 its state and the messages Change and Make it send. `packages/content/test/brand-card.test.ts`: the
 brand card's word-by-word changes, offers and targeting. `packages/content/test/plan-card.test.ts`:
-the plan card's week, experiments, design lines and what Approve and Start send. `server.test.ts`
-also asserts that `piece_approve`, `brand_approve` and `experiments_start` are marked for the app alone. `packages/content/test/status.test.ts`: the status card's sections,
+the plan card's week, experiments, design lines, briefs, what Approve the week approves and what it
+and Start send. `server.test.ts` also asserts that `piece_approve`, `brand_approve`, `experiments_start`
+and `plan_approve` are marked for the app alone. `packages/content/test/status.test.ts`: the status card's sections,
 what each piece, boost and experiment has done and left, the message or page each button starts,
 and the thing to do next. `npm run check:hosted` bundles the cards into the
 hosted Worker. The recorded flows in `e2e/` (ADR-0057) draw each card in a browser, in a host that

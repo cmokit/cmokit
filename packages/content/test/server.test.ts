@@ -266,6 +266,7 @@ test('with the cards built, the waitlist and setup tools name theirs, and a card
   assert.deepEqual(tools.find((t) => t.name === 'plan_show')!._meta.ui, { resourceUri: 'ui://cmokit/plan.html' });
   assert.deepEqual(tools.find((t) => t.name === 'experiment_show')!._meta.ui, { resourceUri: 'ui://cmokit/plan.html' });
   assert.deepEqual(tools.find((t) => t.name === 'experiments_start')!._meta.ui, { resourceUri: 'ui://cmokit/plan.html', visibility: ['app'] }, 'only the card starts an experiment');
+  assert.deepEqual(tools.find((t) => t.name === 'plan_approve')!._meta.ui, { resourceUri: 'ui://cmokit/plan.html', visibility: ['app'] }, 'only the card approves the week');
   assert.match((await rpc('resources/read', { uri: 'ui://cmokit/setup.html' })).result.contents[0].text, /<title>setup<\/title>/);
 
   const [content] = (await rpc('resources/read', { uri: 'ui://cmokit/waitlist.html' })).result.contents;

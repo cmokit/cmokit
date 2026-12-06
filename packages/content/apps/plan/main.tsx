@@ -1,14 +1,15 @@
 // The plan card's connection to Claude, through the MCP Apps SDK (ADR-0049, CNT-34). The host hands the
-// card plan_show's or experiment_show's result. Start and Approve call the server's card-only tool,
-// which starts the experiments the card showed and answers the plan as it now stands; the model never
-// calls it. Change and Read send Claude a message in the person's words.
+// card plan_show's or experiment_show's result. Approve the week calls the server's card-only
+// plan_approve, which starts the experiments and approves the briefs the card showed; Start calls
+// experiments_start, which starts the one experiment shown. Each answers the plan as it now stands; the
+// model never calls them. Change and Read send Claude a message in the person's words.
 import { type App } from '@modelcontextprotocol/ext-apps';
 import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { PlanCard, type Outcome } from './card.tsx';
-import { planOf, startArguments, type Plan } from './view.ts';
+import { approveArguments, planOf, startArguments, type Plan } from './view.ts';
 
 type Result = { structuredContent?: unknown; content?: { type: string; text?: string }[]; isError?: boolean };
 
@@ -34,7 +35,9 @@ function Root() {
   const start = async (plan: Plan): Promise<Outcome | null> => {
     if (!app) return NOT_YET;
     try {
-      const result = await app.callServerTool({ name: 'experiments_start', arguments: startArguments(plan) }) as Result;
+      const result = await app.callServerTool(plan.week
+        ? { name: 'plan_approve', arguments: approveArguments(plan) }
+        : { name: 'experiments_start', arguments: startArguments(plan) }) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       const fresh = planOf(result.structuredContent);
       if (fresh) setShown(fresh);
@@ -54,7 +57,13 @@ function Root() {
     }
   };
 
-  return <PlanCard shown={shown} start={start} ask={ask} />;
+  const open = async (url: string): Promise<Outcome | null> => {
+    if (!app) return NOT_YET;
+    const { isError } = await app.openLink({ url }).catch(() => ({ isError: true }));
+    return isError ? { tone: 'error', text: 'Claude did not open the link.' } : null;
+  };
+
+  return <PlanCard shown={shown} start={start} ask={ask} open={open} />;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);

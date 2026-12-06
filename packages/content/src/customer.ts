@@ -80,7 +80,7 @@ export const RESULT_LABELS = ['finding', 'lean', 'too_early'] as const;
 export const DECISIONS = ['refine', 'adopt', 'new_hypothesis'] as const;
 /** The steps an experiment's decision record is saved at, in order; abandoned ends it at any open step. */
 export const EXPERIMENT_STEPS = ['proposed', 'designed', 'started', 'analyzed', 'concluded', 'abandoned'] as const;
-/** The steps Claude saves; started is the person's tap on Start or Approve on the plan card (CNT-34). */
+/** The steps Claude saves; started is the person's tap on Start or Approve the week on the plan card (CNT-34). */
 export const EXPERIMENT_SAVES = ['proposed', 'designed', 'analyzed', 'concluded', 'abandoned'] as const;
 
 /** How an experiment is designed, fixed once it starts. */
@@ -120,15 +120,26 @@ export interface ExperimentShown extends Experiment {
   read: Read | null;
 }
 
-/** A week's plan, or one experiment, as the plan card shows it for the person to start (CNT-34). */
+/**
+ * A week's plan, or one experiment, as the plan card shows it for the person to approve or start
+ * (CNT-34): a week's plan with each piece's brief, approved with its experiments in one tap.
+ */
 export interface Plan {
   /** The ISO week and its Monday and Sunday; null when it shows one experiment. */
   week: { id: string; from: string; to: string } | null;
-  pieces: { id: string; title: string | null; format: Piece['format']; kind: Piece['kind']; audience: Piece['audience']; offer: string; offer_name: string; experiment: string | null; status: Piece['status'] }[];
+  pieces: {
+    id: string; title: string | null; format: Piece['format']; kind: Piece['kind']; audience: Piece['audience']; offer: string; offer_name: string;
+    experiment: string | null; status: Piece['status'];
+    /** Its brief as the brief card shows it, on a week's plan; null before it is drafted, and on one experiment's card. */
+    brief: BriefShown | null;
+  }[];
   experiments: ExperimentShown[];
-  /** The experiments that wait for the person's Start: proposed, with a design. */
-  waiting: string[];
-  /** A fingerprint of what the card shows, which Start must match, so the person starts only what they saw. */
+  /**
+   * What waits for the person's tap: the experiments proposed with a design, which Start or Approve the
+   * week starts, and on a week's plan the briefs drafted and not yet approved, which Approve the week approves.
+   */
+  waiting: { experiments: string[]; briefs: string[] };
+  /** A fingerprint of what the card shows, which Approve or Start must match, so the person approves only what they saw. */
   seen: string;
 }
 
@@ -1424,14 +1435,18 @@ export class Customer {
     if (piece.status === 'rejected') throw new Refusal(`Piece ${piece.id} was rejected. Ask Claude to redraft it, then approve the new brief.`);
     if (piece.status === 'posted') throw new Refusal(`Piece ${piece.id} is already posted.`);
     if (seen !== piece.updated_at) throw new Refusal('The brief changed after this card showed it. Ask Claude to show it again, and approve what you see.');
-    const now = this.#now();
+    this.#approvePiece(piece, person, this.#now());
+    return this.pieceShow(id);
+  }
+
+  /** Records a drafted piece's approval by the person, with the brief, beats and hand-off they approved. */
+  #approvePiece(piece: Piece, person: string, now: number) {
     piece.approved = { by: person, at: iso(now) };
     piece.status = 'approved';
     piece.updated_at = iso(now);
     this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
     this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'approved', person,
       JSON.stringify({ brief: piece.brief, beats: piece.beats, handoff: piece.handoff }));
-    return this.pieceShow(id);
   }
 
   /** The steps to make and post an approved piece, for the make card (CNT-17). */
@@ -1635,7 +1650,7 @@ export class Customer {
    * concluded or abandoned record is never rewritten, and a design is fixed once it starts.
    */
   async experimentSave(person: string, input: ExperimentInput): Promise<ExperimentShown> {
-    if (input.step === 'started') throw new Refusal('Only the person starts an experiment, by tapping Start on the plan card. Show it to them with experiment_show or plan_show.');
+    if (input.step === 'started') throw new Refusal('Only the person starts an experiment, by tapping Start or Approve the week on the plan card. Show it to them with experiment_show or plan_show.');
     const step = oneOf(input.step, EXPERIMENT_SAVES, 'step');
     const now = iso(this.#now());
     let experiment: Experiment;
@@ -1726,14 +1741,14 @@ export class Customer {
   }
 
   /**
-   * Starts the experiments the plan card showed, by the person who tapped Start or Approve there (CNT-34).
-   * Only the card calls it. seen is the fingerprint of what the card showed: anything changed since is
-   * refused, so the person starts only what they saw. One already running is left as it is.
+   * Starts the experiment its plan card showed, by the person who tapped Start there (CNT-34). Only the
+   * card calls it. seen is the fingerprint of what the card showed: anything changed since is refused,
+   * so the person starts only what they saw. One already running is left as it is.
    */
-  async experimentsStart(person: string, input: { ids: string[]; seen: string; week?: string }): Promise<Plan> {
+  async experimentsStart(person: string, input: { ids: string[]; seen: string }): Promise<Plan> {
     if (!Array.isArray(input.ids) || !input.ids.length) throw new Refusal('Name the experiments to start.');
     const experiments = input.ids.map((id) => this.#experiment(id));
-    const view = input.week ? await this.planShow(input.week) : await this.experimentShow(experiments[0]!.id);
+    const view = await this.experimentShow(experiments[0]!.id);
     if (experiments.some((e) => !view.experiments.some((v) => v.id === e.id))) throw new Refusal('Start only the experiments the card shows.');
     if (view.seen !== input.seen) throw new Refusal('The plan changed after this card showed it. Ask Claude to show it again, and start what you see.');
     for (const experiment of experiments) {
@@ -1746,22 +1761,51 @@ export class Customer {
       experiment.status = 'running';
       this.#keepExperiment(experiment, 'started', person, now);
     }
-    return input.week ? this.planShow(input.week) : this.experimentShow(experiments[0]!.id);
+    return this.experimentShow(experiments[0]!.id);
+  }
+
+  /**
+   * Approves a week's plan as the plan card showed it, by the person who tapped Approve the week there
+   * (CNT-34): starts every experiment waiting and approves every brief waiting, together. Only the card
+   * calls it. seen is the fingerprint of what the card showed: anything changed since is refused, so the
+   * person approves only what they saw. With nothing waiting, it records nothing and answers the plan.
+   */
+  async planApprove(person: string, input: { week: string; seen: string }): Promise<Plan> {
+    const view = await this.planShow(input.week);
+    if (!view.waiting.experiments.length && !view.waiting.briefs.length) return view;
+    if (view.seen !== input.seen) throw new Refusal('The plan changed after this card showed it. Ask Claude to show it again, and approve what you see.');
+    const experiments = view.waiting.experiments.map((id) => this.#experiment(id));
+    const pieces = view.waiting.briefs.map((id) => this.#piece(id));
+    const now = this.#now();
+    this.#sql.transaction(() => {
+      for (const experiment of experiments) {
+        experiment.status = 'running';
+        this.#keepExperiment(experiment, 'started', person, iso(now));
+      }
+      for (const piece of pieces) this.#approvePiece(piece, person, now);
+    });
+    return this.planShow(input.week);
   }
 
   async #plan(week: Plan['week'], pieces: Piece[], records: Experiment[]): Promise<Plan> {
     const { context } = await this.brandRead();
     const experiments = await Promise.all(records.map((e) => this.#shown(e)));
-    // What the card shows, hashed, so Start is refused if any of it changed since, even within the same moment.
-    const seen = (await hash(JSON.stringify({ pieces: pieces.map(({ id, status, brief, offer, experiment }) => ({ id, status, brief, offer, experiment })), experiments: records.map(({ id, status, hypothesis, design }) => ({ id, status, hypothesis, design })) }))).slice(0, 16);
+    // What the card shows, hashed, so Approve or Start is refused if any of it changed since, even within
+    // the same moment. A piece's updated_at moves whenever its brief, beats or hand-off are saved again.
+    const seen = (await hash(JSON.stringify({ pieces: pieces.map(({ id, status, brief, offer, experiment, updated_at }) => ({ id, status, brief, offer, experiment, updated_at })), experiments: records.map(({ id, status, hypothesis, design }) => ({ id, status, hypothesis, design })) }))).slice(0, 16);
+    const briefs = week ? await Promise.all(pieces.map((p) => (p.brief ? this.pieceShow(p.id) : null))) : pieces.map(() => null);
     return {
       week,
-      pieces: pieces.map((p) => ({
+      pieces: pieces.map((p, i) => ({
         id: p.id, title: p.brief?.title ?? null, format: p.format, kind: p.kind, audience: p.audience, offer: p.offer,
         offer_name: context.offers.find((o) => o.id === p.offer)?.name ?? p.offer, experiment: p.experiment, status: p.status,
+        brief: briefs[i]!,
       })),
       experiments,
-      waiting: experiments.filter((e) => e.status === 'proposed' && e.design).map((e) => e.id),
+      waiting: {
+        experiments: experiments.filter((e) => e.status === 'proposed' && e.design).map((e) => e.id),
+        briefs: week ? pieces.filter((p) => p.status === 'drafted' && p.brief && !p.approved).map((p) => p.id) : [],
+      },
       seen,
     };
   }

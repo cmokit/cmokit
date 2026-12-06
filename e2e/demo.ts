@@ -157,8 +157,15 @@ export async function demoBrand(person: string, options: { meta?: boolean } = {}
       vehicle: 'trial_reels', detects: 'a large difference', win_bar: { at_least: 3, times: 1.5 }, tiebreakers: [{ count: 'shares', per: 'reach' }], certainty: 'directional',
     },
   });
-  await customer.pieceSave(person, { ...reel, signal: 'planned', experiment: 'EXP-001' });
-  await customer.pieceSave(person, { ...reel, signal: 'planned', experiment: 'EXP-001' });
+  // Next week's two Reels for EXP-001, drafted, so the plan card shows each brief for Approve the week.
+  for (const [title, hook] of [['A friend in the hook', 'Bring a friend, leave with two bowls'], ['The bowl in the hook', 'Your first bowl, in one night']] as const) {
+    const planned = await customer.pieceSave(person, { ...reel, signal: 'planned', experiment: 'EXP-001' });
+    await customer.pieceSave(person, {
+      id: planned.id, signal: 'drafted',
+      brief: { title, seconds: 12, beats: [{ beat: 1, text: hook, need: 'two friends at one wheel' }, { beat: 2, text: 'Thursday, 7pm', need: 'the finished bowls on a shelf' }] },
+      handoff: { hooks: [{ text: hook }], caption: `${hook}. Thursday wheel night. Link in bio.` },
+    });
+  }
 
   for (const [email, details] of [
     ['mara@example.com', { source: { utm_source: 'instagram', utm_content: posted.id } }],
