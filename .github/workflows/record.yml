@@ -91,13 +91,17 @@ jobs:
         with:
           name: recordings
           path: recording
+      # Each whole run as its own asset, and every step's clip, still and caption in one zip: one
+      # upload per file, over two hundred, met GitHub's secondary rate limit on the first run from main.
       - name: Replace the release's assets
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release delete recordings --yes --cleanup-tag 2>/dev/null || true
-          gh release create recordings --prerelease --target "$GITHUB_SHA" \
-            --title "The cards and account page, recorded" \
-            --notes "Each card and the account page, recorded by CI from main against a fictional demo brand and stand-in services. Not a release of CMOKit." \
-            recording/*
+          cd recording
+          zip -q -9 -m steps.zip *-[0-9][0-9]-*
+          gh release view recordings >/dev/null 2>&1 ||
+            gh release create recordings --prerelease --target "$GITHUB_SHA" \
+              --title "The cards and account page, recorded" \
+              --notes "Each card and the account page, recorded by CI from main against a fictional demo brand and stand-in services. Each flow's whole run as MP4 and GIF, and every step's clip, still and caption in steps.zip. Not a release of CMOKit."
+          gh release upload recordings ./* --clobber
