@@ -164,9 +164,11 @@ export const MOMENTS: Record<MomentName, { title: string; play(played: Played): 
         }
         for (let i = 0; i < 12; i++) {
           if (await card.getByRole('button', { name: 'Done, it\'s posted' }).isVisible()) break;
+          const skip = card.getByRole('button', { name: 'Skip' });
           const done = card.getByRole('button', { name: 'Done', exact: true });
           const next = card.getByRole('button', { name: 'Next' });
-          if (await done.isVisible()) await done.click();
+          if (await skip.isVisible()) await skip.click();
+          else if (await done.isVisible()) await done.click();
           else if (await next.isVisible()) await next.click();
           else break;
           await settle(page);

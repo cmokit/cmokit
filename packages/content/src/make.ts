@@ -6,8 +6,8 @@
 
 import type { Piece } from './customer.ts';
 
-/** Each step a piece can have, in the order they come: the clips first, the track just before it is added. */
-export const MAKE_STEPS = ['clips', 'build', 'voice', 'track', 'music', 'hooks', 'post', 'story'] as const;
+/** Each step a piece can have, in the order they come: the clips first, the optional track under the voice. */
+export const MAKE_STEPS = ['clips', 'build', 'voice', 'music', 'hooks', 'post', 'story'] as const;
 export type MakeStepId = (typeof MAKE_STEPS)[number];
 
 /** One thing a step shows: text to read, text to copy, or a page to open. */
@@ -49,6 +49,8 @@ export interface MakeStep {
   items: MakeItem[];
   /** On the clips step, each beat with its clip; the step is done once every one is ready. */
   beats?: MakeBeat[];
+  /** A step the person may skip, which Skip finishes as Done does. */
+  optional?: true;
   /** When the person marked it done, or null; on the clips step, when its last beat was ready. */
   done: string | null;
 }
@@ -157,17 +159,18 @@ export function makeSteps(piece: Piece): MakeStep[] {
     });
   }
 
+  // The track is optional: a quiet bed under the voice, or none when the voice carries the Reel.
   if (reel && music) {
     const named = music.title ? `"${music.title}"${music.artist ? ` by ${music.artist}` : ''}` : null;
     steps.push({
-      step: 'track',
-      title: 'Find the track',
+      step: 'music',
+      title: 'Add a track (optional)',
       does: named
-        ? `In Instagram, search the audio for ${named} and tap Save, so you can add it in Edits.`
-        : 'In Instagram, search the audio for these words, pick a track and tap Save, so you can add it in Edits.',
+        ? `Optional. A quiet track sets the pace under your voice. Search Instagram's audio for ${named}, save it and add it in Edits at about 10 to 20 percent. Skip it if your voice carries the Reel.`
+        : 'Optional. A quiet track sets the pace under your voice. Search Instagram\'s audio for these words, save one and add it in Edits at about 10 to 20 percent. Skip it if your voice carries the Reel.',
       items: [named ? { label: 'Track', copy: music.title! } : { label: 'Search for', copy: music.search }],
+      optional: true,
     });
-    steps.push({ step: 'music', title: 'Add the track', does: 'In Edits, add the track you saved, low under the voice.', items: [] });
   }
 
   if (reel && handoff && handoff.hooks.length > 1) {

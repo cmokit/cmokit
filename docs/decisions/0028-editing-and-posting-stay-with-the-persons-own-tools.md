@@ -58,8 +58,8 @@ and works with any app.
 > sticker, the comment word and the track) is saved on the piece as fields beside the brief. Once the piece
 > is approved, the make card (ADR-0049) guides the person through making and posting it, worked out from
 > those fields: it opens with where to start and lists every step in order, each marked done, now or to
-> do, and shows one step at a time: get the clips, put it together, voiceover, find the track, add it, each
-> hook's version, post, Story, each with its values to copy and a Done that CMOKit records. The clips step
+> do, and shows one step at a time: get the clips, put it together, voiceover, add a track (optional, with
+> a Skip), each hook's version, post, Story, each with its values to copy and a Done that CMOKit records. The clips step
 > lists every beat with how its clip is got (recorded by CMOKit, screen recorded or filmed on the phone,
 > the person's own or stock, or a text card made in Edits) and whether it is ready, with a Got it on each
 > beat that CMOKit records; the step is done once every beat is ready. The person films,

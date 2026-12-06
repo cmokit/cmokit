@@ -608,6 +608,19 @@ export const MIGRATIONS: readonly Migration[] = [
       }
     },
   },
+  {
+    version: 9,
+    name: 'finding and adding the track become one optional step',
+    up(sql) {
+      // The find-the-track step is gone; adding the track is the one optional step, kept as it was.
+      for (const row of sql.all('SELECT id, record FROM pieces')) {
+        const piece = JSON.parse(row.record as string) as Piece;
+        if (!piece.made || !('track' in piece.made)) continue;
+        const { track: _track, ...made } = piece.made as Record<string, string>;
+        sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, made }), row.id);
+      }
+    },
+  },
 ];
 /** A store's records as the nightly backup keeps them: each table's rows, and the schema version they are at. */
 export interface StoreBackup {

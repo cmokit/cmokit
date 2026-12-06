@@ -414,10 +414,10 @@ export const TOOLS: Tool[] = [
     name: 'piece_make',
     title: 'Make and post a piece',
     description: 'The steps to make and post one approved piece, worked out from what was saved on it: get each beat\'s clip, '
-      + 'put it together, record the voiceover, find and add the track, make each hook\'s version, post it and share it to the '
+      + 'put it together, record the voiceover, add a track if they want one, make each hook\'s version, post it and share it to the '
       + 'Story, each with the values to paste and whether the person has marked it done. Call it once the piece is approved, '
       + 'and whenever they come back to make it. Where Claude shows cards, the person sees the make card, every step listed in order '
-      + 'with one open at a time, and taps Got it on each beat\'s clip and Done on each other step there; Done on the post step finds the post on the brand\'s Instagram and records it. Otherwise give '
+      + 'with one open at a time, and taps Got it on each beat\'s clip, Done on each other step and Skip on the optional track there; Done on the post step finds the post on the brand\'s Instagram and records it. Otherwise give '
       + 'the steps one message at a time, and once they say it is posted, call posts_find.',
     inputSchema: object({ id: string('The piece.') }, ['id']),
     annotations: readOnly('Make and post a piece'),

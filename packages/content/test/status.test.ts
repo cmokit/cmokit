@@ -51,7 +51,7 @@ test('each piece says what is done and what is left, with the button that starts
   assert.match(make.detail!, /^0 of \d+ steps done$/);
   assert.match(make.action!.ask!, /^Open the make card for "Show the mess"/);
 
-  await customer.pieceStep('ada', ids.ready, 'track');
+  await customer.pieceStep('ada', ids.ready, 'music');
   const begun = await lines(ids.ready);
   assert.equal(begun.left[0]!.action!.label, 'Carry on');
   assert.match(begun.left[0]!.detail!, /^1 of /);
