@@ -228,7 +228,9 @@ Steps for a Reel; a carousel or photo post works the same with slides in place o
    reason in their words. Save again the moment they watch, pick or drop one. When they come back to
    a piece, show each beat's options from `pieces_list`, never from memory or a file. An option with
    source `screen` is a screen recording; when its media is a link, it is a clip CMOKit recorded, which
-   the person opens from the brief card and saves to their phone. Then they open the Edits template for that structure and drop the
+   the person opens from the brief card or the make card and saves to their phone. A screen recording
+   the person makes on their phone is also source `screen`, with its media described in words; source
+   `film` is only for footage shot with the camera. Then they open the Edits template for that structure and drop the
    picks into its slots in beat order. The first time a structure is used, they set each clip to its
    beat's seconds and save the result as the template.
 5. **Finishing.** Write the Edits checklist from `references/reels.md`. Ask Claude Design, with the
@@ -259,15 +261,18 @@ in your reply; say one line about what to look at.
 ### Make and post
 
 Once the brief card shows the piece approved, and whenever the person comes back to make it, call
-`piece_make` with its id. Where Claude shows cards, that shows the make card: one step at a time (find the track, film,
-put it together, voiceover, music, each hook's version, post, Story), each with its values to copy,
-and a Done the person taps. Done on the post step finds the post on the brand's Instagram by its
+`piece_make` with its id. Where Claude shows cards, that shows the make card: where to start and every
+step in order, then one step at a time (get the clips, put it together, voiceover, find the track, add
+it, each hook's version, post, Story), each with its values to copy, and a Done the person taps. The
+clips step lists each beat with how its clip is got and whether it is ready, and a Got it the person
+taps on each; a clip CMOKit recorded is ready already. Done on the post step finds the post on the brand's Instagram by its
 caption and records it, then shows it with a button to propose its boost. Don't repeat the steps or
 values in your reply; say one line about what comes first.
 
 Where no card shows, give the steps from `piece_make` one message at a time, in its order: the step's
 title and what it does, then each value in its own code block so it has a copy button. Wait for the
-person to say a step is done before giving the next. When they say it's posted, find it with
+person to say a step is done before giving the next. On the clips step, give each beat with how its
+clip is got and whether it is ready. When they say it's posted, find it with
 `posts_find` (step 7).
 
 ### Where things stand

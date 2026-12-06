@@ -1,8 +1,8 @@
 // The make card's view of a piece's steps (ADR-0049, CNT-17), kept apart from the card so a test reads
-// it: which step to show first, and how far along the person is.
-import type { Making, MakeStep } from '../../src/make.ts';
+// it: which step to show first, where the person is, and how far along they are.
+import type { Making, MakeBeat, MakeStep } from '../../src/make.ts';
 
-export type { Making, MakeItem, MakeStep } from '../../src/make.ts';
+export type { Making, MakeBeat, MakeItem, MakeStep } from '../../src/make.ts';
 
 /** What piece_make and piece_step answer, or undefined for anything else. */
 export const makingOf = (data: unknown): Making | undefined => {
@@ -27,4 +27,23 @@ const KINDS = { reel: 'Reel', carousel: 'Carousel', photo: 'Photo post', story: 
 export function about(making: Making): string {
   const { kind, offer, experiment } = making.piece;
   return `${KINDS[kind]} for ${offer}${experiment ? `, ${experiment}` : ''}`;
+}
+
+/** Where the person is, in a line: the step to start with, the next one, or that all are done. */
+export function startLine(making: Making): string {
+  const next = making.steps.findIndex((s) => !s.done);
+  if (next < 0) return 'All done.';
+  const step = making.steps[next]!;
+  return `${making.steps.some((s) => s.done) ? 'Next' : 'Start here'}: step ${next + 1}, ${step.title}`;
+}
+
+/** Each step's mark in the list: done, the first not done, or still to come. */
+export function markOf(making: Making, index: number): 'done' | 'next' | 'todo' {
+  if (making.steps[index]?.done) return 'done';
+  return making.steps.findIndex((s) => !s.done) === index ? 'next' : 'todo';
+}
+
+/** How many of a step's beats are ready, for the clips step. */
+export function readyOf(beats: MakeBeat[]): string {
+  return `${beats.filter((b) => b.ready).length} of ${beats.length} ready`;
 }

@@ -260,6 +260,8 @@ export interface Piece {
   handoff: Handoff | null;
   /** When the person marked each step of making and posting it done, on the make card. */
   made: Partial<Record<MakeStepId, string>>;
+  /** When the person tapped Got it on each beat's clip on the make card, by beat number; a media save on a beat clears its own. */
+  captured: Record<string, string>;
   /**
    * trial is true for a post that ran as a trial reel, shown first to people who don't follow the account.
    * media and cover are its Instagram media ID and Instagram's address for its cover, when CMOKit found it
@@ -589,6 +591,20 @@ export const MIGRATIONS: readonly Migration[] = [
         const { read_on: _readOn, ...kept } = design;
         const read = fromWritten(written, design.vehicle, experiment.goal);
         sql.all('UPDATE experiments SET record = ? WHERE id = ?', JSON.stringify({ ...experiment, design: { ...kept, ...read, written } }), row.id);
+      }
+    },
+  },
+  {
+    version: 8,
+    name: 'the make card gets each beat\'s clip, and the film step becomes the clips step',
+    up(sql) {
+      // Pieces kept before the clips step marked one film step done for every beat at once. Each beat
+      // is now got on its own, so a piece whose film step was done has every beat got at that time.
+      for (const row of sql.all('SELECT id, record FROM pieces')) {
+        const piece = JSON.parse(row.record as string) as Omit<Piece, 'made' | 'captured'> & { made?: Record<string, string>; captured?: Record<string, string> };
+        const { film, ...made } = piece.made ?? {};
+        const captured = piece.captured ?? (film ? Object.fromEntries((piece.beats ?? []).map((b) => [String(b.beat), film])) : {});
+        sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, made, captured }), row.id);
       }
     },
   },
@@ -1272,7 +1288,7 @@ export class Customer {
         audience: oneOf(input.audience ?? 'primary', AUDIENCES, 'audience'),
         destination, platforms: (input.platforms ?? ['instagram']).map((p) => oneOf(p, PLATFORMS, 'platform')),
         status: 'planned', brand_version: version || null, brief: null, approved: null, rejection: null, experiment: input.experiment ?? null,
-        beats: [], handoff: null, made: {}, posts: [], reported: {}, results: null, links: {}, created_at: iso(now), updated_at: iso(now),
+        beats: [], handoff: null, made: {}, captured: {}, posts: [], reported: {}, results: null, links: {}, created_at: iso(now), updated_at: iso(now),
       };
     } else {
       piece = this.#piece(input.id);
@@ -1335,6 +1351,8 @@ export class Customer {
           });
           const kept = piece.beats.filter((b) => !given.some((g) => g.beat === b.beat));
           piece.beats = [...kept, ...given].sort((a, b) => a.beat - b.beat);
+          // A beat whose media is saved again is got again: its Got it on the make card no longer holds.
+          for (const g of given) delete piece.captured[String(g.beat)];
           break;
         }
         case 'linked': {
@@ -1442,13 +1460,27 @@ export class Customer {
    * Marks one step of making and posting a piece done, on the person's tap on the make card. Done on
    * the post step finds the post on the brand's Instagram account by its caption and records it, and
    * is refused until the post is there. With no Instagram connected, or no caption saved to find it by,
-   * Done on the post step records the piece as posted, now, on its first platform.
+   * Done on the post step records the piece as posted, now, on its first platform. The clips step is
+   * marked a beat at a time, by Got it on each beat still to get, and is done once every beat is ready.
    */
-  async pieceStep(person: string, id: string, step: string): Promise<Making> {
+  async pieceStep(person: string, id: string, step: string, beat?: number): Promise<Making> {
     const step_ = oneOf(step, MAKE_STEPS, 'step');
     let piece = this.#piece(id);
     if (piece.status !== 'approved' && piece.status !== 'posted') throw new Refusal(`Piece ${piece.id} is ${piece.status}; only an approved piece is made and posted.`);
-    if (!makeSteps(piece).some((s) => s.step === step_)) throw new Refusal(`Piece ${piece.id} has no ${step_} step.`);
+    const shown = makeSteps(piece).find((s) => s.step === step_);
+    if (!shown) throw new Refusal(`Piece ${piece.id} has no ${step_} step.`);
+    if (step_ === 'clips') {
+      if (beat === undefined) throw new Refusal('Give the beat whose clip the person has got.');
+      const found = shown.beats?.find((b) => b.beat === beat);
+      if (!found) throw new Refusal(`Piece ${piece.id} has no clip to get for beat ${beat}.`);
+      if (found.ready) return making(piece);
+      const now = this.#now();
+      piece.captured[String(beat)] = iso(now);
+      piece.updated_at = iso(now);
+      this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
+      this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'made', person, JSON.stringify({ step: step_, beat }));
+      return making(piece);
+    }
     if (piece.made[step_]) return making(piece);
     const findable = !!this.#deps.instagram && piece.kind !== 'story' && piece.platforms.includes('instagram')
       && !!captionKey(piece.handoff?.caption ?? '') && this.#sql.all('SELECT 1 FROM connections WHERE vendor = ?', INSTAGRAM).length > 0;

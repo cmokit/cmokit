@@ -122,6 +122,12 @@ export async function demoBrand(person: string, options: { meta?: boolean } = {}
 
   const approved = await customer.pieceSave(person, { ...reel, signal: 'planned', week: 'this' });
   await customer.pieceSave(person, {
+    id: approved.id, signal: 'media', beats: [
+      { beat: 1, need: 'hands on wet clay, close', options: [{ media: 'hands on wet clay, close', source: 'film', state: 'picked', why: 'Real hands, real clay' }] },
+      { beat: 2, need: 'a lopsided bowl, held up', options: [{ media: 'IMG_2041.mov', source: 'own', state: 'picked', why: 'Last week\'s wobbly bowl' }] },
+    ],
+  });
+  await customer.pieceSave(person, {
     id: approved.id, signal: 'drafted',
     brief: {
       title: 'Your first bowl will wobble', seconds: 12,

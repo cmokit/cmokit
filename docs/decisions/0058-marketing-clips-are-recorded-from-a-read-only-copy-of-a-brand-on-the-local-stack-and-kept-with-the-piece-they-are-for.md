@@ -60,7 +60,9 @@ written in production but the clip and its link.
 > private R2 bucket `cmokit-media` at `<brand>/<piece>/<beat>-<moment>.mp4` and puts its link,
 > `https://app.cmokit.ai/media/<brand>/<piece>/<file>`, on the option that asked for it, as a `media`
 > signal by the run, so the change is in the piece's history; a clip no option asked for is not kept.
-> The account page serves a clip only to a signed-in user of its brand, as a download. A re-run
+> The account page serves a clip only to a signed-in user of its brand, as a download. The make card's
+> clips step shows the beat as recorded by CMOKit and ready, with Open, and its put-it-together step
+> opens the same clip; a recorded clip is the one the beat uses until another option is picked. A re-run
 > records every linked option again, at the same link. A tap like Approve during a moment changes only
 > the runner's copy. Nothing is uploaded as an artifact; the run's summary says how each beat went.
 
