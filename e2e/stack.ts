@@ -14,7 +14,7 @@ import { build } from 'esbuild';
 import { fontResponse, type Fonts } from '@cmokit/issuer/look';
 import { Customer, aesGcmVault, createContentServer, type Apps, type BrandCopy, type Tokens } from '../packages/content/src/index.ts';
 import type { Portal } from '../packages/content/src/pages.ts';
-import { KEY, sqlite } from '../packages/content/test/fixtures.ts';
+import { KEY, mediaStore, sqlite } from '../packages/content/test/fixtures.ts';
 import { demoBrand, eventsStandIn, instagramStandIn, metaStandIn } from './demo.ts';
 import { APP_ORIGIN, MCP_ORIGIN, type Seeded } from './names.ts';
 import { copiedBrand } from './recorder/copied.ts';
@@ -72,6 +72,8 @@ const handle = createContentServer({
   },
   instagram: instagramStandIn(),
   meta: metaStandIn(),
+  // Clips and voiceovers uploaded on the upload page (ADR-0059), kept in memory for the run.
+  media: mediaStore().store,
   apps,
   portal,
 });

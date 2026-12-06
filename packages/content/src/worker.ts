@@ -219,7 +219,7 @@ const CALLS = ['status', 'connection', 'eventsLink', 'eventsDisconnect', 'brandR
   'funnelVisit', 'funnelRead',
   'instagramStart', 'instagramTake', 'instagramSave', 'instagramAccount', 'instagramCount', 'instagramDisconnect',
   'metaSave', 'metaAds', 'metaDisconnect', 'setupCheck', 'boostPropose', 'boostApprove', 'boostChange', 'boostResults', 'postsFind',
-  'leave', 'waitlistForget', 'backup', 'restore', 'forgetAgain', 'erase', 'snapshot', 'pieceClip'] as const;
+  'leave', 'waitlistForget', 'backup', 'restore', 'forgetAgain', 'erase', 'snapshot', 'pieceClip', 'pieceUploads', 'pieceUpload', 'pieceVoice'] as const;
 type Call = (typeof CALLS)[number];
 
 /** The account page, at APP_URL, signing in through the issuer over its service binding (ADR-0041). */

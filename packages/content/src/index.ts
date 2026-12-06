@@ -18,6 +18,7 @@
 
 import { connectPath, handleAccount, isAccountPath, type AccountOptions } from './account.ts';
 import type { MediaStore } from './media.ts';
+import type { Uploads } from './make.ts';
 import { Refusal, type InstagramAccount, type InstagramStart, type MetaAds, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
 import type { InstagramApp } from './instagram.ts';
 import type { AdAccount, MetaAdsApp } from './meta.ts';
@@ -90,6 +91,10 @@ export interface CustomerPages {
   instagramAccount(): Promise<InstagramAccount | null>;
   instagramCount(): Promise<{ reels: number; people: number }>;
   instagramDisconnect(): Promise<void>;
+  /** A piece's upload page, and keeping a clip or voiceover a user uploaded there (ADR-0059). */
+  pieceUploads(id: string): Promise<Uploads>;
+  pieceUpload(person: string, id: string, beat: number, link: string): Promise<{ uploads: Uploads; replaced: string | null }>;
+  pieceVoice(person: string, id: string, link: string): Promise<{ uploads: Uploads; replaced: string | null }>;
   /** Each connection's page on the account page, and the event platform's connect and disconnect there (ADR-0019). */
   connection(which: 'instagram' | 'meta' | 'events'): Promise<{ label: string; name: string | null }>;
   eventsLink(person: string, base: string): Promise<string>;
@@ -313,7 +318,9 @@ export function createContentServer(options: ContentServerOptions) {
         ...(instagram ? { instagram: `${account.origin}${connectPath('instagram', chosen)}` } : {}),
         ...(meta ? { meta: `${account.origin}${connectPath('meta', chosen)}` } : {}),
       } : {};
-      const answer = await respond(message, { person: checked.person, base, customer, ...connect }, manage, unaccepted, options.apps);
+      // A piece's upload page on the account page, for this brand (ADR-0059).
+      const upload = account && options.media ? { upload: `${account.origin}/upload?b=${chosen}` } : {};
+      const answer = await respond(message, { person: checked.person, base, customer, ...connect, ...upload }, manage, unaccepted, options.apps);
       return Response.json(answer);
     }
 
