@@ -47,6 +47,7 @@ test('an upload is kept under a name of its own, by the type the phone gives it'
   assert.equal(isUploadLink(`${ORIGIN}/media/acme/p1/up-3-k2f9x0aa.mov`), true);
   assert.equal(isUploadLink(`${ORIGIN}/media/acme/p1/voice-k2f9x0aa.m4a`), false, 'a voiceover is no beat\'s clip');
   assert.equal(isUploadLink(`${ORIGIN}/media/acme/p1/3-plan.mp4`), false, 'a clip CMOKit recorded is not an upload');
+  assert.equal(isUploadLink('http://localhost:4311/media/acme/p1/up-3-k2f9x0aa.mov'), true, 'a local stack\'s account page is on http');
 });
 
 test('an uploaded clip is the beat\'s pick, ready on the make card, and a new one replaces it', async () => {

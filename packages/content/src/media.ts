@@ -146,9 +146,9 @@ export function mediaType(key: string): string {
   return ENDINGS[key.slice(key.lastIndexOf('.') + 1)] ?? 'application/octet-stream';
 }
 
-/** Whether a beat's media is the link to a clip a person uploaded, on any account page's origin. */
+/** Whether a beat's media is the link to a clip a person uploaded, on any account page's origin, https or (on a local stack) http. */
 export function isUploadLink(media: string): boolean {
-  const match = media.match(/^https:\/\/[^/\s]+(\/media\/[^?#\s]+)$/);
+  const match = media.match(/^https?:\/\/[^/\s]+(\/media\/[^?#\s]+)$/);
   const path = match ? clipPath(match[1]!) : undefined;
   return path !== undefined && 'beat' in (uploadOf(path.key.split('/')[2]!) ?? {});
 }

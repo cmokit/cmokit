@@ -77,7 +77,8 @@ const BUILD: Record<Piece['kind'], { title: string; does: string }> = {
   story: { title: 'Make the frames', does: 'Make each frame with its text, in order. Copy each text from here.' },
 };
 
-const isLink = (value: string) => /^https:\/\/\S+$/.test(value);
+/** Whether media is a link, on https or, as a local stack's account page is, on http. */
+const isLink = (value: string) => /^https?:\/\/\S+$/.test(value);
 
 type Option = Piece['beats'][number]['options'][number];
 
