@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { about, firstShown, makingOf, progress } from '../apps/make/view.ts';
+import { about, firstShown, makingOf, markOf, progress, readyOf, startLine } from '../apps/make/view.ts';
 import { approvePiece, readyCustomer } from './fixtures.ts';
 
 const option = (media: string, extra: Record<string, unknown> = {}) => ({ media, source: 'own', state: 'option', ...extra });
@@ -36,11 +36,15 @@ async function approvedReel(handoff: Record<string, unknown> = HANDOFF) {
 test('an approved Reel\'s steps come from what was saved on it, in order, each with what to paste', async () => {
   const { customer } = await approvedReel();
   const making = await customer.pieceMake('p1');
-  assert.deepEqual(making.steps.map((s) => s.step), ['track', 'film', 'build', 'voice', 'music', 'hooks', 'post', 'story']);
-  assert.equal(making.next, 'track');
+  assert.deepEqual(making.steps.map((s) => s.step), ['clips', 'build', 'voice', 'track', 'music', 'hooks', 'post', 'story']);
+  assert.equal(making.next, 'clips');
   const step = (id: string) => making.steps.find((s) => s.step === id)!;
+  assert.equal(step('clips').title, 'Get your clips');
+  assert.deepEqual(step('clips').beats, [
+    { beat: 1, need: 'the messy notes app', how: 'film', does: 'Film it on your phone, held upright.', ready: false },
+    { beat: 2, need: 'the brand page', how: 'own', does: 'Open it and save it to your phone.', open: 'https://cmokit.example/', ready: false },
+  ], 'every beat, with how its clip is got and whether it is ready');
   assert.deepEqual(step('track').items, [{ label: 'Search for', copy: 'calm minimal electronic' }], 'with no track picked, the search words');
-  assert.deepEqual(step('film').items, [{ label: 'Beat 1', text: 'the messy notes app' }], 'only what is still to film');
   assert.deepEqual(step('build').items, [
     { label: 'Beat 1, use', text: 'film the notes app' },
     { label: 'Beat 1, text', copy: 'Your notes are a mess' },
@@ -59,35 +63,49 @@ test('an approved Reel\'s steps come from what was saved on it, in order, each w
 test('a step with nothing to do is left out, and a picked track is named', async () => {
   const { customer } = await approvedReel({ hooks: [{ text: 'One hook' }], caption: 'A caption', music: { search: 'calm', title: 'Quiet Hours', artist: 'Lumen' } });
   const making = await customer.pieceMake('p1');
-  assert.deepEqual(making.steps.map((s) => s.step), ['track', 'film', 'build', 'music', 'post'], 'no script, one hook and no Story sticker');
-  assert.deepEqual(making.steps[0]!.items, [{ label: 'Track', copy: 'Quiet Hours' }]);
-  assert.match(making.steps[0]!.does, /"Quiet Hours" by Lumen/);
+  assert.deepEqual(making.steps.map((s) => s.step), ['clips', 'build', 'track', 'music', 'post'], 'no script, one hook and no Story sticker');
+  const track = making.steps.find((s) => s.step === 'track')!;
+  assert.deepEqual(track.items, [{ label: 'Track', copy: 'Quiet Hours' }]);
+  assert.match(track.does, /"Quiet Hours" by Lumen/);
 });
 
-test('before anything is picked, a beat\'s planned recording is still a step to film', async () => {
+test('each beat says how its clip is got, and a clip CMOKit recorded is ready and wins before anything is picked', async () => {
   const { customer } = await readyCustomer();
   await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://table.example/' });
+  const clip = 'https://app.cmokit.example/media/b1/p1/3-plan.mp4';
   await customer.pieceSave('ada', {
     id: 'p1', signal: 'media', beats: [
-      { beat: 1, need: 'the question typed in the chat', options: [option('screen recording of the question', { source: 'film' })] },
+      { beat: 1, need: 'the question typed in the chat', options: [option('screen recording of the question', { source: 'screen' })] },
       { beat: 2, need: 'the stock clips', options: [
         option('screen recording of the clips', { source: 'film', state: 'dropped', why: 'Too slow' }),
         option('Text card: Stock clips', { source: 'card' }),
       ] },
-      { beat: 3, need: 'the waitlist page', options: [option('screen recording of the waitlist page', { source: 'film' }), option('a still', { source: 'own' })] },
+      { beat: 3, need: 'the plan card', options: [option('moment: plan', { source: 'screen' }), option(clip, { source: 'screen' })] },
+      { beat: 4, need: 'the waitlist page', options: [option('moment: waitlist', { source: 'screen' })] },
+      { beat: 5, need: 'a coffee cup', options: [option('a cup on a desk', { source: 'film' })] },
     ],
   });
   await customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: { title: 'Show the mess' }, handoff: { hooks: [{ text: 'One hook' }], caption: 'A caption' } as never });
   await approvePiece(customer, 'ada', 'p1');
   const making = await customer.pieceMake('p1');
   const step = (id: string) => making.steps.find((s) => s.step === id)!;
-  assert.deepEqual(step('film').items, [
-    { label: 'Beat 1', text: 'the question typed in the chat' },
-    { label: 'Beat 3', text: 'the waitlist page' },
-  ], 'each beat\'s first option not dropped, so a dropped recording is not filmed');
-  assert.deepEqual(step('build').items.map((i) => i.text), [
-    'screen recording of the question', 'Text card: Stock clips', 'screen recording of the waitlist page',
-  ]);
+  assert.deepEqual(step('clips').beats!.map((b) => [b.beat, b.how, b.ready]), [
+    [1, 'screen', false], [2, 'card', true], [3, 'recorded', true], [4, 'waiting', false], [5, 'film', false],
+  ], 'a dropped option is passed over, and a recorded clip comes before a moment still to record');
+  assert.equal(step('clips').beats![2]!.open, clip);
+  assert.deepEqual(step('build').items.filter((i) => i.label.endsWith('use')).map((i) => [i.text, i.open]), [
+    ['screen recording of the question', undefined], ['Text card: Stock clips', undefined], ['The clip CMOKit recorded', clip],
+    ['moment: waitlist', undefined], ['a cup on a desk', undefined],
+  ], 'the build step opens the recorded clip');
+});
+
+test('a piece whose beats are all text cards has no clips step', async () => {
+  const { customer } = await readyCustomer();
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://table.example/' });
+  await customer.pieceSave('ada', { id: 'p1', signal: 'media', beats: [{ beat: 1, need: 'a card', options: [option('Text card: Hi', { source: 'card' })] }] });
+  await customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: { title: 'Cards' }, handoff: { caption: 'A caption' } as never });
+  await approvePiece(customer, 'ada', 'p1');
+  assert.deepEqual((await customer.pieceMake('p1')).steps.map((s) => s.step), ['build', 'post']);
 });
 
 test('a carousel posts with its alt text, and its hand-off values are checked', async () => {
@@ -120,13 +138,35 @@ test('a media save keeps each beat\'s on-screen text, and the next draft replace
   assert.equal(edited.handoff!.script, null);
 });
 
+test('Got it marks one beat\'s clip, and the clips step is done once every beat is ready', async () => {
+  const { customer } = await approvedReel();
+  await assert.rejects(customer.pieceStep('ada', 'p1', 'clips'), /the beat whose clip/);
+  await assert.rejects(customer.pieceStep('ada', 'p1', 'clips', 9), /no clip to get for beat 9/);
+  const one = await customer.pieceStep('ada', 'p1', 'clips', 1);
+  const clips = () => one.steps.find((s) => s.step === 'clips')!;
+  assert.deepEqual(clips().beats!.map((b) => b.ready), [true, false]);
+  assert.equal(clips().done, null, 'one beat still to get');
+  assert.equal(one.next, 'clips');
+  const both = await customer.pieceStep('ada', 'p1', 'clips', 2);
+  assert.ok(both.steps[0]!.done, 'every beat ready');
+  assert.equal(both.next, 'build');
+  const again = await customer.pieceStep('ada', 'p1', 'clips', 2);
+  assert.equal(again.steps[0]!.done, both.steps[0]!.done, 'marking it again changes nothing');
+  const made = (await customer.signals('p1')).filter((s) => s.kind === 'made');
+  assert.equal(made.length, 2, 'each Got it is kept as a signal');
+  await customer.pieceSave('ada', { id: 'p1', signal: 'media', beats: [{ beat: 2, need: 'the brand page', options: [option('https://cmokit.example/new', { state: 'picked', why: 'The new page' })] }] });
+  const changed = await customer.pieceMake('p1');
+  assert.deepEqual(changed.steps[0]!.beats!.map((b) => b.ready), [true, false], 'new media for a beat is to get again');
+});
+
 test('Done marks a step on the piece, once, and Done on the post step records it posted', async () => {
   const { customer } = await approvedReel();
-  const after = await customer.pieceStep('ada', 'p1', 'track');
-  assert.ok(after.steps[0]!.done, 'the track step is done');
-  assert.equal(after.next, 'film');
-  const at = after.steps[0]!.done;
-  assert.equal((await customer.pieceStep('ada', 'p1', 'track')).steps[0]!.done, at, 'marking it again changes nothing');
+  const after = await customer.pieceStep('ada', 'p1', 'build');
+  const build = () => after.steps.find((s) => s.step === 'build')!;
+  assert.ok(build().done, 'the build step is done');
+  assert.equal(after.next, 'clips', 'the first step not done');
+  const at = build().done;
+  assert.equal((await customer.pieceStep('ada', 'p1', 'build')).steps.find((s) => s.step === 'build')!.done, at, 'marking it again changes nothing');
   await assert.rejects(customer.pieceStep('ada', 'p1', 'dance'), /step must be one of/);
 
   const posted = await customer.pieceStep('ada', 'p1', 'post');
@@ -152,7 +192,11 @@ test('the make card opens at the first step not done, or the last once all are',
   assert.equal(firstShown(making), 0);
   assert.equal(progress(making.steps), '0 of 8 done');
   assert.equal(about(making), 'Reel for table');
+  assert.equal(startLine(making), 'Start here: step 1, Get your clips');
+  assert.equal(readyOf(making.steps[0]!.beats!), '0 of 2 ready');
+  assert.deepEqual(making.steps.map((_, i) => markOf(making, i)).slice(0, 3), ['next', 'todo', 'todo']);
   const all = { ...making, steps: making.steps.map((s) => ({ ...s, done: '2026-11-09T12:00:00.000Z' })) };
   assert.equal(firstShown(all), 7);
+  assert.equal(startLine(all), 'All done.');
   assert.equal(makingOf({ people: [] }), undefined, 'any other result is not the make card\'s');
 });

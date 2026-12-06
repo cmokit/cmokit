@@ -1,21 +1,23 @@
-// The make card (ADR-0049, CNT-17): the steps to make and post an approved piece, one at a time, each
-// with what to do and the values to copy or the page to open, and Done. Done is the person's tap: only
-// this card calls the tool that marks a step done, and Done on the post step finds the post on the
-// brand's Instagram and records it. The post found shows with its cover, a link to it and a button
-// that asks Claude to propose its boost.
+// The make card (ADR-0049, CNT-17): where the person is, every step in order with its mark, and one
+// step open at a time, with what to do and the values to copy or the page to open, and Done. The clips
+// step lists each beat with how its clip is got and whether it is ready, and Got it on each beat still
+// to get. Done and Got it are the person's taps: only this card calls the tool that marks them, and
+// Done on the post step finds the post on the brand's Instagram and records it. The post found shows
+// with its cover, a link to it and a button that asks Claude to propose its boost.
 import { useEffect, useState } from 'react';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
 import { CopyBlock } from '../ui/copy-block.tsx';
 import { Notice } from '../ui/notice.tsx';
-import { about, firstShown, progress, type MakeItem, type MakeStep, type Making } from './view.ts';
+import { SENT_LABEL, SENT_TEXT, useSent } from '../ui/sent.ts';
+import { about, firstShown, markOf, progress, readyOf, startLine, type MakeBeat, type MakeItem, type MakeStep, type Making } from './view.ts';
 
 export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
 
 export function MakeCard({ making, done, open, ask }: {
   making: Making | null;
-  /** Marks the step done on the piece, and answers what to tell the person if it did not work. */
-  done(step: MakeStep): Promise<Outcome | null>;
+  /** Marks the step done on the piece, or on the clips step one beat's clip got, and answers what to tell the person if it did not work. */
+  done(step: MakeStep, beat?: number): Promise<Outcome | null>;
   /** Opens a page outside Claude, which Claude confirms with the person. */
   open(url: string): Promise<Outcome | null>;
   /** Sends Claude a message in the person's words, as if they had typed it. */
@@ -24,6 +26,7 @@ export function MakeCard({ making, done, open, ask }: {
   const [shown, setShown] = useState(0);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Outcome | null>(null);
+  const sent = useSent();
   const id = making?.piece.id;
   // A new piece starts at its first step not done.
   useEffect(() => {
@@ -45,12 +48,42 @@ export function MakeCard({ making, done, open, ask }: {
     if (!outcome && !last) setShown(index + 1);
   };
 
+  const gotIt = async (beat: number) => {
+    setBusy(true);
+    setNotice(await done(step, beat));
+    setBusy(false);
+  };
+
+  const go = (to: number) => {
+    setNotice(null);
+    setShown(to);
+  };
+
+  const proposeBoost = async () => {
+    const outcome = await ask(`Propose the boost for ${making.piece.id}.`);
+    if (!outcome) sent.mark('boost');
+    setNotice(outcome ?? { tone: 'info', text: SENT_TEXT });
+  };
+
   return (
     <div className="flex flex-col gap-3 p-3 sm:p-4">
       <header className="flex flex-col gap-0.5">
         <h2 className="m-0 font-display text-lg font-semibold tracking-tight">Make and post</h2>
         <p className="m-0 text-xs text-muted">{about(making)} · {progress(steps)}</p>
       </header>
+      <p className="m-0 text-sm font-semibold">{startLine(making)}</p>
+      <ol aria-label="Steps" className="m-0 flex list-none flex-col gap-0.5 p-0">
+        {steps.map((s, i) => (
+          <li key={s.step}>
+            <button type="button" aria-current={i === index ? 'step' : undefined} disabled={busy} onClick={() => go(i)}
+              className={`flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${i === index ? 'bg-sunk font-medium' : 'hover:bg-sunk'}`}>
+              <Mark mark={markOf(making, i)} />
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{i + 1}. {s.title}</span>
+              {s.beats && <span className="text-xs text-muted">{readyOf(s.beats)}</span>}
+            </button>
+          </li>
+        ))}
+      </ol>
       {notice && <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.text}</Notice>}
       <section aria-label={`Step ${index + 1} of ${steps.length}`} className="flex flex-col gap-2 rounded-md border border-line bg-surface px-3 py-3">
         <div className="flex items-center gap-2">
@@ -60,18 +93,25 @@ export function MakeCard({ making, done, open, ask }: {
         <h3 className="m-0 text-base font-semibold">{step.title}</h3>
         <p className="m-0 text-sm">{step.does}</p>
         {step.items.map((item, i) => <Item key={`${item.label}-${i}`} item={item} open={async (url) => setNotice(await open(url))} />)}
+        {step.beats && (
+          <ul aria-label="Clips" className="m-0 flex list-none flex-col gap-2 p-0">
+            {step.beats.map((beat) => (
+              <Clip key={beat.beat} beat={beat} busy={busy} got={() => gotIt(beat.beat)} open={async (url) => setNotice(await open(url))} />
+            ))}
+          </ul>
+        )}
       </section>
       {step.step === 'post' && step.done && making.piece.post && (
         <Posted post={making.piece.post} at={making.piece.posted} boost={making.piece.kind !== 'story'}
-          open={async (url) => setNotice(await open(url))} ask={async () => setNotice(await ask(`Propose the boost for ${making.piece.id}.`))} />
+          open={async (url) => setNotice(await open(url))} ask={proposeBoost} sent={sent.has('boost')} />
       )}
       {step.step === 'post' && step.done && !making.piece.post && making.piece.posted && (
         <p className="m-0 text-xs text-muted">Recorded as posted on {day(making.piece.posted)}.</p>
       )}
       <div className="flex gap-2">
-        <Button variant="outline" size="md" disabled={index === 0 || busy} onClick={() => { setNotice(null); setShown(index - 1); }}>Back</Button>
-        {step.done
-          ? <Button variant="primary" size="md" className="flex-1" disabled={last} onClick={() => { setNotice(null); setShown(index + 1); }}>{last ? 'All done' : 'Next'}</Button>
+        <Button variant="outline" size="md" disabled={index === 0 || busy} onClick={() => go(index - 1)}>Back</Button>
+        {step.done || step.beats
+          ? <Button variant="primary" size="md" className="flex-1" disabled={last || busy} onClick={() => go(index + 1)}>{last ? 'All done' : 'Next'}</Button>
           : <Button variant="primary" size="md" className="flex-1" disabled={busy} onClick={markDone}>{busy ? 'Saving…' : step.step === 'post' ? 'Done, it\'s posted' : 'Done'}</Button>}
       </div>
     </div>
@@ -81,8 +121,8 @@ export function MakeCard({ making, done, open, ask }: {
 const day = (at: string) => new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric' });
 
 /** The post CMOKit found on the brand's Instagram: its cover, when it went up, a link to it, and the boost. */
-function Posted({ post, at, boost, open, ask }: {
-  post: { link: string; cover: string | null }; at: string | null; boost: boolean; open(url: string): void; ask(): void;
+function Posted({ post, at, boost, open, ask, sent }: {
+  post: { link: string; cover: string | null }; at: string | null; boost: boolean; open(url: string): void; ask(): void; sent: boolean;
 }) {
   // Instagram stops serving a cover's address after a while, and the card shows none then.
   const [cover, setCover] = useState(post.cover);
@@ -93,10 +133,41 @@ function Posted({ post, at, boost, open, ask }: {
         <p className="m-0 text-sm">Found on your Instagram{at ? `, posted ${day(at)}` : ''}.</p>
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => open(post.link)}>Open</Button>
-          {boost && <Button onClick={ask}>Propose a boost</Button>}
+          {boost && <Button disabled={sent} onClick={ask}>{sent ? SENT_LABEL : 'Propose a boost'}</Button>}
         </div>
       </div>
     </section>
+  );
+}
+
+/** A step's mark in the list: done, the one to do now, or still to come. */
+function Mark({ mark }: { mark: 'done' | 'next' | 'todo' }) {
+  const label = { done: 'Done', next: 'Now', todo: 'To do' }[mark];
+  const look = { done: 'bg-accent text-on-accent', next: 'border-2 border-accent', todo: 'border border-line' }[mark];
+  return (
+    <span role="img" aria-label={label} className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs ${look}`}>
+      {mark === 'done' ? '✓' : ''}
+    </span>
+  );
+}
+
+/** One beat on the clips step: what it shows, how its clip is got, Open where there is one, and Ready or Got it. */
+function Clip({ beat, busy, got, open }: { beat: MakeBeat; busy: boolean; got(): void; open(url: string): void }) {
+  return (
+    <li aria-label={`Beat ${beat.beat}`} className="flex flex-col gap-1.5 rounded-md border border-line px-3 py-2">
+      <div className="flex items-center gap-2">
+        <p className="m-0 min-w-0 flex-1 text-xs font-medium text-muted">Beat {beat.beat}</p>
+        {beat.ready ? <Badge variant="accent">Ready</Badge> : <Badge>To get</Badge>}
+      </div>
+      <p className="m-0 text-sm [overflow-wrap:anywhere]">{beat.need}</p>
+      <p className="m-0 text-xs text-muted">{beat.does}</p>
+      {(beat.open || !beat.ready) && (
+        <div className="flex flex-wrap gap-2">
+          {beat.open && <Button onClick={() => open(beat.open!)}>Open</Button>}
+          {!beat.ready && <Button variant="primary" disabled={busy} onClick={got}>Got it</Button>}
+        </div>
+      )}
+    </li>
   );
 }
 

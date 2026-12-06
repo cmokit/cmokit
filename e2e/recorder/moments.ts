@@ -155,6 +155,13 @@ export const MOMENTS: Record<MomentName, { title: string; play(played: Played): 
       const card = await shown(page, brand, 'piece_make', 'Make and post', { id });
       await test.step(this.title, async () => {
         await settle(page);
+        // Got it on each beat still to get; each one pressed turns Ready, so the first left is the next.
+        const got = card.getByRole('list', { name: 'Clips' }).getByRole('button', { name: 'Got it' }).first();
+        for (let i = 0; i < 12 && await got.isVisible(); i++) {
+          await glide(page, got);
+          await got.click();
+          await settle(page);
+        }
         for (let i = 0; i < 12; i++) {
           if (await card.getByRole('button', { name: 'Done, it\'s posted' }).isVisible()) break;
           const done = card.getByRole('button', { name: 'Done', exact: true });

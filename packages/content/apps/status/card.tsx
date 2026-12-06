@@ -2,12 +2,14 @@
 // two views. Inline it fits its content with two buttons, as Claude's guidelines ask: the counts, the one
 // thing to do next and its button, and "See everything". Full screen, every section with each thing done
 // and each thing left, each left with its button. A button either sends Claude a message in the
-// person's words, which brings up that step's own card, or opens a page outside Claude. Nothing on this
-// card posts, spends or approves: those steps ask on their own cards.
+// person's words, which brings up that step's own card, or opens a page outside Claude. A button whose
+// message was sent reads Sent and stays off, since the card it brings up can take a moment to show.
+// Nothing on this card posts, spends or approves: those steps ask on their own cards.
 import { useState } from 'react';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
 import { Notice } from '../ui/notice.tsx';
+import { SENT_LABEL, SENT_TEXT, useSent } from '../ui/sent.ts';
 import { counts, next, type StatusAction, type StatusLine, type StatusSection, type WorkStatus } from './view.ts';
 
 export type View = 'summary' | 'full';
@@ -23,14 +25,20 @@ export function StatusCard({ status, act, view, expand }: {
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<Outcome | null>(null);
+  const sent = useSent();
 
   if (status === null) return <Skeleton />;
 
   const press = async (key: string, action: StatusAction) => {
     setBusy(key);
-    setNotice(await act(action));
+    const outcome = await act(action);
     setBusy(null);
+    if (!outcome && action.ask) {
+      sent.mark(action.ask);
+      setNotice({ tone: 'info', text: SENT_TEXT });
+    } else setNotice(outcome);
   };
+  const wasSent = (action: StatusAction) => action.ask !== undefined && sent.has(action.ask);
   const total = counts(status);
   const header = (
     <header className="flex flex-col gap-0.5">
@@ -46,7 +54,7 @@ export function StatusCard({ status, act, view, expand }: {
         {header}
         {banner}
         {status.sections.length === 0 && <Empty />}
-        {status.sections.map((section, s) => <Section key={section.title} section={section} id={`${s}`} busy={busy} press={press} />)}
+        {status.sections.map((section, s) => <Section key={section.title} section={section} id={`${s}`} busy={busy} press={press} wasSent={wasSent} />)}
       </div>
     );
   }
@@ -59,7 +67,7 @@ export function StatusCard({ status, act, view, expand }: {
       {first ? (
         <section aria-label="Next" className="flex flex-col gap-2 rounded-md border border-line bg-surface px-3 py-3">
           <p className="m-0 text-xs text-muted">Next · {first.section.title}</p>
-          <Line line={first.line} id="next" busy={busy} press={press} primary />
+          <Line line={first.line} id="next" busy={busy} press={press} wasSent={wasSent} primary />
         </section>
       ) : <Empty />}
       {status.sections.length > 0 && <Button variant="outline" size="md" onClick={expand}>See everything</Button>}
@@ -68,8 +76,11 @@ export function StatusCard({ status, act, view, expand }: {
 }
 
 type Press = (key: string, action: StatusAction) => void;
+type WasSent = (action: StatusAction) => boolean;
 
-function Section({ section, id, busy, press }: { section: StatusSection; id: string; busy: string | null; press: Press }) {
+function Section({ section, id, busy, press, wasSent }: {
+  section: StatusSection; id: string; busy: string | null; press: Press; wasSent: WasSent;
+}) {
   return (
     <section aria-label={section.title} className="flex flex-col gap-2">
       <div className="flex flex-col gap-0.5">
@@ -80,7 +91,7 @@ function Section({ section, id, busy, press }: { section: StatusSection; id: str
         <ul aria-label="Left" className="m-0 flex list-none flex-col gap-2 p-0">
           {section.left.map((line, i) => (
             <li key={`${line.what}-${i}`} className="rounded-md border border-line bg-surface px-3 py-2.5">
-              <Line line={line} id={`${id}-${i}`} busy={busy} press={press} />
+              <Line line={line} id={`${id}-${i}`} busy={busy} press={press} wasSent={wasSent} />
             </li>
           ))}
         </ul>
@@ -99,7 +110,10 @@ function Section({ section, id, busy, press }: { section: StatusSection; id: str
   );
 }
 
-function Line({ line, id, busy, press, primary }: { line: StatusLine; id: string; busy: string | null; press: Press; primary?: boolean }) {
+function Line({ line, id, busy, press, wasSent, primary }: {
+  line: StatusLine; id: string; busy: string | null; press: Press; wasSent: WasSent; primary?: boolean;
+}) {
+  const done = line.action ? wasSent(line.action) : false;
   return (
     <div className="flex items-center gap-2">
       <div className="min-w-0 flex-1">
@@ -107,8 +121,8 @@ function Line({ line, id, busy, press, primary }: { line: StatusLine; id: string
         {line.detail && <p className="m-0 text-xs text-muted [overflow-wrap:anywhere]">{line.detail}</p>}
       </div>
       {line.action && (
-        <Button variant={primary ? 'primary' : 'outline'} disabled={busy !== null} onClick={() => press(id, line.action!)}>
-          {busy === id ? 'Sending…' : line.action.label}
+        <Button variant={primary ? 'primary' : 'outline'} disabled={busy !== null || done} onClick={() => press(id, line.action!)}>
+          {busy === id ? 'Sending…' : done ? SENT_LABEL : line.action.label}
         </Button>
       )}
     </div>

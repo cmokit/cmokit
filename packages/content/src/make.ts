@@ -1,12 +1,13 @@
 // The steps to make and post an approved piece (CNT-17, ADR-0028), worked out from what the piece
-// holds, the same every time: the make card shows them one at a time, and where Claude shows no card
+// holds, the same every time: the make card lists them in order and shows one at a time, starting with
+// each beat's clip and whether it is ready, and where Claude shows no card
 // the skill gives the same steps one message at a time. Nothing here is written by the model at the
 // moment of posting: every value to paste was saved on the piece when it was drafted and approved.
 
 import type { Piece } from './customer.ts';
 
-/** Each step a piece can have, in the order they come. */
-export const MAKE_STEPS = ['track', 'film', 'build', 'voice', 'music', 'hooks', 'post', 'story'] as const;
+/** Each step a piece can have, in the order they come: the clips first, the track just before it is added. */
+export const MAKE_STEPS = ['clips', 'build', 'voice', 'track', 'music', 'hooks', 'post', 'story'] as const;
 export type MakeStepId = (typeof MAKE_STEPS)[number];
 
 /** One thing a step shows: text to read, text to copy, or a page to open. */
@@ -20,13 +21,35 @@ export interface MakeItem {
   open?: string;
 }
 
+/**
+ * How a beat's clip is got: recorded by CMOKit, waiting for CMOKit's recorder, screen recorded or
+ * filmed on the person's phone, theirs or stock, or a text card made in Edits.
+ */
+export type CaptureHow = 'recorded' | 'waiting' | 'screen' | 'film' | 'own' | 'stock' | 'card';
+
+/** One beat on the clips step: what it shows, how its clip is got, and whether it is ready. */
+export interface MakeBeat {
+  beat: number;
+  /** What it shows: its shot need, or the media chosen for it. */
+  need: string;
+  how: CaptureHow;
+  /** How to get it, in a few words. */
+  does: string;
+  /** A clip or page to open, by the host's own link, which Claude confirms. */
+  open?: string;
+  /** Whether its clip is ready: recorded by CMOKit, a text card, or marked Got it by the person. */
+  ready: boolean;
+}
+
 export interface MakeStep {
   step: MakeStepId;
   title: string;
   /** What to do, in a sentence or two. */
   does: string;
   items: MakeItem[];
-  /** When the person marked it done, or null. */
+  /** On the clips step, each beat with its clip; the step is done once every one is ready. */
+  beats?: MakeBeat[];
+  /** When the person marked it done, or null; on the clips step, when its last beat was ready. */
   done: string | null;
 }
 
@@ -50,9 +73,54 @@ const BUILD: Record<Piece['kind'], { title: string; does: string }> = {
 
 const isLink = (value: string) => /^https:\/\/\S+$/.test(value);
 
-/** The media a beat will use: its pick, or, before anything is picked, its first option not dropped. */
-const chosen = (beat: Piece['beats'][number]) =>
-  beat.options.find((o) => o.state === 'picked') ?? beat.options.find((o) => o.state === 'option');
+type Option = Piece['beats'][number]['options'][number];
+
+/** A clip CMOKit recorded (ADR-0058): a screen recording whose media is the clip's link. */
+const recorded = (option: Option) => option.source === 'screen' && isLink(option.media);
+
+/**
+ * The media a beat will use: its pick, or, before anything is picked, a clip CMOKit recorded for it,
+ * or else its first option not dropped.
+ */
+export const chosen = (beat: Piece['beats'][number]) =>
+  beat.options.find((o) => o.state === 'picked')
+  ?? beat.options.find((o) => o.state === 'option' && recorded(o))
+  ?? beat.options.find((o) => o.state === 'option');
+
+/** How the chosen option's clip is got, and what to do for it. */
+function capture(option: Option): Pick<MakeBeat, 'how' | 'does' | 'open'> {
+  const open = isLink(option.media) ? { open: option.media } : {};
+  switch (option.source) {
+    case 'screen':
+      if (recorded(option)) return { how: 'recorded', does: 'Recorded by CMOKit. Open it and save it to your phone.', ...open };
+      if (/^moment:/.test(option.media)) return { how: 'waiting', does: 'CMOKit records this. Or screen record it on your phone.' };
+      return { how: 'screen', does: 'Screen record it on your phone.' };
+    case 'film': return { how: 'film', does: 'Film it on your phone, held upright.' };
+    case 'stock': return { how: 'stock', does: open.open ? 'Open the stock clip and save it to your phone.' : 'Find the stock clip and save it to your phone.', ...open };
+    case 'card': return { how: 'card', does: 'A text card, made in Edits in the next step.' };
+    default: return { how: 'own', does: open.open ? 'Open it and save it to your phone.' : 'Use yours, from your camera roll.', ...open };
+  }
+}
+
+const CLIPS: Record<Piece['kind'], { title: string; does: string }> = {
+  reel: { title: 'Get your clips', does: 'Get each beat\'s clip onto your phone, in any order. Tap Got it on each as you go.' },
+  story: { title: 'Get your clips', does: 'Get each frame\'s clip onto your phone, in any order. Tap Got it on each as you go.' },
+  carousel: { title: 'Get your images', does: 'Get each slide\'s image onto your phone, in any order. Tap Got it on each as you go.' },
+  photo: { title: 'Get your images', does: 'Get each image onto your phone. Tap Got it on each as you go.' },
+};
+
+/** Each beat with media chosen for it, how its clip is got, and whether it is ready. */
+export function clipBeats(piece: Piece): MakeBeat[] {
+  const beats: MakeBeat[] = [];
+  for (const b of piece.beats) {
+    const pick = chosen(b);
+    if (!pick) continue;
+    const how = capture(pick);
+    const ready = how.how === 'recorded' || how.how === 'card' || !!piece.captured[String(b.beat)];
+    beats.push({ beat: b.beat, need: b.need ?? pick.media, ...how, ready });
+  }
+  return beats;
+}
 
 /** The piece's steps, each with what it shows and whether it is done. A step with nothing to do is left out. */
 export function makeSteps(piece: Piece): MakeStep[] {
@@ -61,27 +129,11 @@ export function makeSteps(piece: Piece): MakeStep[] {
   const steps: Omit<MakeStep, 'done'>[] = [];
   const music = handoff?.music;
 
-  if (reel && music) {
-    const named = music.title ? `"${music.title}"${music.artist ? ` by ${music.artist}` : ''}` : null;
-    steps.push({
-      step: 'track',
-      title: 'Find the track',
-      does: named
-        ? `In Instagram, search the audio for ${named} and tap Save, so you can add it in Edits.`
-        : 'In Instagram, search the audio for these words, pick a track and tap Save, so you can add it in Edits.',
-      items: [named ? { label: 'Track', copy: music.title! } : { label: 'Search for', copy: music.search }],
-    });
-  }
-
-  // Only what is still to be filmed: a beat whose chosen media is to film, picked or not yet.
-  const toFilm = piece.beats.filter((b) => chosen(b)?.source === 'film');
-  if (toFilm.length) {
-    steps.push({
-      step: 'film',
-      title: 'Film what is still to film',
-      does: 'Film each of these on your phone, held upright.',
-      items: toFilm.map((b) => ({ label: `Beat ${b.beat}`, text: b.need ?? chosen(b)!.media })),
-    });
+  // Every beat with media chosen for it, so the person sees which are ready and which are still to get.
+  // A piece whose beats are all text cards has nothing to get.
+  const clips = clipBeats(piece);
+  if (clips.some((b) => b.how !== 'card')) {
+    steps.push({ step: 'clips', ...CLIPS[piece.kind], items: [], beats: clips });
   }
 
   const screens = piece.beats.filter((b) => b.text || chosen(b));
@@ -89,7 +141,7 @@ export function makeSteps(piece: Piece): MakeStep[] {
     const items: MakeItem[] = [];
     for (const b of screens) {
       const pick = chosen(b);
-      if (pick) items.push({ label: `Beat ${b.beat}, use`, ...(isLink(pick.media) ? { text: pick.media, open: pick.media } : { text: pick.media }) });
+      if (pick) items.push({ label: `Beat ${b.beat}, use`, ...(isLink(pick.media) ? { text: recorded(pick) ? 'The clip CMOKit recorded' : pick.media, open: pick.media } : { text: pick.media }) });
       if (b.text) items.push({ label: `Beat ${b.beat}, text`, copy: b.text });
     }
     if (handoff?.cover) items.push({ label: 'Cover text', copy: handoff.cover });
@@ -106,6 +158,15 @@ export function makeSteps(piece: Piece): MakeStep[] {
   }
 
   if (reel && music) {
+    const named = music.title ? `"${music.title}"${music.artist ? ` by ${music.artist}` : ''}` : null;
+    steps.push({
+      step: 'track',
+      title: 'Find the track',
+      does: named
+        ? `In Instagram, search the audio for ${named} and tap Save, so you can add it in Edits.`
+        : 'In Instagram, search the audio for these words, pick a track and tap Save, so you can add it in Edits.',
+      items: [named ? { label: 'Track', copy: music.title! } : { label: 'Search for', copy: music.search }],
+    });
     steps.push({ step: 'music', title: 'Add the track', does: 'In Edits, add the track you saved, low under the voice.', items: [] });
   }
 
@@ -144,7 +205,14 @@ export function makeSteps(piece: Piece): MakeStep[] {
     }
   }
 
-  return steps.map((s) => ({ ...s, done: piece.made[s.step] ?? null }));
+  return steps.map((s) => ({ ...s, done: s.beats ? clipsDone(piece, s.beats) : piece.made[s.step] ?? null }));
+}
+
+/** The clips step is done once every beat is ready: when the last was marked Got it, or when the piece was approved. */
+function clipsDone(piece: Piece, beats: MakeBeat[]): string | null {
+  if (!beats.every((b) => b.ready)) return null;
+  const marked = beats.map((b) => piece.captured[String(b.beat)]).filter((at): at is string => !!at).sort();
+  return marked.at(-1) ?? piece.approved?.at ?? piece.updated_at;
 }
 
 /** The make card's view of a piece. */

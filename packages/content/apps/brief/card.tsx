@@ -1,13 +1,15 @@
 // The brief card (ADR-0049, CNT-34): a piece's brief as fields, for the person to approve or ask to
 // change. Approve is the person's tap: only this card calls the tool that records the approval, and it
 // approves the brief as the card shows it. Change sends Claude the person's words, and Claude saves a
-// new brief, which the card shows again to approve.
+// new brief, which the card shows again to approve. Make it sends Claude the person's ask for the make
+// card, then reads Sent and stays off.
 import { useState, type ReactNode } from 'react';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
 import { Label, Textarea } from '../ui/input.tsx';
 import { MarkdownText } from '../ui/markdown.tsx';
 import { Notice } from '../ui/notice.tsx';
+import { SENT_LABEL, SENT_TEXT, useSent } from '../ui/sent.ts';
 import {
   about, approvable, approval, beatHeading, beatMedia, changeMessage, facts, makeMessage, mediaLink, state, values,
   type BriefShown, type Fact,
@@ -28,6 +30,7 @@ export function BriefCard({ shown, approve, ask, open }: {
   const [notice, setNotice] = useState<Outcome | null>(null);
   const [changing, setChanging] = useState(false);
   const [change, setChange] = useState('');
+  const sent = useSent();
 
   if (shown === null) return <Skeleton />;
   const { brief, beats, handoff } = shown;
@@ -39,6 +42,11 @@ export function BriefCard({ shown, approve, ask, open }: {
     setBusy(false);
     setNotice(outcome ?? sent ?? null);
     return outcome;
+  };
+
+  const make = async () => {
+    const failed = await run(() => ask(makeMessage(shown)), { tone: 'info', text: SENT_TEXT });
+    if (!failed) sent.mark('make');
   };
 
   const send = async () => {
@@ -121,7 +129,9 @@ export function BriefCard({ shown, approve, ask, open }: {
       {!changing && shown.piece.status === 'approved' && (
         <div className="flex gap-2">
           <Button variant="outline" size="md" disabled={busy} onClick={() => setChanging(true)}>Change</Button>
-          <Button variant="primary" size="md" className="flex-1" disabled={busy} onClick={() => run(() => ask(makeMessage(shown)))}>Make it</Button>
+          <Button variant="primary" size="md" className="flex-1" disabled={busy || sent.has('make')} onClick={make}>
+            {sent.has('make') ? SENT_LABEL : 'Make it'}
+          </Button>
         </div>
       )}
     </div>

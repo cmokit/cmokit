@@ -1,5 +1,6 @@
 // The make card's connection to Claude, through the MCP Apps SDK (ADR-0049). The host hands the card
-// piece_make's result. Done calls the server's card-only tool, which marks the step done on the piece,
+// piece_make's result. Done, and Got it on a beat of the clips step, call the server's card-only tool,
+// which marks the step (or the beat's clip) done on the piece,
 // and on the post step finds the post on the brand's Instagram and records it, and answers the steps
 // as they now stand; the model never calls it. Open opens a page outside Claude by the host's
 // open-link, which Claude confirms. Propose a boost sends Claude a message in the person's words, so
@@ -33,10 +34,11 @@ function Root() {
 
   if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
 
-  const done = async (step: MakeStep): Promise<Outcome | null> => {
+  const done = async (step: MakeStep, beat?: number): Promise<Outcome | null> => {
     if (!app || !making) return NOT_YET;
     try {
-      const result = await app.callServerTool({ name: 'piece_step', arguments: { id: making.piece.id, step: step.step } }) as Result;
+      const args = { id: making.piece.id, step: step.step, ...(beat ? { beat } : {}) };
+      const result = await app.callServerTool({ name: 'piece_step', arguments: args }) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       const fresh = makingOf(result.structuredContent);
       if (fresh) setMaking(fresh);

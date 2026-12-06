@@ -102,6 +102,20 @@ test('an experiment design written in words gains its metric, win bar and tiebre
   assert.equal(three.design, null, 'an undesigned experiment is left as it is');
 });
 
+test('a piece whose film step was done has every beat\'s clip got at that time, and the film step is gone', () => {
+  const sql = sqlite();
+  migrate(sql, MIGRATIONS.slice(0, 7));
+  const beats = [{ beat: 1, need: 'a', options: [] }, { beat: 2, need: 'b', options: [] }];
+  const old = { id: 'p1', week: '2026-W46', offer: 'table', status: 'approved', beats, made: { film: '2026-12-01T10:00:00.000Z', build: '2026-12-01T11:00:00.000Z' } };
+  sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p1', JSON.stringify(old));
+  sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p2', JSON.stringify({ ...old, id: 'p2', made: {} }));
+  migrate(sql, MIGRATIONS.slice(0, 8));
+  const [one, two] = sql.all('SELECT record FROM pieces ORDER BY id').map((r) => JSON.parse(r.record as string));
+  assert.deepEqual(one.made, { build: '2026-12-01T11:00:00.000Z' });
+  assert.deepEqual(one.captured, { 1: '2026-12-01T10:00:00.000Z', 2: '2026-12-01T10:00:00.000Z' });
+  assert.deepEqual(two.captured, {}, 'nothing got where the film step was not done');
+});
+
 test('a migration that fails is rolled back and the store stays at the last version that finished', () => {
   const sql = sqlite();
   const migrations: Migration[] = [

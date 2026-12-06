@@ -35,6 +35,8 @@ test('a creator reads a brief, asks for a change, approves it and starts making 
     await card.getByRole('button', { name: 'Make it' }).click();
     await expect(page.locator('.user').last()).toHaveText(`Open the make card for Clay under the nails (piece ${id}).`);
     expect((await seen(page)).messages).toEqual([`Open the make card for Clay under the nails (piece ${id}).`]);
+    await expect(card.getByRole('button', { name: 'Sent' })).toBeDisabled();
+    await expect(card.getByText('Sent to Claude. It answers in the chat.')).toBeVisible();
     await settle(page);
   });
 });

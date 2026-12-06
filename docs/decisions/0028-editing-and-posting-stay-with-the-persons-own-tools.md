@@ -56,9 +56,13 @@ and works with any app.
 > dropped, each with why, never in a file of the skill's own. Every value the person pastes while making and
 > posting it (each hook, each screen's text, the script, the cover, the caption, the alt text, the Story
 > sticker, the comment word and the track) is saved on the piece as fields beside the brief. Once the piece
-> is approved, the make card (ADR-0049) guides the person through making and posting it one step at a time,
-> worked out from those fields: find the track, film, put it together, voiceover, music, each hook's version,
-> post, Story, each with its values to copy and a Done that CMOKit records. The person films,
+> is approved, the make card (ADR-0049) guides the person through making and posting it, worked out from
+> those fields: it opens with where to start and lists every step in order, each marked done, now or to
+> do, and shows one step at a time: get the clips, put it together, voiceover, find the track, add it, each
+> hook's version, post, Story, each with its values to copy and a Done that CMOKit records. The clips step
+> lists every beat with how its clip is got (recorded by CMOKit, screen recorded or filmed on the phone,
+> the person's own or stock, or a text card made in Edits) and whether it is ready, with a Got it on each
+> beat that CMOKit records; the step is done once every beat is ready. The person films,
 > edits and posts in their own apps, adding that track and choosing labels and disclosures there. Done on the
 > card's post step finds the post among the recent posts on the brand's Instagram account (ADR-0045) by the
 > caption saved on the piece, and records it with its link, when it went up and its cover, which the card
@@ -67,7 +71,8 @@ and works with any app.
 > message at a time and, when the person says it is posted, finds it the same way, or records it with the
 > link they give. A post whose caption matches more than one piece is left for the person to say which.
 > A beat's media can also be a screen recording of one of CMOKit's own cards, which CMOKit records and
-> keeps (ADR-0058); its option holds the clip's link, which the brief card opens, and the person saves
+> keeps (ADR-0058); its option holds the clip's link, which the brief card and the make card's clips and
+> put-it-together steps open, and a recorded clip counts as ready and is used before anything is picked; the person saves
 > it to the phone and puts it together in Edits like any other clip. A person whose Claude already has a scheduling or editing connector of their
 > own may ask Claude to pass the card to it; CMOKit is not part of that. CMOKit never posts, schedules
 > or sends a direct message.

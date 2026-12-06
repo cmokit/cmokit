@@ -413,11 +413,11 @@ export const TOOLS: Tool[] = [
   {
     name: 'piece_make',
     title: 'Make and post a piece',
-    description: 'The steps to make and post one approved piece, worked out from what was saved on it: find the track, film what is '
-      + 'still to film, put it together, record the voiceover, add the track, make each hook\'s version, post it and share it to the '
+    description: 'The steps to make and post one approved piece, worked out from what was saved on it: get each beat\'s clip, '
+      + 'put it together, record the voiceover, find and add the track, make each hook\'s version, post it and share it to the '
       + 'Story, each with the values to paste and whether the person has marked it done. Call it once the piece is approved, '
-      + 'and whenever they come back to make it. Where Claude shows cards, the person sees the make card, one step at a time, '
-      + 'and taps Done on each there; Done on the post step finds the post on the brand\'s Instagram and records it. Otherwise give '
+      + 'and whenever they come back to make it. Where Claude shows cards, the person sees the make card, every step listed in order '
+      + 'with one open at a time, and taps Got it on each beat\'s clip and Done on each other step there; Done on the post step finds the post on the brand\'s Instagram and records it. Otherwise give '
       + 'the steps one message at a time, and once they say it is posted, call posts_find.',
     inputSchema: object({ id: string('The piece.') }, ['id']),
     annotations: readOnly('Make and post a piece'),
@@ -431,18 +431,21 @@ export const TOOLS: Tool[] = [
     name: 'piece_step',
     title: 'Mark a step done',
     description: 'Marks one step of making and posting a piece done, by the piece\'s id and the step, and answers the steps as they '
-      + 'now stand. Only the make card calls it, when the person taps Done there; Done on the post step finds the post on the '
-      + 'brand\'s Instagram account by its caption and records it, or records the piece posted when no Instagram is connected.',
+      + 'now stand. Only the make card calls it, when the person taps Done there, or Got it on one beat\'s clip on the clips step; '
+      + 'Done on the post step finds the post on the brand\'s Instagram account by its caption and records it, or records the piece '
+      + 'posted when no Instagram is connected.',
     inputSchema: object({
       id: string('The piece.'),
       step: choice(MAKE_STEPS, 'The step, as piece_make gives it.'),
+      beat: { type: 'integer', minimum: 1, description: 'On the clips step, the beat whose clip the person has got.' },
     }, ['id', 'step']),
     annotations: { title: 'Mark a step done', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     card: 'make',
     cardOnly: true,
     call: (args, { customer, person }) => {
       if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the piece\'s id.');
-      return customer.pieceStep(person, args.id, String(args.step ?? ''));
+      if (args.beat !== undefined && (typeof args.beat !== 'number' || !Number.isInteger(args.beat))) throw new Refusal('Give the beat as its number.');
+      return customer.pieceStep(person, args.id, String(args.step ?? ''), args.beat as number | undefined);
     },
   },
   {

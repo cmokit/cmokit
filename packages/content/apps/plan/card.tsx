@@ -7,6 +7,7 @@ import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
 import { Label, Textarea } from '../ui/input.tsx';
 import { Notice } from '../ui/notice.tsx';
+import { SENT_LABEL, SENT_TEXT, useSent } from '../ui/sent.ts';
 import {
   about, action, changeMessage, facts, heading, pieceLine, plainPieces, readMessage, readOf, started, state,
   type ExperimentShown, type Fact, type Plan,
@@ -25,6 +26,7 @@ export function PlanCard({ shown, start, ask }: {
   const [notice, setNotice] = useState<Outcome | null>(null);
   const [changing, setChanging] = useState(false);
   const [change, setChange] = useState('');
+  const sent = useSent();
 
   if (shown === null) return <Skeleton />;
   const button = action(shown);
@@ -37,6 +39,11 @@ export function PlanCard({ shown, start, ask }: {
     setBusy(false);
     setNotice(outcome ?? sent ?? null);
     return outcome;
+  };
+
+  const read = async (experiment: ExperimentShown) => {
+    const failed = await run(() => ask(readMessage(experiment)), { tone: 'info', text: SENT_TEXT });
+    if (!failed) sent.mark(`read:${experiment.id}`);
   };
 
   const send = async () => {
@@ -57,7 +64,7 @@ export function PlanCard({ shown, start, ask }: {
       {notice && <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.text}</Notice>}
       {shown.experiments.map((experiment) => (
         <ExperimentSection key={experiment.id} experiment={experiment} pieces={shown.pieces.filter((p) => p.experiment === experiment.id)}
-          read={experiment.due ? () => run(() => ask(readMessage(experiment)), { tone: 'info', text: 'Sent to Claude.' }) : undefined} busy={busy} />
+          read={experiment.due ? () => read(experiment) : undefined} sent={sent.has(`read:${experiment.id}`)} busy={busy} />
       ))}
       {others.length > 0 && (
         <Section title={shown.experiments.length ? 'Other pieces' : 'Pieces'}>
@@ -88,8 +95,8 @@ export function PlanCard({ shown, start, ask }: {
   );
 }
 
-function ExperimentSection({ experiment, pieces, read, busy }: {
-  experiment: ExperimentShown; pieces: Plan['pieces']; read?: () => void; busy: boolean;
+function ExperimentSection({ experiment, pieces, read, sent, busy }: {
+  experiment: ExperimentShown; pieces: Plan['pieces']; read?: () => void; sent: boolean; busy: boolean;
 }) {
   const badge = state(experiment);
   const result = readOf(experiment);
@@ -111,7 +118,7 @@ function ExperimentSection({ experiment, pieces, read, busy }: {
           {pieces.map((piece) => <p key={piece.id} className="m-0 text-sm [overflow-wrap:anywhere]">{pieceLine(piece)}</p>)}
         </div>
       )}
-      {read && <Button variant="outline" size="md" disabled={busy} onClick={read}>Read results</Button>}
+      {read && <Button variant="outline" size="md" disabled={busy || sent} onClick={read}>{sent ? SENT_LABEL : 'Read results'}</Button>}
     </section>
   );
 }
