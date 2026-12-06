@@ -77,7 +77,10 @@ export const MOMENTS: Record<MomentName, { title: string; play(played: Played): 
         const all = card.getByRole('button', { name: 'See everything' });
         if (await all.isVisible()) {
           await all.click();
-          await expect(page.locator('body.fullscreen')).toBeVisible();
+          // Shown alone, the full-screen card is the page's only content and is fixed, so the body
+          // itself has no height; the card is what shows.
+          await expect(page.locator('body')).toHaveClass(/\bfullscreen\b/);
+          await expect(page.locator('body.fullscreen .card')).toBeVisible();
           await settle(page);
         }
       });
