@@ -8,6 +8,7 @@
 
 import { HEADER, LOOK } from '@cmokit/issuer/look';
 import type { InstagramAccount, MetaAds, WaitlistEntry } from './customer.ts';
+import type { Uploads } from './make.ts';
 
 export type { WaitlistEntry } from './customer.ts';
 
@@ -79,6 +80,8 @@ export interface AccountView {
   ways?: string[];
   /** Whether the person can add another way in here. */
   addWay?: boolean;
+  /** A piece's upload page (ADR-0059), when that is the page shown. */
+  upload?: UploadView;
   customer?: {
     /** The brand's slug, the name it goes by when signing in and in settings. */
     slug: string;
@@ -129,8 +132,20 @@ export interface AccountView {
   };
 }
 
-/** The account page's three tabs, each at a path of its own, with the bottom tab bar between them. */
-export type AccountTab = 'home' | 'waitlist' | 'account';
+/** What the upload page shows, beside the piece: the brand, and how files are sent (ADR-0059). */
+export interface UploadView extends Uploads {
+  brand: { slug: string; name: string | null };
+  /** The size of each part a file is sent in, and the largest clip and voiceover kept. */
+  part: number;
+  maxClip: number;
+  maxVoice: number;
+}
+
+/**
+ * The account page's three tabs, each at a path of its own, with the bottom tab bar between them, and
+ * a piece's upload page, which has no tab bar.
+ */
+export type AccountTab = 'home' | 'waitlist' | 'account' | 'upload';
 
 /**
  * The account page as the content package's build makes it (ADR-0051): React that renders a view to
@@ -172,8 +187,9 @@ export function portalPage(portal: Portal, view: AccountView, tab: AccountTab): 
     headers: {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
-      // As the other pages, with the page's own script from this origin and nothing inline.
-      'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; form-action 'self' https://www.facebook.com; frame-ancestors 'none'; base-uri 'none'",
+      // As the other pages, with the page's own script from this origin and nothing inline; the upload
+      // page sends files to this origin, and plays back a recording it just made.
+      'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; connect-src 'self'; media-src blob:; form-action 'self' https://www.facebook.com; frame-ancestors 'none'; base-uri 'none'",
     },
   });
 }

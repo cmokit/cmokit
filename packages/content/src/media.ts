@@ -1,16 +1,57 @@
 /**
  * Marketing clips (ADR-0058): a beat's screen option names a moment of a card, the recorder plays it
  * against a copy of the brand on CI's local stack, and the clip is kept in the media store, linked
- * from the option, for the brand's users to save to their phone.
+ * from the option, for the brand's users to save to their phone. Beside them, a brand's user uploads
+ * a beat's clip and a Reel's voiceover from their phone on the upload page, in parts (ADR-0059).
  */
 
 /** Where a brand's clips are kept, one object each, keyed `<brand>/<piece>/<file>`. */
 export interface MediaStore {
   put(key: string, value: ArrayBuffer, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
-  get(key: string): Promise<{ body: ReadableStream; size: number } | null>;
+  get(key: string): Promise<{ body: ReadableStream; size: number; httpMetadata?: { contentType?: string } } | null>;
   list(options: { prefix: string; cursor?: string }): Promise<{ objects: { key: string }[]; truncated: boolean; cursor?: string }>;
   delete(keys: string | string[]): Promise<void>;
+  /** Starts an upload in parts, as R2's multipart upload, for a file too big for one request. */
+  createMultipartUpload(key: string, options?: { httpMetadata?: { contentType?: string } }): Promise<MultipartUpload>;
+  /** An upload in parts already started, by its key and upload ID. */
+  resumeMultipartUpload(key: string, uploadId: string): MultipartUpload;
 }
+
+/** One upload in parts: every part but the last is the same size, and completing it keeps the object. */
+export interface MultipartUpload {
+  readonly key: string;
+  readonly uploadId: string;
+  uploadPart(partNumber: number, value: ArrayBuffer): Promise<UploadedPart>;
+  complete(parts: UploadedPart[]): Promise<unknown>;
+  abort(): Promise<void>;
+}
+
+export interface UploadedPart {
+  partNumber: number;
+  etag: string;
+}
+
+/** The size of each part of an upload but the last: well under a request's limit, and over R2's 5 MiB least part. */
+export const UPLOAD_PART = 10 * 1024 * 1024;
+/** The largest clip a person uploads: a minute or more of 4K from a phone. */
+export const MAX_CLIP = 1024 * 1024 * 1024;
+/** The largest voiceover a person uploads. */
+export const MAX_VOICE = 100 * 1024 * 1024;
+
+/** The types a person's clip is kept as, by the file's ending. */
+const CLIP_TYPES: Record<string, string> = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' };
+/** The types a person's voiceover is kept as, by the file's ending; a phone's recorder may label an audio-only file video. */
+const VOICE_TYPES: Record<string, string> = {
+  'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/mpeg': 'mp3', 'audio/webm': 'weba', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'video/mp4': 'm4a',
+};
+const ENDINGS: Record<string, string> = { mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', m4a: 'audio/mp4', aac: 'audio/aac', mp3: 'audio/mpeg', weba: 'audio/webm', ogg: 'audio/ogg', wav: 'audio/wav' };
+/**
+ * A person's upload: a beat's clip as `up-<beat>`, or the voiceover, then the upload's own name, so a
+ * new upload never overwrites the file still in use until it replaces it.
+ */
+const UPLOAD = /^(?:up-([1-9][0-9]{0,2})|voice)-([a-z0-9]{8})\.(mp4|mov|webm|m4a|aac|mp3|weba|ogg|wav)$/;
+/** An upload's own name. */
+const NAME = /^[a-z0-9]{8}$/;
 
 /** A moment as a screen option asks for it: a name from the catalog, and the record it shows when it needs one. */
 const ASKED = /^moment: ([a-z]+)(?: ([a-z0-9][a-z0-9-]{0,39}))?$/;
@@ -58,11 +99,58 @@ export function clipLink(origin: string, key: string): string {
   return `${origin}/media/${key}`;
 }
 
-/** The key an account page path names, or undefined for a path that is not a clip's. */
+/** The key an account page path names, or undefined for a path that is not a clip's or an upload's. */
 export function clipPath(pathname: string): { brand: string; key: string } | undefined {
   const match = pathname.match(PATH);
-  if (!match || !clipOf(match[3])) return undefined;
+  if (!match || !(clipOf(match[3]) || uploadOf(match[3]))) return undefined;
   return { brand: match[1], key: `${match[1]}/${match[2]}/${match[3]}` };
+}
+
+/** What a person uploads: a beat's clip, or the piece's voiceover. */
+export type UploadFor = { beat: number } | { voice: true };
+
+/**
+ * The file a person's upload is kept as, such as `up-3-k2f9x0aa.mov`, from the type their phone gives
+ * it (its parameters dropped) and the upload's own name, eight letters and digits; undefined for a
+ * type not kept: a beat takes a video, the voiceover a recording.
+ */
+export function uploadFile(target: UploadFor, type: string, name: string): string | undefined {
+  if (!NAME.test(name)) return undefined;
+  const plain = type.split(';')[0]!.trim().toLowerCase();
+  if ('voice' in target) return VOICE_TYPES[plain] ? `voice-${name}.${VOICE_TYPES[plain]}` : undefined;
+  if (!Number.isInteger(target.beat) || target.beat < 1 || target.beat > 999) return undefined;
+  return CLIP_TYPES[plain] ? `up-${target.beat}-${name}.${CLIP_TYPES[plain]}` : undefined;
+}
+
+/** A new upload's own name, at random. */
+export function uploadName(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return [...bytes].map((b) => '0123456789abcdefghijklmnopqrstuvwxyz'[b % 36]).join('');
+}
+
+/** What an upload's file is for, or undefined for a file that is not an upload's. */
+export function uploadOf(file: string): UploadFor | undefined {
+  const match = file.match(UPLOAD);
+  if (!match) return undefined;
+  return match[1] ? { beat: Number(match[1]) } : { voice: true };
+}
+
+/** An upload's key in the media store. */
+export function uploadKey(brand: string, piece: string, file: string): string {
+  if (!SLUG.test(brand) || !PIECE.test(piece) || !uploadOf(file)) throw new Error(`No upload key for ${brand}, ${piece} and ${file}.`);
+  return `${brand}/${piece}/${file}`;
+}
+
+/** The type a kept file is served as, from its ending. */
+export function mediaType(key: string): string {
+  return ENDINGS[key.slice(key.lastIndexOf('.') + 1)] ?? 'application/octet-stream';
+}
+
+/** Whether a beat's media is the link to a clip a person uploaded, on any account page's origin. */
+export function isUploadLink(media: string): boolean {
+  const match = media.match(/^https:\/\/[^/\s]+(\/media\/[^?#\s]+)$/);
+  const path = match ? clipPath(match[1]!) : undefined;
+  return path !== undefined && 'beat' in (uploadOf(path.key.split('/')[2]!) ?? {});
 }
 
 /** The file a link to one of CMOKit's clips names, for a re-run to record it again, or undefined for any other link. */

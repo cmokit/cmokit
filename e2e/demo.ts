@@ -135,6 +135,7 @@ export async function demoBrand(person: string, options: { meta?: boolean } = {}
     },
     handoff: {
       hooks: [{ text: 'Your first bowl will wobble', line: 'Your first bowl will wobble.' }],
+      script: 'Your first bowl will wobble. That is the point. Come make one Thursday at wheel night.',
       cover: 'The wobble', caption: CAPTIONS.made, story: 'Thursday, 7pm', music: { search: 'warm acoustic guitar' },
     },
   });

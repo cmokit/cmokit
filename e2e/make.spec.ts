@@ -14,7 +14,7 @@ test('a creator makes and posts an approved Reel, step by step', async ({ page, 
     const card = await showCard(page, brand, 'piece_make', { args: { id }, say: 'Let\'s make the wobble Reel.' });
     await expect(card.getByRole('heading', { name: 'Make and post' })).toBeVisible();
     await expect(card.getByText('Start here: step 1, Get your clips')).toBeVisible();
-    await expect(card.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveCount(5);
+    await expect(card.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveCount(6);
     await expect(card.getByRole('region', { name: /^Step 1 of \d+$/ })).toBeVisible();
     await settle(page);
     return card;

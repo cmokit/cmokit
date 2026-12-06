@@ -27,7 +27,12 @@ export interface Context {
   meta?: string;
   /** The event platform's page on the account page, when this server has an account page (ADR-0019). */
   events?: string;
+  /** The account page's upload page for this brand, without its piece, when this server keeps media (ADR-0059). */
+  upload?: string;
 }
+
+/** A piece's upload page, when the server has one. */
+const uploadPage = (upload: string | undefined, id: string) => (upload ? `${upload}&p=${encodeURIComponent(id)}` : undefined);
 
 /** The account page's addresses for what is connected there, as status takes them. */
 function connectAt(instagram?: string, meta?: string, events?: string): ConnectionPages {
@@ -418,13 +423,15 @@ export const TOOLS: Tool[] = [
       + 'Story, each with the values to paste and whether the person has marked it done. Call it once the piece is approved, '
       + 'and whenever they come back to make it. Where Claude shows cards, the person sees the make card, every step listed in order '
       + 'with one open at a time, and taps Got it on each beat\'s clip, Done on each other step and Skip on the optional track there; Done on the post step finds the post on the brand\'s Instagram and records it. Otherwise give '
-      + 'the steps one message at a time, and once they say it is posted, call posts_find.',
+      + 'the steps one message at a time, and once they say it is posted, call posts_find. upload is the piece\'s upload page, where the '
+      + 'person uploads each beat\'s clip and records the voiceover from their phone, of any size; a beat uploaded there is ready. When '
+      + 'beats need clips from them, give it in one line, such as "Reel 2 needs two clips from you", with the link.',
     inputSchema: object({ id: string('The piece.') }, ['id']),
     annotations: readOnly('Make and post a piece'),
     card: 'make',
-    call: (args, { customer }) => {
+    call: (args, { customer, upload }) => {
       if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the piece\'s id.');
-      return customer.pieceMake(args.id);
+      return customer.pieceMake(args.id, uploadPage(upload, args.id));
     },
   },
   {
@@ -442,10 +449,10 @@ export const TOOLS: Tool[] = [
     annotations: { title: 'Mark a step done', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     card: 'make',
     cardOnly: true,
-    call: (args, { customer, person }) => {
+    call: (args, { customer, person, upload }) => {
       if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the piece\'s id.');
       if (args.beat !== undefined && (typeof args.beat !== 'number' || !Number.isInteger(args.beat))) throw new Refusal('Give the beat as its number.');
-      return customer.pieceStep(person, args.id, String(args.step ?? ''), args.beat as number | undefined);
+      return customer.pieceStep(person, args.id, String(args.step ?? ''), args.beat as number | undefined, uploadPage(upload, args.id));
     },
   },
   {
