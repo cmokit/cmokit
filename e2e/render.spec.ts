@@ -1,0 +1,59 @@
+// A Reel CMOKit makes (ADR-0060, CNT-39): the make card says who makes it and switches it in one tap; once
+// the clips are uploaded and the voiceover is done, Make it renders the video on the server, and the card
+// then offers each hook's video to save, Redo with a note, and the steps to finish it in Edits.
+
+import { expect, test } from '@playwright/test';
+import { call, seed, seen, settle, showCard } from './flow.ts';
+
+test('CMOKit makes a Reel from its uploaded clips', async ({ page, request }) => {
+  const brand = await seed(request, 'render', { render: true });
+  const id = brand.seeded.approved;
+  const card = await test.step('Ask Claude to make the approved Reel', async () => {
+    const card = await showCard(page, brand, 'piece_make', { args: { id }, say: 'Let\'s make the wobble Reel.' });
+    await expect(card.getByText('CMOKit puts this one together from your clips.')).toBeVisible();
+    await expect(card.getByRole('heading', { name: 'Upload your clips' })).toBeVisible();
+    const clips = card.getByRole('list', { name: 'Clips' });
+    await expect(clips.getByRole('listitem', { name: 'Beat 1' }).getByText('Ready')).toBeVisible();
+    await expect(clips.getByRole('listitem', { name: 'Beat 2' }).getByText('Ready')).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Got it' })).toHaveCount(0);
+    await settle(page);
+    return card;
+  });
+
+  await test.step('Switch it to Edits and back', async () => {
+    await card.getByRole('button', { name: 'Make this one in Edits' }).click();
+    await expect(card.getByText('You put this one together in Edits.')).toBeVisible();
+    await settle(page);
+    await card.getByRole('button', { name: 'Have CMOKit make this one' }).click();
+    await expect(card.getByText('CMOKit puts this one together from your clips.')).toBeVisible();
+    await settle(page);
+  });
+
+  await test.step('Record the voiceover, then make the video', async () => {
+    await card.getByRole('button', { name: 'Next' }).click();
+    await expect(card.getByRole('heading', { name: 'Record the voiceover' })).toBeVisible();
+    await card.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect(card.getByRole('heading', { name: /^Make the videos?$/ })).toBeVisible();
+    await settle(page);
+    await card.getByRole('button', { name: 'Make it' }).click();
+    await expect(card.getByRole('button', { name: 'Save video' }).first()).toBeVisible({ timeout: 20_000 });
+    await settle(page);
+  });
+
+  await test.step('Save the video, and see the steps to finish it in Edits', async () => {
+    await card.getByRole('button', { name: 'Save video' }).first().click();
+    const made = await call<{ steps: { step: string; render?: { videos: { link: string }[] } }[] }>(request, brand, 'piece_make', { id });
+    const link = made.steps.find((s) => s.step === 'render')!.render!.videos[0]!.link;
+    await expect.poll(async () => (await seen(page)).opened).toContain(link);
+    await card.getByRole('button', { name: 'Finish in Edits' }).click();
+    await expect(card.getByRole('list', { name: 'Finish in Edits' }).getByRole('listitem')).toHaveCount(3);
+    await settle(page);
+  });
+
+  await test.step('Ask for a redo with a note', async () => {
+    await card.getByRole('textbox', { name: 'What to change' }).fill('Hold beat 2 longer');
+    await card.getByRole('button', { name: 'Redo with this note' }).click();
+    expect((await seen(page)).messages).toEqual([`Redo the video for ${id}: Hold beat 2 longer`]);
+    await settle(page);
+  });
+});

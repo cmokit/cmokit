@@ -5,6 +5,8 @@
 
 import { Customer, aesGcmVault, tally, type AdAccount, type EventSummary, type Events, type InstagramApp, type InstagramMedia, type MetaAdAccount, type MetaAdsApp } from '../packages/content/src/index.ts';
 import { KEY, approvePiece, brandSave, sqlite } from '../packages/content/test/fixtures.ts';
+import type { MediaStore } from '../packages/content/src/media.ts';
+import type { Renderer } from '../packages/content/src/render.ts';
 import { APP_ORIGIN, CAPTIONS, MCP_ORIGIN, POSTED_LINK, type Seeded } from './names.ts';
 
 const DAY = 86_400_000;
@@ -92,9 +94,22 @@ export function metaStandIn(copied?: { adAccount: string; page: string; handle: 
  * `meta` is false, its brand context, a piece at each stage, an experiment designed for next week's
  * Reels, and a waitlist with people on it.
  */
-export async function demoBrand(person: string, options: { meta?: boolean } = {}): Promise<{ customer: Customer; seeded: Seeded }> {
+/** A renderer that stands in for FFmpeg's container: its video is the first clip it is sent, as it was. */
+export function rendererStandIn(): Renderer {
+  return {
+    async render({ files }) {
+      const first = files.find((f) => !f.name.endsWith('.txt'));
+      return first ? await first.open() : new Response(new Uint8Array(0)).body!;
+    },
+  };
+}
+
+export async function demoBrand(person: string, options: { meta?: boolean; render?: { slug: string; media: MediaStore } } = {}): Promise<{ customer: Customer; seeded: Seeded }> {
   const now = Date.now();
-  const customer = new Customer(sqlite(), { vault: aesGcmVault(KEY), events: eventsStandIn(now), instagram: instagramStandIn(), meta: metaStandIn() });
+  const { render } = options;
+  // Where CMOKit renders Reels (ADR-0060), a stand-in renderer, run as the object's alarm would run it, after the call.
+  const rendering = render ? { renderer: rendererStandIn(), media: render.media, schedule: () => void setTimeout(() => void customer.renderRun(), 1500) } : {};
+  const customer: Customer = new Customer(sqlite(), { vault: aesGcmVault(KEY), events: eventsStandIn(now), instagram: instagramStandIn(), meta: metaStandIn(), ...rendering });
   await customer.addUser(person);
 
   const { missing } = await customer.status(person, `${MCP_ORIGIN}/customers/demo`);
@@ -140,6 +155,14 @@ export async function demoBrand(person: string, options: { meta?: boolean } = {}
     },
   });
   await approvePiece(customer, person, approved.id);
+  if (render) {
+    // Both clips uploaded from the phone, so the Reel is ready for CMOKit to make.
+    for (const beat of [1, 2]) {
+      const key = `${render.slug}/${approved.id}/up-${beat}-demo000${beat}.mov`;
+      await render.media.put(key, new TextEncoder().encode(`stand-in clip ${beat}`).buffer as ArrayBuffer, { httpMetadata: { contentType: 'video/quicktime' } });
+      await customer.pieceUpload(person, approved.id, beat, `${APP_ORIGIN}/media/${key}`);
+    }
+  }
 
   const drafted = await customer.pieceSave(person, { ...reel, signal: 'planned', week: 'this' });
   await customer.pieceSave(person, {

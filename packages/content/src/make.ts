@@ -3,13 +3,20 @@
 // each beat's clip and whether it is ready, and where Claude shows no card
 // the skill gives the same steps one message at a time. Nothing here is written by the model at the
 // moment of posting: every value to paste was saved on the piece when it was drafted and approved.
+// A Reel is put together by CMOKit or by the person in Edits (CNT-39, ADR-0060): CMOKit's way, the
+// clips are uploaded and CMOKit renders the video; the person's way, they put it together in Edits.
 
 import type { Piece } from './customer.ts';
 import { isUploadLink } from './media.ts';
+import type { RenderState } from './render.ts';
 
 /** Each step a piece can have, in the order they come: the clips first, the optional track under the voice. */
-export const MAKE_STEPS = ['clips', 'build', 'voice', 'music', 'hooks', 'post', 'story'] as const;
+export const MAKE_STEPS = ['clips', 'build', 'voice', 'render', 'music', 'hooks', 'post', 'story'] as const;
 export type MakeStepId = (typeof MAKE_STEPS)[number];
+
+/** Who puts a Reel together: CMOKit, rendering it on the server, or the person, in Edits (CNT-39). */
+export const MAKERS = ['cmokit', 'edits'] as const;
+export type Maker = (typeof MAKERS)[number];
 
 /** One thing a step shows: text to read, text to copy, or a page to open. */
 export interface MakeItem {
@@ -41,6 +48,24 @@ export interface MakeBeat {
   open?: string;
   /** Whether its clip is ready: recorded by CMOKit, a text card, or marked Got it by the person. */
   ready: boolean;
+  /** When CMOKit makes the Reel: the clip is ready only once it is on CMOKit, so the person uploads it rather than marking it Got it. */
+  upload?: true;
+}
+
+/** What the render step shows (ADR-0060): where the render stands, and each hook's video once made. */
+export interface MakeRender {
+  /**
+   * none: not asked for; queued or rendering: being made; ready: made from the clips, text and voice
+   * as they are; stale: made, but they changed since; failed: why is in error.
+   */
+  status: 'none' | 'queued' | 'rendering' | 'ready' | 'stale' | 'failed';
+  /** Whether it can be made now: every clip is on CMOKit. */
+  can: boolean;
+  /** Each hook's video, to save, with its hook's text. */
+  videos: { hook: number; text: string | null; link: string }[];
+  error: string | null;
+  /** The three steps to finish it in Edits instead of posting it as it is. */
+  edits: string[];
 }
 
 export interface MakeStep {
@@ -51,6 +76,8 @@ export interface MakeStep {
   items: MakeItem[];
   /** On the clips step, each beat with its clip; the step is done once every one is ready. */
   beats?: MakeBeat[];
+  /** On the render step, where the render stands; the step is done once it is ready. */
+  render?: MakeRender;
   /** A step the person may skip, which Skip finishes as Done does. */
   optional?: true;
   /** When the person marked it done, or null; on the clips step, when its last beat was ready. */
@@ -66,6 +93,8 @@ export interface Making {
   };
   /** The piece's upload page on the account page, where its clips and voiceover are uploaded from a phone (ADR-0059). */
   upload?: string;
+  /** On a Reel CMOKit can render, who makes this one, which the card switches in one tap (CNT-39). */
+  maker?: Maker;
   steps: MakeStep[];
   next: MakeStepId | null;
 }
@@ -117,39 +146,95 @@ const CLIPS: Record<Piece['kind'], { title: string; does: string }> = {
   photo: { title: 'Get your images', does: 'Get each image onto your phone. Tap Got it on each as you go.' },
 };
 
-/** Each beat with media chosen for it, how its clip is got, and whether it is ready. */
-export function clipBeats(piece: Piece): MakeBeat[] {
+/** When CMOKit makes the Reel, how each kind of clip still to get reaches it. */
+const TO_UPLOAD: Record<CaptureHow, string> = {
+  recorded: 'Recorded by CMOKit.',
+  uploaded: 'Uploaded.',
+  card: 'A text card. CMOKit makes it.',
+  waiting: 'CMOKit records this. Or screen record it and upload it.',
+  screen: 'Screen record it on your phone, then upload it.',
+  film: 'Film it on your phone, held upright, then upload it.',
+  stock: 'Save the stock clip to your phone, then upload it.',
+  own: 'Upload it from your camera roll.',
+};
+
+/**
+ * Each beat with media chosen for it, how its clip is got, and whether it is ready. When CMOKit makes
+ * the Reel, a clip is ready only once it is on CMOKit: recorded or uploaded, or a text card.
+ */
+export function clipBeats(piece: Piece, maker: Maker = 'edits'): MakeBeat[] {
   const beats: MakeBeat[] = [];
   for (const b of piece.beats) {
     const pick = chosen(b);
     if (!pick) continue;
     const how = capture(pick);
-    const ready = how.how === 'recorded' || how.how === 'uploaded' || how.how === 'card' || !!piece.captured[String(b.beat)];
-    beats.push({ beat: b.beat, need: b.need ?? pick.media, ...how, ready });
+    const kept = how.how === 'recorded' || how.how === 'uploaded' || how.how === 'card';
+    if (maker === 'cmokit') {
+      beats.push({ beat: b.beat, need: b.need ?? pick.media, ...how, does: TO_UPLOAD[how.how], ready: kept, ...(kept ? {} : { upload: true as const }) });
+    } else {
+      beats.push({ beat: b.beat, need: b.need ?? pick.media, ...how, ready: kept || !!piece.captured[String(b.beat)] });
+    }
   }
   return beats;
 }
 
+/** The three steps to finish a video CMOKit made in Edits (CNT-39). */
+const FINISH_IN_EDITS = [
+  'Save the video to your phone, open it in Edits and fine-tune it: music, effects, timing.',
+  'Post it from Edits, and paste the caption from the post step as it is.',
+  'Tap Done on the post step once it is up. CMOKit finds the post by its caption.',
+];
+
+/** The render step's view, from the render kept on the piece and what it would be made from now. */
+function renderView(piece: Piece, can: boolean, print: string | null): MakeRender {
+  const render: RenderState | null = piece.render;
+  const hooks = piece.handoff?.hooks ?? [];
+  const videos = render?.status === 'ready' ? render.videos.map((v) => ({ hook: v.hook, text: hooks[v.hook - 1]?.text ?? null, link: v.link })) : [];
+  const stale = render?.status === 'ready' && render.print !== print;
+  return { status: stale ? 'stale' : render?.status ?? 'none', can, videos, error: render?.status === 'failed' ? render.error : null, edits: FINISH_IN_EDITS };
+}
+
+/** What the render step says to do, by where the render stands. */
+function renderDoes(view: MakeRender, versions: number): string {
+  const each = versions > 1 ? `, one video for each of the ${versions} hooks` : '';
+  switch (view.status) {
+    case 'queued':
+    case 'rendering': return 'CMOKit is making it now. This card shows it when it is ready.';
+    case 'ready': return `Save ${view.videos.length > 1 ? 'each video' : 'the video'} to your phone to watch it. Redo it with a note, or finish it in Edits.`;
+    case 'stale': return 'Your clips, text or voice changed since it was made. Make it again.';
+    case 'failed': return `It did not render. ${view.error ?? 'Something went wrong while making it.'} Make it again, or tell Claude.`;
+    default:
+      return view.can
+        ? `CMOKit puts your clips, on-screen text and voice together${each}. Music comes when you post.`
+        : `Once every clip is uploaded and the voiceover recorded, CMOKit puts them together with the on-screen text${each}.`;
+  }
+}
+
 /**
  * The piece's steps, each with what it shows and whether it is done. A step with nothing to do is left
- * out. With the piece's upload page, the clips step links it.
+ * out. With the piece's upload page, the clips step links it. A Reel CMOKit makes (CNT-39) has the
+ * clips uploaded and a render step in place of putting it together and making each hook's version;
+ * print is what the render would be made from now, to tell a render made before a change.
  */
-export function makeSteps(piece: Piece, upload?: string): MakeStep[] {
+export function makeSteps(piece: Piece, upload?: string, maker: Maker = 'edits', print: string | null = null): MakeStep[] {
   const handoff = piece.handoff;
   const reel = piece.kind === 'reel';
+  const cmokit = reel && maker === 'cmokit';
   const steps: Omit<MakeStep, 'done'>[] = [];
   const music = handoff?.music;
 
   // Every beat with media chosen for it, so the person sees which are ready and which are still to get.
   // A piece whose beats are all text cards has nothing to get.
-  const clips = clipBeats(piece);
+  const clips = clipBeats(piece, cmokit ? 'cmokit' : 'edits');
   if (clips.some((b) => b.how !== 'card')) {
     const items: MakeItem[] = upload ? [{ label: 'Upload page', text: 'Upload clips from your phone, any size', open: upload }] : [];
-    steps.push({ step: 'clips', ...CLIPS[piece.kind], items, beats: clips });
+    steps.push(cmokit
+      ? { step: 'clips', title: 'Upload your clips', does: 'Upload each beat\'s clip on the upload page, from your phone, in any order. CMOKit puts them together.', items, beats: clips }
+      : { step: 'clips', ...CLIPS[piece.kind], items, beats: clips });
   }
 
   const screens = piece.beats.filter((b) => b.text || chosen(b));
-  if (screens.length || handoff?.cover) {
+  if (!cmokit && (screens.length || handoff?.cover)) {
     const items: MakeItem[] = [];
     for (const b of screens) {
       const pick = chosen(b);
@@ -160,7 +245,20 @@ export function makeSteps(piece: Piece, upload?: string): MakeStep[] {
     steps.push({ step: 'build', ...BUILD[piece.kind], items });
   }
 
-  if (reel && handoff?.script) {
+  if (cmokit && handoff?.script) {
+    steps.push({
+      step: 'voice',
+      title: 'Record the voiceover',
+      does: piece.voice
+        ? 'Your recording is in. CMOKit puts it under the clips.'
+        : `Record it${upload ? ' on the upload page' : ''} while you read the script. Or tap Done to make it without a voiceover.`,
+      items: [
+        { label: 'Script', copy: handoff.script },
+        ...(piece.voice ? [{ label: 'Your recording', text: 'Recorded on the upload page', open: piece.voice.link }]
+          : upload ? [{ label: 'Upload page', text: 'Record it while you read the script', open: upload }] : []),
+      ],
+    });
+  } else if (reel && handoff?.script) {
     steps.push({
       step: 'voice',
       title: 'Record the voiceover',
@@ -175,8 +273,25 @@ export function makeSteps(piece: Piece, upload?: string): MakeStep[] {
     });
   }
 
+  const versions = Math.max(handoff?.hooks.length ?? 0, 1);
+  if (cmokit) {
+    // Made once every clip is in and the voiceover is recorded, or done without one.
+    const voiced = !handoff?.script || !!stepDone(piece, 'voice', true);
+    const view = renderView(piece, clips.every((b) => b.ready) && voiced, print);
+    steps.push({ step: 'render', title: versions > 1 ? 'Make the videos' : 'Make the video', does: renderDoes(view, versions), items: [], render: view });
+  }
+
   // The track is optional: a quiet bed under the voice, or none when the voice carries the Reel.
-  if (reel && music) {
+  if (cmokit && music) {
+    const named = music.title ? `"${music.title}"${music.artist ? ` by ${music.artist}` : ''}` : null;
+    steps.push({
+      step: 'music',
+      title: 'Add a track (optional)',
+      does: `Optional. A quiet track sets the pace under your voice. When you post, search Instagram's audio for ${named ?? 'these words'}, add it and set it to about 10 to 20 percent. Skip it if your voice carries the Reel.`,
+      items: [named ? { label: 'Track', copy: music.title! } : { label: 'Search for', copy: music.search }],
+      optional: true,
+    });
+  } else if (reel && music) {
     const named = music.title ? `"${music.title}"${music.artist ? ` by ${music.artist}` : ''}` : null;
     steps.push({
       step: 'music',
@@ -189,7 +304,7 @@ export function makeSteps(piece: Piece, upload?: string): MakeStep[] {
     });
   }
 
-  if (reel && handoff && handoff.hooks.length > 1) {
+  if (!cmokit && reel && handoff && handoff.hooks.length > 1) {
     steps.push({
       step: 'hooks',
       title: 'Make a version for each hook',
@@ -214,7 +329,9 @@ export function makeSteps(piece: Piece, upload?: string): MakeStep[] {
     steps.push({
       step: 'post',
       title: 'Post it',
-      does: reel
+      does: cmokit
+        ? 'Post the video as a Reel on Instagram, or from Edits if you finished it there, and paste the caption as it is here, since CMOKit finds the post by it. Tap Done once it is up.'
+        : reel
         ? 'Share it to Instagram from Edits, and paste the caption on Instagram\'s share screen as it is here, since CMOKit finds the post by it. Tap Done once it is up.'
         : 'Post it on Instagram, and paste the caption and alt text on the share screen, the caption as it is here, since CMOKit finds the post by it. Tap Done once it is up.',
       items: posting,
@@ -224,7 +341,18 @@ export function makeSteps(piece: Piece, upload?: string): MakeStep[] {
     }
   }
 
-  return steps.map((s) => ({ ...s, done: s.beats ? clipsDone(piece, s.beats) : piece.made[s.step] ?? null }));
+  return steps.map((s) => ({ ...s, done: s.beats ? clipsDone(piece, s.beats) : s.render ? renderDone(piece, s.render) : stepDone(piece, s.step, cmokit) }));
+}
+
+/** When a step was marked done; CMOKit's way, the voiceover is done once it is recorded. */
+function stepDone(piece: Piece, step: MakeStepId, cmokit: boolean): string | null {
+  if (cmokit && step === 'voice') return piece.made.voice ?? piece.voice?.at ?? null;
+  return piece.made[step] ?? null;
+}
+
+/** The render step is done once its videos are made from the clips, text and voice as they are. */
+function renderDone(piece: Piece, view: MakeRender): string | null {
+  return view.status === 'ready' ? piece.render?.finished ?? null : null;
 }
 
 /** The clips step is done once every beat is ready: when the last was marked Got it, or when the piece was approved. */
@@ -268,9 +396,13 @@ export function uploads(piece: Piece): Uploads {
   };
 }
 
-/** The make card's view of a piece, with the piece's upload page when there is one. */
-export function making(piece: Piece, upload?: string): Making {
-  const steps = makeSteps(piece, upload);
+/**
+ * The make card's view of a piece, with the piece's upload page when there is one. maker is who makes
+ * a Reel CMOKit can render, which the card can switch; none for any other piece. print is what its
+ * render would be made from now.
+ */
+export function making(piece: Piece, upload?: string, maker?: Maker, print: string | null = null): Making {
+  const steps = makeSteps(piece, upload, maker, print);
   const found = piece.posts.findLast((p) => p.platform === 'instagram' && p.url);
   return {
     piece: {
@@ -281,5 +413,6 @@ export function making(piece: Piece, upload?: string): Making {
     steps,
     next: steps.find((s) => !s.done)?.step ?? null,
     ...(upload ? { upload } : {}),
+    ...(maker ? { maker } : {}),
   };
 }

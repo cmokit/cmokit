@@ -1,0 +1,113 @@
+// The renderer's server (ADR-0060), run in its container image as `node server.ts`: it takes a job's
+// files, one request each, into a folder of the job's own with the font, runs FFmpeg there with the
+// arguments posted, answers the MP4 it made, and clears the folder. It is reached only by the content
+// server, so it runs the arguments it is given, but it keeps every file inside the job's folder and
+// stops FFmpeg after RENDER_MS. Folders left by a job cut short are cleared after an hour.
+
+import { spawn } from 'node:child_process';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { mkdir, readdir, rm, stat, symlink } from 'node:fs/promises';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+
+const JOB = /^[a-z0-9-]{1,80}$/;
+const FILE = /^[a-z0-9][a-z0-9._-]{0,60}$/;
+/** The longest FFmpeg runs for one job. */
+const RENDER_MS = 10 * 60_000;
+/** How old a job's folder is before it is cleared as left behind. */
+const STALE_MS = 60 * 60_000;
+
+export interface RendererOptions {
+  /** Where each job's folder is made. */
+  root: string;
+  /** The font each job draws its text in. */
+  font: string;
+  /** The FFmpeg to run. */
+  ffmpeg?: string;
+}
+
+const text = (out: ServerResponse, status: number, body: string) => {
+  out.writeHead(status, { 'content-type': 'text/plain; charset=utf-8' }).end(body);
+};
+
+/** Runs FFmpeg in a folder, answering its last lines of output when it fails. */
+function run(ffmpeg: string, args: string[], cwd: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    const child = spawn(ffmpeg, ['-hide_banner', '-nostdin', '-y', '-loglevel', 'error', ...args], { cwd, stdio: ['ignore', 'ignore', 'pipe'] });
+    let errors = '';
+    child.stderr.on('data', (chunk: Buffer) => { errors = (errors + chunk.toString()).slice(-4000); });
+    const timer = setTimeout(() => child.kill('SIGKILL'), RENDER_MS);
+    child.on('error', (error) => { clearTimeout(timer); resolve(error.message); });
+    child.on('close', (code, signal) => {
+      clearTimeout(timer);
+      resolve(code === 0 ? null : (errors.trim() || `FFmpeg stopped (${signal ?? code}).`));
+    });
+  });
+}
+
+async function handle(options: RendererOptions, request: IncomingMessage, out: ServerResponse): Promise<void> {
+  const parts = (request.url ?? '/').split('?')[0]!.split('/').filter(Boolean).map(decodeURIComponent);
+  if (request.method === 'GET') return text(out, 200, 'ok');
+  const [jobs, id, what, name] = parts;
+  if (jobs !== 'jobs' || !id || !JOB.test(id)) return text(out, 404, 'Not found');
+  const folder = join(options.root, id);
+
+  if (request.method === 'PUT' && what === 'files' && name && FILE.test(name) && name !== 'font.otf') {
+    await mkdir(folder, { recursive: true });
+    await pipeline(request, createWriteStream(join(folder, name)));
+    return text(out, 200, 'kept');
+  }
+
+  if (request.method === 'POST' && what === 'render' && !name) {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk as Buffer);
+    const { args } = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { args?: unknown };
+    if (!Array.isArray(args) || !args.every((a) => typeof a === 'string')) return text(out, 400, 'Give the arguments.');
+    await mkdir(folder, { recursive: true });
+    try {
+      await symlink(options.font, join(folder, 'font.otf')).catch(() => undefined);
+      const problem = await run(options.ffmpeg ?? 'ffmpeg', args, folder);
+      if (problem) return text(out, 500, problem);
+      const made = join(folder, 'out.mp4');
+      const { size } = await stat(made);
+      out.writeHead(200, { 'content-type': 'video/mp4', 'content-length': String(size) });
+      await pipeline(createReadStream(made), out);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+    return;
+  }
+  return text(out, 404, 'Not found');
+}
+
+/** Clears the folders of jobs cut short. */
+async function sweep(root: string): Promise<void> {
+  for (const entry of await readdir(root).catch(() => [] as string[])) {
+    const at = join(root, entry);
+    const { mtimeMs } = await stat(at).catch(() => ({ mtimeMs: Date.now() }));
+    if (Date.now() - mtimeMs > STALE_MS) await rm(at, { recursive: true, force: true });
+  }
+}
+
+/** Starts the renderer's server on a port, 0 for any free one. */
+export async function startRenderer(port: number, options: RendererOptions): Promise<Server> {
+  await mkdir(options.root, { recursive: true });
+  const server = createServer((request, out) => {
+    handle(options, request, out).catch((error: unknown) => {
+      if (!out.headersSent) text(out, 500, error instanceof Error ? error.message : String(error));
+      else out.destroy();
+    });
+  });
+  const sweeper = setInterval(() => void sweep(options.root), 10 * 60_000);
+  sweeper.unref();
+  server.on('close', () => clearInterval(sweeper));
+  await new Promise<void>((resolve) => server.listen(port, resolve));
+  return server;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const port = Number(process.env.PORT ?? 8080);
+  await startRenderer(port, { root: process.env.RENDER_JOBS ?? '/tmp/jobs', font: process.env.RENDER_FONT ?? '/usr/local/share/renderer/font.otf' });
+  console.log(`The renderer is listening on ${port}.`);
+}

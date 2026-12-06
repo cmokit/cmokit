@@ -9,8 +9,9 @@ import type { EventSummary, Events, Tally } from './events.ts';
 import { shortcode, type InstagramApp } from './instagram.ts';
 import { MetaError, type AdAccount, type BoostNumbers, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaPage } from './meta.ts';
 import { PLATFORMS, destinationProblem, trackedLink, type Platform } from './links.ts';
-import { MAKE_STEPS, making, makeSteps, uploads, type MakeStepId, type Making, type Uploads } from './make.ts';
-import { isUploadLink } from './media.ts';
+import { MAKERS, MAKE_STEPS, making, uploads, type Maker, type MakeStepId, type Making, type Uploads } from './make.ts';
+import { clipLink, isUploadLink, keyOfLink, putStream, renderKey, uploadName, type MediaStore } from './media.ts';
+import { renderJobs, renderPrint, textFile, type RenderFile, type Renderer, type RenderState } from './render.ts';
 import {
   COUNTS, PERS, RATES, countWords, designWords, fromWritten, goalResult, judge, readOn, resolveWeek, weekDays,
   type Metric, type Read, type WinBar,
@@ -276,6 +277,10 @@ export interface Piece {
   captured: Record<string, string>;
   /** A Reel's voiceover, recorded or uploaded by a user on the upload page (ADR-0059): its link, who and when; null until then. */
   voice: { link: string; by: string; at: string } | null;
+  /** Who makes a Reel (CNT-39): CMOKit, or the person in Edits; null for the brand's default. */
+  maker: Maker | null;
+  /** A Reel's video as CMOKit renders it (ADR-0060); null until one is asked for. */
+  render: RenderState | null;
   /**
    * trial is true for a post that ran as a trial reel, shown first to people who don't follow the account.
    * media and cover are its Instagram media ID and Instagram's address for its cover, when CMOKit found it
@@ -445,6 +450,12 @@ export interface CustomerDeps {
   meta?: MetaAdsApp;
   /** Where visit counts are kept; the brand's own records when absent (ADR-0050). */
   visits?: VisitStore;
+  /** Renders a Reel's videos (ADR-0060), when the server has a renderer; absent, every Reel is made in Edits. */
+  renderer?: Renderer;
+  /** Where the brand's clips, uploads and rendered videos are kept, which the renderer reads and writes. */
+  media?: MediaStore;
+  /** Asks for renderRun to be called soon, after the call that queued a render has answered. */
+  schedule?(): void;
   now?(): number;
   newId?(): string;
 }
@@ -462,6 +473,10 @@ const INSTAGRAM = 'instagram';
 /** The vendor a brand's Meta ad accounts are kept under, for paid promotion (ADR-0054). */
 const META = 'meta';
 const LABELS: Record<string, string> = { [INSTAGRAM]: 'Instagram', [META]: 'Meta ads' };
+/** How long a render may run before it is taken to have stopped and is made again. */
+const RENDER_STUCK_MS = 20 * 60_000;
+/** The brand's default for who makes its Reels, in its settings (CNT-39). */
+const MAKER = 'maker';
 
 /** Each connection's page on the account page, by what it connects (ADR-0019). */
 export type ConnectionPages = { instagram?: string; meta?: string; events?: string };
@@ -644,6 +659,18 @@ export const MIGRATIONS: readonly Migration[] = [
         const piece = JSON.parse(row.record as string) as Omit<Piece, 'voice'> & { voice?: Piece['voice'] };
         if (piece.voice !== undefined) continue;
         sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, voice: null }), row.id);
+      }
+    },
+  },
+  {
+    version: 11,
+    name: 'a Reel is made by CMOKit or in Edits, and keeps the video CMOKit renders',
+    up(sql) {
+      // Every piece kept before follows the brand's default and has no render.
+      for (const row of sql.all('SELECT id, record FROM pieces')) {
+        const piece = JSON.parse(row.record as string) as Omit<Piece, 'maker' | 'render'> & Partial<Pick<Piece, 'maker' | 'render'>>;
+        if (piece.maker !== undefined && piece.render !== undefined) continue;
+        sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, maker: piece.maker ?? null, render: piece.render ?? null }), row.id);
       }
     },
   },
@@ -1327,7 +1354,7 @@ export class Customer {
         audience: oneOf(input.audience ?? 'primary', AUDIENCES, 'audience'),
         destination, platforms: (input.platforms ?? ['instagram']).map((p) => oneOf(p, PLATFORMS, 'platform')),
         status: 'planned', brand_version: version || null, brief: null, approved: null, rejection: null, experiment: input.experiment ?? null,
-        beats: [], handoff: null, made: {}, captured: {}, voice: null, posts: [], reported: {}, results: null, links: {}, created_at: iso(now), updated_at: iso(now),
+        beats: [], handoff: null, made: {}, captured: {}, voice: null, maker: null, render: null, posts: [], reported: {}, results: null, links: {}, created_at: iso(now), updated_at: iso(now),
       };
     } else {
       piece = this.#piece(input.id);
@@ -1468,7 +1495,175 @@ export class Customer {
   async pieceMake(id: string, upload?: string): Promise<Making> {
     const piece = this.#piece(id);
     if (piece.status !== 'approved' && piece.status !== 'posted') throw new Refusal(`Piece ${piece.id} is ${piece.status}; only an approved piece is made and posted.`);
-    return making(piece, upload);
+    // A render queued, or one that stopped partway, is run again.
+    if (this.#renderDue(piece)) this.#deps.schedule?.();
+    return this.#making(piece, upload);
+  }
+
+  // Who makes a Reel, and CMOKit's render of it (CNT-39, ADR-0060).
+
+  /** Whether this server renders Reels. */
+  #rendering(): boolean {
+    return !!this.#deps.renderer && !!this.#deps.media;
+  }
+
+  /** Who makes the brand's Reels unless one is switched: CMOKit when the server renders, unless the brand chose Edits. */
+  #brandMaker(): Maker {
+    return this.#rendering() && this.#setting(MAKER) !== 'edits' ? 'cmokit' : 'edits';
+  }
+
+  /** Who makes this piece: its own choice, else the brand's default; Edits for anything but a Reel, or where the server can't render. */
+  #makerOf(piece: Piece): Maker {
+    if (piece.kind !== 'reel' || !this.#rendering()) return 'edits';
+    return piece.maker ?? this.#brandMaker();
+  }
+
+  /** The make card's view of a piece: who makes it, shown only where the person can switch it, and what a render would be made from now. */
+  #making(piece: Piece, upload?: string): Making {
+    if (piece.kind !== 'reel' || !this.#rendering()) return making(piece, upload);
+    const maker = this.#makerOf(piece);
+    return making(piece, upload, maker, maker === 'cmokit' ? renderPrint(piece) : null);
+  }
+
+  /** Whether a piece's render waits to run: asked for, or started so long ago that it has stopped. */
+  #renderDue(piece: Piece): boolean {
+    const render = piece.render;
+    if (!render) return false;
+    if (render.status === 'queued') return true;
+    return render.status === 'rendering' && Date.parse(render.started ?? render.at) < this.#now() - RENDER_STUCK_MS;
+  }
+
+  /**
+   * Who makes the brand's Reels by default (CNT-39), and whether the brand chose it and the server
+   * renders. With a maker, sets it; CMOKit only where the server renders Reels.
+   */
+  async brandMaker(maker?: string): Promise<{ maker: Maker; chosen: boolean; renders: boolean }> {
+    if (maker !== undefined) {
+      const chosen = oneOf(maker, MAKERS, 'maker');
+      if (chosen === 'cmokit' && !this.#rendering()) throw new Refusal('This server does not render Reels, so they are made in Edits.');
+      this.#set(MAKER, chosen);
+    }
+    return { maker: this.#brandMaker(), chosen: this.#setting(MAKER) !== undefined, renders: this.#rendering() };
+  }
+
+  /**
+   * Switches who makes one Reel (CNT-39), on the person's tap at the top of its make card or their word.
+   * Clips uploaded stay; on CMOKit's way, a beat whose clip is not uploaded asks for it.
+   */
+  async pieceMaker(person: string, id: string, maker: string, upload?: string): Promise<Making> {
+    const chosen = oneOf(maker, MAKERS, 'maker');
+    const piece = this.#piece(id);
+    if (piece.status !== 'approved') throw new Refusal(`Piece ${piece.id} is ${piece.status}; only an approved piece still to post is switched.`);
+    if (piece.kind !== 'reel') throw new Refusal(`Piece ${piece.id} is a ${piece.kind}; CMOKit makes Reels, so it is made on the phone.`);
+    if (chosen === 'cmokit' && !this.#rendering()) throw new Refusal('This server does not render Reels, so they are made in Edits.');
+    if (this.#makerOf(piece) !== chosen) {
+      const now = this.#now();
+      piece.maker = chosen;
+      this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
+      this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'made', person, JSON.stringify({ maker: chosen }));
+    }
+    return this.#making(piece, upload);
+  }
+
+  /**
+   * Asks CMOKit to render an approved Reel it makes (ADR-0060), one video for each hook, once every
+   * clip it needs is kept, on the person's tap of Make it on the make card. where is the brand and the
+   * account page's address its videos are kept and linked under. The render runs after this answers;
+   * the make card shows it when it is ready. A render already waiting or running is not asked for again.
+   */
+  async pieceRender(person: string, id: string, where: { brand: string; origin: string }, upload?: string): Promise<Making> {
+    const piece = this.#piece(id);
+    if (piece.status !== 'approved') throw new Refusal(`Piece ${piece.id} is ${piece.status}; CMOKit makes the video of an approved Reel still to post.`);
+    if (piece.kind !== 'reel') throw new Refusal(`Piece ${piece.id} is a ${piece.kind}; CMOKit makes the video of a Reel.`);
+    if (!this.#rendering()) throw new Refusal('This server does not render Reels, so this one is made in Edits.');
+    if (this.#makerOf(piece) !== 'cmokit') throw new Refusal(`Piece ${piece.id} is made in Edits. Switch it to CMOKit first.`);
+    const jobs = renderJobs(piece);
+    if (!Array.isArray(jobs)) throw new Refusal(jobs.problem);
+    if (this.#making(piece).steps.some((s) => s.step === 'voice' && !s.done)) {
+      throw new Refusal('Record the voiceover on the upload page first, or tap Done on its step to make the video without one.');
+    }
+    const running = piece.render?.status === 'rendering' && !this.#renderDue(piece);
+    if (piece.render?.status === 'queued' || running) return this.#making(piece, upload);
+    const now = this.#now();
+    piece.render = {
+      status: 'queued', by: person, at: iso(now), started: null, finished: null, print: renderPrint(piece)!,
+      // The videos made before stay until the new ones replace them.
+      videos: piece.render?.videos ?? [], error: null, where,
+    };
+    this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
+    this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'made', person, JSON.stringify({ step: 'render' }));
+    this.#deps.schedule?.();
+    return this.#making(piece, upload);
+  }
+
+  /**
+   * Runs every render waiting, one at a time (ADR-0060): each hook's video rendered from the clips,
+   * text and voice kept now, and kept with the brand's clips; then the videos made before are deleted.
+   * A render that fails records why, for the make card. Answers how many it ran.
+   */
+  async renderRun(): Promise<number> {
+    const renderer = this.#deps.renderer;
+    const media = this.#deps.media;
+    if (!renderer || !media) return 0;
+    let ran = 0;
+    for (;;) {
+      const next = (await this.piecesList()).find((p) => this.#renderDue(p));
+      if (!next) return ran;
+      await this.#render(next, renderer, media);
+      ran += 1;
+    }
+  }
+
+  async #render(piece: Piece, renderer: Renderer, media: MediaStore): Promise<void> {
+    const asked = piece.render!;
+    const started = iso(this.#now());
+    const save = (render: RenderState) => {
+      const current = this.#piece(piece.id);
+      // A render asked for again meanwhile replaces this one.
+      if (current.render?.at !== asked.at) return false;
+      current.render = render;
+      this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(current), current.id);
+      return true;
+    };
+    save({ ...asked, status: 'rendering', started });
+    const made: { hook: number; link: string; bytes: number; key: string }[] = [];
+    try {
+      const jobs = renderJobs(piece);
+      if (!Array.isArray(jobs)) throw new Refusal(jobs.problem);
+      const print = renderPrint(piece)!;
+      for (const job of jobs) {
+        const files: RenderFile[] = [
+          ...job.inputs.map((input) => ({
+            name: input.name,
+            open: async () => {
+              const found = await media.get(input.key);
+              if (!found) throw new Refusal(`A file it needs is gone from CMOKit (${input.name}). Upload it again.`);
+              return found.body as ReadableStream<Uint8Array>;
+            },
+          })),
+          ...job.texts.map((t) => textFile(t.name, t.text)),
+        ];
+        const video = await renderer.render({ id: `${piece.id}-${job.hook}-${uploadName()}`, files, args: job.args });
+        const key = renderKey(asked.where.brand, piece.id, job.hook, uploadName());
+        const bytes = await putStream(media, key, video, 'video/mp4');
+        made.push({ hook: job.hook, link: clipLink(asked.where.origin, key), bytes, key });
+      }
+      const before = asked.videos.map((v) => keyOfLink(v.link)).filter((key): key is string => !!key);
+      const kept = save({
+        ...asked, status: 'ready', started, finished: iso(this.#now()), print, error: null,
+        videos: made.map(({ hook, link, bytes }) => ({ hook, link, bytes })),
+      });
+      // The videos made before are replaced, or, where a new render was asked for meanwhile, these are.
+      const gone = kept ? before : made.map((m) => m.key);
+      if (gone.length) await media.delete(gone).catch(() => undefined);
+    } catch (error) {
+      if (!(error instanceof Refusal)) console.error(`Rendering piece ${piece.id} failed:`, error);
+      if (made.length) await media.delete(made.map((m) => m.key)).catch(() => undefined);
+      save({
+        ...asked, status: 'failed', started, finished: iso(this.#now()),
+        error: error instanceof Refusal ? error.message : 'Something went wrong while making it.',
+      });
+    }
   }
 
   /** What the upload page shows for a piece (ADR-0059). A rejected piece takes no uploads. */
@@ -1550,17 +1745,19 @@ export class Customer {
    * marked a beat at a time, by Got it on each beat still to get, and is done once every beat is ready.
    */
   async pieceStep(person: string, id: string, step: string, beat?: number, upload?: string): Promise<Making> {
-    const making_ = (p: Piece) => making(p, upload);
+    const making_ = (p: Piece) => this.#making(p, upload);
     const step_ = oneOf(step, MAKE_STEPS, 'step');
     let piece = this.#piece(id);
     if (piece.status !== 'approved' && piece.status !== 'posted') throw new Refusal(`Piece ${piece.id} is ${piece.status}; only an approved piece is made and posted.`);
-    const shown = makeSteps(piece).find((s) => s.step === step_);
+    const shown = making_(piece).steps.find((s) => s.step === step_);
     if (!shown) throw new Refusal(`Piece ${piece.id} has no ${step_} step.`);
+    if (step_ === 'render') throw new Refusal('CMOKit marks the video made once it has made it. Tap Make it on the make card.');
     if (step_ === 'clips') {
       if (beat === undefined) throw new Refusal('Give the beat whose clip the person has got.');
       const found = shown.beats?.find((b) => b.beat === beat);
       if (!found) throw new Refusal(`Piece ${piece.id} has no clip to get for beat ${beat}.`);
       if (found.ready) return making_(piece);
+      if (found.upload) throw new Refusal(`CMOKit puts this Reel together from the clips kept on CMOKit. Upload beat ${beat}'s clip on the upload page.`);
       const now = this.#now();
       piece.captured[String(beat)] = iso(now);
       piece.updated_at = iso(now);

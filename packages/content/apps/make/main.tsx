@@ -4,19 +4,23 @@
 // and on the post step finds the post on the brand's Instagram and records it, and answers the steps
 // as they now stand; the model never calls it. Open opens a page outside Claude by the host's
 // open-link, which Claude confirms. Propose a boost sends Claude a message in the person's words, so
-// the boost card comes up, and the boost still waits for their Approve there.
+// the boost card comes up, and the boost still waits for their Approve there. The switch at the top
+// calls piece_maker and Make it calls piece_render; while the video is being made, the card reads
+// piece_make every few seconds until it is ready.
 import { type App } from '@modelcontextprotocol/ext-apps';
 import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
-import { StrictMode, useState } from 'react';
+import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { MakeCard, type Outcome } from './card.tsx';
-import { makingOf, type MakeStep, type Making } from './view.ts';
+import { makingOf, rendering, type MakeStep, type Making } from './view.ts';
 
 type Result = { structuredContent?: unknown; content?: { type: string; text?: string }[]; isError?: boolean };
 
 const textOf = (result: Result): string => result.content?.find((c) => c.type === 'text')?.text ?? 'That did not work.';
 const NOT_YET: Outcome = { tone: 'error', text: 'The card is not connected to Claude yet. Try again in a moment.' };
+/** How often the card looks again while a video is being made. */
+const POLL_MS = 5000;
 
 function Root() {
   const [making, setMaking] = useState<Making | null>(null);
@@ -32,6 +36,18 @@ function Root() {
   });
   useHostStyles(app, app?.getHostContext());
 
+  // While CMOKit makes the video, look again until it is ready.
+  const waiting = !!making && rendering(making);
+  useEffect(() => {
+    if (!app || !making || !waiting) return;
+    const timer = setTimeout(() => {
+      app.callServerTool({ name: 'piece_make', arguments: { id: making.piece.id } })
+        .then((result) => { const fresh = makingOf((result as Result).structuredContent); if (fresh) setMaking(fresh); })
+        .catch(() => setMaking({ ...making }));
+    }, POLL_MS);
+    return () => clearTimeout(timer);
+  }, [app, making, waiting]);
+
   if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
 
   const done = async (step: MakeStep, beat?: number): Promise<Outcome | null> => {
@@ -39,6 +55,22 @@ function Root() {
     try {
       const args = { id: making.piece.id, step: step.step, ...(beat ? { beat } : {}) };
       const result = await app.callServerTool({ name: 'piece_step', arguments: args }) as Result;
+      if (result.isError) return { tone: 'error', text: textOf(result) };
+      const fresh = makingOf(result.structuredContent);
+      if (fresh) setMaking(fresh);
+      return null;
+    } catch (failed) {
+      return { tone: 'error', text: `Could not reach CMOKit: ${(failed as Error).message}` };
+    }
+  };
+
+  const act = async (action: { maker: 'cmokit' | 'edits' } | { render: true }): Promise<Outcome | null> => {
+    if (!app || !making) return NOT_YET;
+    try {
+      const call = 'maker' in action
+        ? { name: 'piece_maker', arguments: { id: making.piece.id, maker: action.maker } }
+        : { name: 'piece_render', arguments: { id: making.piece.id } };
+      const result = await app.callServerTool(call) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       const fresh = makingOf(result.structuredContent);
       if (fresh) setMaking(fresh);
@@ -64,7 +96,7 @@ function Root() {
     }
   };
 
-  return <MakeCard making={making} done={done} open={open} ask={ask} />;
+  return <MakeCard making={making} done={done} act={act} open={open} ask={ask} />;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);

@@ -3,21 +3,26 @@
 // step lists each beat with how its clip is got and whether it is ready, and Got it on each beat still
 // to get. Done and Got it are the person's taps: only this card calls the tool that marks them, and
 // Done on the post step finds the post on the brand's Instagram and records it. The post found shows
-// with its cover, a link to it and a button that asks Claude to propose its boost.
+// with its cover, a link to it and a button that asks Claude to propose its boost. A Reel CMOKit makes
+// (CNT-39) has who makes it at the top, switched in one tap, its clips uploaded, and a render step: Make
+// it, each hook's video to save once it is ready, Redo with a note, and the steps to finish it in Edits.
 import { useEffect, useState } from 'react';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
 import { CopyBlock } from '../ui/copy-block.tsx';
+import { Textarea } from '../ui/input.tsx';
 import { Notice } from '../ui/notice.tsx';
 import { SENT_LABEL, SENT_TEXT, useSent } from '../ui/sent.ts';
-import { about, firstShown, markOf, progress, readyOf, startLine, type MakeBeat, type MakeItem, type MakeStep, type Making } from './view.ts';
+import { about, firstShown, makerLine, markOf, progress, readyOf, startLine, type MakeBeat, type MakeItem, type MakeRender, type MakeStep, type Making } from './view.ts';
 
 export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
 
-export function MakeCard({ making, done, open, ask }: {
+export function MakeCard({ making, done, act, open, ask }: {
   making: Making | null;
   /** Marks the step done on the piece, or on the clips step one beat's clip got, and answers what to tell the person if it did not work. */
   done(step: MakeStep, beat?: number): Promise<Outcome | null>;
+  /** Switches who makes the Reel, or asks CMOKit to make its video, and answers what to tell the person if it did not work. */
+  act(action: { maker: 'cmokit' | 'edits' } | { render: true }): Promise<Outcome | null>;
   /** Opens a page outside Claude, which Claude confirms with the person. */
   open(url: string): Promise<Outcome | null>;
   /** Sends Claude a message in the person's words, as if they had typed it. */
@@ -59,6 +64,18 @@ export function MakeCard({ making, done, open, ask }: {
     setShown(to);
   };
 
+  const run = async (action: Parameters<typeof act>[0]) => {
+    setBusy(true);
+    setNotice(await act(action));
+    setBusy(false);
+  };
+
+  const redo = async (note: string) => {
+    const outcome = await ask(`Redo the video for ${making.piece.id}: ${note}`);
+    if (!outcome) sent.mark('redo');
+    setNotice(outcome ?? { tone: 'info', text: SENT_TEXT });
+  };
+
   const proposeBoost = async () => {
     const outcome = await ask(`Propose the boost for ${making.piece.id}.`);
     if (!outcome) sent.mark('boost');
@@ -71,6 +88,14 @@ export function MakeCard({ making, done, open, ask }: {
         <h2 className="m-0 font-display text-lg font-semibold tracking-tight">Make and post</h2>
         <p className="m-0 text-xs text-muted">{about(making)} · {progress(steps)}</p>
       </header>
+      {making.maker && (
+        <div className="flex items-center gap-2 rounded-md bg-sunk px-3 py-2">
+          <p className="m-0 min-w-0 flex-1 text-sm">{makerLine(making.maker)}</p>
+          <Button disabled={busy} onClick={() => run({ maker: making.maker === 'cmokit' ? 'edits' : 'cmokit' })}>
+            {making.maker === 'cmokit' ? 'Make this one in Edits' : 'Have CMOKit make this one'}
+          </Button>
+        </div>
+      )}
       <p className="m-0 text-sm font-semibold">{startLine(making)}</p>
       <ol aria-label="Steps" className="m-0 flex list-none flex-col gap-0.5 p-0">
         {steps.map((s, i) => (
@@ -100,6 +125,10 @@ export function MakeCard({ making, done, open, ask }: {
             ))}
           </ul>
         )}
+        {step.render && (
+          <Render render={step.render} busy={busy} make={() => run({ render: true })} open={async (url) => setNotice(await open(url))}
+            redo={redo} sent={sent.has('redo')} />
+        )}
       </section>
       {step.step === 'post' && step.done && making.piece.post && (
         <Posted post={making.piece.post} at={making.piece.posted} boost={making.piece.kind !== 'story'}
@@ -110,7 +139,7 @@ export function MakeCard({ making, done, open, ask }: {
       )}
       <div className="flex gap-2">
         <Button variant="outline" size="md" disabled={index === 0 || busy} onClick={() => go(index - 1)}>Back</Button>
-        {step.done || step.beats
+        {step.done || step.beats || step.render
           ? <Button variant="primary" size="md" className="flex-1" disabled={last || busy} onClick={() => go(index + 1)}>{last ? 'All done' : 'Next'}</Button>
           : (
             <>
@@ -166,13 +195,59 @@ function Clip({ beat, busy, got, open }: { beat: MakeBeat; busy: boolean; got():
       </div>
       <p className="m-0 text-sm [overflow-wrap:anywhere]">{beat.need}</p>
       <p className="m-0 text-xs text-muted">{beat.does}</p>
-      {(beat.open || !beat.ready) && (
+      {(beat.open || (!beat.ready && !beat.upload)) && (
         <div className="flex flex-wrap gap-2">
           {beat.open && <Button onClick={() => open(beat.open!)}>Open</Button>}
-          {!beat.ready && <Button variant="primary" disabled={busy} onClick={got}>Got it</Button>}
+          {!beat.ready && !beat.upload && <Button variant="primary" disabled={busy} onClick={got}>Got it</Button>}
         </div>
       )}
     </li>
+  );
+}
+
+/**
+ * The render step: Make it while there is no video, or a new one is needed; that it is being made; or
+ * each hook's video to save, Redo with a note, which goes to Claude, and the steps to finish it in Edits.
+ */
+function Render({ render, busy, make, open, redo, sent }: {
+  render: MakeRender; busy: boolean; make(): void; open(url: string): void; redo(note: string): void; sent: boolean;
+}) {
+  const [note, setNote] = useState('');
+  const [edits, setEdits] = useState(false);
+  if (render.status === 'queued' || render.status === 'rendering') {
+    return <p role="status" className="m-0 text-sm text-muted">Making it now…</p>;
+  }
+  if (render.status !== 'ready') {
+    return (
+      <Button variant="primary" size="md" disabled={busy || !render.can} onClick={make}>
+        {render.status === 'none' ? 'Make it' : 'Make it again'}
+      </Button>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <ul aria-label="Videos" className="m-0 flex list-none flex-col gap-2 p-0">
+        {render.videos.map((video) => (
+          <li key={video.hook} className="flex items-center gap-2 rounded-md border border-line px-3 py-2">
+            <p className="m-0 min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">
+              <span className="text-muted">{render.videos.length > 1 ? `Hook ${video.hook}: ` : ''}</span>{video.text ?? 'Your Reel'}
+            </p>
+            <Button onClick={() => open(video.link)}>Save video</Button>
+          </li>
+        ))}
+      </ul>
+      <form className="flex flex-col gap-2" onSubmit={(event) => { event.preventDefault(); if (note.trim()) redo(note.trim()); }}>
+        <Textarea aria-label="What to change" rows={2} value={note} onChange={(event) => setNote(event.target.value)}
+          placeholder="What to change, such as: hold beat 2 longer" />
+        <Button type="submit" disabled={sent || !note.trim()}>{sent ? SENT_LABEL : 'Redo with this note'}</Button>
+      </form>
+      <Button variant="outline" aria-expanded={edits} onClick={() => setEdits(!edits)}>Finish in Edits</Button>
+      {edits && (
+        <ol aria-label="Finish in Edits" className="m-0 flex flex-col gap-1 pl-5 text-sm">
+          {render.edits.map((line) => <li key={line}>{line}</li>)}
+        </ol>
+      )}
+    </div>
   );
 }
 

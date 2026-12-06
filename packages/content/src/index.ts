@@ -319,7 +319,8 @@ export function createContentServer(options: ContentServerOptions) {
         ...(meta ? { meta: `${account.origin}${connectPath('meta', chosen)}` } : {}),
       } : {};
       // A piece's upload page on the account page, for this brand (ADR-0059).
-      const upload = account && options.media ? { upload: `${account.origin}/upload?b=${chosen}` } : {};
+      // Where its kept files, a rendered Reel's videos among them, are kept and linked (ADR-0060).
+      const upload = account && options.media ? { upload: `${account.origin}/upload?b=${chosen}`, media: { brand: chosen, origin: account.origin } } : {};
       const answer = await respond(message, { person: checked.person, base, customer, ...connect, ...upload }, manage, unaccepted, options.apps);
       return Response.json(answer);
     }
