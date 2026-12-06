@@ -5,16 +5,18 @@ date: 2026-12-05
 decision-makers: [Geoff]
 ---
 
-# ADR-0028: Editing footage and posting stay with the person's own tools, and CMOKit records what was posted
+# ADR-0028: Posting stays with the person's own tools, and so does editing when they make a Reel in Edits; CMOKit records what was posted
 
-**Requirements served:** `CNT-14`, `CNT-16`, `CNT-17`, `CNT-18`, `CNT-22`.
+**Requirements served:** `CNT-14`, `CNT-16`, `CNT-17`, `CNT-18`, `CNT-22`, `CNT-39`.
 
 ## Context and Problem Statement
 
 Nothing is posted without a person's approval, nothing is posted automatically and no direct message
 is automated (`CNT-16`). Each approved piece is handed off in a form the person's own editing and
-posting tools take, and what was posted, where and when, is recorded so its results can be attributed
-(`CNT-17`). Music rights and AI disclosure are reminders, not CMOKit's to enforce (`CNT-18`).
+posting tools take, or, for a Reel CMOKit makes, as a video made from the person's own clips, and what
+was posted, where and when, is recorded so its results can be attributed (`CNT-17`). Who puts a Reel
+together, CMOKit or the person in Edits, is the brand's default and each Reel's switch (`CNT-39`);
+CMOKit's way is ADR-0060, and this record is the person's way and the posting both share. Music rights and AI disclosure are reminders, not CMOKit's to enforce (`CNT-18`).
 
 Posting through the platforms' APIs is gated. On Instagram, publishing needs
 `instagram_business_content_publish` (or `instagram_content_publish`) with Advanced Access, which
@@ -30,7 +32,7 @@ royalty-free track.
 ## Decision Drivers
 
 * A person approves and posts every piece (`CNT-16`).
-* The hand-off works with whatever app the person films, edits and posts in.
+* The hand-off works with whatever app the person films, edits and posts in, when they make the Reel.
 * Music is picked with the person in the brief, from what the account may use, and added in the
   platform's own tools at posting; labels and disclosures are chosen there.
 * No platform's review or audit stands between CMOKit and its first customer.
@@ -62,8 +64,12 @@ and works with any app.
 > a Skip), each hook's version, post, Story, each with its values to copy and a Done that CMOKit records. The clips step
 > lists every beat with how its clip is got (recorded by CMOKit, screen recorded or filmed on the phone,
 > the person's own or stock, or a text card made in Edits) and whether it is ready, with a Got it on each
-> beat that CMOKit records; the step is done once every beat is ready. The person films,
-> edits and posts in their own apps, adding that track and choosing labels and disclosures there. Done on the
+> beat that CMOKit records; the step is done once every beat is ready. On a Reel the person makes in
+> Edits (`CNT-39`), they film, edit and post in their own apps, adding that track and choosing labels
+> and disclosures there. On a Reel CMOKit makes, the clips step takes uploaded clips (ADR-0059) and
+> CMOKit renders the video in place of the put-it-together and hook steps (ADR-0060); the person saves
+> it and posts it in Instagram, adding a track and choosing labels and disclosures there, or finishes it
+> in Edits, and the post step finds it the same way. Done on the
 > card's post step finds the post among the recent posts on the brand's Instagram account (ADR-0045) by the
 > caption saved on the piece, and records it with its link, when it went up and its cover, which the card
 > then shows with a button to propose its boost; Done is refused until the post is there. With no Instagram
@@ -90,7 +96,7 @@ and works with any app.
 * Bad, because Instagram may stop serving a cover's address after a while, so an old post's cover
   may not show.
 * Bad, because no documented link opens Edits at a given screen, so the card can only say what to tap
-  there.
+  there, on a Reel the person makes in Edits.
 * Neutral, because a person who wants scheduling brings their own scheduler.
 
 ### Confirmation

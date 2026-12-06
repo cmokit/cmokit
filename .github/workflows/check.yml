@@ -1,7 +1,7 @@
 # On every pull request and every push to main: type-checks, checks the decision records and the
 # package boundaries, runs the tests, builds every package, and builds the starter site against the
-# built packages, and bundles hosted CMOKit's Workers without deploying them (ADR-0001, ADR-0002,
-# ADR-0007, ADR-0011, ADR-0016).
+# built packages, renders a Reel in the renderer's own image, and bundles hosted CMOKit's Workers
+# without deploying them (ADR-0001, ADR-0002, ADR-0007, ADR-0011, ADR-0016, ADR-0060).
 name: check
 
 on:
@@ -24,6 +24,12 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+      - name: Render a Reel in the renderer's image
+        run: |
+          docker build -t cmokit-renderer -f packages/content/renderer/Dockerfile packages/content/renderer
+          docker run -d --name renderer -p 8080:8080 cmokit-renderer
+          for i in $(seq 1 30); do curl -s -o /dev/null http://localhost:8080 && break; sleep 1; done
+          RENDERER_URL=http://localhost:8080 node --conditions=cmokit-source --import ./scripts/tsx.ts --test packages/content/test/render.test.ts
       - run: npm run build
       - run: npm run build:starter
       - run: npm run check:hosted

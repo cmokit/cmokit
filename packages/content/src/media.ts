@@ -2,7 +2,8 @@
  * Marketing clips (ADR-0058): a beat's screen option names a moment of a card, the recorder plays it
  * against a copy of the brand on CI's local stack, and the clip is kept in the media store, linked
  * from the option, for the brand's users to save to their phone. Beside them, a brand's user uploads
- * a beat's clip and a Reel's voiceover from their phone on the upload page, in parts (ADR-0059).
+ * a beat's clip and a Reel's voiceover from their phone on the upload page, in parts (ADR-0059), and
+ * CMOKit keeps the video it renders of a Reel, one for each hook (ADR-0060).
  */
 
 /** Where a brand's clips are kept, one object each, keyed `<brand>/<piece>/<file>`. */
@@ -52,6 +53,8 @@ const ENDINGS: Record<string, string> = { mp4: 'video/mp4', mov: 'video/quicktim
 const UPLOAD = /^(?:up-([1-9][0-9]{0,2})|voice)-([a-z0-9]{8})\.(mp4|mov|webm|m4a|aac|mp3|weba|ogg|wav)$/;
 /** An upload's own name. */
 const NAME = /^[a-z0-9]{8}$/;
+/** A Reel's video CMOKit rendered (ADR-0060): its hook, then the render's own name. */
+const RENDERED = /^render-([1-9][0-9]?)-([a-z0-9]{8})\.mp4$/;
 
 /** A moment as a screen option asks for it: a name from the catalog, and the record it shows when it needs one. */
 const ASKED = /^moment: ([a-z]+)(?: ([a-z0-9][a-z0-9-]{0,39}))?$/;
@@ -102,7 +105,7 @@ export function clipLink(origin: string, key: string): string {
 /** The key an account page path names, or undefined for a path that is not a clip's or an upload's. */
 export function clipPath(pathname: string): { brand: string; key: string } | undefined {
   const match = pathname.match(PATH);
-  if (!match || !(clipOf(match[3]) || uploadOf(match[3]))) return undefined;
+  if (!match || !(clipOf(match[3]) || uploadOf(match[3]) || renderOf(match[3]))) return undefined;
   return { brand: match[1], key: `${match[1]}/${match[2]}/${match[3]}` };
 }
 
@@ -139,6 +142,77 @@ export function uploadOf(file: string): UploadFor | undefined {
 export function uploadKey(brand: string, piece: string, file: string): string {
   if (!SLUG.test(brand) || !PIECE.test(piece) || !uploadOf(file)) throw new Error(`No upload key for ${brand}, ${piece} and ${file}.`);
   return `${brand}/${piece}/${file}`;
+}
+
+/** The hook a rendered video's file was made for, or undefined for a file that is not a render's. */
+export function renderOf(file: string): { hook: number } | undefined {
+  const match = file.match(RENDERED);
+  return match ? { hook: Number(match[1]) } : undefined;
+}
+
+/** A rendered video's key in the media store, such as `acme/p1/render-2-k2f9x0aa.mp4`. */
+export function renderKey(brand: string, piece: string, hook: number, name: string): string {
+  const file = `render-${hook}-${name}.mp4`;
+  if (!SLUG.test(brand) || !PIECE.test(piece) || !NAME.test(name) || !renderOf(file)) throw new Error(`No render key for ${brand}, ${piece} and hook ${hook}.`);
+  return `${brand}/${piece}/${file}`;
+}
+
+/** The key a link to one of a brand's kept files names, on any account page's origin, or undefined for any other link. */
+export function keyOfLink(link: string): string | undefined {
+  const match = link.match(/^https?:\/\/[^/\s]+(\/media\/[^?#\s]+)$/);
+  return match ? clipPath(match[1]!)?.key : undefined;
+}
+
+/**
+ * Keeps a stream of unknown length in the store, as one object when it is small and in parts of
+ * UPLOAD_PART when it is not, so no more than a part is held in memory at once. Answers its size.
+ */
+export async function putStream(store: MediaStore, key: string, stream: ReadableStream<Uint8Array>, contentType: string): Promise<number> {
+  const reader = stream.getReader();
+  let held: Uint8Array[] = [];
+  let heldBytes = 0;
+  let total = 0;
+  let upload: MultipartUpload | undefined;
+  const parts: UploadedPart[] = [];
+  const take = (bytes: number): ArrayBuffer => {
+    const out = new Uint8Array(bytes);
+    let at = 0;
+    while (at < bytes) {
+      const chunk = held[0]!;
+      const need = Math.min(chunk.byteLength, bytes - at);
+      out.set(chunk.subarray(0, need), at);
+      at += need;
+      if (need === chunk.byteLength) held.shift(); else held[0] = chunk.subarray(need);
+    }
+    heldBytes -= bytes;
+    return out.buffer;
+  };
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      held.push(value);
+      heldBytes += value.byteLength;
+      total += value.byteLength;
+      while (heldBytes >= UPLOAD_PART) {
+        upload ??= await store.createMultipartUpload(key, { httpMetadata: { contentType } });
+        parts.push(await upload.uploadPart(parts.length + 1, take(UPLOAD_PART)));
+      }
+    }
+    if (!upload) {
+      await store.put(key, take(heldBytes), { httpMetadata: { contentType } });
+      return total;
+    }
+    if (heldBytes > 0) parts.push(await upload.uploadPart(parts.length + 1, take(heldBytes)));
+    await upload.complete(parts);
+    return total;
+  } catch (error) {
+    await upload?.abort().catch(() => undefined);
+    await reader.cancel().catch(() => undefined);
+    throw error;
+  } finally {
+    held = [];
+  }
 }
 
 /** The type a kept file is served as, from its ending. */

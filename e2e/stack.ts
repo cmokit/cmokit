@@ -54,6 +54,8 @@ const tokens: Tokens = {
 };
 const personOf = (person: string) => [...brands].find(([, brand]) => brand.person === person)?.[0];
 
+const media = mediaStore().store;
+
 const handle = createContentServer({
   issuer: MCP_ORIGIN,
   audience: MCP_ORIGIN,
@@ -72,8 +74,8 @@ const handle = createContentServer({
   },
   instagram: instagramStandIn(),
   meta: metaStandIn(),
-  // Clips and voiceovers uploaded on the upload page (ADR-0059), kept in memory for the run.
-  media: mediaStore().store,
+  // Clips and voiceovers uploaded on the upload page (ADR-0059), and the videos CMOKit renders (ADR-0060), kept in memory for the run.
+  media,
   apps,
   portal,
 });
@@ -112,11 +114,11 @@ function hostPage(tool: string): Response {
 }
 
 async function seed(request: Request): Promise<Response> {
-  const { flow, meta, copy: copied } = await request.json() as { flow?: string; meta?: boolean; copy?: boolean };
+  const { flow, meta, copy: copied, render } = await request.json() as { flow?: string; meta?: boolean; copy?: boolean; render?: boolean };
   if (copied && !copy) return new Response('The stack was started without RECORD_COPY.', { status: 400 });
   const slug = `${(flow ?? 'flow').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}-${++made}`;
   const person = `person-${slug}`;
-  const { customer, seeded } = copied ? await copiedBrand(person, copy!) : await demoBrand(person, { meta: meta !== false });
+  const { customer, seeded } = copied ? await copiedBrand(person, copy!) : await demoBrand(person, { meta: meta !== false, ...(render ? { render: { slug, media } } : {}) });
   brands.set(slug, { customer, person, seeded });
   return Response.json({ token: `demo-${slug}`, slug, seeded });
 }

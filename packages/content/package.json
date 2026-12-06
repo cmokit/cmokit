@@ -54,7 +54,8 @@
   },
   "files": [
     "dist",
-    "src"
+    "src",
+    "renderer"
   ],
   "dependencies": {
     "@cmokit/issuer": "^0.1.0"

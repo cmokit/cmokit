@@ -9,11 +9,11 @@ import {
 } from './customer.ts';
 import { COUNTS, PERS } from './experiments.ts';
 import { PLATFORMS } from './links.ts';
-import { MAKE_STEPS } from './make.ts';
+import { MAKERS, MAKE_STEPS } from './make.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
-  [K in 'status' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'planApprove' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
+  [K in 'status' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'pieceMaker' | 'pieceRender' | 'brandMaker' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'planApprove' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
 export interface Context {
@@ -29,6 +29,8 @@ export interface Context {
   events?: string;
   /** The account page's upload page for this brand, without its piece, when this server keeps media (ADR-0059). */
   upload?: string;
+  /** The brand and the account page's address its kept files are linked under, when this server keeps media (ADR-0060). */
+  media?: { brand: string; origin: string };
 }
 
 /** A piece's upload page, when the server has one. */
@@ -215,6 +217,17 @@ export const TOOLS: Tool[] = [
     inputSchema: object({}),
     annotations: readOnly('Read the brand context'),
     call: (_args, { customer }) => customer.brandRead(),
+  },
+  {
+    name: 'brand_maker',
+    title: 'Who makes the brand\'s Reels',
+    description: 'Who puts the brand\'s Reels together unless one is switched: CMOKit, which makes the video from the uploaded '
+      + 'clips, or the person in Edits. Without maker it reads the default, whether the brand chose it, and whether this server '
+      + 'renders Reels; with maker it sets it. Ask once at brand setup, and set it when the person says to change it, then '
+      + 'confirm in one line. Unchosen, CMOKit makes them where the server renders Reels.',
+    inputSchema: object({ maker: choice(MAKERS, 'Who makes the brand\'s Reels from now on: cmokit or edits. Leave out to read it.') }),
+    annotations: { title: 'Who makes the brand\'s Reels', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    call: (args, { customer }) => customer.brandMaker(args.maker === undefined ? undefined : String(args.maker)),
   },
   {
     name: 'brand_change',
@@ -420,7 +433,10 @@ export const TOOLS: Tool[] = [
     title: 'Make and post a piece',
     description: 'The steps to make and post one approved piece, worked out from what was saved on it: get each beat\'s clip, '
       + 'put it together, record the voiceover, add a track if they want one, make each hook\'s version, post it and share it to the '
-      + 'Story, each with the values to paste and whether the person has marked it done. Call it once the piece is approved, '
+      + 'Story, each with the values to paste and whether the person has marked it done. A Reel CMOKit makes (maker cmokit) has its '
+      + 'clips uploaded and a render step in place of putting it together and making each version: CMOKit makes one video for each '
+      + 'hook, which the person saves to their phone, then posts, or finishes in Edits. maker, when given, is who makes it and can be '
+      + 'switched with piece_maker. Call it once the piece is approved, '
       + 'and whenever they come back to make it. Where Claude shows cards, the person sees the make card, every step listed in order '
       + 'with one open at a time, and taps Got it on each beat\'s clip, Done on each other step and Skip on the optional track there; Done on the post step finds the post on the brand\'s Instagram and records it. Otherwise give '
       + 'the steps one message at a time, and once they say it is posted, call posts_find. upload is the piece\'s upload page, where the '
@@ -432,6 +448,38 @@ export const TOOLS: Tool[] = [
     call: (args, { customer, upload }) => {
       if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the piece\'s id.');
       return customer.pieceMake(args.id, uploadPage(upload, args.id));
+    },
+  },
+  {
+    name: 'piece_maker',
+    title: 'Switch who makes a Reel',
+    description: 'Switches who makes one approved Reel: CMOKit, which puts the uploaded clips, on-screen text and voiceover '
+      + 'together into one video for each hook, or the person in Edits, with the steps as today. Call it when the person asks to '
+      + 'switch one Reel, then confirm in one line; the make card also switches it with one tap at its top. Clips uploaded stay; '
+      + 'on CMOKit\'s way, any beat whose clip is not uploaded yet asks for it. It answers the steps as they now stand.',
+    inputSchema: object({ id: string('The piece.'), maker: choice(MAKERS, 'Who makes it: cmokit or edits.') }, ['id', 'maker']),
+    annotations: { title: 'Switch who makes a Reel', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    card: 'make',
+    call: (args, { customer, person, upload }) => {
+      if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the piece\'s id.');
+      return customer.pieceMaker(person, args.id, String(args.maker ?? ''), uploadPage(upload, args.id));
+    },
+  },
+  {
+    name: 'piece_render',
+    title: 'Make a Reel\'s video',
+    description: 'Asks CMOKit to make the video of one approved Reel it makes, once every beat\'s clip is uploaded: one 1080 by '
+      + '1920 MP4 for each hook, with the clips cut to their beats, the on-screen text and the voiceover, and no music, which is '
+      + 'added when posting. It runs after this answers, and the make card shows each video to save when it is ready; call '
+      + 'piece_make to see where it stands. Call it when the person asks for the video, or asks to redo it after changing the '
+      + 'brief with their note; a render already running is not asked for again.',
+    inputSchema: object({ id: string('The piece.') }, ['id']),
+    annotations: { title: 'Make a Reel\'s video', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    card: 'make',
+    call: (args, { customer, person, upload, media }) => {
+      if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the piece\'s id.');
+      if (!media) throw new Refusal('This server does not keep media, so it cannot make a Reel\'s video.');
+      return customer.pieceRender(person, args.id, media, uploadPage(upload, args.id));
     },
   },
   {

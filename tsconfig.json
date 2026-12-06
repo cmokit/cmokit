@@ -28,6 +28,7 @@
     "packages/*/test/**/*.ts",
     "packages/content/apps/**/*.ts",
     "packages/content/apps/**/*.tsx",
+    "packages/content/renderer/*.ts",
     "packages/create-cmokit/template/*.ts",
     "packages/create-cmokit/template/edge/*.ts",
     "packages/create-cmokit/template/lifecycle/*.ts",

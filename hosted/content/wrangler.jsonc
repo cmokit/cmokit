@@ -21,9 +21,21 @@
     // The beta terms; their version is read from the page itself (ADR-0047).
     "TERMS_URL": "https://cmokit.ai/beta-terms/"
   },
-  "durable_objects": { "bindings": [{ "name": "CUSTOMERS", "class_name": "Customer" }] },
-  // Each brand's records, one SQLite-backed object per customer, declared with `exports`.
-  "exports": { "Customer": { "type": "durable-object", "storage": "sqlite" } },
+  "durable_objects": { "bindings": [{ "name": "CUSTOMERS", "class_name": "Customer" }, { "name": "RENDERER", "class_name": "Renderer" }] },
+  // Each brand's records, one SQLite-backed object per customer, declared with `exports`. Renderer
+  // fronts the container that renders Reels (ADR-0060).
+  "exports": {
+    "Customer": { "type": "durable-object", "storage": "sqlite" },
+    "Renderer": { "type": "durable-object", "storage": "sqlite", "container": "renderer" }
+  },
+  // FFmpeg in a container, built from its Dockerfile on deploy: up to five at once, each 4 vCPUs and 12 GiB.
+  "containers": [{
+    "name": "renderer",
+    "class_name": "Renderer",
+    "image": "../../packages/content/renderer/Dockerfile",
+    "max_instances": 5,
+    "instance_type": "standard-4"
+  }],
   // The issuer, deployed first. The billing lifecycle is CMOKit's own site's lifecycle Worker, which
   // binds back to `Access`; until it exists, the workflow deploys without it.
   "services": [

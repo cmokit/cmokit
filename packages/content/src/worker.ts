@@ -35,6 +35,7 @@ import { luma } from './luma.ts';
 import type { Row, Sql } from './sql.ts';
 import type { CustomerCalls } from './tools.ts';
 import { aesGcmVault } from './vault.ts';
+import { httpRenderer, type Renderer } from './render.ts';
 
 export interface ContentEnv {
   CUSTOMERS: DurableObjectNamespace;
@@ -83,6 +84,11 @@ export interface ContentEnv {
   CLOUDFLARE_ACCOUNT_ID?: string;
   /** The private R2 bucket that keeps brands' marketing clips, served on the account page to their users (ADR-0058). */
   MEDIA?: MediaStore;
+  /**
+   * The renderer that makes a Reel's videos with FFmpeg, a Durable Object namespace in front of a
+   * container (ADR-0060); with MEDIA, CMOKit renders Reels, and without it every Reel is made in Edits.
+   */
+  RENDERER?: DurableObjectNamespace;
   /** A Workers rate limit, keyed by the joining visitor's address, that slows joins to waitlists. */
   JOINS?: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
@@ -194,6 +200,8 @@ export interface DurableObjectState {
     /** Point-in-time recovery of the object's SQLite, for the last 30 days; not in local development. */
     getCurrentBookmark?(): Promise<string>;
     onNextSessionRestoreBookmark?(bookmark: string): Promise<string>;
+    /** Sets the object's alarm, which calls its alarm() at that time. */
+    setAlarm?(at: number): Promise<void>;
   };
   /** Stops the object, so its next request starts it again. */
   abort?(reason?: string): void;
@@ -208,11 +216,11 @@ export interface AccessEntrypoint {
 }
 
 export interface CustomerClass {
-  new (ctx: DurableObjectState, env: ContentEnv): { fetch(request: Request): Promise<Response> };
+  new (ctx: DurableObjectState, env: ContentEnv): { fetch(request: Request): Promise<Response>; alarm(): Promise<void> };
 }
 
 /** The calls the Worker may make on a customer's object. */
-const CALLS = ['status', 'connection', 'eventsLink', 'eventsDisconnect', 'brandRead', 'brandHistory', 'brandChange', 'brandApprove', 'offersList', 'pieceSave', 'pieceShow', 'pieceApprove', 'piecesList', 'pieceMake', 'pieceStep', 'workStatus', 'experimentSave', 'experimentsList', 'experimentShow', 'planShow', 'planApprove', 'experimentsStart', 'resultsRead', 'isUser',
+const CALLS = ['status', 'connection', 'eventsLink', 'eventsDisconnect', 'brandRead', 'brandHistory', 'brandChange', 'brandApprove', 'offersList', 'pieceSave', 'pieceShow', 'pieceApprove', 'piecesList', 'pieceMake', 'pieceStep', 'pieceMaker', 'pieceRender', 'brandMaker', 'workStatus', 'experimentSave', 'experimentsList', 'experimentShow', 'planShow', 'planApprove', 'experimentsStart', 'resultsRead', 'isUser',
   'access', 'billing', 'linkFor', 'connect', 'termsAccepted', 'termsRecord', 'termsLink', 'termsFor', 'acceptTerms', 'provision', 'setAccess', 'addUser', 'exportAll',
   'claudeSeen', 'claudeConnected', 'inviteCreate', 'inviteFor', 'inviteAccept', 'users', 'userRemove', 'invites', 'inviteCancel',
   'waitlistSites', 'waitlistSetSites', 'waitlistJoin', 'waitlistList', 'waitlistActivate', 'waitlistDecline', 'waitlistActivated', 'waitlistActivatedInstagram',
@@ -221,6 +229,19 @@ const CALLS = ['status', 'connection', 'eventsLink', 'eventsDisconnect', 'brandR
   'metaSave', 'metaAds', 'metaDisconnect', 'setupCheck', 'boostPropose', 'boostApprove', 'boostChange', 'boostResults', 'postsFind',
   'leave', 'waitlistForget', 'backup', 'restore', 'forgetAgain', 'erase', 'snapshot', 'pieceClip', 'pieceUploads', 'pieceUpload', 'pieceVoice'] as const;
 type Call = (typeof CALLS)[number];
+
+/** How many renderers run at once, each its own container; a brand's render goes to one of them at random. */
+const RENDERERS = 5;
+
+/** The renderer, over its Durable Object namespace, when the server has one (ADR-0060). */
+export function rendererFor(env: ContentEnv): Renderer | undefined {
+  const namespace = env.RENDERER;
+  if (!namespace) return undefined;
+  return httpRenderer((path, init) => {
+    const one = namespace.get(namespace.idFromName(`renderer-${Math.floor(Math.random() * RENDERERS)}`));
+    return one.fetch(`http://renderer${path}`, init);
+  });
+}
 
 /** The account page, at APP_URL, signing in through the issuer over its service binding (ADR-0041). */
 export function accountFor(env: ContentEnv): AccountOptions | undefined {
@@ -265,7 +286,15 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
       };
       const instagram = instagramFor(env);
       const meta = metaAdsFor(env);
-      this.#logic = new CustomerLogic(sql, { vault: aesGcmVault(env.CREDENTIAL_KEY), events: luma(), ...(instagram ? { instagram } : {}), ...(meta ? { meta } : {}) });
+      const renderer = rendererFor(env);
+      // A render runs at the object's alarm, after the call that asked for it has answered (ADR-0060).
+      const rendering = renderer && env.MEDIA ? { renderer, media: env.MEDIA, schedule: () => void ctx.storage.setAlarm?.(Date.now()) } : {};
+      this.#logic = new CustomerLogic(sql, { vault: aesGcmVault(env.CREDENTIAL_KEY), events: luma(), ...(instagram ? { instagram } : {}), ...(meta ? { meta } : {}), ...rendering });
+    }
+
+    /** Runs the brand's renders waiting. */
+    async alarm(): Promise<void> {
+      await this.#logic.renderRun();
     }
 
     async fetch(request: Request): Promise<Response> {

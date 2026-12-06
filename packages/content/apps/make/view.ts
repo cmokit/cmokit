@@ -2,7 +2,7 @@
 // it: which step to show first, where the person is, and how far along they are.
 import type { Making, MakeBeat, MakeStep } from '../../src/make.ts';
 
-export type { Making, MakeBeat, MakeItem, MakeStep } from '../../src/make.ts';
+export type { Making, MakeBeat, MakeItem, MakeRender, MakeStep } from '../../src/make.ts';
 
 /** What piece_make and piece_step answer, or undefined for anything else. */
 export const makingOf = (data: unknown): Making | undefined => {
@@ -46,4 +46,14 @@ export function markOf(making: Making, index: number): 'done' | 'next' | 'todo' 
 /** How many of a step's beats are ready, for the clips step. */
 export function readyOf(beats: MakeBeat[]): string {
   return `${beats.filter((b) => b.ready).length} of ${beats.length} ready`;
+}
+
+/** Who makes the Reel, in a line, above the switch (CNT-39). */
+export function makerLine(maker: 'cmokit' | 'edits'): string {
+  return maker === 'cmokit' ? 'CMOKit puts this one together from your clips.' : 'You put this one together in Edits.';
+}
+
+/** Whether the card should look again soon: while CMOKit is making a video. */
+export function rendering(making: Making): boolean {
+  return making.steps.some((s) => s.render?.status === 'queued' || s.render?.status === 'rendering');
 }
