@@ -7,7 +7,7 @@ decision-makers: [Geoff]
 
 # ADR-0025: The weekly review learns from each piece's signals and results, steering the next plan and proposing brand context changes, under one rule of evidence
 
-**Requirements served:** `CNT-07`, `CNT-08`, `CNT-09`, `CNT-19`, `CNT-25`, `CNT-28`, `CNT-33`, `LOOP-02`.
+**Requirements served:** `CNT-07`, `CNT-08`, `CNT-09`, `CNT-19`, `CNT-25`, `CNT-28`, `CNT-33`, `CNT-35`, `LOOP-02`.
 
 ## Context and Problem Statement
 
@@ -81,12 +81,15 @@ rule keeps either from chasing one piece.
 > Comparisons of the last four weeks by format, audience, offer and hook outside an experiment are
 > leans at most, given with the number of comparisons made.
 >
-> **The plan.** Next week's plan, drafted by the weekly review (ADR-0021), leans towards what earlier
-> experiments adopted, and keeps about one piece in five, as trial reels where the question allows,
-> for trying something new. It is a draft the person approves, changes or declines, like any other.
+> **The plan.** Next week's plan, drafted by the weekly review (ADR-0021) with every brief in it,
+> leans towards what earlier experiments adopted, and keeps about one piece in five, as trial reels
+> where the question allows, for trying something new. It is a draft the person approves, changes or
+> declines, like any other. The review reaches the person as one weekly digest (`CNT-35`): last
+> week's results, the decision it proposes for each read, next week's plan, and the week's
+> questions together.
 >
-> **The brand context.** The review also reads the week's signals with the current brand context and
-> proposes at most three changes, each a difference to the context with the signals and results that
+> **The brand context.** Once a month, in the first digest of the month, the review reads the
+> month's signals with the current brand context and proposes at most three changes, each a difference to the context with the signals and results that
 > support it (from results, only a finding), such as five edits that each shortened a hook, or an audience whose pieces converted at
 > twice the other's. The person approves, changes or declines each, approving only by a tap on the
 > brand card (ADR-0023); an approved change is saved as a new version with its reason and its evidence (ADR-0023). A change that results later contradict is
@@ -111,7 +114,7 @@ sequenceDiagram
   C->>C: each experiment due, against its prediction and win bar
   Note over C: finding, lean or too early,<br/>then refine, adopt or a new hypothesis
   C-->>W: next plan, about 1 piece in 5 exploring
-  C-->>W: up to 3 brand context changes, each with evidence
+  C-->>W: monthly, up to 3 brand context changes, each with evidence
   W->>C: wants a change
   C->>S: brand_change, proposed
   S-->>W: brand card, before and after
@@ -127,7 +130,7 @@ sequenceDiagram
   brand context.
 * Bad, because at a few pieces a week, most reads are leans or too early, and a finding takes a bold
   change or a larger budget.
-* Bad, because a pattern the person shows on Monday is not learned until the weekly review.
+* Bad, because a pattern the person shows early in a month is not learned until the month's review.
 * Bad, because edits made outside the conversation, such as in an editing app, are signals only if the
   person brings the final words back.
 
