@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "substrate"
 date: 2026-12-05
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0057: The cards and account page are recorded in CI from passing browser runs against a local stand-in stack

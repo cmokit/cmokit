@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-12-06
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0058: Marketing clips are recorded from a read-only copy of a brand on the local stack, and kept with the piece they are for

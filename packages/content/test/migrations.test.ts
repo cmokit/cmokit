@@ -30,7 +30,7 @@ test('a store made before migrations were recorded upgrades and keeps every reco
 test('pieces kept before beats were recorded gain an empty list of beats, and an experiment of null where they had none', () => {
   const sql = sqlite();
   migrate(sql, MIGRATIONS.slice(0, 3));
-  const old = { id: 'p1', week: '2026-W46', offer: 'table', status: 'approved', brief: 'b' };
+  const old = { id: 'p1', week: '2026-W46', offer: 'supper', status: 'approved', brief: 'b' };
   sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p1', JSON.stringify(old));
   sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p2', JSON.stringify({ ...old, id: 'p2', experiment: 'EXP-001' }));
   migrate(sql, MIGRATIONS.slice(0, 5));
@@ -106,7 +106,7 @@ test('a piece whose film step was done has every beat\'s clip got at that time, 
   const sql = sqlite();
   migrate(sql, MIGRATIONS.slice(0, 7));
   const beats = [{ beat: 1, need: 'a', options: [] }, { beat: 2, need: 'b', options: [] }];
-  const old = { id: 'p1', week: '2026-W46', offer: 'table', status: 'approved', beats, made: { film: '2026-12-01T10:00:00.000Z', build: '2026-12-01T11:00:00.000Z' } };
+  const old = { id: 'p1', week: '2026-W46', offer: 'supper', status: 'approved', beats, made: { film: '2026-12-01T10:00:00.000Z', build: '2026-12-01T11:00:00.000Z' } };
   sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p1', JSON.stringify(old));
   sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p2', JSON.stringify({ ...old, id: 'p2', made: {} }));
   migrate(sql, MIGRATIONS.slice(0, 8));
@@ -119,7 +119,7 @@ test('a piece whose film step was done has every beat\'s clip got at that time, 
 test('the find-the-track step is dropped, and a done add-the-track step stays done', () => {
   const sql = sqlite();
   migrate(sql, MIGRATIONS.slice(0, 8));
-  const old = { id: 'p1', week: '2026-W46', offer: 'table', status: 'approved', beats: [], captured: {}, made: { track: '2026-12-01T10:00:00.000Z', music: '2026-12-01T11:00:00.000Z' } };
+  const old = { id: 'p1', week: '2026-W46', offer: 'supper', status: 'approved', beats: [], captured: {}, made: { track: '2026-12-01T10:00:00.000Z', music: '2026-12-01T11:00:00.000Z' } };
   sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p1', JSON.stringify(old));
   migrate(sql, MIGRATIONS.slice(0, 9));
   const [piece] = sql.all('SELECT record FROM pieces').map((r) => JSON.parse(r.record as string));
@@ -129,7 +129,7 @@ test('the find-the-track step is dropped, and a done add-the-track step stays do
 test('pieces kept before the upload page have no voiceover', () => {
   const sql = sqlite();
   migrate(sql, MIGRATIONS.slice(0, 9));
-  const old = { id: 'p1', week: '2026-W46', offer: 'table', status: 'approved', kind: 'reel', beats: [], captured: {}, made: {} };
+  const old = { id: 'p1', week: '2026-W46', offer: 'supper', status: 'approved', kind: 'reel', beats: [], captured: {}, made: {} };
   sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p1', JSON.stringify(old));
   migrate(sql, MIGRATIONS.slice(0, 10));
   const [piece] = sql.all('SELECT record FROM pieces').map((r) => JSON.parse(r.record as string));
@@ -139,7 +139,7 @@ test('pieces kept before the upload page have no voiceover', () => {
 test('pieces kept before CMOKit rendered Reels follow the brand\'s default and have no render', () => {
   const sql = sqlite();
   migrate(sql, MIGRATIONS.slice(0, 10));
-  const old = { id: 'p1', week: '2026-W46', offer: 'table', status: 'approved', kind: 'reel', beats: [], captured: {}, made: {}, voice: null };
+  const old = { id: 'p1', week: '2026-W46', offer: 'supper', status: 'approved', kind: 'reel', beats: [], captured: {}, made: {}, voice: null };
   sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p1', JSON.stringify(old));
   migrate(sql, MIGRATIONS.slice(0, 11));
   const [piece] = sql.all('SELECT record FROM pieces').map((r) => JSON.parse(r.record as string));
@@ -149,7 +149,7 @@ test('pieces kept before CMOKit rendered Reels follow the brand\'s default and h
 test('pieces kept before the upload page took questions for Claude have none waiting', () => {
   const sql = sqlite();
   migrate(sql, MIGRATIONS.slice(0, 11));
-  const old = { id: 'p1', week: '2026-W46', offer: 'table', status: 'approved', kind: 'reel', beats: [], captured: {}, made: {}, voice: null, maker: null, render: null };
+  const old = { id: 'p1', week: '2026-W46', offer: 'supper', status: 'approved', kind: 'reel', beats: [], captured: {}, made: {}, voice: null, maker: null, render: null };
   sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p1', JSON.stringify(old));
   migrate(sql, MIGRATIONS.slice(0, 12));
   const [piece] = sql.all('SELECT record FROM pieces').map((r) => JSON.parse(r.record as string));

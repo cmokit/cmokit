@@ -21,7 +21,7 @@ test('the brand card shows what a change takes out and puts in, section by secti
   assert.equal(voice.filter((p) => p.change !== 'removed').map((p) => p.text).join(''), 'Warm, plain, very short.\n\n- **No** hype', 'the new text is what is kept and put in');
   assert.equal(voice.filter((p) => p.change !== 'added').map((p) => p.text).join(''), 'Warm, plain, short.\n\n- **No** hype', 'the old text is what is kept and taken out');
   assert.deepEqual(sections[0]!.parts, [{ text: 'Kind', change: 'added' }]);
-  assert.deepEqual(offerChanges(proposed), [{ id: 'table', name: 'Table', change: 'removed' }, { id: 'coffee', name: 'Coffee', change: 'added' }]);
+  assert.deepEqual(offerChanges(proposed), [{ id: 'supper', name: 'Supper', change: 'removed' }, { id: 'coffee', name: 'Coffee', change: 'added' }]);
   assert.deepEqual(targetingChanges(proposed), [{ label: 'Primary audience', before: 'None', after: 'in US, ages 25 to 65+' }]);
   assert.equal(describe({ place: { address: '1 Main St, Hudson, NY, US', country: 'US', radius_km: 30 }, age_min: 18, age_max: 45, languages: ['English (US)'] }),
     'within 30 km of 1 Main St, Hudson, NY, US, ages 18 to 45, English (US)');

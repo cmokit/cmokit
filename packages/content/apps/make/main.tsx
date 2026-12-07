@@ -12,6 +12,7 @@ import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
+import { keepBrand, withBrand } from '../ui/brand.ts';
 import { MakeCard, type Outcome } from './card.tsx';
 import { makingOf, rendering, type MakeStep, type Making } from './view.ts';
 
@@ -29,6 +30,7 @@ function Root() {
     capabilities: {},
     onAppCreated: (created: App) => {
       created.ontoolresult = (result) => {
+        keepBrand(result);
         const read = makingOf((result as Result).structuredContent);
         if (read) setMaking(read);
       };
@@ -41,7 +43,7 @@ function Root() {
   useEffect(() => {
     if (!app || !making || !waiting) return;
     const timer = setTimeout(() => {
-      app.callServerTool({ name: 'piece_make', arguments: { id: making.piece.id } })
+      app.callServerTool(withBrand({ name: 'piece_make', arguments: { id: making.piece.id } }))
         .then((result) => { const fresh = makingOf((result as Result).structuredContent); if (fresh) setMaking(fresh); })
         .catch(() => setMaking({ ...making }));
     }, POLL_MS);
@@ -54,7 +56,7 @@ function Root() {
     if (!app || !making) return NOT_YET;
     try {
       const args = { id: making.piece.id, step: step.step, ...(beat ? { beat } : {}) };
-      const result = await app.callServerTool({ name: 'piece_step', arguments: args }) as Result;
+      const result = await app.callServerTool(withBrand({ name: 'piece_step', arguments: args })) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       const fresh = makingOf(result.structuredContent);
       if (fresh) setMaking(fresh);
@@ -70,7 +72,7 @@ function Root() {
       const call = 'maker' in action
         ? { name: 'piece_maker', arguments: { id: making.piece.id, maker: action.maker } }
         : { name: 'piece_render', arguments: { id: making.piece.id } };
-      const result = await app.callServerTool(call) as Result;
+      const result = await app.callServerTool(withBrand(call)) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       const fresh = makingOf(result.structuredContent);
       if (fresh) setMaking(fresh);

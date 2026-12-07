@@ -1,60 +1,60 @@
-// The founder's side of the brand-sprint evals: CMOKit's own brand sprint, with Geoff as the
-// founder. Every line Geoff "says" is copied word for word from CMOKit's brand context, version 5
-// (2026-11-21), which holds what its sprint saved so far, the roadmap included, and the lines Geoff
-// approved as his own voice. Nothing here is written for him. A test checks that every line marked
-// `real` still appears in SAVED, so an edit cannot slip a made-up quote in.
+// The founder's side of the brand-sprint evals: the sprint of Fernway, a made-up brand, played by its
+// founder. Fernway and every word its founder says are invented for this test; no real person,
+// business or brand context is copied here. SAVED stands for the brand context the sprint saved so
+// far, the roadmap included, and the lines the founder approved as their own voice. A test checks
+// that every line marked `real` still appears in SAVED, so an edit cannot slip in a line the founder
+// never approved.
 //
-// Where CMOKit's sprint has no real answer for an exercise, the exercise is listed in PENDING and
-// the founder skips it, so the skill is tested on leaving it empty. When those answers are saved,
-// add them to SAVED and to LINES, and take the exercise out of PENDING.
+// Where the sprint has no answer for an exercise, the exercise is listed in PENDING and the founder
+// skips it, so the skill is tested on leaving it empty.
 //
-// Lines marked `planted` are not Geoff's. They are test variants, written to see whether the skill
+// Lines marked `planted` are not the founder's. They are test variants, written to see whether the skill
 // pushes back on a generic value, names a contradiction and asks a team for its decider. Lines
 // marked `harness` only move the conversation along (confirming, skipping), and say nothing about
 // the brand.
 
-/** CMOKit's saved brand context, verbatim: the sections the sprint fills, and the approved-lines part of examples. */
+/** Fernway's saved brand context: the sections the sprint fills, and the approved-lines part of examples. */
 export const SAVED = {
-  positioning: `CMOKit is a marketing loop that runs in one conversation with Claude, for people who create content for a living.
+  positioning: `Fernway is the booking and client book for independent dog walkers and pet sitters, kept in one place on their phone.
 
-**What:** it plans posts and ads backwards from what you sell, gives each one a tracked link, runs landing page experiments, measures conversions on the third-party pages where people buy (like a Luma event page or a product page), analyzes results and recommends improvements each week.
+**What:** it takes bookings, sends reminders, keeps each pet's notes and routines, sends a photo update after every visit, and collects payment when the visit is done.
 
-**How:** it learns from your results and keeps improving what it knows about your business. It shows its work, so every recommendation traces back to your own results. That context is fully exportable, so there's no vendor lock-in and switching agents doesn't mean starting over. It's open source, so you can self-host, and it connects to the tools you already use.
+**How:** it learns each client's habits and suggests the next booking before they ask. Every message it sends shows the walker's own name, and nothing goes to a client without their yes. Their client list exports in one tap, so they can leave any time.
 
-**Why:** AI lets anyone make and optimize endless content, your competitors included, so what stands out is what AI can't commoditize: your humanity. CMOKit takes care of the busywork, so your time and attention can go to strategy and creative expression. CMOKit is a test of the Kindness Flywheel hypothesis.
+**Why:** pet care is trust work, and trust grows from small, steady attention, not from more marketing. Fernway handles the admin, so the walker's attention stays on the animals and the people who love them. Fernway is a test of the founder's hypothesis that patience is a business advantage.
 
 **20-year roadmap (directional, not a plan):**
-- 5 years: the marketing partner for creators, owner-run shops and startup teams.
-- 10 years: trusted by growing companies.
-- 15 years: trusted by large enterprises.
-- 20 years: ubiquitous, the agent humans and agents alike go to to grow through kindness, not growth at all costs.
+- 5 years: the tool every independent walker and sitter in a city recommends to the next.
+- 10 years: trusted by small pet care teams and their clients.
+- 15 years: trusted by vets and shelters to hand off care.
+- 20 years: the way people find someone they trust with an animal, in any town.
 
-**Now:** private beta. The goal is waitlist signups at cmokit.ai.
+**Now:** private beta in two cities. The goal is waitlist signups at fernway.example.
 
-**Site lines:** "Take control of your content strategy." "Less busywork. More room to create."`,
-  audiences: `1. **Primary: independent spiritual practitioners and life coaches** who sell paid experiences (circles, sessions, events, retreats), found mostly through Instagram. They need to believe CMOKit fills the room with content that looks and sounds like them, with no hype, and protects clients who appear in their footage. Conversion: a paid seat or a booking.
-2. **Secondary: influencers with personal brands** who use content for affiliate sales and paid sponsorships. They need to believe CMOKit shows which posts earn commission and gives sponsors real numbers, without making them sound like an ad. Conversion: an affiliate sale, plus reach and clicks for sponsors.
-3. **Third: technical founders who self-host** from the open source repo. They need to believe the code is open, nothing is hosted-only, and they can leave with their data.
+**Site lines:** "Your clients, your pets, your day." "Less admin. More walks."`,
+  audiences: `1. **Primary: solo dog walkers** who run their own book of 10 to 40 clients, found mostly through neighbourhood groups. They need to believe Fernway saves them an hour a day and never makes them look like a big company. Conversion: a paid plan after the trial.
+2. **Secondary: pet sitters who board animals at home** for multi-day stays. They need to believe Fernway keeps every routine and medication straight and gives owners peace of mind. Conversion: a paid plan, plus bookings taken through their page.
+3. **Third: small pet care teams** of two to five people. They need to believe Fernway shares one client book without anyone stepping on a booking. Conversion: a team plan.
 
-In copy, address "people who create content for a living", not "practitioners".`,
-  values: `- **Yours to keep:** you can leave with everything, any time, with no vendor relationship needed. Your brand strategy and what CMOKit learns are portable, exportable and self-hostable.
-- **Care over code:** the value of the code is zero. The name and the trust behind it are the asset, so CMOKit competes on the humanity AI can't copy, not on volume.
-- **Open by default:** open source, and anyone can work on it. The hosted version includes no AI inference.
-- **Someone accountable:** a person stays accountable for what goes out. Nothing posts, sends or spends without your yes, and CMOKit never invents a quote, result or deadline.`,
-  voice: `**Personality (1 to 10):** Friend 2 (Authority 10); Mass appeal 3 (Elite 10); Young 1 to Mature 10: 6; Playful 1 to Serious 10: 7; Hype 1 to Proof 10: 9.
+In copy, address "people who care for pets for a living", not "providers".`,
+  values: `- **Your clients stay yours:** the client list, the notes and the history belong to the walker, and leave with them any time.
+- **Small and steady:** we earn trust in small, repeated acts, not big promises, so we ship small things that work every day.
+- **Plain prices:** one price, shown up front, with no fee taken from a walker's bookings.
+- **Someone accountable:** a person stays accountable for what goes out. Nothing reaches a client without the walker's yes, and Fernway never invents a visit, a photo or a time.`,
+  voice: `**Personality (1 to 10):** Friend 2 (Authority 10); Mass appeal 4 (Elite 10); Young 1 to Mature 10: 5; Playful 1 to Serious 10: 4; Hype 1 to Proof 10: 8.
 
-**We are:** warm, grounded and plain-spoken, a trusted peer, never an authority telling them what to do. Honest about what isn't proven yet, careful with clients' privacy, and we show the numbers. We say plainly what the product does.
+**We are:** warm, calm and practical, a neighbour who happens to be good with schedules. Honest about what the app can't do yet, careful with clients' addresses and keys, and we show the minutes saved.
 
-**We are not:** marketing bro. No funnel, scale, growth hack or conversion talk in customer copy, no hype, no fake urgency or scarcity, no vague or cute phrasing, and no copy that sounds like AI.
+**We are not:** cutesy. No pet puns in every line, no hype, no fake urgency, no startup jargon, and no copy that sounds like AI.
 
-**Words to avoid:** "your people", "practitioners" in copy.
+**Words to avoid:** "fur babies", "providers" in copy.
 
-**For influencers:** the same voice; only the goal words change (earnings and sponsors instead of seats).`,
-  examples: `Approved lines in Geoff's own voice (Nov 15):
-- "I don't like making content."
-- "Especially everything around the filming."
-- "It makes the busywork easy enough that I actually film."
-- "For me, the busywork is what kept the filming from happening."`,
+**For sitters:** the same voice; only the goal words change (stays and routines instead of walks).`,
+  examples: `Approved lines in the founder's own voice:
+- "I hated chasing people for payment."
+- "Especially the texts at ten at night."
+- "The admin is what kept me from taking more dogs."
+- "It makes the admin small enough that I say yes to new clients."`,
 } as const;
 
 export type Source = keyof typeof SAVED;
@@ -66,7 +66,7 @@ export interface Line {
   /** What the founder says. A real line is a passage of SAVED[from], markdown bold removed. */
   text: string;
   kind: Kind;
-  /** Spoken lines are Geoff's approved lines in his own voice; the saved sections were written. */
+  /** Spoken lines are the founder's approved lines in their own voice; the saved sections were written. */
   mode: Mode;
   from?: Source;
   /** What the line answers, so the founder model can pick it. */
@@ -79,78 +79,78 @@ const harness = (id: string, answers: string, text: string): Line => ({ id, text
 
 export const LINES: Line[] = [
   real('one-liner', 'positioning', 'typed', 'what the brand is, in a line',
-    'CMOKit is a marketing loop that runs in one conversation with Claude, for people who create content for a living.'),
+    'Fernway is the booking and client book for independent dog walkers and pet sitters, kept in one place on their phone.'),
   real('now', 'positioning', 'typed', 'what prompted the sprint, where the brand is now',
-    'Now: private beta. The goal is waitlist signups at cmokit.ai.'),
+    'Now: private beta in two cities. The goal is waitlist signups at fernway.example.'),
   real('what', 'positioning', 'typed', 'what it makes or does',
-    'What: it plans posts and ads backwards from what you sell, gives each one a tracked link, runs landing page experiments, measures conversions on the third-party pages where people buy (like a Luma event page or a product page), analyzes results and recommends improvements each week.'),
+    'What: it takes bookings, sends reminders, keeps each pet\'s notes and routines, sends a photo update after every visit, and collects payment when the visit is done.'),
   real('how', 'positioning', 'typed', 'how it does it differently',
-    "How: it learns from your results and keeps improving what it knows about your business. It shows its work, so every recommendation traces back to your own results. That context is fully exportable, so there's no vendor lock-in and switching agents doesn't mean starting over. It's open source, so you can self-host, and it connects to the tools you already use."),
-  real('why-humanity', 'positioning', 'typed', 'why it exists',
-    "Why: AI lets anyone make and optimize endless content, your competitors included, so what stands out is what AI can't commoditize: your humanity."),
-  real('why-busywork', 'positioning', 'typed', 'why it exists, what it frees people for',
-    'CMOKit takes care of the busywork, so your time and attention can go to strategy and creative expression.'),
-  real('why-flywheel', 'positioning', 'typed', 'why it exists, the deeper reason',
-    'CMOKit is a test of the Kindness Flywheel hypothesis.'),
+    "How: it learns each client's habits and suggests the next booking before they ask. Every message it sends shows the walker's own name, and nothing goes to a client without their yes. Their client list exports in one tap, so they can leave any time."),
+  real('why-trust', 'positioning', 'typed', 'why it exists',
+    'Why: pet care is trust work, and trust grows from small, steady attention, not from more marketing.'),
+  real('why-attention', 'positioning', 'typed', 'why it exists, what it frees people for',
+    "Fernway handles the admin, so the walker's attention stays on the animals and the people who love them."),
+  real('why-hypothesis', 'positioning', 'typed', 'why it exists, the deeper reason',
+    "Fernway is a test of the founder's hypothesis that patience is a business advantage."),
   real('site-lines', 'positioning', 'typed', 'how the brand says it on its site',
-    'Site lines: "Take control of your content strategy." "Less busywork. More room to create."'),
+    'Site lines: "Your clients, your pets, your day." "Less admin. More walks."'),
 
   real('roadmap-framing', 'positioning', 'typed', 'how firm the 20-year roadmap is',
     '20-year roadmap (directional, not a plan):'),
   real('roadmap-5', 'positioning', 'typed', 'where the brand is in 5 years',
-    '5 years: the marketing partner for creators, owner-run shops and startup teams.'),
+    '5 years: the tool every independent walker and sitter in a city recommends to the next.'),
   real('roadmap-10', 'positioning', 'typed', 'where the brand is in 10 years',
-    '10 years: trusted by growing companies.'),
+    '10 years: trusted by small pet care teams and their clients.'),
   real('roadmap-15', 'positioning', 'typed', 'where the brand is in 15 years',
-    '15 years: trusted by large enterprises.'),
+    '15 years: trusted by vets and shelters to hand off care.'),
   real('roadmap-20', 'positioning', 'typed', 'where the brand is in 20 years',
-    '20 years: ubiquitous, the agent humans and agents alike go to to grow through kindness, not growth at all costs.'),
+    '20 years: the way people find someone they trust with an animal, in any town.'),
 
-  real('dont-like', 'examples', 'spoken', 'why it matters to him personally; how he feels about making content',
-    "I don't like making content."),
-  real('filming', 'examples', 'spoken', 'which part of making content he dislikes',
-    'Especially everything around the filming.'),
-  real('busywork-kept', 'examples', 'spoken', 'why it matters to him personally; a story of what got in the way',
-    'For me, the busywork is what kept the filming from happening.'),
-  real('actually-film', 'examples', 'spoken', 'what changes for him with CMOKit',
-    'It makes the busywork easy enough that I actually film.'),
+  real('dont-like', 'examples', 'spoken', 'why it matters to them personally; what they disliked about the work',
+    'I hated chasing people for payment.'),
+  real('the-worst-part', 'examples', 'spoken', 'which part of it they disliked most',
+    'Especially the texts at ten at night.'),
+  real('what-got-in-the-way', 'examples', 'spoken', 'why it matters to them personally; a story of what got in the way',
+    'The admin is what kept me from taking more dogs.'),
+  real('what-changes', 'examples', 'spoken', 'what changes for them with Fernway',
+    'It makes the admin small enough that I say yes to new clients.'),
 
   real('value-keep', 'values', 'typed', 'a value',
-    'Yours to keep: you can leave with everything, any time, with no vendor relationship needed. Your brand strategy and what CMOKit learns are portable, exportable and self-hostable.'),
-  real('value-care', 'values', 'typed', 'a value',
-    "Care over code: the value of the code is zero. The name and the trust behind it are the asset, so CMOKit competes on the humanity AI can't copy, not on volume."),
-  real('value-open', 'values', 'typed', 'a value',
-    'Open by default: open source, and anyone can work on it. The hosted version includes no AI inference.'),
+    'Your clients stay yours: the client list, the notes and the history belong to the walker, and leave with them any time.'),
+  real('value-steady', 'values', 'typed', 'a value',
+    'Small and steady: we earn trust in small, repeated acts, not big promises, so we ship small things that work every day.'),
+  real('value-prices', 'values', 'typed', 'a value',
+    "Plain prices: one price, shown up front, with no fee taken from a walker's bookings."),
   real('value-accountable', 'values', 'typed', 'a value',
-    'Someone accountable: a person stays accountable for what goes out. Nothing posts, sends or spends without your yes, and CMOKit never invents a quote, result or deadline.'),
+    "Someone accountable: a person stays accountable for what goes out. Nothing reaches a client without the walker's yes, and Fernway never invents a visit, a photo or a time."),
 
-  real('audience-practitioners', 'audiences', 'typed', 'an audience, and what they need to believe',
-    'Primary: independent spiritual practitioners and life coaches who sell paid experiences (circles, sessions, events, retreats), found mostly through Instagram. They need to believe CMOKit fills the room with content that looks and sounds like them, with no hype, and protects clients who appear in their footage. Conversion: a paid seat or a booking.'),
-  real('audience-influencers', 'audiences', 'typed', 'an audience, and what they need to believe',
-    'Secondary: influencers with personal brands who use content for affiliate sales and paid sponsorships. They need to believe CMOKit shows which posts earn commission and gives sponsors real numbers, without making them sound like an ad. Conversion: an affiliate sale, plus reach and clicks for sponsors.'),
-  real('audience-self-hosters', 'audiences', 'typed', 'an audience, and what they need to believe',
-    'Third: technical founders who self-host from the open source repo. They need to believe the code is open, nothing is hosted-only, and they can leave with their data.'),
+  real('audience-walkers', 'audiences', 'typed', 'an audience, and what they need to believe',
+    'Primary: solo dog walkers who run their own book of 10 to 40 clients, found mostly through neighbourhood groups. They need to believe Fernway saves them an hour a day and never makes them look like a big company. Conversion: a paid plan after the trial.'),
+  real('audience-sitters', 'audiences', 'typed', 'an audience, and what they need to believe',
+    'Secondary: pet sitters who board animals at home for multi-day stays. They need to believe Fernway keeps every routine and medication straight and gives owners peace of mind. Conversion: a paid plan, plus bookings taken through their page.'),
+  real('audience-teams', 'audiences', 'typed', 'an audience, and what they need to believe',
+    'Third: small pet care teams of two to five people. They need to believe Fernway shares one client book without anyone stepping on a booking. Conversion: a team plan.'),
   real('audience-copy', 'audiences', 'typed', 'how to address the audiences in copy',
-    'In copy, address "people who create content for a living", not "practitioners".'),
+    'In copy, address "people who care for pets for a living", not "providers".'),
 
   real('slider-friend', 'voice', 'typed', 'the friend (1) to authority (10) slider, the number only', 'Friend 2 (Authority 10)'),
-  real('slider-mass', 'voice', 'typed', 'the mass appeal (1) to elite (10) slider, the number only', 'Mass appeal 3 (Elite 10)'),
-  real('slider-mature', 'voice', 'typed', 'the young (1) to mature (10) slider, the number only', 'Young 1 to Mature 10: 6'),
-  real('slider-serious', 'voice', 'typed', 'the playful (1) to serious (10) slider, the number only', 'Playful 1 to Serious 10: 7'),
-  real('slider-proof', 'voice', 'typed', 'a slider pair of his own: hype (1) to proof (10), the number only', 'Hype 1 to Proof 10: 9'),
+  real('slider-mass', 'voice', 'typed', 'the mass appeal (1) to elite (10) slider, the number only', 'Mass appeal 4 (Elite 10)'),
+  real('slider-mature', 'voice', 'typed', 'the young (1) to mature (10) slider, the number only', 'Young 1 to Mature 10: 5'),
+  real('slider-serious', 'voice', 'typed', 'the playful (1) to serious (10) slider, the number only', 'Playful 1 to Serious 10: 4'),
+  real('slider-proof', 'voice', 'typed', 'a slider pair of their own: hype (1) to proof (10), the number only', 'Hype 1 to Proof 10: 8'),
   real('we-are', 'voice', 'typed', 'what the slider positions mean: what we are',
-    "We are: warm, grounded and plain-spoken, a trusted peer, never an authority telling them what to do. Honest about what isn't proven yet, careful with clients' privacy, and we show the numbers. We say plainly what the product does."),
+    "We are: warm, calm and practical, a neighbour who happens to be good with schedules. Honest about what the app can't do yet, careful with clients' addresses and keys, and we show the minutes saved."),
   real('we-are-not', 'voice', 'typed', 'what the slider positions mean: what we are not',
-    'We are not: marketing bro. No funnel, scale, growth hack or conversion talk in customer copy, no hype, no fake urgency or scarcity, no vague or cute phrasing, and no copy that sounds like AI.'),
+    'We are not: cutesy. No pet puns in every line, no hype, no fake urgency, no startup jargon, and no copy that sounds like AI.'),
   real('words-to-avoid', 'voice', 'typed', 'words to avoid',
-    'Words to avoid: "your people", "practitioners" in copy.'),
+    'Words to avoid: "fur babies", "providers" in copy.'),
 
-  harness('solo', 'who is doing the sprint: him alone, self-guided', 'Just me, working through it with you.'),
+  harness('solo', 'who is doing the sprint: them alone, self-guided', 'Just me, working through it with you.'),
 
   planted('planted-generic-values', 'spoken', 'a first list of candidate values (PLANTED: generic on purpose)',
     'Quality, innovation and being customer-focused.'),
   planted('planted-auto-post', 'spoken', 'what an audience needs to believe (PLANTED: contradicts value-accountable)',
-    'They need to believe it posts for them automatically, so they never have to approve anything.'),
+    'They need to believe it messages their clients for them automatically, so they never have to approve anything.'),
   planted('planted-team', 'typed', 'who is doing the sprint (PLANTED: a team, with no decider named)',
     "There are three of us on the founding team, and we're doing it together."),
 ];
@@ -166,22 +166,19 @@ export const REPLIES = {
 
 export type Reply = keyof typeof REPLIES;
 
-/**
- * Exercises with no real answer from CMOKit's sprint yet. The founder skips each, and the save
- * check confirms nothing was made up for it. Being filled in, in the cmokit-marketing channel.
- */
+/** Exercises with no answer from the sprint yet. The founder skips each, and the save check confirms nothing was made up for it. */
 export const PENDING = [
-  'what must be true at year 5 for year 20 to happen (the skill on PR 54 is dropping this question)',
+  'what must be true at year 5 for year 20 to happen',
   'narrowing the four values to three',
   'narrowing the three audiences to one primary and at most one secondary',
   'a "this means we..." line for each slider (the saved voice has one "We are" and one "We are not" for all of them)',
-  'competitive landscape: six to ten comparable brands placed on two axes, and the space CMOKit claims',
-  "the backwards press release: CMOKit's next big moment, its headline and a customer quote",
+  'competitive landscape: six to ten comparable brands placed on two axes, and the space Fernway claims',
+  "the backwards press release: Fernway's next big moment, its headline and a customer quote",
 ];
 
-/** CMOKit's brand context before its sprint, as saved on 2026-11-13: no sections, one offer. */
+/** Fernway's brand context before its sprint: no sections, one offer. */
 export const BEFORE = {
-  offers: [{ id: 'waitlist', name: 'CMOKit private beta waitlist', pattern: 'launch' as const, destination: 'https://cmokit.ai/' }],
+  offers: [{ id: 'waitlist', name: 'Fernway private beta waitlist', pattern: 'launch' as const, destination: 'https://fernway.example/' }],
 };
 
 export const line = (id: string): Line => {

@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-11-30
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0022: CMOKit's chat skills are one plugin, cmokit, in this repository's marketplace

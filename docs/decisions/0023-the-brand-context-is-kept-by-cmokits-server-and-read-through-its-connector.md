@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-30
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0023: The brand context is kept by CMOKit's server, versioned, and read through its connector before every draft

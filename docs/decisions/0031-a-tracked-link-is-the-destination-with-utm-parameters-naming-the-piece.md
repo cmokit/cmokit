@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-11-07
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0031: A tracked link is the destination's own URL with UTM parameters naming the piece, so content needs none of the engine

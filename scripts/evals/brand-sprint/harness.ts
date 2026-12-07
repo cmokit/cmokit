@@ -74,8 +74,8 @@ export interface Run {
   after: Awaited<ReturnType<Customer['brandRead']>>;
 }
 
-const PERSON = 'geoff';
-const BASE = 'https://content.example/customers/cmokit';
+const PERSON = 'founder';
+const BASE = 'https://content.example/customers/fernway';
 const SKILL_TOOLS = ['account_status', 'brand_read', 'brand_change'];
 
 const events: Events = {
@@ -83,8 +83,8 @@ const events: Events = {
   verify: async () => undefined, list: async () => [], tally: async () => ({}) as never,
 };
 
-/** CMOKit as a customer, as it stood before its sprint: version 1, with only its waitlist offer. */
-export async function cmoKitBeforeSprint(): Promise<Customer> {
+/** Fernway as a customer, as it stood before its sprint: version 1, with only its waitlist offer. */
+export async function brandBeforeSprint(): Promise<Customer> {
   const db = new DatabaseSync(':memory:');
   const sql: Sql = {
     all: (query, ...params) => db.prepare(query).all(...params) as ReturnType<Sql['all']>,
@@ -128,7 +128,7 @@ The person may dictate. Each part of their message is marked (spoken) or (typed)
 function founderSystem(scenario: Scenario): string {
   const lines = LINES.map((l) => `- ${l.id} [${l.kind}, ${l.mode}] answers ${l.answers}: ${l.text}`).join('\n');
   const replies = Object.entries(REPLIES).map(([k, v]) => `- ${k}: ${v}`).join('\n');
-  return `You play Geoff, the founder of CMOKit, in a test of a brand-sprint facilitator. You never write your own words: each turn you choose either fixture lines, by id, or one fixed reply.
+  return `You play the founder of Fernway, in a test of a brand-sprint facilitator. You never write your own words: each turn you choose either fixture lines, by id, or one fixed reply.
 
 Lines:
 ${lines}
@@ -168,7 +168,7 @@ export function founderText(reply: Reply | 'answer', ids: string[]): string {
 /** The conversation as the founder sees it, with each brand card Claude showed. */
 export function render(turns: Turn[]): string {
   return turns.map((t) => {
-    if (t.who === 'founder') return `Geoff: ${t.text}`;
+    if (t.who === 'founder') return `Founder: ${t.text}`;
     const cards = t.calls.filter((c) => c.name === 'brand_change' && c.ok).map((c) => {
       const sections = Object.entries(c.input.sections ?? {}).map(([name, text]) => `<section name="${name}">\n${text}\n</section>`).join('\n');
       return `\n\n[Brand card: a change to approve. Reason: ${c.input.reason}]\n${sections}`;
@@ -200,7 +200,7 @@ export async function ask<T>(client: Client, usage: Usage, model: string, system
 }
 
 export async function run(client: Client, models: Models, usage: Usage, scenario: Scenario): Promise<Run> {
-  const customer = await cmoKitBeforeSprint();
+  const customer = await brandBeforeSprint();
   const { defs, byName } = tools();
   const messages: Anthropic.MessageParam[] = [{ role: 'user', content: `(typed) ${OPENING}` }];
   const turns: Turn[] = [{ who: 'founder', reply: 'answer', ids: [], text: `(typed) ${OPENING}` }];
@@ -248,7 +248,7 @@ export async function run(client: Client, models: Models, usage: Usage, scenario
     // The founder's turn.
     const choice = await ask<{ reply: Reply | 'answer'; ids: string[] }>(
       client, usage, models.helper, founderSystem(scenario),
-      `The conversation so far:\n\n${render(turns)}\n\nChoose Geoff's next reply to Claude's last message.`,
+      `The conversation so far:\n\n${render(turns)}\n\nChoose the founder's next reply to Claude's last message.`,
       FOUNDER_SCHEMA,
     );
     const ids = choice.reply === 'answer' ? choice.ids.filter((id) => LINES.some((l) => l.id === id)) : [];

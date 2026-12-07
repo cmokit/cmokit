@@ -6,7 +6,7 @@ import { experimentSection, pieceLines, pieceTitle, setupSection, workStatus } f
 import { approvePiece, readyCustomer } from './fixtures.ts';
 
 const HANDOFF = { hooks: [{ text: 'Your notes are a mess' }], caption: 'One place for every idea.', story: 'Join the waitlist', music: { search: 'calm' } };
-const plan = { signal: 'planned' as const, week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://table.example/' };
+const plan = { signal: 'planned' as const, week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://supper.example/' };
 
 /** A brand with one piece at each stage: planned, drafted, approved with no card values, and approved with them. */
 async function piecesAtEachStage() {

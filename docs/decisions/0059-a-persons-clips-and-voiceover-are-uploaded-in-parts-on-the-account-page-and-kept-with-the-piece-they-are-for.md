@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-12-06
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0059: A person's clips and voiceover are uploaded in parts on the account page, and kept with the piece they are for

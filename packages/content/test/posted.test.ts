@@ -20,7 +20,7 @@ async function brand(posts: InstagramMedia[] = [], connected = true) {
   const made = await readyCustomer({}, { instagram: app });
   const { customer } = made;
   if (connected) await customer.instagramSave('ada', 'ig-1', 'acmebrand', 'portfolio-token');
-  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://table.example/' });
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://supper.example/' });
   await customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: { title: 'Show the mess' }, handoff: { hooks: [{ text: 'One hook' }], caption: CAPTION } as never });
   await approvePiece(customer, 'ada', 'p1');
   return { ...made, posts };
@@ -89,7 +89,7 @@ test('a piece not on the account yet is waiting, and a post two pieces could be 
   const { customer, posts } = await brand([]);
   assert.deepEqual(await customer.postsFind('ada'), { account: 'acmebrand', found: [], waiting: [{ piece: 'p1', caption: CAPTION }], unclear: [] });
 
-  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://table.example/' });
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://supper.example/' });
   await customer.pieceSave('ada', { id: 'p2', signal: 'drafted', brief: { title: 'Another' }, handoff: { hooks: [{ text: 'Two' }], caption: CAPTION } as never });
   await approvePiece(customer, 'ada', 'p2');
   posts.push(media('ABC123', CAPTION));
@@ -104,7 +104,7 @@ test('finding posts needs the brand\'s Instagram connected, and a Story is never
   await assert.rejects(customer.postsFind('ada'), (error: unknown) => error instanceof Refusal && /Connect the brand's Instagram/.test(error.message));
 
   const story = await brand([media('ABC123', 'Join the waitlist')]);
-  await story.customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'story', destination: 'https://table.example/' });
+  await story.customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'story', destination: 'https://supper.example/' });
   await story.customer.pieceSave('ada', { id: 'p2', signal: 'drafted', brief: { title: 'Story' }, handoff: { caption: 'Join the waitlist' } as never });
   await approvePiece(story.customer, 'ada', 'p2');
   const found = await story.customer.postsFind('ada');

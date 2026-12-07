@@ -16,7 +16,7 @@ test('a missing calendar gets a one-time link, and the key given on its page is 
 
   assert.deepEqual(await customer.linkFor(token), { vendor: 'stand-in', label: 'Stand-in Events', help: 'Make a key in the stand-in.' });
   assert.deepEqual(await customer.connect(token, 'wrong'), { ok: false, problem: 'Stand-in Events did not accept that key. Check it and try again.' });
-  assert.deepEqual(await customer.connect(token, CALENDAR_KEY), { ok: true, calendar: 'Table calendar' });
+  assert.deepEqual(await customer.connect(token, CALENDAR_KEY), { ok: true, calendar: 'Supper calendar' });
   assert.equal(await customer.linkFor(token), undefined, 'a link works once');
   assert.equal((await customer.connect(token, CALENDAR_KEY)).ok, false);
 
@@ -25,7 +25,7 @@ test('a missing calendar gets a one-time link, and the key given on its page is 
   assert.doesNotMatch(JSON.stringify(sql.all('SELECT * FROM links')), new RegExp(token), 'a link is kept only hashed');
   const after = await customer.status('ada', BASE);
   assert.deepEqual(after.missing, []);
-  assert.equal(after.connections[0].calendar, 'Table calendar');
+  assert.equal(after.connections[0].calendar, 'Supper calendar');
 
 });
 
@@ -46,7 +46,7 @@ test('Instagram is offered where the account page connects it, and each connecti
     ['Instagram', pages.instagram], ['Stand-in Events', pages.events],
   ], 'each ready connection links to its page, where it is disconnected');
   assert.deepEqual(await customer.connection('instagram'), { label: 'Instagram', name: '@acmebrand' });
-  assert.deepEqual(await customer.connection('events'), { label: 'Stand-in Events', name: 'Table calendar' });
+  assert.deepEqual(await customer.connection('events'), { label: 'Stand-in Events', name: 'Supper calendar' });
 
   await customer.eventsDisconnect();
   assert.deepEqual(sql.all('SELECT vendor FROM connections').map((r) => r.vendor), ['instagram']);
@@ -118,10 +118,10 @@ test('the brand context changes only with an approval, from the current version,
   await brandSave(customer, 'ada', {
     base_version: 1, reason: 'Five edits shortened the hook', signals: ['p1', 'p2'],
     sections: { voice: 'Warm and short', values: '' },
-    offers: [{ id: 'table', name: 'Table', pattern: 'series' }],
+    offers: [{ id: 'supper', name: 'Supper', pattern: 'series' }],
   });
   const second = await customer.brandRead();
-  assert.deepEqual(second.context, { sections: { voice: 'Warm and short' }, offers: [{ id: 'table', name: 'Table', pattern: 'series' }] });
+  assert.deepEqual(second.context, { sections: { voice: 'Warm and short' }, offers: [{ id: 'supper', name: 'Supper', pattern: 'series' }] });
 
   await brandSave(customer, 'bob', { base_version: 2, reason: 'Undo', restore: 1 });
   const third = await customer.brandRead();
@@ -152,14 +152,14 @@ test('a newer proposal replaces one still waiting, and a proposal is not saved o
 test('a piece is planned with its tracked link, and every signal is kept', async () => {
   const { customer } = await readyCustomer();
   await assert.rejects(customer.pieceSave('ada', { signal: 'planned', week: '2026-W47', offer: 'nope', format: 'teaser', kind: 'reel' }), /No offer nope/);
-  await assert.rejects(customer.pieceSave('ada', { signal: 'planned', week: '2026-W47', offer: 'table', format: 'teaser', kind: 'reel' }), /destination/);
+  await assert.rejects(customer.pieceSave('ada', { signal: 'planned', week: '2026-W47', offer: 'supper', format: 'teaser', kind: 'reel' }), /destination/);
   const planned = await customer.pieceSave('ada', {
-    signal: 'planned', week: '2026-W47', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://luma.com/table-nov',
+    signal: 'planned', week: '2026-W47', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://luma.com/supper-nov',
   });
   assert.equal(planned.id, 'p1');
   assert.equal(planned.audience, 'primary');
   assert.equal(planned.brand_version, 1);
-  assert.deepEqual(planned.links, { instagram: 'https://luma.com/table-nov?utm_source=instagram&utm_medium=social&utm_campaign=table&utm_content=p1' });
+  assert.deepEqual(planned.links, { instagram: 'https://luma.com/supper-nov?utm_source=instagram&utm_medium=social&utm_campaign=supper&utm_content=p1' });
 
   await assert.rejects(customer.pieceSave('ada', { id: 'p1', signal: 'approved' } as never), /tapping Approve on the brief card/);
   await assert.rejects(customer.pieceShow('p1'), /no brief yet/);
@@ -192,7 +192,7 @@ test('a piece is planned with its tracked link, and every signal is kept', async
 
 test('a brief is saved as fields, and approved only as the card showed it', async () => {
   const { customer, later } = await readyCustomer();
-  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W47', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://luma.com/table-nov' });
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W47', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://luma.com/supper-nov' });
   const draft = (b: object) => customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: b as never });
   await assert.rejects(draft({ emotion: 'calm' }), /its title/);
   await assert.rejects(draft({ title: 'T', notes: '| Beat | Shot |\n|---|---|\n| 1 | x |' }), /not as a table in its notes/);
@@ -215,7 +215,7 @@ test('a brief is saved as fields, and approved only as the card showed it', asyn
   const shown = await customer.pieceShow('p1');
   assert.equal(shown.piece.status, 'drafted');
   assert.equal(shown.approved, null);
-  assert.deepEqual(shown.offer, { name: 'Table', goal: null });
+  assert.deepEqual(shown.offer, { name: 'Supper', goal: null });
   assert.equal(shown.experiment, null);
 
   later(60_000);
@@ -237,8 +237,8 @@ test('a brief is saved as fields, and approved only as the card showed it', asyn
 test('offers come with upcoming events, and past ones when asked', async () => {
   const { customer, calls } = await readyCustomer();
   const found = await customer.offersList();
-  assert.equal(found.calendar, 'Table calendar');
-  assert.deepEqual(found.offers.map((o) => o.id), ['table']);
+  assert.equal(found.calendar, 'Supper calendar');
+  assert.deepEqual(found.offers.map((o) => o.id), ['supper']);
   assert.deepEqual(found.upcoming.map((e) => e.id), ['evt-1', 'evt-2']);
   assert.deepEqual(found.past, []);
   assert.ok(calls.filter((c) => c.call === 'list').every((c) => c.key === CALENDAR_KEY), 'the key is opened only to call the vendor');
@@ -254,7 +254,7 @@ test('results join each piece to its registrations, beside what the person repor
     'evt-1': [guest('p1', 2500, true), guest('p1', 2500), guest('p2'), guest(null), guest('px-unknown')],
     'evt-2': [guest('p1', 2500)],
   });
-  const plan = { signal: 'planned' as const, week: '2026-W46', offer: 'table', kind: 'reel', destination: 'https://luma.com/table-nov' };
+  const plan = { signal: 'planned' as const, week: '2026-W46', offer: 'supper', kind: 'reel', destination: 'https://luma.com/supper-nov' };
   await customer.pieceSave('ada', { ...plan, format: 'teaser' });
   await customer.pieceSave('ada', { ...plan, format: 'spotlight', audience: 'secondary' });
   for (const id of ['p1', 'p2']) {
@@ -274,7 +274,7 @@ test('results join each piece to its registrations, beside what the person repor
     teaser: { pieces: 1, registrations: 3, check_ins: 1, views: 900, reported_conversions: 0 },
     spotlight: { pieces: 1, registrations: 1, check_ins: 0, views: 0, reported_conversions: 0 },
   });
-  assert.equal(results.by_offer.table.pieces, 2);
+  assert.equal(results.by_offer.supper.pieces, 2);
   assert.deepEqual(results.unattributed, { registrations: 2, check_ins: 0, revenue: null });
   assert.equal((await customer.piecesList())[0].results?.registrations, 3, 'the counts are kept with the piece');
 
@@ -285,16 +285,16 @@ test('results join each piece to its registrations, beside what the person repor
 
 test('export holds every record and no credential, and erasing leaves nothing', async () => {
   const { customer, sql } = await readyCustomer();
-  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W47', offer: 'table', format: 'recap', kind: 'carousel', destination: 'https://luma.com/table-nov' });
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W47', offer: 'supper', format: 'recap', kind: 'carousel', destination: 'https://luma.com/supper-nov' });
   const exported = await customer.exportAll();
   const record = JSON.parse(exported.json);
   assert.equal(record.users[0].person, 'ada');
-  assert.equal(record.connections[0].name, 'Table calendar');
+  assert.equal(record.connections[0].name, 'Supper calendar');
   assert.equal(record.brand.length, 1);
   assert.equal(record.pieces[0].signals.length, 1);
   assert.doesNotMatch(exported.json + exported.markdown, new RegExp(CALENDAR_KEY));
   assert.match(exported.markdown, /## voice\n\nWarm, plain, short\./);
-  assert.match(exported.markdown, /\*\*Table\*\* \(`table`, series\)/);
+  assert.match(exported.markdown, /\*\*Supper\*\* \(`supper`, series\)/);
 
   await customer.erase();
   for (const table of ['users', 'settings', 'connections', 'links', 'brand', 'pieces', 'signals']) {

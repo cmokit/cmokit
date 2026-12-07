@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-11-11
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0044: A brand's people move through one funnel, and the waitlist is its first stage

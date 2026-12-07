@@ -2,7 +2,7 @@
 status: "superseded by ADR-0047"
 kind: "requirement-driven"
 date: 2026-11-10
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0039: Beta terms are accepted on a one-time page the conversation links to, and kept with the customer

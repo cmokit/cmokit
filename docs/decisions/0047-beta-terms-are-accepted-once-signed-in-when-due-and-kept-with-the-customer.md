@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-11-12
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0047: Beta terms are accepted once signed in, when due, and kept with the customer

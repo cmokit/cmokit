@@ -8,7 +8,7 @@ const design = (change: Partial<Design> = {}): Design => ({
   metric: { count: 'goal', per: 'reach' }, win_bar: { at_least: 3, times: 1.5 }, tiebreakers: [{ count: 'shares', per: 'reach' }], ...change,
 });
 const experiment = (change: Partial<Experiment> = {}): Experiment => ({
-  id: 'EXP-001', status: 'running', hypothesis: 'h', why: 'w', options: [], supersedes: null, offer: 'table', goal: { result: 'joins' },
+  id: 'EXP-001', status: 'running', hypothesis: 'h', why: 'w', options: [], supersedes: null, offer: 'supper', goal: { result: 'joins' },
   design: design(), pieces: [], result: null, next: null, abandoned: null,
   history: [{ step: 'started', at: '2026-11-10T09:00:00.000Z', by: 'ada' }], created_at: '', updated_at: '', ...change,
 });

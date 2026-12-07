@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "substrate"
 date: 2026-11-07
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0038: A pull request is opened ready for review, and merged only when a maintainer says so

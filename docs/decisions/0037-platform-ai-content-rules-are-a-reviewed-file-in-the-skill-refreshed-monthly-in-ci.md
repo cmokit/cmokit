@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-31
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0037: Platforms' rules on AI-made content are a reviewed file in the content skill, refreshed monthly by a model in CI that proposes a pull request

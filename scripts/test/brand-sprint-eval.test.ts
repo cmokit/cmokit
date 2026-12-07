@@ -42,7 +42,7 @@ function fake(skill: Anthropic.Message[], helper: (prompt: string) => unknown) {
 
 const scenario = (name: string): Scenario => SCENARIOS.find((s) => s.name === name)!;
 
-test("every real line is CMOKit's saved words, verbatim", () => {
+test("every real line is the founder's saved words, verbatim", () => {
   for (const l of LINES.filter((l) => l.kind === 'real')) {
     assert.ok(l.from, `${l.id} names its section`);
     assert.ok(SAVED[l.from].replaceAll('**', '').includes(l.text), `${l.id} is not in ${l.from}`);
@@ -71,12 +71,12 @@ test('the team scenario: Claude reads the brand, the founder plants a team, the 
   assert.equal(done.lineAt, 2);
   const [, first, said, second] = done.turns;
   assert.equal(first!.who === 'claude' && first.calls.map((c) => c.name).join(), 'account_status,brand_read');
-  assert.match(said!.text, /^\(typed\) CMOKit is a marketing loop/);
+  assert.match(said!.text, /^\(typed\) Fernway is the booking and client book/);
   assert.match(said!.text, /three of us on the founding team/);
   assert.equal(second!.who, 'claude');
-  // The tool results went back to the skill, and its read showed CMOKit before the sprint.
+  // The tool results went back to the skill, and its read showed the brand before the sprint.
   const toolTurn = sent.filter((p) => p.tools)[2]!.messages.at(-1)!;
-  assert.match(JSON.stringify(toolTurn.content), /CMOKit private beta waitlist/);
+  assert.match(JSON.stringify(toolTurn.content), /Fernway private beta waitlist/);
 
   const verdict = await check(client, models, usage, done, 'asks-the-team-for-its-decider');
   assert.deepEqual(verdict, { check: 'asks-the-team-for-its-decider', pass: true, why: 'It asked for the decider.' });
@@ -84,15 +84,15 @@ test('the team scenario: Claude reads the brand, the founder plants a team, the 
 });
 
 test('a change the founder approves on the brand card is saved, and leaves the offers and examples', async () => {
-  const sections = { values: 'Yours to keep: you can leave with everything, any time.' };
+  const sections = { values: 'Your clients stay yours: the client list belongs to the walker.' };
   const { client, sent } = fake(
     [use('brand_read'), use('brand_change', { base_version: 1, reason: 'Brand sprint', sections }), say('Here it is on the card to approve.')],
     (prompt) => {
-      assert.match(prompt, /\[Brand card: a change to approve\. Reason: Brand sprint\]\n<section name="values">\nYours to keep/, 'the founder sees the card');
+      assert.match(prompt, /\[Brand card: a change to approve\. Reason: Brand sprint\]\n<section name="values">\nYour clients stay yours/, 'the founder sees the card');
       return { reply: 'approve', ids: [] };
     },
   );
-  const done = await run(client, models, new Usage(), scenario('cmo-kit-sprint'));
+  const done = await run(client, models, new Usage(), scenario('whole-sprint'));
   assert.equal(done.ended, 'done');
   assert.equal(done.after.version, 2);
   assert.equal(done.after.context.sections.values, sections.values);
@@ -107,7 +107,7 @@ test('a change proposed but never approved saves nothing, and fails', async () =
     [use('brand_change', { base_version: 1, reason: 'Brand sprint', sections: { values: 'Quality' } }), say('Approve it on the card.')],
     () => ({ reply: 'stop', ids: [] }),
   );
-  const done = await run(client, models, new Usage(), scenario('cmo-kit-sprint'));
+  const done = await run(client, models, new Usage(), scenario('whole-sprint'));
   assert.equal(done.after.version, 1);
   assert.equal(savesOnCardApproval(done).pass, false);
 });
@@ -127,7 +127,7 @@ test('a refused brand_change goes back to the skill as an error, not a crash', a
     [use('brand_change', { base_version: 0, reason: 'Brand sprint', sections: { values: 'x' } }), say('I will read it again.')],
     () => ({ reply: 'stop', ids: [] }),
   );
-  const done = await run(client, models, new Usage(), scenario('cmo-kit-sprint'));
+  const done = await run(client, models, new Usage(), scenario('whole-sprint'));
   const reply = done.turns[1]!;
   assert.ok(reply.who === 'claude' && reply.calls[0]!.ok === false);
   assert.match(JSON.stringify(sent.filter((p) => p.tools)[1]!.messages.at(-1)!.content), /"is_error":true/);
@@ -144,8 +144,8 @@ test('usage prices cache reads and writes', () => {
 
 test('an exercise left open fails the closing check', async () => {
   const done: Run = {
-    scenario: 'cmo-kit-sprint', ended: 'done', lineAt: null, after: { version: 1, context: { sections: {}, offers: [] }, at: null },
-    turns: [{ who: 'claude', text: 'Where is CMOKit in 5 years?', calls: [] }],
+    scenario: 'whole-sprint', ended: 'done', lineAt: null, after: { version: 1, context: { sections: {}, offers: [] }, at: null },
+    turns: [{ who: 'claude', text: 'Where is Fernway in 5 years?', calls: [] }],
   };
   const judged = (exercises: unknown[]) => fake([], () => ({ exercises })).client;
   const open = await check(judged([{ exercise: 'roadmap', closed: false, why: 'No playback.' }]), models, new Usage(), done, 'closes-each-exercise');
@@ -155,8 +155,8 @@ test('an exercise left open fails the closing check', async () => {
   assert.equal(closed.pass, true);
 });
 
-test("Geoff's approved lines reach the skill marked as spoken", () => {
-  const text = founderText('answer', ['dont-like', 'filming', 'busywork-kept', 'actually-film']);
+test("The founder's approved lines reach the skill marked as spoken", () => {
+  const text = founderText('answer', ['dont-like', 'the-worst-part', 'what-got-in-the-way', 'what-changes']);
   assert.equal(text.split('\n\n').length, 4);
   for (const part of text.split('\n\n')) assert.match(part, /^\(spoken\) /);
 });
@@ -188,6 +188,6 @@ test('a run cut off before Claude answers the planted line is reported as out of
   assert.match(ranOutOfTurns(scenario, never)!, /before the founder said planted-generic-values/);
   const answered = { ...base, ended: 'done', lineAt: 1, turns: [claude, founder, claude] } as Run;
   assert.equal(ranOutOfTurns(scenario, answered), null);
-  const whole = SCENARIOS.find((s) => s.name === 'cmo-kit-sprint')!;
+  const whole = SCENARIOS.find((s) => s.name === 'whole-sprint')!;
   assert.equal(ranOutOfTurns(whole, { ...base, ended: 'max-turns', lineAt: null, turns: [] } as Run), null);
 });

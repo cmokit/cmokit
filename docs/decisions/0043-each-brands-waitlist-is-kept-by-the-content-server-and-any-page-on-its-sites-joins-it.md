@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-11-10
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0043: Each brand's waitlist is kept by the content server, and any page on the brand's sites joins it

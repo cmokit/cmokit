@@ -20,28 +20,28 @@ function fakeLuma(pages: Record<string, unknown[]>) {
 }
 
 test('verify returns the calendar a key reaches, and undefined for a key Luma refuses', async () => {
-  const { fetcher, requests } = fakeLuma({ '/v1/calendars/get': [{ id: 'cal-1', name: 'Table', slug: 'tabledialogue' }] });
+  const { fetcher, requests } = fakeLuma({ '/v1/calendars/get': [{ id: 'cal-1', name: 'Example Events', slug: 'example-events' }] });
   const events = luma(fetcher);
-  assert.deepEqual(await events.verify('k'), { id: 'cal-1', name: 'Table' });
+  assert.deepEqual(await events.verify('k'), { id: 'cal-1', name: 'Example Events' });
   assert.equal(await events.verify('wrong'), undefined);
   assert.equal(requests[0].url.origin, 'https://public-api.luma.com');
 });
 
 test('events are listed page by page within a range', async () => {
   const event = (id: string, url: string) => ({
-    id, name: 'Table', url, start_at: '2026-11-18T14:00:00.000Z', end_at: '2026-11-18T15:30:00.000Z', timezone: 'America/New_York',
-    geo_address_json: { address: 'Foley Hoag', city: 'New York' }, max_capacity: 40, spots_remaining: 12, access: 'manage',
+    id, name: 'Example Events', url, start_at: '2026-11-18T14:00:00.000Z', end_at: '2026-11-18T15:30:00.000Z', timezone: 'America/New_York',
+    geo_address_json: { address: 'Example Hall', city: 'New York' }, max_capacity: 40, spots_remaining: 12, access: 'manage',
   });
   const { fetcher, requests } = fakeLuma({
     '/v1/calendars/events/list': [
-      { entries: [event('evt-1', 'table-nov')], has_more: true, next_cursor: 'c2' },
-      { entries: [event('evt-2', 'https://luma.com/table-dec')], has_more: false },
+      { entries: [event('evt-1', 'supper-nov')], has_more: true, next_cursor: 'c2' },
+      { entries: [event('evt-2', 'https://luma.com/supper-dec')], has_more: false },
     ],
   });
   const found = await luma(fetcher).list('k', { after: '2026-11-09T00:00:00.000Z' });
   assert.deepEqual(found.map((e) => [e.id, e.url, e.venue, e.capacity, e.remaining]), [
-    ['evt-1', 'https://luma.com/table-nov', 'Foley Hoag', 40, 12],
-    ['evt-2', 'https://luma.com/table-dec', 'Foley Hoag', 40, 12],
+    ['evt-1', 'https://luma.com/supper-nov', 'Example Hall', 40, 12],
+    ['evt-2', 'https://luma.com/supper-dec', 'Example Hall', 40, 12],
   ]);
   assert.equal(requests[0].url.searchParams.get('after'), '2026-11-09T00:00:00.000Z');
   assert.equal(requests[1].url.searchParams.get('pagination_cursor'), 'c2');

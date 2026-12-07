@@ -8,6 +8,7 @@ import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
+import { keepBrand, withBrand } from '../ui/brand.ts';
 import { PlanCard, type Outcome } from './card.tsx';
 import { approveArguments, planOf, startArguments, type Plan } from './view.ts';
 
@@ -23,6 +24,7 @@ function Root() {
     capabilities: {},
     onAppCreated: (created: App) => {
       created.ontoolresult = (result) => {
+        keepBrand(result);
         const read = planOf((result as Result).structuredContent);
         if (read) setShown(read);
       };
@@ -35,9 +37,9 @@ function Root() {
   const start = async (plan: Plan): Promise<Outcome | null> => {
     if (!app) return NOT_YET;
     try {
-      const result = await app.callServerTool(plan.week
+      const result = await app.callServerTool(withBrand(plan.week
         ? { name: 'plan_approve', arguments: approveArguments(plan) }
-        : { name: 'experiments_start', arguments: startArguments(plan) }) as Result;
+        : { name: 'experiments_start', arguments: startArguments(plan) })) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       const fresh = planOf(result.structuredContent);
       if (fresh) setShown(fresh);

@@ -45,7 +45,7 @@ test('a one-time link given twice while the event platform checks the key connec
   delete gate.verify;
   const second = await made.connect(token, CALENDAR_KEY);
   verify.open();
-  assert.deepEqual(second, { ok: true, calendar: 'Table calendar' });
+  assert.deepEqual(second, { ok: true, calendar: 'Supper calendar' });
   assert.deepEqual(await first, { ok: false, problem: 'This link has expired or was already used. Ask Claude for a new one.' });
 });
 
@@ -54,9 +54,9 @@ test('numbers reported while results are read from the event platform are kept',
   await made.connect(await linkFrom(made), CALENDAR_KEY);
   await brandSave(made, 'ada', {
     base_version: 0, reason: 'First', sections: { voice: 'Warm' },
-    offers: [{ id: 'table', name: 'Table', pattern: 'series' }],
+    offers: [{ id: 'supper', name: 'Supper', pattern: 'series' }],
   });
-  await made.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://luma.com/table-nov' });
+  await made.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://luma.com/supper-nov' });
   await made.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: { title: 'Hook' } });
   await approvePiece(made, 'ada', 'p1');
   await made.pieceSave('ada', { id: 'p1', signal: 'posted', posted_at: '2026-11-10' });

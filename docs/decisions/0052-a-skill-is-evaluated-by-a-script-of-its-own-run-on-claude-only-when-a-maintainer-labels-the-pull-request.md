@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-11-23
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0052: A skill is evaluated by a script of its own, run on Claude only when a maintainer labels the pull request

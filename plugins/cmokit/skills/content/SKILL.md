@@ -31,6 +31,12 @@ not as current. A platform's own rule in `references/ai-content-policies.md` out
 
 ## Before anything
 
+Every CMOKit call names this conversation's brand in its `brand` argument: the one its instructions
+name in a line like `CMOKit brand: Acme`. If they name none and the person has more than one brand,
+ask which with `brands_list` before anything else, and offer that line for the project's or
+channel's instructions so they never have to choose again there. Say which brand in every reply
+about one.
+
 1. Call `account_status`. If CMOKit's tools are missing, the connector is not connected: say so, say
    how to add it as a connector, and offer only to draft from what the person says in this
    conversation, warning that nothing is kept and no brand context is read.

@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-11-10
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0040: A hosted customer's landing page and waitlist are served by CMOKit, at a custom domain the customer points at it

@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-30
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0030: The content server keeps each customer's records in a Durable Object of its own, and stores nothing it can read elsewhere

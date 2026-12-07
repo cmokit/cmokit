@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-30
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0018: CMOKit accounts sign in through an issuer of CMOKit's own, with an email code, Google, GitHub or Meta, and no password

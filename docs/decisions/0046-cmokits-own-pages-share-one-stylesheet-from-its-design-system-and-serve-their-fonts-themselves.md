@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-11-12
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0046: CMOKit's own pages share one stylesheet from its design system, and serve their fonts themselves
@@ -28,7 +28,7 @@ pages get their two fonts while their content security policy stays tight.
 * No page loads anything from a third party, and the policy names only the page's own origin.
 * Anyone who deploys the packages gets the same pages (`HST-11`), and the hosted offering needs no
   step of the customer's own (`HST-01`).
-* No new package, since a first publish needs a step at Geoff's laptop.
+* No new package, since a first publish needs a step at a maintainer's laptop.
 
 ## Considered Options
 
@@ -83,7 +83,7 @@ the fonts ahead of every other route. `npm run check:hosted` bundles the fonts i
 ### A new package for the look
 
 * Good, because neither server would depend on the other.
-* Bad, because its first publish needs a step at Geoff's laptop, which the fourth driver rules out.
+* Bad, because its first publish needs a step at a maintainer's laptop, which the fourth driver rules out.
 
 ### A stylesheet and fonts served from CMOKit's site
 

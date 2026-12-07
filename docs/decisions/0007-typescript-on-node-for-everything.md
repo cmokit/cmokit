@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "substrate"
 date: 2026-10-11
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0007: TypeScript on Node for everything

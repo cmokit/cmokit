@@ -133,9 +133,9 @@ test('Home shows the brand, its brand context and connections, and changes none 
   assert.equal(page.status, 200);
   const html = await page.text();
   assert.match(await (await get('/account', session('ada-token'))).text(), /ada@example\.com/);
-  assert.match(html, /A breakfast for founders\./);
+  assert.match(html, /A weekly supper for makers\./);
   assert.match(html, /<li><strong[^>]*>No<\/strong> hype<\/li>/, 'a section\'s Markdown is shown formatted');
-  assert.match(html, /Table/);
+  assert.match(html, /Supper/);
   assert.match(html, /not accepted .*the beta terms/);
   assert.match(html, /\/customers\/acme\/terms\?t=/);
   assert.match(html, /ask Claude/);
@@ -215,7 +215,7 @@ test('Home leads a new brand through setup, marking each step done from what the
   // Then the first Reel, and setup ends once one is planned.
   html = await step();
   assert.match(words(html), /Setup: step 7 of 7 Plan your first Reel/);
-  await acme.pieceSave('ada', { signal: 'planned', week: '2026-W47', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://luma.com/table-nov' });
+  await acme.pieceSave('ada', { signal: 'planned', week: '2026-W47', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://luma.com/supper-nov' });
   html = await step();
   assert.doesNotMatch(html, /Setup: step/);
   assert.doesNotMatch(html, /<form/, 'a set-up Home changes nothing');
@@ -226,7 +226,7 @@ test('the export downloads everything held for the customer', async () => {
   const response = await get('/export', session('ada-token'));
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-disposition')!, /attachment; filename="cmokit-export\.json"/);
-  assert.match(await response.text(), /A breakfast for founders\./);
+  assert.match(await response.text(), /A weekly supper for makers\./);
 });
 
 test('signing out clears the session, and other paths at the account origin fall through to the content server', async () => {
@@ -437,7 +437,7 @@ test('the brand switched to is shown from then on, while it stays the person\'s'
 });
 
 test('a brand\'s user invites someone by a one-time link, and the invitee joins it with their own account after signing in', async () => {
-  const { get, post, joined, acme } = await server({ brands: true, brandsOf: { ada: ['acme'], bob: [] } });
+  const { get, post, joined, acme, handle } = await server({ brands: true, brandsOf: { ada: ['acme'], bob: [] } });
   const page = await (await get('/account', session('ada-token'))).text();
   assert.match(page, /<form[^>]* action="\/brands\/invite" method="post">/);
   const made = await post('/brands/invite', {}, session('ada-token'));
@@ -454,6 +454,13 @@ test('a brand\'s user invites someone by a one-time link, and the invitee joins 
   const kept = opened.headers.get('set-cookie')!.split(';')[0];
   assert.equal(kept, `__Host-cmokit-invite=acme.${link.searchParams.get('t')}`);
   assert.equal((await get('/invite', kept)).headers.get('location'), '/signin', 'signing in comes first');
+  // Before joining, Bob's own Claude cannot use the brand.
+  const mcp = (token: string, method: string, params: object = {}) => handle(new Request(`${ORIGIN}/mcp`, {
+    method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  }));
+  assert.equal((await mcp('bob-token', 'tools/list')).status, 403);
+
   const asked = await get('/invite', `${session('bob-token')}; ${kept}`);
   assert.equal(asked.status, 200);
   assert.match(words(await asked.text()), /Join this brand on CMOKit\?/);
@@ -467,6 +474,14 @@ test('a brand\'s user invites someone by a one-time link, and the invitee joins 
   assert.ok(accepted.headers.getSetCookie().some((c) => c.startsWith('__Host-cmokit-invite=;')));
   assert.equal(await acme.isUser('bob'), true);
   assert.deepEqual(joined, [['bob', 'acme', null]]);
+
+  // Once joined, Bob uses the brand from his own Claude: it reads Ada's brand, and his proposal waits on it (HST-21).
+  const listed = await (await mcp('bob-token', 'tools/list')).json() as { result: { tools: { name: string }[] } };
+  assert.ok(listed.result.tools.some((t) => t.name === 'brand_read'));
+  const read = await (await mcp('bob-token', 'tools/call', { name: 'brand_read', arguments: {} })).json() as { result: { isError?: boolean; structuredContent?: { version?: number } } };
+  assert.notEqual(read.result.isError, true, JSON.stringify(read));
+  const proposed = await (await mcp('bob-token', 'tools/call', { name: 'brand_change', arguments: { base_version: read.result.structuredContent?.version ?? 0, reason: 'Bob tightens the voice.', signals: [], sections: { voice: 'Warm and plain.' } } })).json() as { result: { isError?: boolean } };
+  assert.notEqual(proposed.result.isError, true, JSON.stringify(proposed));
 
   // The link works once.
   assert.equal((await post('/invite', {}, `${session('ada-token')}; ${kept}`)).status, 410);

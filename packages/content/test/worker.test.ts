@@ -441,7 +441,7 @@ test('the restore path answers only a Cloudflare token that can manage the accou
   try {
     const call = (token: string | null) => worker.fetch(new Request('https://mcp.example/operator/rebuild', {
       method: 'POST', body: JSON.stringify({ brand: 'acme', day: '2026-12-04' }),
-      headers: token ? { authorization: `Bearer ${token}`, 'x-operator': 'geoff run 1' } : {},
+      headers: token ? { authorization: `Bearer ${token}`, 'x-operator': 'owner run 1' } : {},
     }), env);
     assert.equal((await call(null)).status, 404);
     assert.equal((await call('bad')).status, 404);
@@ -451,7 +451,7 @@ test('the restore path answers only a Cloudflare token that can manage the accou
     assert.deepEqual(await done.json(), { copiedAt: '2026-12-04T07:00:00.000Z', rows: { users: 1 }, deletionsRedone: 0 });
     assert.deepEqual(checked, ['https://api.cloudflare.com/client/v4/accounts/acct/workers/scripts Bearer bad', 'https://api.cloudflare.com/client/v4/accounts/acct/workers/scripts Bearer good']);
     const operate = (action: string, body: unknown) => worker.fetch(new Request(`https://mcp.example/operator/${action}`, {
-      method: 'POST', body: JSON.stringify(body), headers: { authorization: 'Bearer good', 'x-operator': 'geoff run 2' },
+      method: 'POST', body: JSON.stringify(body), headers: { authorization: 'Bearer good', 'x-operator': 'owner run 2' },
     }), env);
     const marked = await (await operate('mark', { reason: 'deploy abc123' })).json() as { marked: number; at: string };
     assert.equal(marked.marked, 1);

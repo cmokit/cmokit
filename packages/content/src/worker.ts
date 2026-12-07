@@ -591,6 +591,7 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
         tokens: options.tokens(env),
         customer: (slug) => customerFor(env, slug),
         customersOf: env.ISSUER ? (person) => env.ISSUER!.customers(person) : undefined,
+        brandsOf: env.ISSUER ? (person) => env.ISSUER!.brands(person) : undefined,
         billing: lifecycleBilling(env),
         activate: activation(env),
         ...(terms ? { terms } : {}),

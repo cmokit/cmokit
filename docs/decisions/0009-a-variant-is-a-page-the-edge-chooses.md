@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-23
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0009: A variant is a page of the site, and the edge chooses which one a visitor is served
