@@ -104,9 +104,9 @@ const CONNECT = '__Host-cmokit-connect';
  */
 const CONNECTS = ['events', 'instagram', 'meta'] as const;
 type Connects = typeof CONNECTS[number];
-const PATHS = new Set(['/portal.js', '/', '/waitlist', '/account', '/client.json', '/signin', '/callback', '/signout', '/export', '/brands', '/brands/name', '/brands/switch', '/brands/invite', '/brands/invite/cancel', '/brands/remove', '/invite', '/waitlist/activate', '/waitlist/sites', '/events/connect', '/events/disconnect', '/instagram/connect', '/instagram/count', '/instagram/disconnect', '/meta/connect', '/meta/disconnect', '/account/delete', '/ways', '/upload', '/upload/start', '/upload/part', '/upload/done', '/upload/abort', '/upload/view', '/upload/ask']);
+const PATHS = new Set(['/portal.js', '/', '/waitlist', '/account', '/client.json', '/signin', '/callback', '/signout', '/export', '/brands', '/brands/name', '/brands/switch', '/brands/invite', '/brands/invite/cancel', '/brands/remove', '/invite', '/waitlist/activate', '/waitlist/sites', '/events/connect', '/events/disconnect', '/instagram/connect', '/instagram/count', '/instagram/disconnect', '/meta/connect', '/meta/disconnect', '/account/delete', '/ways', '/upload', '/upload/start', '/upload/part', '/upload/done', '/upload/abort', '/upload/view', '/upload/ask', '/upload/text']);
 /** The upload page's calls from its own script, each answered in JSON (ADR-0059). */
-const UPLOADS = ['POST /upload/start', 'PUT /upload/part', 'POST /upload/done', 'POST /upload/abort', 'GET /upload/view', 'POST /upload/ask'];
+const UPLOADS = ['POST /upload/start', 'PUT /upload/part', 'POST /upload/done', 'POST /upload/abort', 'GET /upload/view', 'POST /upload/ask', 'POST /upload/text'];
 const PIECE = /^[a-z0-9]{1,40}$/;
 /** The most parts an upload takes: its largest file, in parts. */
 const MAX_PARTS = Math.ceil(MAX_CLIP / UPLOAD_PART);
@@ -643,6 +643,20 @@ async function uploadCall(request: Request, url: URL, route: string, person: str
     const left = await context.customer(slug).pieceLeave(person, id, step, String(input.text ?? '')).catch(refused);
     if (left instanceof Response) return left;
     return Response.json({ uploads: left }, { headers: { 'cache-control': 'no-store' } });
+  }
+
+  // The person edits a beat's on-screen text or the script and saves it: their save approves it (CNT-34).
+  if (route === 'POST /upload/text') {
+    const input = await request.json().catch(() => ({})) as { b?: unknown; p?: unknown; beat?: unknown; voice?: unknown; text?: unknown };
+    const slug = String(input.b ?? '');
+    const id = String(input.p ?? '');
+    if (!SLUG.test(slug) || !PIECE.test(id) || !(await context.customer(slug).isUser(person))) return problem('That piece is not one of your brand\'s.', 403);
+    const step = input.voice === true ? 'voice' : typeof input.beat === 'number' && Number.isInteger(input.beat) ? input.beat : undefined;
+    if (step === undefined) return problem('Say which card you are on.');
+    if (typeof input.text !== 'string') return problem('Send the text to save.');
+    const saved = await context.customer(slug).pieceText(person, id, step, input.text).catch(refused);
+    if (saved instanceof Response) return saved;
+    return Response.json({ uploads: saved }, { headers: { 'cache-control': 'no-store' } });
   }
 
   if (route === 'POST /upload/start') {

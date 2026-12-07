@@ -55,7 +55,11 @@ request's size limit.
 > (`MediaRecorder`, a phone's own `audio/mp4` first) and a file chooser for a recording made
 > elsewhere. The card shown is kept in the page's link, so a reload comes back to it; a link with no
 > card opens on the first beat still without a clip. When every card is ready the page says to go back
-> to Claude. Ask Claude, on every card, takes what is on the person's mind and keeps it on the piece as
+> to Claude. Edit the text, on every beat's card, changes its on-screen text, and Edit the script, on
+> the voiceover's, changes the script (`POST /upload/text`), on an approved piece only. Saving it is the
+> person's approval of the brief with that change (CNT-34): the piece stays approved, by them, and the
+> edit and the approval are kept as an `edited` and an `approved` signal. Empty text takes a beat's
+> on-screen text away; the script can't be empty. Ask Claude, on every card, takes what is on the person's mind and keeps it on the piece as
 > `left`, with the card, who and when (`POST /upload/ask`); a later question replaces it. `piece_make`
 > gives it with a link back to that card, the status card puts it first, and Claude answers it in any
 > chat, ends with that link, and saves `answered`, which clears it. Coming back to the page, it reads
@@ -90,7 +94,8 @@ request's size limit.
 
 `packages/content/test/upload.test.ts` checks how an upload is named and typed, that a beat's recording
 steps are saved with its media and keep the approval, that the page opens on the card its link names,
-that a question left on the page waits on the piece with a link back to its card until answered, that a
+that text edited and saved on the page changes the piece and approves it as it then reads, that a
+question left on the page waits on the piece with a link back to its card until answered, that a
 clip becomes its beat's pick and keeps the piece's approval, that a new upload replaces the last and
 deletes its file, that a Reel alone takes a voiceover, that the page and its calls answer only the
 brand's users from the page's origin, that a clip goes up in parts and comes back with its type, and

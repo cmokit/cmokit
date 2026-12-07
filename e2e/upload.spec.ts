@@ -1,8 +1,9 @@
 // A piece's upload page (ADR-0059): opened from the make card's clips step, it shows one card for each
 // beat and one for the voiceover, stepped through with Next and Back or a tap on the progress bar, and
 // kept in the page's link. It takes each beat's clip from the phone and the Reel's voiceover, and the
-// make card then shows those beats uploaded and ready. Ask Claude keeps the person's question on the
-// piece, with a link back to the card they asked it from.
+// make card then shows those beats uploaded and ready. Edit the text changes a beat's on-screen text
+// or the script, approved by that save. Ask Claude keeps the person's question on the piece, with a
+// link back to the card they asked it from.
 
 import { expect, test } from '@playwright/test';
 import { APP_ORIGIN, call, seed, settle, signIn } from './flow.ts';
@@ -51,6 +52,17 @@ test('a creator uploads a Reel\'s clips and voiceover from their phone', async (
     await expect(card('Beat 2').getByRole('link', { name: 'Download the clip' })).toBeVisible();
     await page.getByRole('button', { name: 'Back' }).click();
     await expect(page.getByText('Beat 1 of 2')).toBeVisible();
+    await settle(page);
+  });
+
+  await test.step('Edit a beat\'s on-screen text, and the save keeps the piece approved', async () => {
+    await card('Beat 1').getByRole('button', { name: 'Edit the text' }).click();
+    await card('Beat 1').getByLabel('Text on screen').fill('First bowls wobble');
+    await card('Beat 1').getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(card('Beat 1').getByText('Saved.', { exact: true })).toBeVisible();
+    const shown = await call<{ piece: { status: string }; beats: { beat: number; text: string | null }[] }>(request, brand, 'piece_show', { id });
+    expect(shown.piece.status).toBe('approved');
+    expect(shown.beats.find((b) => b.beat === 1)!.text).toBe('First bowls wobble');
     await settle(page);
   });
 

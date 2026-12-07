@@ -54,13 +54,13 @@ test('an upload is kept under a name of its own, by the type the phone gives it'
 test('an uploaded clip is the beat\'s pick, ready on the make card, and a new one replaces it', async () => {
   const { customer } = await reel();
   assert.deepEqual((await customer.pieceUploads('p1')).beats, [
-    { beat: 1, need: 'the messy notes app', does: 'Film it on your phone, held upright, then upload it.', screen: false, how: null, open: null },
-    { beat: 3, need: 'the plan card', does: 'Screen record it on your phone, then upload it.', screen: true, how: null, open: null },
+    { beat: 1, need: 'the messy notes app', text: null, does: 'Film it on your phone, held upright, then upload it.', screen: false, how: null, open: null },
+    { beat: 3, need: 'the plan card', text: null, does: 'Screen record it on your phone, then upload it.', screen: true, how: null, open: null },
   ], 'every beat but a text card takes a clip');
   const first = `${ORIGIN}/media/acme/p1/up-1-aaaaaaaa.mov`;
   const saved = await customer.pieceUpload('ada', 'p1', 1, first);
   assert.equal(saved.replaced, null);
-  assert.deepEqual(saved.uploads.beats[0], { beat: 1, need: 'the messy notes app', does: 'Uploaded.', screen: false, how: 'uploaded', open: first });
+  assert.deepEqual(saved.uploads.beats[0], { beat: 1, need: 'the messy notes app', text: null, does: 'Uploaded.', screen: false, how: 'uploaded', open: first });
   const [piece] = await customer.piecesList();
   assert.equal(piece.status, 'approved', 'an upload keeps the approval');
   assert.deepEqual(piece.beats[0].options.map((o) => [o.media, o.source, o.state]), [['film the notes app', 'film', 'option'], [first, 'own', 'picked']]);
@@ -92,7 +92,7 @@ test('a beat\'s recording steps are saved with its media, keep the approval, and
   const [piece] = await customer.piecesList();
   assert.equal(piece.status, 'approved', 'recording steps need no new approval');
   assert.equal(piece.beats[2].need, 'the plan card', 'the shot need is kept');
-  assert.deepEqual((await customer.pieceUploads('p1')).beats.at(-1), { beat: 3, need: 'the plan card', does: shot, screen: true, how: null, open: null });
+  assert.deepEqual((await customer.pieceUploads('p1')).beats.at(-1), { beat: 3, need: 'the plan card', text: null, does: shot, screen: true, how: null, open: null });
   await assert.rejects(customer.pieceSave('ada', { id: 'p1', signal: 'media', beats: [{ beat: 3, shot: 3, options: [] }] } as never), /recording steps must be text/);
 });
 
@@ -131,6 +131,37 @@ test('a question left on the upload page waits on the piece for Claude, with a l
   await assert.rejects(customer.pieceLeave('ada', 'p1', 2, 'A card?'), /not on this piece's upload page/, 'a text card has no card on the page');
   await assert.rejects(customer.pieceLeave('ada', 'p1', 1, '   '), /what is on your mind/);
   await assert.rejects(customer.pieceLeave('ada', 'p1', 1, 'x'.repeat(1001)), /under 1000/);
+});
+
+test('text edited and saved on the upload page changes the piece, and the save is the person\'s approval', async () => {
+  const { customer } = await reel();
+  const shown = await customer.pieceText('bob', 'p1', 1, '  My notes are a mess  ');
+  assert.equal(shown.beats[0]!.text, 'My notes are a mess');
+  let [piece] = await customer.piecesList();
+  assert.equal(piece.beats[0].text, 'My notes are a mess');
+  assert.equal(piece.status, 'approved', 'the save approves it as it now reads');
+  assert.equal(piece.approved!.by, 'bob');
+  const signals = await customer.signals('p1');
+  assert.deepEqual(signals.slice(-2).map((s) => [s.kind, s.person]), [['edited', 'bob'], ['approved', 'bob']]);
+  assert.deepEqual(signals.at(-2)!.data, { on: 'upload', beat: 1, text: 'My notes are a mess' });
+
+  const again = (await customer.signals('p1')).length;
+  await customer.pieceText('ada', 'p1', 1, 'My notes are a mess');
+  assert.equal((await customer.signals('p1')).length, again, 'text left as it was changes nothing');
+  assert.equal((await customer.piecesList())[0]!.approved!.by, 'bob');
+
+  assert.equal((await customer.pieceText('ada', 'p1', 'voice', 'Your notes are chaos.')).voice!.script, 'Your notes are chaos.');
+  [piece] = await customer.piecesList();
+  assert.equal(piece.handoff!.script, 'Your notes are chaos.');
+  assert.equal((await customer.pieceText('ada', 'p1', 1, '  ')).beats[0]!.text, null, 'empty text takes the on-screen text away');
+
+  await assert.rejects(customer.pieceText('ada', 'p1', 'voice', '   '), /Write the script/);
+  await assert.rejects(customer.pieceText('ada', 'p1', 2, 'A card?'), /not on this piece's upload page/);
+  await assert.rejects(customer.pieceText('ada', 'p1', 1, 'x'.repeat(301)), /under 300/);
+  await assert.rejects(customer.pieceText('ada', 'p1', 'voice', 'x'.repeat(3001)), /under 3000/);
+
+  await customer.pieceSave('ada', { id: 'p1', signal: 'edited', brief: { title: 'Show the mess' } });
+  await assert.rejects(customer.pieceText('ada', 'p1', 1, 'Hi'), /isn't approved yet/, 'a brief waiting on its card is approved there');
 });
 
 test('only a Reel takes a voiceover, and a rejected piece takes nothing', async () => {
@@ -197,7 +228,7 @@ test('a clip goes up in parts, lands on its beat, is served with its type, and a
   const done = await json(ada)('/upload/done', { k: key, u: upload, parts });
   assert.equal(done.status, 200);
   const link = `${ORIGIN}/media/${key}`;
-  assert.deepEqual((await done.json() as { uploads: { beats: unknown[] } }).uploads.beats, [{ beat: 1, need: 'the messy notes app', does: 'Uploaded.', screen: false, how: 'uploaded', open: link }]);
+  assert.deepEqual((await done.json() as { uploads: { beats: unknown[] } }).uploads.beats, [{ beat: 1, need: 'the messy notes app', text: null, does: 'Uploaded.', screen: false, how: 'uploaded', open: link }]);
   const [piece] = await call('acme', 'piecesList') as { beats: { options: { media: string; state: string }[] }[] }[];
   assert.deepEqual(piece.beats[0].options.map((o) => [o.media, o.state]), [['film the notes app', 'option'], [link, 'picked']]);
 
@@ -244,6 +275,22 @@ test('the page keeps a question for Claude and shows the piece again on coming b
   assert.equal(view.status, 200);
   assert.equal((await view.json() as { uploads: { left: { text: string } } }).uploads.left.text, 'Is a screenshot enough?');
   assert.equal((await bob('GET', `/upload/view?b=acme&p=${id}`)).status, 403);
+});
+
+test('the page saves edited text as the person\'s approval, for the brand\'s users alone', async () => {
+  const { id, ada, bob, elsewhere, json, call } = await page();
+  await call('acme', 'pieceSave', 'ada', { id, signal: 'drafted', brief: { title: 'Show the mess' }, handoff: { hooks: [{ text: 'One hook' }], caption: 'A caption', script: 'Your notes are a mess.' } });
+  const shown = await call('acme', 'pieceShow', id) as { piece: { updated_at: string } };
+  await call('acme', 'pieceApprove', 'ada', id, shown.piece.updated_at);
+  const saved = await json(ada)('/upload/text', { b: 'acme', p: id, beat: 1, text: 'My notes are a mess' });
+  assert.equal(saved.status, 200);
+  assert.equal((await saved.json() as { uploads: { beats: { text: string }[] } }).uploads.beats[0]!.text, 'My notes are a mess');
+  const [piece] = await call('acme', 'piecesList') as { status: string; approved: { by: string }; beats: { text: string }[] }[];
+  assert.deepEqual([piece.status, piece.approved.by, piece.beats[0].text], ['approved', 'ada', 'My notes are a mess']);
+  assert.equal((await json(ada)('/upload/text', { b: 'acme', p: id, text: 'Hi' })).status, 400, 'it names its card');
+  assert.equal((await json(ada)('/upload/text', { b: 'acme', p: id, beat: 1 })).status, 400, 'it sends the text');
+  assert.equal((await json(bob)('/upload/text', { b: 'acme', p: id, beat: 1, text: 'Hi' })).status, 403);
+  assert.equal((await json(elsewhere)('/upload/text', { b: 'acme', p: id, beat: 1, text: 'Hi' })).status, 403, 'an edit comes from the page alone');
 });
 
 test('an upload is refused to anyone but the brand\'s users, from anywhere but the page, and past its limits', async () => {

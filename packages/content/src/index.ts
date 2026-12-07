@@ -96,6 +96,7 @@ export interface CustomerPages {
   pieceUpload(person: string, id: string, beat: number, link: string): Promise<{ uploads: Uploads; replaced: string | null }>;
   pieceVoice(person: string, id: string, link: string): Promise<{ uploads: Uploads; replaced: string | null }>;
   pieceLeave(person: string, id: string, step: number | 'voice', text: string): Promise<Uploads>;
+  pieceText(person: string, id: string, step: number | 'voice', text: string): Promise<Uploads>;
   /** Each connection's page on the account page, and the event platform's connect and disconnect there (ADR-0019). */
   connection(which: 'instagram' | 'meta' | 'events'): Promise<{ label: string; name: string | null }>;
   eventsLink(person: string, base: string): Promise<string>;
