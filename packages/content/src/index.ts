@@ -17,14 +17,14 @@
 // wires the customer's Durable Object, the vault and the event platform's adapter is worker.ts.
 
 import { connectPath, handleAccount, isAccountPath, type AccountOptions } from './account.ts';
-import type { MediaStore } from './media.ts';
+import { MAX_CLIP, type MediaStore } from './media.ts';
 import type { Uploads } from './make.ts';
 import { Refusal, type InstagramAccount, type InstagramStart, type MetaAds, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
 import type { InstagramApp } from './instagram.ts';
 import type { AdAccount, MetaAdsApp } from './meta.ts';
 import { handleJoin, type JoinOptions } from './join.ts';
 import { acceptedPage, donePage, gonePage, keyPage, subscriptionPage, termsPage, type Portal } from './pages.ts';
-import { INSTRUCTIONS, TOOLS, type Context, type CustomerCalls, type Tool } from './tools.ts';
+import { INSTRUCTIONS, PROBE_PATH, TOOLS, type Context, type CustomerCalls, type Tool } from './tools.ts';
 
 export type { AccountOptions } from './account.ts';
 export type { AccountTab, AccountView, Portal } from './pages.ts';
@@ -175,6 +175,8 @@ export interface Apps {
   brief: string;
   brand: string;
   plan: string;
+  /** The upload probe's card; absent, the probe tool answers in text alone. */
+  probe?: string;
 }
 
 const LAPSED = "This customer's subscription has lapsed, so its records are closed until it is paid. "
@@ -249,6 +251,7 @@ export function createContentServer(options: ContentServerOptions) {
     if ((match = url.pathname.match(METADATA))) return metadata(request, `${url.origin}/customers/${match[1]}/mcp`, options.issuer);
     if (url.pathname === HOSTED_METADATA) return metadata(request, `${url.origin}${HOSTED}`, options.issuer);
 
+    if (url.pathname === PROBE_PATH) return probe(request);
     if ((match = url.pathname.match(CONNECT))) return connectPage(request, url, options.customer(match[1]));
     if ((match = url.pathname.match(TERMS_PAGE))) {
       return options.terms ? acceptPage(request, url, options.customer(match[1]), options.terms) : new Response('Not found', { status: 404 });
@@ -358,7 +361,7 @@ function initialized(id: string | number | null, params: Record<string, any>, ap
 }
 
 /** The cards a tool's result can show, by the MCP Apps extension's ui:// addresses (ADR-0049). */
-export const CARDS = { waitlist: 'ui://cmokit/waitlist.html', setup: 'ui://cmokit/setup.html', boost: 'ui://cmokit/boost.html', make: 'ui://cmokit/make.html', status: 'ui://cmokit/status.html', brief: 'ui://cmokit/brief.html', brand: 'ui://cmokit/brand.html', plan: 'ui://cmokit/plan.html' } as const;
+export const CARDS = { waitlist: 'ui://cmokit/waitlist.html', setup: 'ui://cmokit/setup.html', boost: 'ui://cmokit/boost.html', make: 'ui://cmokit/make.html', status: 'ui://cmokit/status.html', brief: 'ui://cmokit/brief.html', brand: 'ui://cmokit/brand.html', plan: 'ui://cmokit/plan.html', probe: 'ui://cmokit/probe.html' } as const;
 const CARD_LIST = [
   { card: 'waitlist', title: 'Waitlist', description: 'The brand\'s waitlist, to sort, filter, activate and decline.' },
   { card: 'setup', title: 'Setup', description: 'Each of the brand\'s connections, ready or missing, to connect or disconnect.' },
@@ -368,6 +371,7 @@ const CARD_LIST = [
   { card: 'brief', title: 'Brief', description: 'A piece\'s brief, to approve or ask to change.' },
   { card: 'brand', title: 'Brand context change', description: 'A change to the brand context, before and after, to approve or ask to change.' },
   { card: 'plan', title: 'Plan', description: 'A week\'s plan, or one experiment, with its design and read, to approve and start or ask to change.' },
+  { card: 'probe', title: 'Upload test', description: 'A test of picking a video on the card and sending it to CMOKit, which keeps nothing.' },
 ] as const;
 /** Where Claude serves the font its style variables name (Anthropic Sans), which a card loads. */
 const HOST_FONTS = 'https://assets.claude.ai';
@@ -378,13 +382,13 @@ const CARD_TYPE = 'text/html;profile=mcp-app';
 /** A tool as tools/list gives it: with its card's address when the server has the card built. */
 const listed = (tool: Tool, apps?: Apps) => {
   const { call: _call, card, cardOnly, ...rest } = tool;
-  if (!card || !apps) return rest;
+  if (!card || !apps?.[card]) return rest;
   // Hosts read the nested key; older ones read the flat one. A card-only tool is hidden from the model.
   const ui = cardOnly ? { resourceUri: CARDS[card], visibility: ['app'] } : { resourceUri: CARDS[card] };
   return { ...rest, _meta: { ui, 'ui/resourceUri': CARDS[card] } };
 };
-/** The tools a server lists: those only a card calls only where it has the cards. */
-const offered = (apps?: Apps) => TOOLS.filter((t) => apps || !t.cardOnly);
+/** The tools a server lists: those only a card calls only where it has the cards, and the upload probe only with its card. */
+const offered = (apps?: Apps) => TOOLS.filter((t) => (apps || !t.cardOnly) && (t.card !== 'probe' || apps?.probe));
 
 /**
  * A card's page, with the look's two fonts loaded from this server's own origin, which the card's
@@ -397,12 +401,13 @@ function cardPage(page: string, origin: string): string {
 }
 
 function cards(id: string | number | null, method: string, params: Record<string, any>, apps: Apps | undefined, origin: string) {
-  const all = apps ? CARD_LIST.map(({ card, ...about }) => ({ uri: CARDS[card], name: card, ...about, mimeType: CARD_TYPE })) : [];
+  const all = apps ? CARD_LIST.filter(({ card }) => apps[card]).map(({ card, ...about }) => ({ uri: CARDS[card], name: card, ...about, mimeType: CARD_TYPE })) : [];
   if (method === 'resources/list') return success(id, { resources: all });
-  const card = apps && CARD_LIST.find((c) => CARDS[c.card] === params.uri)?.card;
+  const card = apps && CARD_LIST.find((c) => CARDS[c.card] === params.uri && apps[c.card])?.card;
   if (card) {
-    return success(id, { contents: [{ uri: CARDS[card], mimeType: CARD_TYPE, text: cardPage(apps[card], origin),
-      _meta: { ui: { prefersBorder: false, csp: { resourceDomains: [origin, HOST_FONTS, ...(card === 'make' ? INSTAGRAM_IMAGES : [])] } } } }] });
+    // The probe's card sends a picked file to this server, so it alone may connect to it.
+    const csp = { resourceDomains: [origin, HOST_FONTS, ...(card === 'make' ? INSTAGRAM_IMAGES : [])], ...(card === 'probe' ? { connectDomains: [origin] } : {}) };
+    return success(id, { contents: [{ uri: CARDS[card], mimeType: CARD_TYPE, text: cardPage(apps[card]!, origin), _meta: { ui: { prefersBorder: false, csp } } }] });
   }
   return failure(id, -32002, `Resource not found: ${params.uri}`);
 }
@@ -535,6 +540,30 @@ async function acceptPage(request: Request, url: URL, customer: CustomerPages, t
     return token && await customer.acceptTerms(token, terms.version) ? acceptedPage() : gonePage();
   }
   return new Response(null, { status: 405, headers: { allow: 'GET, POST' } });
+}
+
+/**
+ * The upload probe's end: reads a file a card sends, counts its bytes, and keeps none of it, so a
+ * test of picking and uploading on a card shows what arrived. Open to any origin, as it keeps nothing.
+ */
+async function probe(request: Request): Promise<Response> {
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type' };
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (request.method !== 'POST' || !request.body) return new Response(null, { status: 405, headers: { ...cors, allow: 'POST, OPTIONS' } });
+  const reader = request.body.getReader();
+  let bytes = 0;
+  let head = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (bytes < 12) head += [...value.subarray(0, 12 - bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    bytes += value.byteLength;
+    if (bytes > MAX_CLIP) {
+      await reader.cancel();
+      return Response.json({ error: 'Larger than the largest clip.' }, { status: 413, headers: cors });
+    }
+  }
+  return Response.json({ bytes, type: request.headers.get('content-type') ?? '', head }, { headers: cors });
 }
 
 const success = (id: string | number | null, result: object) => ({ jsonrpc: '2.0', id, result });

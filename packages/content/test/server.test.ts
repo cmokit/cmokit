@@ -105,7 +105,7 @@ test('a person who had no customer at sign-in is served the one they have now, o
   // After checkout the lifecycle made acme with ada as its user; the same token now reaches it.
   theirs.ada = ['acme'];
   await acme.customer.provision('ada', 'cus_123');
-  assert.equal((await rpc('tools/list')).result.tools!.length, TOOLS.filter((t) => !t.cardOnly).length);
+  assert.equal((await rpc('tools/list')).result.tools!.length, TOOLS.filter((t) => !t.cardOnly && t.card !== 'probe').length);
   const subscribed = (await rpc('tools/call', { name: 'account_status', arguments: {} })).result.structuredContent;
   assert.equal(subscribed.subscription.manage, `https://billing.example/cus_123?back=${encodeURIComponent(`${ORIGIN}/subscription?s=managed`)}`);
 
@@ -230,6 +230,7 @@ test('with the cards built, the waitlist and setup tools name theirs, and a card
       brief: '<!doctype html><html><head><title>brief</title></head><body>brief</body></html>',
       brand: '<!doctype html><html><head><title>brand</title></head><body>brand</body></html>',
       plan: '<!doctype html><html><head><title>plan</title></head><body>plan</body></html>',
+      probe: '<!doctype html><html><head><title>probe</title></head><body>probe</body></html>',
     },
   });
   const rpc = async (method: string, params: object = {}) => (await (await handle(new Request(`${ORIGIN}/customers/acme/mcp`, {
@@ -253,6 +254,7 @@ test('with the cards built, the waitlist and setup tools name theirs, and a card
     ['ui://cmokit/boost.html', 'text/html;profile=mcp-app'], ['ui://cmokit/make.html', 'text/html;profile=mcp-app'],
     ['ui://cmokit/status.html', 'text/html;profile=mcp-app'], ['ui://cmokit/brief.html', 'text/html;profile=mcp-app'],
     ['ui://cmokit/brand.html', 'text/html;profile=mcp-app'], ['ui://cmokit/plan.html', 'text/html;profile=mcp-app'],
+    ['ui://cmokit/probe.html', 'text/html;profile=mcp-app'],
   ]);
   assert.deepEqual(tools.find((t) => t.name === 'boost_approve')!._meta.ui, { resourceUri: 'ui://cmokit/boost.html', visibility: ['app'] }, 'only the card spends');
   assert.deepEqual(tools.find((t) => t.name === 'boost_propose')!._meta.ui, { resourceUri: 'ui://cmokit/boost.html' });
@@ -374,7 +376,7 @@ test('terms ticked at sign-in are kept with the customer at the first call, and 
   };
   assert.equal(await list('ticked-before'), 1, 'a sign-in that ticked another version accepts nothing');
   assert.equal(await acme.customer.termsAccepted('ada', '2026-11-11'), false);
-  assert.equal(await list('ticked'), TOOLS.filter((t) => !t.cardOnly).length);
+  assert.equal(await list('ticked'), TOOLS.filter((t) => !t.cardOnly && t.card !== 'probe').length);
   assert.equal(await acme.customer.termsAccepted('ada', '2026-11-11'), true);
   const kept = JSON.parse((await acme.customer.exportAll()).json).terms;
   assert.deepEqual(kept.map((t: { person: string; version: string }) => [t.person, t.version]), [['ada', '2026-11-11']]);
@@ -388,4 +390,30 @@ test("the first time a user's Claude connects is noted, and nothing else is", as
   await rpc('acme', 'ada-token', 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'claude', version: '1' } });
   assert.equal(await acme.customer.claudeConnected('ada'), true);
   assert.equal(JSON.parse((await acme.customer.exportAll()).json).claude.length, 1);
+});
+
+test('the upload probe counts what a card sends and keeps nothing, and only its card may connect to this server', async () => {
+  const acme = await readyCustomer();
+  const page = '<!doctype html><html><head><title>card</title></head><body>card</body></html>';
+  const handle = createContentServer({
+    issuer: 'https://auth.example', audience: ORIGIN, tokens, customer: () => acme.customer,
+    apps: { waitlist: page, setup: page, boost: page, make: page, status: page, brief: page, brand: page, plan: page, probe: page },
+  });
+  const rpc = async (method: string, params: object = {}) => (await (await handle(new Request(`${ORIGIN}/customers/acme/mcp`, {
+    method: 'POST', headers: { authorization: 'Bearer ada-token', 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  }))).json() as any).result;
+  const called = await rpc('tools/call', { name: 'upload_probe', arguments: {} });
+  assert.deepEqual(called.structuredContent, { probe: `${ORIGIN}/probe/upload` });
+  const read = async (uri: string) => (await rpc('resources/read', { uri })).contents[0]._meta.ui.csp;
+  assert.deepEqual((await read('ui://cmokit/probe.html')).connectDomains, [ORIGIN]);
+  assert.equal((await read('ui://cmokit/status.html')).connectDomains, undefined, 'no other card connects');
+
+  const preflight = await handle(new Request(`${ORIGIN}/probe/upload`, { method: 'OPTIONS' }));
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), '*');
+  const clip = new Uint8Array(3 * 1024 * 1024).fill(7);
+  clip.set([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70], 0);
+  const sent = await handle(new Request(`${ORIGIN}/probe/upload`, { method: 'POST', headers: { 'content-type': 'video/quicktime' }, body: clip }));
+  assert.deepEqual(await sent.json(), { bytes: clip.byteLength, type: 'video/quicktime', head: '0000002066747970' + '07070707' });
+  assert.equal((await handle(new Request(`${ORIGIN}/probe/upload`))).status, 405);
 });

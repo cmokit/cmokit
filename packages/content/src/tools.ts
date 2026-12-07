@@ -33,6 +33,9 @@ export interface Context {
   media?: { brand: string; origin: string };
 }
 
+/** Where the upload probe sends a picked file, on the content server's own origin. */
+export const PROBE_PATH = '/probe/upload';
+
 /** A piece's upload page, when the server has one. */
 const uploadPage = (upload: string | undefined, id: string) => (upload ? `${upload}&p=${encodeURIComponent(id)}` : undefined);
 
@@ -48,7 +51,7 @@ export interface Tool {
   inputSchema: Record<string, unknown>;
   annotations: { title: string; readOnlyHint: boolean; destructiveHint: boolean; idempotentHint?: boolean; openWorldHint: boolean };
   /** The card Claude shows with the tool's result, when the server has it built (ADR-0049). */
-  card?: 'waitlist' | 'setup' | 'boost' | 'make' | 'status' | 'brief' | 'brand' | 'plan';
+  card?: 'waitlist' | 'setup' | 'boost' | 'make' | 'status' | 'brief' | 'brand' | 'plan' | 'probe';
   /** Called only by its card, never by the model, so listed only where cards are (ADR-0049). */
   cardOnly?: true;
   call(args: Record<string, any>, context: Context): Promise<unknown>;
@@ -521,6 +524,19 @@ export const TOOLS: Tool[] = [
     inputSchema: object({}),
     annotations: { title: 'Find posted pieces on Instagram', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     call: (_args, { customer, person }) => customer.postsFind(person),
+  },
+  {
+    // A throwaway probe: whether a card in Claude can pick a video from the phone and send it here,
+    // so a beat's clip could be uploaded on the card itself. Removed once the answer is in.
+    name: 'upload_probe',
+    title: 'Test uploading a clip from the card',
+    description: 'A test only: shows a card with a file picker that sends a picked video to CMOKit, which counts its bytes '
+      + 'and keeps nothing, so the person can see whether picking and uploading a clip works on the card where they are. '
+      + 'Call it only when the person asks to test uploading from the card. It changes nothing.',
+    inputSchema: object({}),
+    annotations: readOnly('Test uploading a clip from the card'),
+    card: 'probe',
+    call: async (_args, { base }) => ({ probe: `${new URL(base).origin}${PROBE_PATH}` }),
   },
   {
     name: 'work_status',

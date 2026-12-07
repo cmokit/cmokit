@@ -14,11 +14,12 @@ import status from '@cmokit/content/apps/status.html';
 import brief from '@cmokit/content/apps/brief.html';
 import brand from '@cmokit/content/apps/brand.html';
 import plan from '@cmokit/content/apps/plan.html';
+import probe from '@cmokit/content/apps/probe.html';
 import { portal } from '@cmokit/content/apps/portal.js';
 import { fonts } from '../fonts/fonts.ts';
 import { Container } from '@cloudflare/containers';
 
-const { worker, Customer, Access } = createContentWorker({ tokens: issuerTokens, fonts, apps: { waitlist, setup, boost, make, status, brief, brand, plan }, portal });
+const { worker, Customer, Access } = createContentWorker({ tokens: issuerTokens, fonts, apps: { waitlist, setup, boost, make, status, brief, brand, plan, probe }, portal });
 
 /** The renderer's container: the server in packages/content/renderer, on its port, with no way out to the internet. */
 export class Renderer extends Container {
