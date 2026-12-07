@@ -1331,7 +1331,7 @@ export class Customer {
     brief?: BriefInput; reason?: string; note?: string; experiment?: string;
     platform?: string; posted_at?: string; url?: string; trial?: boolean;
     numbers?: Record<string, number>; currency?: string;
-    beats?: { beat?: unknown; need?: unknown; options?: unknown }[];
+    beats?: { beat?: unknown; need?: unknown; shot?: unknown; options?: unknown }[];
     handoff?: HandoffInput;
   }): Promise<Piece> {
     const now = this.#now();
