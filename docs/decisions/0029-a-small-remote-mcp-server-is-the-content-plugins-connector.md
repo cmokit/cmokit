@@ -71,7 +71,9 @@ several brands at once without the model guessing which, and leaves sign-in to t
 > tool takes a `brand` argument, the brand's name or slug, which the model takes from a line the
 > person keeps in the conversation's, project's or channel's instructions, `CMOKit brand: <name>`.
 > The server matches it against the person's brands, ignoring case, and refuses a brand that is not
-> theirs, listing theirs. A call that names none is served the person's one brand when they have
+> theirs, listing theirs. A name two of their brands share, as their own and one shared with them,
+> is refused with each brand's slug, and the line for either uses its slug, so no name picks one
+> silently. A call that names none is served the person's one brand when they have
 > one; when they have several it is refused with their brands and the line to add, and the
 > server's instructions tell the model to ask the person which rather than guess. `brands_list`
 > gives each brand and its line. Every result names the brand it acted on, and the instructions tell
@@ -134,7 +136,8 @@ several brands at once without the model guessing which, and leaves sign-in to t
 Tests drive each tool over Streamable HTTP with tokens for people of different customers and assert
 refusal at another customer's address, refusal of a token issued for another audience, that one
 connection alternates between two brands call by call, that a brand not the person's is refused, that
-a call naming none is asked about when the person has several, that an invited person reads and
+a call naming none is asked about when the person has several, that a name two brands share is
+refused and each is reached by its slug, that an invited person reads and
 changes the shared brand and reaches no other, that a sign-in from Claude names no brand, that no
 tool's input accepts a credential, and that no result carries a guest's email or name. The connector
 directory's requirement that each tool carry a `title` and a read-only or destructive hint is checked

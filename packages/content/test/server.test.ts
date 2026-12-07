@@ -186,6 +186,44 @@ test('one connection works on two brands at once, each call naming its own, and 
   assert.equal((await call('bob-token', 'brand_read', { brand: 'Acme' })).isError, true);
 });
 
+test('two brands with the same name are never picked silently: the name is refused, and each has a line by its id', async () => {
+  const mine = await readyCustomer();
+  const shared = newCustomer();
+  await shared.customer.addUser('ada');
+  await brandSave(shared.customer, 'ada', { base_version: 0, reason: 'First version', sections: { positioning: 'Robots for bakeries.' } });
+  const customers: Record<string, typeof mine.customer> = { a1b2c3d4: mine.customer, e5f6a7b8: shared.customer };
+  // A brand of their own and one shared with them, both called Acme.
+  const handle = createContentServer({
+    issuer: 'https://auth.example', audience: ORIGIN, tokens,
+    customer: (slug) => customers[slug] ?? newCustomer().customer,
+    brandsOf: async () => [{ slug: 'a1b2c3d4', name: 'Acme' }, { slug: 'e5f6a7b8', name: 'acme' }],
+  });
+  const call = async (name: string, args: object = {}) => {
+    const response = await handle(new Request(`${ORIGIN}/mcp`, {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ada-token' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    }));
+    return (await response.json() as { result: { structuredContent?: any; isError?: boolean; content: { text: string }[] } }).result;
+  };
+
+  const byName = await call('brand_read', { brand: 'Acme' });
+  assert.equal(byName.isError, true);
+  assert.match(byName.content[0].text, /More than one/);
+  assert.match(byName.content[0].text, /\(a1b2c3d4\)/);
+  assert.match(byName.content[0].text, /\(e5f6a7b8\)/);
+  assert.match(byName.content[0].text, /CMOKit brand: a1b2c3d4/);
+
+  const listed = (await call('brands_list')).structuredContent.brands;
+  assert.deepEqual(listed.map((b: { line: string }) => b.line), ['CMOKit brand: a1b2c3d4', 'CMOKit brand: e5f6a7b8']);
+
+  // Each line's id reaches its own brand.
+  const theirOwn = await call('brand_read', { brand: 'a1b2c3d4' });
+  assert.equal(theirOwn.structuredContent.brand.slug, 'a1b2c3d4');
+  const sharedOne = await call('brand_read', { brand: 'e5f6a7b8' });
+  assert.equal(sharedOne.structuredContent.brand.slug, 'e5f6a7b8');
+  assert.match(JSON.stringify(sharedOne.structuredContent), /Robots for bakeries/);
+});
+
 test('without billing, a person who is no customer\'s user is told to ask whoever runs the server', async () => {
   const { rpc } = await server();
   const response = await rpc(null, 'ada-chose-nothing', 'tools/call', { name: 'account_status', arguments: {} });

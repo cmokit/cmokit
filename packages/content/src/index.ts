@@ -208,18 +208,23 @@ const AMBIGUOUS = 'This account has more than one brand. Sign in again to choose
 /** A sign-in that names no one customer. */
 class Ambiguous extends Error {}
 
-/** The brand a call names, by its slug or its name, in any case. */
-const pick = (brands: Brand[], named: string): Brand | undefined => {
+/** The brands a call's brand argument fits: the one with that slug, or else every one with that name, in any case. */
+const pick = (brands: Brand[], named: string): Brand[] => {
   const asked = named.trim().toLowerCase();
-  return brands.find((b) => b.slug === asked) ?? brands.find((b) => b.name.toLowerCase() === asked);
+  const bySlug = brands.find((b) => b.slug === asked);
+  return bySlug ? [bySlug] : brands.filter((b) => b.name.toLowerCase() === asked);
 };
 const listOf = (brands: Brand[]) => brands.map((b) => (b.name === b.slug ? b.name : `${b.name} (${b.slug})`)).join(', ');
 const unknownBrand = (named: unknown, brands: Brand[]) => (brands.length
   ? `${JSON.stringify(named)} is not one of this account's brands, which are: ${listOf(brands)}. Name one of them.`
   : 'This account has no brands yet.');
+// Two brands can share a name, as a person's own and one shared with them, so a name never picks one silently.
+const sharedName = (named: string, matches: Brand[]) => `More than one of this account's brands is called ${JSON.stringify(named.trim())}: `
+  + `${matches.map((b) => `${b.name} (${b.slug})`).join(', ')}. Ask the person which one this is for, and name it by its id in the call's brand argument. `
+  + `To keep one in a channel or project, add its line, like "${brandLine(matches[0]!, matches)}", to its instructions.`;
 const whichBrand = (brands: Brand[]) => `This account has several brands: ${listOf(brands)}. `
   + 'Ask the person which brand this is for, and name it in the call\'s brand argument. '
-  + `To keep one brand in a channel or project, add a line like "${brandLine(brands[0]!)}" to its instructions.`;
+  + `To keep one brand in a channel or project, add a line like "${brandLine(brands[0]!, brands)}" to its instructions.`;
 
 type Message = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, any> };
 
@@ -331,7 +336,9 @@ export function createContentServer(options: ContentServerOptions) {
       const named = message.method === 'tools/call' ? message.params?.arguments?.brand : undefined;
       let brand: Brand | undefined;
       if (named !== undefined && brands.length) {
-        brand = typeof named === 'string' ? pick(brands, named) : undefined;
+        const matches = typeof named === 'string' ? pick(brands, named) : [];
+        if (matches.length > 1) return Response.json(refused(message.id ?? null, sharedName(named as string, matches)));
+        brand = matches[0];
         if (!brand) return Response.json(refused(message.id ?? null, unknownBrand(named, brands)));
       } else if (brands.length > 1 && message.method === 'tools/call' && message.params?.name !== BRANDS_LIST) {
         return Response.json(refused(message.id ?? null, whichBrand(brands)));
