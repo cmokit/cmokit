@@ -60,8 +60,9 @@ written in production but the clip and its link.
 > connections and invites; keeps each connection as its service and display name only; and gives its
 > waitlist as made-up addresses and codes with the true times, so counts and rates read true. The run
 > loads the copy into the local stack, connects stand-ins under the brand's own names, plays each
-> asked moment in Chromium at 360 by 640 CSS pixels drawn three times over, records it at 1080 by
-> 1920, cuts it, and gives each clip to the operator path's `clip`. The server keeps it in the
+> asked moment in Chromium at 360 by 640 CSS pixels drawn three times over, films it at 1080 by
+> 1920 from the page's own screenshots (Playwright's video keeps a page's CSS size, which leaves the
+> screen in a corner of grey), cuts it, and gives each clip to the operator path's `clip`. The server keeps it in the
 > private R2 bucket `cmokit-media` at `<brand>/<piece>/<beat>-<moment>.mp4` and puts its link,
 > `https://app.cmokit.ai/media/<brand>/<piece>/<file>`, on the option that asked for it, as a `media`
 > signal by the run, so the change is in the piece's history; a clip no option asked for is not kept.
@@ -90,7 +91,8 @@ written in production but the clip and its link.
 another store, that both operator actions answer nothing without a token that manages the account's
 Workers, that a clip is kept only for an option that asked for it and only as an MP4, that the
 account page serves a clip only to its brand's users, and that deleting a brand erases its clips. The
-`record` workflow plays every moment against the demo brand and fails when a clip is not 1080 wide.
+`record` workflow plays every moment against the demo brand and fails when a clip does not fill
+its 1080 by 1920 frame, and the run keeps no clip that does not.
 
 ## Pros and Cons of the Options
 

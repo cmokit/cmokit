@@ -102,6 +102,9 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
           await glide(page, experiment);
           await settle(page);
         }
+        // Long enough to read the plan, even one with nothing to scroll to.
+        await settle(page);
+        await settle(page);
       });
     },
   },
