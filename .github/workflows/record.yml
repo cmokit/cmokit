@@ -65,7 +65,7 @@ jobs:
         run: node e2e/cut-clips.ts recording
       # A moment's clip goes into a Reel, so it has to fill a Reel's whole 1080 by 1920 frame.
       - name: Check the moments' clips fill the frame
-        run: node e2e/recorder/check-clips.ts recording/reel-*-01-*.mp4"
+        run: node e2e/recorder/check-clips.ts recording/reel-*-01-*.mp4
       - id: upload
         uses: actions/upload-artifact@v4
         with:
