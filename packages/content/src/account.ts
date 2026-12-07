@@ -104,9 +104,9 @@ const CONNECT = '__Host-cmokit-connect';
  */
 const CONNECTS = ['events', 'instagram', 'meta'] as const;
 type Connects = typeof CONNECTS[number];
-const PATHS = new Set(['/portal.js', '/', '/waitlist', '/account', '/client.json', '/signin', '/callback', '/signout', '/export', '/brands', '/brands/name', '/brands/switch', '/brands/invite', '/brands/invite/cancel', '/brands/remove', '/invite', '/waitlist/activate', '/waitlist/sites', '/events/connect', '/events/disconnect', '/instagram/connect', '/instagram/count', '/instagram/disconnect', '/meta/connect', '/meta/disconnect', '/account/delete', '/ways', '/upload', '/upload/start', '/upload/part', '/upload/done', '/upload/abort']);
+const PATHS = new Set(['/portal.js', '/', '/waitlist', '/account', '/client.json', '/signin', '/callback', '/signout', '/export', '/brands', '/brands/name', '/brands/switch', '/brands/invite', '/brands/invite/cancel', '/brands/remove', '/invite', '/waitlist/activate', '/waitlist/sites', '/events/connect', '/events/disconnect', '/instagram/connect', '/instagram/count', '/instagram/disconnect', '/meta/connect', '/meta/disconnect', '/account/delete', '/ways', '/upload', '/upload/start', '/upload/part', '/upload/done', '/upload/abort', '/upload/view', '/upload/ask']);
 /** The upload page's calls from its own script, each answered in JSON (ADR-0059). */
-const UPLOADS = ['POST /upload/start', 'PUT /upload/part', 'POST /upload/done', 'POST /upload/abort'];
+const UPLOADS = ['POST /upload/start', 'PUT /upload/part', 'POST /upload/done', 'POST /upload/abort', 'GET /upload/view', 'POST /upload/ask'];
 const PIECE = /^[a-z0-9]{1,40}$/;
 /** The most parts an upload takes: its largest file, in parts. */
 const MAX_PARTS = Math.ceil(MAX_CLIP / UPLOAD_PART);
@@ -190,7 +190,7 @@ export async function handleAccount(request: Request, url: URL, account: Account
     return redirect('/invite', cookie(INVITE, invited(value) ? value : '', invited(value) ? INVITE_SECONDS : 0));
   }
 
-  const changes = ['POST /brands', 'POST /brands/name', 'POST /brands/switch', 'POST /brands/invite', 'POST /brands/invite/cancel', 'POST /brands/remove', 'POST /invite', 'POST /waitlist/activate', 'POST /waitlist/sites', 'POST /events/connect', 'POST /events/disconnect', 'POST /instagram/connect', 'POST /instagram/count', 'POST /instagram/disconnect', 'POST /meta/connect', 'POST /meta/disconnect', 'POST /account/delete', 'POST /ways', ...UPLOADS].includes(route);
+  const changes = ['POST /brands', 'POST /brands/name', 'POST /brands/switch', 'POST /brands/invite', 'POST /brands/invite/cancel', 'POST /brands/remove', 'POST /invite', 'POST /waitlist/activate', 'POST /waitlist/sites', 'POST /events/connect', 'POST /events/disconnect', 'POST /instagram/connect', 'POST /instagram/count', 'POST /instagram/disconnect', 'POST /meta/connect', 'POST /meta/disconnect', 'POST /account/delete', 'POST /ways', ...UPLOADS.filter((r) => !r.startsWith('GET '))].includes(route);
   const tab = ({ 'GET /': 'home', 'GET /waitlist': 'waitlist', 'GET /account': 'account' } as Record<string, AccountTab>)[route];
   // A connection's page: the link account_status gives to connect or disconnect it, naming the brand.
   const connecting = ({ 'GET /events/connect': 'events', 'GET /instagram/connect': 'instagram', 'GET /meta/connect': 'meta' } as Record<string, Connects>)[route];
@@ -198,7 +198,7 @@ export async function handleAccount(request: Request, url: URL, account: Account
   const clip = request.method === 'GET' ? clipPath(url.pathname) : undefined;
   // A piece's upload page, from the link on its make card (ADR-0059).
   const uploading = route === 'GET /upload';
-  if (!tab && !connecting && !clip && !uploading && route !== 'GET /export' && route !== 'GET /invite' && !changes) return new Response('Not found', { status: 404 });
+  if (!tab && !connecting && !clip && !uploading && route !== 'GET /export' && route !== 'GET /invite' && !changes && !UPLOADS.includes(route)) return new Response('Not found', { status: 404 });
   // A change comes only from the account page's own forms; the session cookie is SameSite=Lax too. The
   // pages' referrer policy is same-origin, because under no-referrer Safari sends a form's Origin as
   // "null", which refused every change made from an iPhone.
@@ -622,6 +622,29 @@ async function uploadCall(request: Request, url: URL, route: string, person: str
     if (error instanceof Refusal || (error as Error).name === 'Refusal') return problem((error as Error).message);
     throw error;
   };
+  // What the piece has now, for the page to show when the person comes back to it from Claude.
+  if (route === 'GET /upload/view') {
+    const slug = url.searchParams.get('b') ?? '';
+    const id = url.searchParams.get('p') ?? '';
+    if (!SLUG.test(slug) || !PIECE.test(id) || !(await context.customer(slug).isUser(person))) return problem('That piece is not one of your brand\'s.', 403);
+    const shown = await context.customer(slug).pieceUploads(id).catch(refused);
+    if (shown instanceof Response) return shown;
+    return Response.json({ uploads: shown }, { headers: { 'cache-control': 'no-store' } });
+  }
+
+  // The person leaves the page to talk it over in Claude: their place and their question are kept on the piece.
+  if (route === 'POST /upload/ask') {
+    const input = await request.json().catch(() => ({})) as { b?: unknown; p?: unknown; beat?: unknown; voice?: unknown; text?: unknown };
+    const slug = String(input.b ?? '');
+    const id = String(input.p ?? '');
+    if (!SLUG.test(slug) || !PIECE.test(id) || !(await context.customer(slug).isUser(person))) return problem('That piece is not one of your brand\'s.', 403);
+    const step = input.voice === true ? 'voice' : typeof input.beat === 'number' && Number.isInteger(input.beat) ? input.beat : undefined;
+    if (step === undefined) return problem('Say which card you are on.');
+    const left = await context.customer(slug).pieceLeave(person, id, step, String(input.text ?? '')).catch(refused);
+    if (left instanceof Response) return left;
+    return Response.json({ uploads: left }, { headers: { 'cache-control': 'no-store' } });
+  }
+
   if (route === 'POST /upload/start') {
     const input = await request.json().catch(() => ({})) as { b?: unknown; p?: unknown; beat?: unknown; voice?: unknown; type?: unknown; size?: unknown };
     const slug = String(input.b ?? '');

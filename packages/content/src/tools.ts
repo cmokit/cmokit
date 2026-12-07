@@ -313,7 +313,8 @@ export const TOOLS: Tool[] = [
       + 'Save the media considered for each beat, slide, frame or image with signal media as it comes up: '
       + 'what the person has seen, the one picked and those dropped, each with why. This is the only place '
       + 'media options and picks are kept; never keep them in a file. Link a piece planned before its '
-      + 'experiment existed with signal linked. Save the hand-off values with the brief on drafted and edited: '
+      + 'experiment existed with signal linked. Once you have answered the question the person left on the upload page (left on '
+      + 'piece_make and pieces_list), save signal answered. Save the hand-off values with the brief on drafted and edited: '
       + 'every value the person pastes while making and posting it, which the make card shows them step by step.',
     inputSchema: object({
       id: string('The piece, for every signal but planned.'),
@@ -443,7 +444,9 @@ export const TOOLS: Tool[] = [
       + 'with one open at a time, and taps Got it on each beat\'s clip, Done on each other step and Skip on the optional track there; Done on the post step finds the post on the brand\'s Instagram and records it. Otherwise give '
       + 'the steps one message at a time, and once they say it is posted, call posts_find. upload is the piece\'s upload page, where the '
       + 'person uploads each beat\'s clip and records the voiceover from their phone, of any size; a beat uploaded there is ready. When '
-      + 'beats need clips from them, give it in one line, such as "Reel 2 needs two clips from you", with the link.',
+      + 'beats need clips from them, give it in one line, such as "Reel 2 needs two clips from you", with the link. left is a question '
+      + 'the person left on the upload page for you: answer it first, end with its back link to return to that card, then save '
+      + 'signal answered.',
     inputSchema: object({ id: string('The piece.') }, ['id']),
     annotations: readOnly('Make and post a piece'),
     card: 'make',

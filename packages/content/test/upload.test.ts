@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MAX_CLIP, UPLOAD_PART, clipPath, isUploadLink, mediaType, uploadFile, uploadName, uploadOf } from '../src/media.ts';
+import { pieceLines } from '../src/status.ts';
 import { approvePiece, readyCustomer } from './fixtures.ts';
 import { hosted } from './hosted.ts';
 
@@ -109,6 +110,29 @@ test('a Reel keeps a voiceover from the upload page, and the voice step opens it
   assert.equal(media.at(-1)!.person, 'ada');
 });
 
+test('a question left on the upload page waits on the piece for Claude, with a link back to its card, until answered', async () => {
+  const { customer } = await reel();
+  const shown = await customer.pieceLeave('ada', 'p1', 3, '  Should I show the whole plan or just the top?  ');
+  assert.deepEqual(shown.left, { step: 3, text: 'Should I show the whole plan or just the top?', at: shown.left!.at });
+  const making = await customer.pieceMake('p1', `${ORIGIN}/upload?b=acme&p=p1`);
+  assert.deepEqual(making.left, { step: 3, text: 'Should I show the whole plan or just the top?', at: shown.left!.at, back: `${ORIGIN}/upload?b=acme&p=p1&beat=3` });
+  const [piece] = await customer.piecesList();
+  assert.equal(piece.left!.by, 'ada');
+  assert.equal(piece.status, 'approved', 'asking changes nothing else');
+  assert.deepEqual(pieceLines(piece, [], false).left[0], {
+    what: 'Answer your question on Show the mess', detail: 'Should I show the whole plan or just the top?',
+    action: { label: 'Talk it over', ask: 'Answer the question I left on the upload page for "Show the mess" (piece p1).' },
+  }, 'the status card puts it first');
+  assert.equal((await customer.pieceLeave('ada', 'p1', 'voice', 'Too long?')).left!.step, 'voice', 'a later question replaces it');
+  await customer.pieceSave('ada', { id: 'p1', signal: 'answered' } as never);
+  assert.equal((await customer.pieceMake('p1')).left, undefined);
+  assert.equal((await customer.pieceUploads('p1')).left, null);
+  await assert.rejects(customer.pieceSave('ada', { id: 'p1', signal: 'answered' } as never), /no question waiting/);
+  await assert.rejects(customer.pieceLeave('ada', 'p1', 2, 'A card?'), /not on this piece's upload page/, 'a text card has no card on the page');
+  await assert.rejects(customer.pieceLeave('ada', 'p1', 1, '   '), /what is on your mind/);
+  await assert.rejects(customer.pieceLeave('ada', 'p1', 1, 'x'.repeat(1001)), /under 1000/);
+});
+
 test('only a Reel takes a voiceover, and a rejected piece takes nothing', async () => {
   const { customer } = await readyCustomer();
   await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'carousel', destination: 'https://table.example/' });
@@ -204,6 +228,22 @@ test('the voiceover goes up the same way, and an upload left unfinished is dropp
   assert.equal(media.uploads.size, 1);
   assert.equal((await json(ada)('/upload/abort', { k: left.key, u: left.upload })).status, 200);
   assert.equal(media.uploads.size, 0);
+});
+
+test('the page keeps a question for Claude and shows the piece again on coming back, for the brand\'s users alone', async () => {
+  const { id, ada, bob, elsewhere, json, call } = await page();
+  const asked = await json(ada)('/upload/ask', { b: 'acme', p: id, beat: 1, text: 'Is a screenshot enough?' });
+  assert.equal(asked.status, 200);
+  assert.equal((await asked.json() as { uploads: { left: { step: number } } }).uploads.left.step, 1);
+  const [piece] = await call('acme', 'piecesList') as { left: { text: string; by: string } }[];
+  assert.deepEqual([piece.left.text, piece.left.by], ['Is a screenshot enough?', 'ada']);
+  assert.equal((await json(ada)('/upload/ask', { b: 'acme', p: id, text: 'Where?' })).status, 400, 'it names its card');
+  assert.equal((await json(bob)('/upload/ask', { b: 'acme', p: id, beat: 1, text: 'Hi' })).status, 403);
+  assert.equal((await json(elsewhere)('/upload/ask', { b: 'acme', p: id, beat: 1, text: 'Hi' })).status, 403, 'a question comes from the page alone');
+  const view = await ada('GET', `/upload/view?b=acme&p=${id}`);
+  assert.equal(view.status, 200);
+  assert.equal((await view.json() as { uploads: { left: { text: string } } }).uploads.left.text, 'Is a screenshot enough?');
+  assert.equal((await bob('GET', `/upload/view?b=acme&p=${id}`)).status, 403);
 });
 
 test('an upload is refused to anyone but the brand\'s users, from anywhere but the page, and past its limits', async () => {

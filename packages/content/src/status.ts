@@ -58,6 +58,13 @@ export function pieceLines(piece: Piece, boosts: Boost[], promoted: boolean): { 
   const named = `"${title}" (piece ${piece.id})`;
 
   if (piece.status === 'rejected') return { done: [{ what: `${title}: rejected` }], left };
+  // A question the person left on the upload page comes first: they are waiting on the answer.
+  if (piece.left) {
+    left.push({
+      what: `Answer your question on ${title}`, detail: piece.left.text,
+      action: { label: 'Talk it over', ask: `Answer the question I left on the upload page for ${named}.` },
+    });
+  }
   if (piece.status === 'planned') {
     left.push({ what: `Write ${title}`, action: { label: 'Write it', ask: `Write the brief for ${named}.` } });
     return { done, left };

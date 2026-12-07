@@ -146,6 +146,16 @@ test('pieces kept before CMOKit rendered Reels follow the brand\'s default and h
   assert.deepEqual(piece, { ...old, maker: null, render: null });
 });
 
+test('pieces kept before the upload page took questions for Claude have none waiting', () => {
+  const sql = sqlite();
+  migrate(sql, MIGRATIONS.slice(0, 11));
+  const old = { id: 'p1', week: '2026-W46', offer: 'table', status: 'approved', kind: 'reel', beats: [], captured: {}, made: {}, voice: null, maker: null, render: null };
+  sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', 'p1', JSON.stringify(old));
+  migrate(sql, MIGRATIONS.slice(0, 12));
+  const [piece] = sql.all('SELECT record FROM pieces').map((r) => JSON.parse(r.record as string));
+  assert.deepEqual(piece, { ...old, left: null });
+});
+
 test('a migration that fails is rolled back and the store stays at the last version that finished', () => {
   const sql = sqlite();
   const migrations: Migration[] = [
