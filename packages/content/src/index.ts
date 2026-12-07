@@ -411,9 +411,10 @@ function cards(id: string | number | null, method: string, params: Record<string
   }
   return failure(id, -32002, `Resource not found: ${params.uri}`);
 }
-const result = (id: string | number | null, data: unknown) => {
+const result = (id: string | number | null, data: unknown, lead?: string) => {
   const structured = Array.isArray(data) ? { items: data } : data as Record<string, unknown>;
-  return success(id, { content: [{ type: 'text', text: JSON.stringify(structured, null, 1) }], structuredContent: structured });
+  const text = JSON.stringify(structured, null, 1);
+  return success(id, { content: [{ type: 'text', text: lead ? `${lead}\n${text}` : text }], structuredContent: structured });
 };
 const refused = (id: string | number | null, text: string) => success(id, { content: [{ type: 'text', text }], isError: true });
 
@@ -466,7 +467,7 @@ async function respond(
         const link = await manage().catch(() => undefined);
         if (link) return result(id, { ...data as Record<string, unknown>, subscription: { manage: link } });
       }
-      return result(id, data);
+      return result(id, data, tool.card && apps?.[tool.card] ? tool.lead : undefined);
     } catch (error) {
       if (error instanceof Refusal || (error as Error).name === 'Refusal') {
         return success(id, { content: [{ type: 'text', text: (error as Error).message }], isError: true });
