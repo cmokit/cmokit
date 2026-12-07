@@ -168,8 +168,8 @@ async function open(worker: any, go: Go = browser(worker), redirect = CLAUDE, ex
 }
 
 /** Signs in by email code from Claude's first request to the response that follows the right code. */
-async function emailSignIn(worker: any, address: string, mail: any[], extra: Record<string, string> = {}) {
-  const opened = await open(worker);
+async function emailSignIn(worker: any, address: string, mail: any[], extra: Record<string, string> = {}, redirect = CLAUDE) {
+  const opened = await open(worker, undefined, redirect);
   assert.equal(opened.page.status, 200);
   const codePage = await opened.go('/sign-in', { form: { oauth_query: hidden(opened.html, 'oauth_query'), way: 'email', address, ...extra } });
   const html = await codePage.text();
@@ -198,7 +198,7 @@ test('the schema the Worker makes is the one Better Auth migrates to for this co
   assert.deepEqual(await schemaFor(), [...SCHEMA], 'run scripts/schema.ts after changing auth.ts or upgrading Better Auth');
 });
 
-test('an email code signs a person in, and the token names them and their customer', async () => {
+test('an email code signs a person in, and the token for Claude names them and no brand', async () => {
   const { worker, personBy } = setup();
   const net = outside();
   try {
@@ -225,7 +225,8 @@ test('an email code signs a person in, and the token names them and their custom
     const token = await tokenFor(worker, second.done.headers.get('location')!, second.clientId, second.verifier);
     const valid = await worker.validateToken(AUDIENCE, token);
     assert.equal(valid!.userId, person);
-    assert.deepEqual(valid!.props, { person, customer: 'acme' });
+    // Claude's connection names no brand, even with one: each call names the brand it acts on (HST-21).
+    assert.deepEqual(valid!.props, { person, customer: null });
     assert.equal(valid!.audience, AUDIENCE);
     assert.ok(!token.includes('acme'));
     assert.equal(await worker.validateToken('https://elsewhere.example/mcp', token), null, 'a token works only for its audience');
@@ -263,7 +264,7 @@ test('a refresh retried or raced with the token just rotated gets the same answe
   }
 });
 
-test('a refreshed token names the same person and customer, after the sign-in ended', async () => {
+test('a refreshed token names the same person, after the sign-in ended', async () => {
   const { worker, personBy, db } = setup();
   const net = outside();
   try {
@@ -279,7 +280,7 @@ test('a refreshed token names the same person and customer, after the sign-in en
     }));
     assert.equal(response.status, 200, await response.clone().text());
     const refreshed = await response.json() as { access_token: string };
-    assert.deepEqual((await worker.validateToken(AUDIENCE, refreshed.access_token))!.props, { person: personBy('ada@example.com'), customer: 'acme' });
+    assert.deepEqual((await worker.validateToken(AUDIENCE, refreshed.access_token))!.props, { person: personBy('ada@example.com'), customer: null });
   } finally {
     net.restore();
   }
@@ -462,15 +463,22 @@ test('a provider that sends the person back with an error says the sign-in did n
   assert.equal((await go(`/callback?${new URLSearchParams({ state, code: 'x' })}`)).status, 400, 'the callback works once');
 });
 
-test('a person with two customers chooses which one this connection serves', async () => {
-  const { worker, personBy } = setup();
+test("a person with two brands connects Claude to all of them, and chooses one on the account page", async () => {
+  const { worker, personBy } = setup({ APP_URL: APP });
   const net = outside();
   try {
     await emailSignIn(worker, 'ada@example.com', net.mail);
     const person = personBy('ada@example.com')!;
     await worker.addCustomer(person, 'acme');
     await worker.addCustomer(person, 'globex', 'Globex');
-    const { done, go } = await emailSignIn(worker, 'ada@example.com', net.mail);
+
+    // Claude is asked nothing: its connection names no brand, and each call names the one it acts on.
+    const claude = await emailSignIn(worker, 'ada@example.com', net.mail);
+    assert.equal(claude.done.status, 302);
+    const connected = await tokenFor(worker, claude.done.headers.get('location')!, claude.clientId, claude.verifier);
+    assert.deepEqual((await worker.validateToken(AUDIENCE, connected))!.props, { person, customer: null });
+
+    const { done, go } = await emailSignIn(worker, 'ada@example.com', net.mail, {}, `${APP}/callback`);
     const chooser = await done.text();
     // Each brand is shown by the name the person gave it; one never named says so.
     assert.match(chooser, /value="acme"[^>]*> Unnamed brand</);
@@ -479,10 +487,10 @@ test('a person with two customers chooses which one this connection serves', asy
     const forged = await go('/choose', { form: { oauth_query: hidden(chooser, 'oauth_query'), customer: 'initech' } });
     assert.equal(forged.status, 400);
 
-    const again = await emailSignIn(worker, 'ada@example.com', net.mail);
+    const again = await emailSignIn(worker, 'ada@example.com', net.mail, {}, `${APP}/callback`);
     const chosen = await again.go('/choose', { form: { oauth_query: hidden(await again.done.text(), 'oauth_query'), customer: 'globex' } });
     assert.equal(chosen.status, 302);
-    const token = await tokenFor(worker, chosen.headers.get('location')!, again.clientId, again.verifier);
+    const token = await tokenFor(worker, chosen.headers.get('location')!, again.clientId, again.verifier, `${APP}/callback`);
     assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, { person, customer: 'globex' });
     assert.equal(await worker.nameCustomer(person, 'acme', 'Acme'), true);
     assert.equal(await worker.nameCustomer(person, 'initech', 'Initech'), false);
@@ -609,18 +617,18 @@ test('without terms, nothing asks for them and the token names no version', asyn
   }
 });
 
-test('a person with two brands accepts the terms, then chooses a brand, and keeps the version', async () => {
-  const { worker, personBy } = setup(TERMS);
+test('a person with two brands accepts the terms on the account page, then chooses a brand, and keeps the version', async () => {
+  const { worker, personBy } = setup({ ...TERMS, APP_URL: APP });
   const net = outside(TERMS_PAGE);
   try {
-    const first = await emailSignIn(worker, 'ada@example.com', net.mail);
+    const first = await emailSignIn(worker, 'ada@example.com', net.mail, {}, `${APP}/callback`);
     const person = personBy('ada@example.com')!;
     await worker.addCustomer(person, 'acme');
     await worker.addCustomer(person, 'globex');
     const asked = await first.done.text();
     const choose = await first.go('/terms', { form: { oauth_query: hidden(asked, 'oauth_query'), version: hidden(asked, 'version'), terms: 'yes' } });
     const chosen = await first.go('/choose', { form: { oauth_query: hidden(await choose.text(), 'oauth_query'), customer: 'globex' } });
-    const token = await tokenFor(worker, chosen.headers.get('location')!, first.clientId, first.verifier);
+    const token = await tokenFor(worker, chosen.headers.get('location')!, first.clientId, first.verifier, `${APP}/callback`);
     assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, { person, customer: 'globex', terms: '2026-11-11' });
   } finally {
     net.restore();
@@ -727,7 +735,7 @@ test('a way in added from the account page reaches the same account, and an empt
 
     // Signing in with the address now reaches the creator's account.
     const again = await emailSignIn(worker, 'ada@example.com', net.mail);
-    assert.deepEqual((await worker.validateToken(AUDIENCE, await tokenFor(worker, again.done.headers.get('location')!, again.clientId, again.verifier)))!.props, { person: ada, customer: 'acme' });
+    assert.deepEqual((await worker.validateToken(AUDIENCE, await tokenFor(worker, again.done.headers.get('location')!, again.clientId, again.verifier)))!.props, { person: ada, customer: null });
   } finally {
     net.restore();
   }
@@ -794,7 +802,7 @@ test('a new sign-in that asks to join the account its person already uses joins 
 
     // Instagram now signs in to her account and its brand.
     const again = await instagramSignIn(worker, { id: '17841400000000001', username: 'ada.makes' });
-    assert.deepEqual((await worker.validateToken(AUDIENCE, await tokenFor(worker, again.back.headers.get('location')!, again.clientId, again.verifier)))!.props, { person: ada, customer: 'acme', terms: '2026-11-11' });
+    assert.deepEqual((await worker.validateToken(AUDIENCE, await tokenFor(worker, again.back.headers.get('location')!, again.clientId, again.verifier)))!.props, { person: ada, customer: null, terms: '2026-11-11' });
   } finally {
     net.restore();
   }
@@ -851,7 +859,7 @@ test('a sign-in that makes an account asks whether its person is new; one who al
     const done = await fresh.go('/code', { form: { oauth_query: hidden(codePage, 'oauth_query'), address: 'ada@example.com', code: net.mail.at(-1).subject.slice(0, 6) } });
     assert.equal(done.status, 302, await done.clone().text());
     const token = await tokenFor(worker, done.headers.get('location')!, fresh.clientId, fresh.verifier);
-    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, { person: ada, customer: 'acme', terms: '2026-11-11' });
+    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, { person: ada, customer: null, terms: '2026-11-11' });
     assert.deepEqual(await worker.waysIn(ada), ['email:ada@example.com', 'instagram:meta-ada']);
     assert.deepEqual(await worker.instagram(ada), { id: '17841400000000001', handle: 'ada.makes' });
     assert.equal((db.prepare('SELECT count(*) AS n FROM "user"').get() as { n: number }).n, 1, 'the new account is gone');
@@ -859,7 +867,7 @@ test('a sign-in that makes an account asks whether its person is new; one who al
     // Instagram now reaches her account and its brand, and asks nothing.
     const again = await instagramSignIn(worker, { id: '17841400000000001', username: 'ada.makes' }, 'meta-ada', browser(worker, undefined, 'ask'));
     assert.equal(again.back.status, 302, await again.back.clone().text());
-    assert.deepEqual((await worker.validateToken(AUDIENCE, await tokenFor(worker, again.back.headers.get('location')!, again.clientId, again.verifier)))!.props, { person: ada, customer: 'acme', terms: '2026-11-11' });
+    assert.deepEqual((await worker.validateToken(AUDIENCE, await tokenFor(worker, again.back.headers.get('location')!, again.clientId, again.verifier)))!.props, { person: ada, customer: null, terms: '2026-11-11' });
   } finally {
     net.restore();
   }
@@ -983,7 +991,7 @@ test('people are copied from the old records once, with their ids, ways in, addr
   // A copied person signs in to their own account, with their own id and brand.
   const signedIn = await instagramSignIn(worker, { id: '17841400000000009', username: 'cy.makes' }, 'meta-cy');
   const props = (await worker.validateToken(AUDIENCE, await tokenFor(worker, signedIn.back.headers.get('location')!, signedIn.clientId, signedIn.verifier)))!.props;
-  assert.deepEqual(props, { person: 'cy-id', customer: 'cyco' });
+  assert.deepEqual(props, { person: 'cy-id', customer: null });
 });
 
 test('the copy keeps the first person who proved an address, and reports what it could not copy', async () => {

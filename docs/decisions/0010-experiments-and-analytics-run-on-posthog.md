@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-23
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0010: Experiments and analytics run on PostHog, behind interfaces named for each job

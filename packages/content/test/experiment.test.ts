@@ -19,8 +19,8 @@ const DESIGN = {
 async function withGoal(result = 'joins') {
   const made = await readyCustomer();
   await brandSave(made.customer, 'ada', {
-    base_version: 1, reason: 'The table is promoted to build its waitlist',
-    offers: [{ id: 'table', name: 'Table', pattern: 'series', destination: 'https://table.example/', goal: { result, target: 40, by: '2026-12-15' } as never }],
+    base_version: 1, reason: 'The supper is promoted to build its waitlist',
+    offers: [{ id: 'supper', name: 'Supper', pattern: 'series', destination: 'https://supper.example/', goal: { result, target: 40, by: '2026-12-15' } as never }],
   });
   return made;
 }
@@ -28,14 +28,14 @@ async function withGoal(result = 'joins') {
 /** Plans pieces for an experiment, in week 2026-W46. */
 async function plan(customer: Awaited<ReturnType<typeof withGoal>>['customer'], experiment: string, count = 2) {
   for (let i = 0; i < count; i += 1) {
-    await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', experiment });
+    await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', experiment });
   }
 }
 
 test('an offer keeps the goal it is promoted for, and a goal is checked when saved', async () => {
   const { customer } = await withGoal('registrations');
   assert.deepEqual((await customer.brandRead()).context.offers[0].goal, { result: 'registrations', target: 40, by: '2026-12-15' });
-  const offer = (goal: unknown) => [{ id: 'table', name: 'Table', pattern: 'series' as const, goal: goal as never }];
+  const offer = (goal: unknown) => [{ id: 'supper', name: 'Supper', pattern: 'series' as const, goal: goal as never }];
   await assert.rejects(customer.brandChange('ada', { base_version: 2, reason: 'x', offers: offer({ result: 'vibes' }) }), /goal result must be one of joins/);
   await assert.rejects(customer.brandChange('ada', { base_version: 2, reason: 'x', offers: offer({ result: 'joins', target: 0 }) }), /above zero/);
   await assert.rejects(customer.brandChange('ada', { base_version: 2, reason: 'x', offers: offer({ result: 'joins', by: 'Friday' }) }), /YYYY-MM-DD/);
@@ -45,7 +45,7 @@ test('an experiment\'s decision record moves from proposal to conclusion, starts
   const { customer, later } = await withGoal();
   await assert.rejects(customer.experimentSave('ada', { step: 'proposed', why: 'x' }), /hypothesis/);
   const proposed = await customer.experimentSave('ada', {
-    step: 'proposed', offer: 'table',
+    step: 'proposed', offer: 'supper',
     hypothesis: 'Because founders reply to the 6am question, we believe opening on their tension will double joins per reach.',
     why: 'Three replies quoted the same tension; it beat a format test because the hook is the biggest lever.',
     options: [{ option: 'Test the caption', reason: 'Too small a change to detect at this reach' }],
@@ -119,9 +119,9 @@ test('an experiment\'s decision record moves from proposal to conclusion, starts
 
 test('an experiment for an offer with no goal is not designed until the goal is saved, and one with nothing to sell is not judged by a goal', async () => {
   const { customer } = await readyCustomer();
-  await customer.experimentSave('ada', { step: 'proposed', offer: 'table', hypothesis: 'h', why: 'w' });
+  await customer.experimentSave('ada', { step: 'proposed', offer: 'supper', hypothesis: 'h', why: 'w' });
   await assert.rejects(customer.experimentSave('ada', { id: 'EXP-001', step: 'designed', design: DESIGN }), (error: unknown) =>
-    error instanceof Refusal && /Offer table has no goal yet/.test(error.message));
+    error instanceof Refusal && /Offer supper has no goal yet/.test(error.message));
   await assert.rejects(customer.experimentSave('ada', { step: 'proposed', offer: 'nope', hypothesis: 'h', why: 'w' }), /No offer nope/);
   const reach = await customer.experimentSave('ada', { step: 'proposed', hypothesis: 'h', why: 'w' });
   await assert.rejects(customer.experimentSave('ada', { id: reach.id, step: 'designed', design: DESIGN }), /counts the goal, but the experiment's offer has no goal/);
@@ -132,12 +132,12 @@ test('an experiment for an offer with no goal is not designed until the goal is 
 
 test('experiments list by status, offer, variable and metric, with their pieces, and come due on their read date', async () => {
   const { customer, later } = await withGoal();
-  await customer.experimentSave('ada', { step: 'proposed', offer: 'table', hypothesis: 'Tension hook', why: 'w' });
+  await customer.experimentSave('ada', { step: 'proposed', offer: 'supper', hypothesis: 'Tension hook', why: 'w' });
   await customer.experimentSave('ada', { id: 'EXP-001', step: 'designed', design: DESIGN });
   await customer.experimentSave('ada', { step: 'proposed', hypothesis: 'Format', why: 'w' });
   await customer.experimentSave('ada', { id: 'EXP-002', step: 'designed', design: { ...DESIGN, variable: 'carousel against Reel', metric: { count: 'shares', per: 'reach' } } });
 
-  const planned = { signal: 'planned' as const, week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', experiment: 'EXP-001' };
+  const planned = { signal: 'planned' as const, week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', experiment: 'EXP-001' };
   await customer.pieceSave('ada', planned);
   await customer.pieceSave('ada', planned);
   await customer.pieceSave('ada', { ...planned, experiment: undefined });
@@ -150,7 +150,7 @@ test('experiments list by status, offer, variable and metric, with their pieces,
   assert.deepEqual((await customer.experimentsList({ status: 'running' })).experiments.map((e) => e.id), ['EXP-001']);
   assert.deepEqual((await customer.experimentsList({ variable: 'HOOK' })).experiments.map((e) => e.id), ['EXP-001']);
   assert.deepEqual((await customer.experimentsList({ metric: 'sends' })).experiments.map((e) => e.id), ['EXP-002']);
-  assert.deepEqual((await customer.experimentsList({ offer: 'table' })).experiments.map((e) => e.id), ['EXP-001']);
+  assert.deepEqual((await customer.experimentsList({ offer: 'supper' })).experiments.map((e) => e.id), ['EXP-001']);
 
   await postPiece(customer, 'p1', '2026-11-10');
   await postPiece(customer, 'p2', '2026-11-10');
@@ -175,7 +175,7 @@ test('experiments list by status, offer, variable and metric, with their pieces,
 
 test('a goal\'s result is counted where it is kept: the event platform, or what the person reports', async () => {
   const { customer, later } = await withGoal('conversions');
-  await customer.experimentSave('ada', { step: 'proposed', offer: 'table', hypothesis: 'h', why: 'w' });
+  await customer.experimentSave('ada', { step: 'proposed', offer: 'supper', hypothesis: 'h', why: 'w' });
   await customer.experimentSave('ada', { id: 'EXP-001', step: 'designed', design: { ...DESIGN, metric: { count: 'goal', per: 'piece' } } });
   await plan(customer, 'EXP-001');
   await startExperiment(customer, 'ada', 'EXP-001');
@@ -190,7 +190,7 @@ test('a goal\'s result is counted where it is kept: the event platform, or what 
 
 test('a trial reel is marked as one, and sends per reach comes from the shares and reach reported', async () => {
   const { customer } = await withGoal();
-  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel' });
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel' });
   await customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: { title: 'b' } });
   await approvePiece(customer, 'ada', 'p1');
   const posted = await customer.pieceSave('ada', { id: 'p1', signal: 'posted', posted_at: '2026-11-10', trial: true });
@@ -204,9 +204,9 @@ test('a trial reel is marked as one, and sends per reach comes from the shares a
 
 test('a piece planned before its experiment links to it later, until the experiment is analyzed', async () => {
   const { customer, later } = await withGoal();
-  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel' });
-  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel' });
-  await customer.experimentSave('ada', { step: 'proposed', offer: 'table', hypothesis: 'h', why: 'w' });
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel' });
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel' });
+  await customer.experimentSave('ada', { step: 'proposed', offer: 'supper', hypothesis: 'h', why: 'w' });
   await assert.rejects(customer.pieceSave('ada', { id: 'p1', signal: 'linked', experiment: 'EXP-009' }), /no experiment EXP-009/);
   const linked = await customer.pieceSave('ada', { id: 'p1', signal: 'linked', experiment: 'EXP-001' });
   assert.equal(linked.experiment, 'EXP-001');
@@ -224,9 +224,9 @@ test('a piece planned before its experiment links to it later, until the experim
   await postPiece(customer, 'p1', '2026-11-10');
   later(4 * DAY);
   await customer.experimentSave('ada', { id: 'EXP-001', step: 'analyzed', against_prediction: '2 joins against 0' });
-  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel' });
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel' });
   await assert.rejects(customer.pieceSave('ada', { id: 'p3', signal: 'linked', experiment: 'EXP-001' }), /analyzed or closed/);
-  await customer.experimentSave('ada', { step: 'proposed', offer: 'table', hypothesis: 'h2', why: 'w2' });
+  await customer.experimentSave('ada', { step: 'proposed', offer: 'supper', hypothesis: 'h2', why: 'w2' });
   await assert.rejects(customer.pieceSave('ada', { id: 'p1', signal: 'linked', experiment: 'EXP-002' }), /stays there/);
   assert.ok((await customer.signals('p1')).some((s) => s.kind === 'linked'), 'the link is kept as a signal');
 });

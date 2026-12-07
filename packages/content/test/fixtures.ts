@@ -36,8 +36,8 @@ function inTransaction(db: DatabaseSync) {
 }
 
 export const EVENTS: EventSummary[] = [
-  { id: 'evt-1', name: 'Table', url: 'https://luma.com/table-nov', start: '2026-11-18T14:00:00.000Z', end: null, timezone: 'America/New_York', venue: 'Foley Hoag', capacity: 40, remaining: 12 },
-  { id: 'evt-2', name: 'Table', url: 'https://luma.com/table-dec', start: '2026-12-09T14:00:00.000Z', end: null, timezone: 'America/New_York', venue: 'Foley Hoag', capacity: null, remaining: null },
+  { id: 'evt-1', name: 'Supper', url: 'https://luma.com/supper-nov', start: '2026-11-18T14:00:00.000Z', end: null, timezone: 'America/New_York', venue: 'Example Hall', capacity: 40, remaining: 12 },
+  { id: 'evt-2', name: 'Supper', url: 'https://luma.com/supper-dec', start: '2026-12-09T14:00:00.000Z', end: null, timezone: 'America/New_York', venue: 'Example Hall', capacity: null, remaining: null },
 ];
 
 /** A stand-in for the events interface: one calendar, with guests per event, recording its calls. */
@@ -47,7 +47,7 @@ export function eventsStandIn(guests: Record<string, GuestFacts[]> = {}) {
     vendor: 'stand-in', label: 'Stand-in Events', keyHelp: 'Make a key in the stand-in.',
     async verify(key) {
       calls.push({ call: 'verify', key });
-      return key === CALENDAR_KEY ? { id: 'cal-1', name: 'Table calendar' } : undefined;
+      return key === CALENDAR_KEY ? { id: 'cal-1', name: 'Supper calendar' } : undefined;
     },
     async list(key, range) {
       calls.push({ call: 'list', key, detail: range });
@@ -80,8 +80,8 @@ export async function readyCustomer(guests: Record<string, GuestFacts[]> = {}, m
   await customer.connect(token, CALENDAR_KEY);
   await brandSave(customer, 'ada', {
     base_version: 0, reason: 'First version, from the brand sprint',
-    sections: { positioning: 'A breakfast for founders.', voice: 'Warm, plain, short.\n\n- **No** hype' },
-    offers: [{ id: 'table', name: 'Table', pattern: 'series', aliases: ['Table (formerly Startup Lean Coffee)'] }],
+    sections: { positioning: 'A weekly supper for makers.', voice: 'Warm, plain, short.\n\n- **No** hype' },
+    offers: [{ id: 'supper', name: 'Supper', pattern: 'series', aliases: ['Supper (formerly Sunday Supper)'] }],
   });
   return made;
 }
@@ -163,10 +163,15 @@ export function mediaStore() {
       kept.set(key, new Uint8Array(value));
       if (options?.httpMetadata?.contentType) types.set(key, options.httpMetadata.contentType); else types.delete(key);
     },
-    get: async (key) => {
+    get: async (key, options) => {
       const bytes = kept.get(key);
       const contentType = types.get(key);
-      return bytes ? { body: new Response(bytes.slice()).body!, size: bytes.byteLength, ...(contentType ? { httpMetadata: { contentType } } : {}) } : null;
+      if (!bytes) return null;
+      // As R2, a range past the object's end is refused.
+      const range = options?.range;
+      if (range && !('suffix' in range) && range.offset >= bytes.byteLength) throw new Error('InvalidRange');
+      const part = !range ? bytes : 'suffix' in range ? bytes.slice(-range.suffix) : bytes.slice(range.offset, range.length === undefined ? undefined : range.offset + range.length);
+      return { body: new Response(part.slice()).body!, size: bytes.byteLength, ...(contentType ? { httpMetadata: { contentType } } : {}) };
     },
     list: async ({ prefix }) => ({ objects: [...kept.keys()].filter((k) => k.startsWith(prefix)).sort().map((key) => ({ key })), truncated: false }),
     delete: async (keys) => { for (const key of [keys].flat()) { kept.delete(key); types.delete(key); } },

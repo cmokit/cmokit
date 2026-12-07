@@ -10,14 +10,32 @@ import {
 import { COUNTS, PERS } from './experiments.ts';
 import { PLATFORMS } from './links.ts';
 import { MAKERS, MAKE_STEPS } from './make.ts';
+import type { Play } from './media.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
   [K in 'status' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'pieceMaker' | 'pieceRender' | 'brandMaker' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'planApprove' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
+/** One of a person's brands: its slug, and the name they gave it, or its slug when they gave none. */
+export type Brand = { slug: string; name: string };
+/** The tool that lists a person's brands, the one call that names no brand (HST-21). */
+export const BRANDS_LIST = 'brands_list';
+/** Whether another of these brands has this brand's name, in any case, so the name alone can't pick it. */
+export const nameShared = (brand: Brand, brands: Brand[]) =>
+  brands.some((b) => b.slug !== brand.slug && b.name.toLowerCase() === brand.name.toLowerCase());
+/**
+ * The line a channel's or project's instructions keep to say which brand that conversation works on:
+ * its name, or its slug where another of the person's brands has the same name.
+ */
+export const brandLine = (brand: Brand, brands: Brand[] = []) => `CMOKit brand: ${nameShared(brand, brands) ? brand.slug : brand.name}`;
+
 export interface Context {
   person: string;
+  /** The brand this call acts on (HST-21). */
+  brand?: Brand;
+  /** Every brand the person is a user of, at the hosted address; the one brand at a brand's own address. */
+  brands?: Brand[];
   /** The customer's own address, such as https://content.example/customers/acme. */
   base: string;
   customer: CustomerCalls;
@@ -30,8 +48,11 @@ export interface Context {
   /** The account page's upload page for this brand, without its piece, when this server keeps media (ADR-0059). */
   upload?: string;
   /** The brand and the account page's address its kept files are linked under, when this server keeps media (ADR-0060). */
-  media?: { brand: string; origin: string };
+  media?: { brand: string; origin: string; play?(link: string): Promise<Play | undefined> };
 }
+
+/** The most videos one card plays: every beat's clip and every hook's video of a piece, or a week of pieces. */
+const MAX_PLAYS = 100;
 
 /** Where the upload probe sends a picked file, on the content server's own origin. */
 export const PROBE_PATH = '/probe/upload';
@@ -100,6 +121,18 @@ async function changed(customer: CustomerCalls, email: unknown, change: (email: 
 const readOnly = (title: string) => ({ title, readOnlyHint: true, destructiveHint: false, openWorldHint: false });
 
 export const TOOLS: Tool[] = [
+  {
+    name: BRANDS_LIST,
+    title: 'Your brands',
+    description: 'The brands this account is a user of, each with the line that keeps it in a channel or project. '
+      + 'Every other tool acts on the brand its brand argument names, so one account works on several brands at once, '
+      + 'one in each conversation. Call this when the conversation\'s instructions name no brand with a "CMOKit brand:" '
+      + 'line and the person has not said which brand: ask them which, and offer its line to add to the channel\'s or '
+      + 'project\'s instructions, so that conversation keeps that brand.',
+    inputSchema: object({}),
+    annotations: readOnly('Your brands'),
+    call: async (_args, { brands = [] }) => ({ brands: brands.map((b) => ({ ...b, line: brandLine(b, brands) })) }),
+  },
   {
     name: 'account_status',
     title: 'Account status',
@@ -551,6 +584,28 @@ export const TOOLS: Tool[] = [
     call: async (_args, { base }) => ({ probe: `${new URL(base).origin}${PROBE_PATH}` }),
   },
   {
+    name: 'media_play',
+    title: 'Play videos on the card',
+    description: 'Links that play the brand\'s kept clips and Reel videos right on the card that shows them, and on a page of '
+      + 'their own, each for a few hours, with no sign-in. Only the make, brief and plan cards call it, for the links they show.',
+    inputSchema: object({
+      links: { type: 'array', items: { type: 'string' }, maxItems: MAX_PLAYS, description: 'Links to the brand\'s kept files, as the card shows them.' },
+    }, ['links']),
+    annotations: readOnly('Play videos on the card'),
+    card: 'make',
+    cardOnly: true,
+    call: async (args, { media }) => {
+      if (!media?.play) throw new Refusal('This server plays no kept videos on cards.');
+      const links = [...new Set(Array.isArray(args.links) ? args.links.filter((l: unknown): l is string => typeof l === 'string') : [])].slice(0, MAX_PLAYS);
+      const plays: Record<string, Play> = {};
+      for (const link of links) {
+        const play = await media.play(link);
+        if (play) plays[link] = play;
+      }
+      return { plays };
+    },
+  },
+  {
     name: 'work_status',
     title: 'Show what is done and what is left',
     description: 'What is done and what is left on the brand\'s work in flight, from CMOKit\'s records: an experiment, or with none '
@@ -776,7 +831,11 @@ export const TOOLS: Tool[] = [
   },
 ];
 
-export const INSTRUCTIONS = `CMOKit keeps this brand's context, its pieces and their results. Read the brand context with
+export const INSTRUCTIONS = `CMOKit keeps each brand's context, its pieces and their results. An account can have
+several brands and work on them at once, one in each conversation: every call names the brand it acts on in its
+brand argument. Use the brand the conversation's instructions name in a line like "CMOKit brand: Acme". When they
+name none and the person has more than one brand, ask which, with brands_list, before calling anything else, and
+offer that line for the channel's or project's instructions. Say which brand in every reply about one. Read the brand context with
 brand_read before writing anything, and write from it. Propose a change with brand_change: only the
 person's tap on Approve on the brand card saves it. A piece's brief is approved the same way, on the brief
 card piece_show opens. Never accept a credential in the conversation: if the

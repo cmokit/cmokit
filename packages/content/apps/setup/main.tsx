@@ -9,6 +9,7 @@ import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
+import { keepBrand, withBrand } from '../ui/brand.ts';
 import { SetupCard, type Outcome } from './card.tsx';
 import { linkFor, type Row, type Status } from './rows.ts';
 
@@ -25,6 +26,7 @@ function Root() {
     capabilities: {},
     onAppCreated: (created: App) => {
       created.ontoolresult = (result) => {
+        keepBrand(result);
         const read = statusOf(result as Result);
         if (read) setStatus(read);
       };
@@ -33,7 +35,7 @@ function Root() {
   useHostStyles(app, app?.getHostContext());
 
   const read = async (): Promise<Result> => {
-    const result = await app!.callServerTool({ name: 'account_status', arguments: {} }) as Result;
+    const result = await app!.callServerTool(withBrand({ name: 'account_status', arguments: {} })) as Result;
     const fresh = statusOf(result);
     if (fresh) setStatus(fresh);
     return result;

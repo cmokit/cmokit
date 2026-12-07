@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-30
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0020: The hosted content service publishes to no site, and a piece's destination is any URL

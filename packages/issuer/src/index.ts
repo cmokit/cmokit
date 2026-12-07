@@ -411,10 +411,15 @@ export function createIssuer(options: IssuerOptions) {
     return response;
   }
 
-  /** Asks for the terms when they are due, then picks the brand, or asks for it when there are several. */
+  /**
+   * Asks for the terms when they are due, then, for the account page, picks the brand, or asks for it
+   * when there are several. A sign-in for Claude names no brand: each of its calls names the brand it
+   * acts on, so one connection serves every brand at once (ADR-0029, HST-21).
+   */
   async function goOn(request: Request, signedIn: { session: SessionRow; user: UserRow }, query: string): Promise<Response> {
     const asked = await terms();
     if (asked && signedIn.user.terms !== asked.version) return termsPage({ terms: asked, query });
+    if (!redirects.includes(new URLSearchParams(query).get('redirect_uri') ?? '')) return proceed(request, signedIn.session, '', query);
     const choices = await brands(signedIn.user.id);
     if (choices.length > 1) return choosePage({ brands: choices, query });
     return proceed(request, signedIn.session, choices[0]?.slug ?? '', query);

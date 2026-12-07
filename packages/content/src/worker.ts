@@ -250,6 +250,8 @@ export function accountFor(env: ContentEnv): AccountOptions | undefined {
   const fetchIssuer = issuer.fetch.bind(issuer);
   return {
     origin: new URL(env.APP_URL).origin,
+    // The key that signs play links is derived from the vault's secret, so it needs no variable of its own (ADR-0061).
+    ...(env.CREDENTIAL_KEY ? { playSecret: env.CREDENTIAL_KEY } : {}),
     exchange: async (form) => {
       const response = await fetchIssuer(`${env.ISSUER_URL.replace(/\/$/, '')}/oauth2/token`, {
         method: 'POST',
@@ -591,6 +593,7 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
         tokens: options.tokens(env),
         customer: (slug) => customerFor(env, slug),
         customersOf: env.ISSUER ? (person) => env.ISSUER!.customers(person) : undefined,
+        brandsOf: env.ISSUER ? (person) => env.ISSUER!.brands(person) : undefined,
         billing: lifecycleBilling(env),
         activate: activation(env),
         ...(terms ? { terms } : {}),

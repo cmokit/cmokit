@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-11-13
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0051: The account page is React, rendered on the server and hydrated in the browser

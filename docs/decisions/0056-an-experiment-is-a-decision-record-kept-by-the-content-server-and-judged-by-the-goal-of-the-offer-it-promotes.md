@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-12-01
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0056: An experiment is a decision record kept by the content server, and judged by the goal of the offer it promotes

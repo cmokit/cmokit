@@ -4,7 +4,7 @@ import { readyCustomer } from './fixtures.ts';
 
 async function planned() {
   const made = await readyCustomer();
-  await made.customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://table.example/' });
+  await made.customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://supper.example/' });
   return made;
 }
 
@@ -54,7 +54,7 @@ test('a beat\'s media is checked: one pick at most, a why on every pick and drop
 
 test('a carousel, Story or photo post keeps its slides, frames or images as beats', async () => {
   const { customer } = await readyCustomer();
-  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'carousel', destination: 'https://table.example/' });
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'carousel', destination: 'https://supper.example/' });
   const saved = await customer.pieceSave('ada', { id: 'p1', signal: 'media', beats: [{ beat: 1, need: 'cover', options: [option('Text card', { source: 'card', state: 'picked', why: 'The question works alone' })] }] });
   assert.equal(saved.beats[0].options[0].source, 'card');
 });

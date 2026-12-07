@@ -16,7 +16,7 @@ const ORIGIN = 'https://app.example';
 async function reel() {
   const made = await readyCustomer();
   const { customer } = made;
-  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://table.example/' });
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://supper.example/' });
   await customer.pieceSave('ada', {
     id: 'p1', signal: 'media', beats: [
       { beat: 1, need: 'the messy notes app', options: [option('film the notes app', { source: 'film', state: 'picked', why: 'The real thing' })] },
@@ -166,7 +166,7 @@ test('text edited and saved on the upload page changes the piece, and the save i
 
 test('only a Reel takes a voiceover, and a rejected piece takes nothing', async () => {
   const { customer } = await readyCustomer();
-  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'carousel', destination: 'https://table.example/' });
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'carousel', destination: 'https://supper.example/' });
   assert.equal((await customer.pieceUploads('p1')).voice, null);
   await assert.rejects(customer.pieceVoice('ada', 'p1', `${ORIGIN}/media/acme/p1/voice-aaaaaaaa.m4a`), /only a Reel has a voiceover/);
   await customer.pieceSave('ada', { id: 'p1', signal: 'rejected', reason: 'other' } as never);
@@ -177,9 +177,9 @@ test('only a Reel takes a voiceover, and a rejected piece takes nothing', async 
 async function page() {
   const made = await hosted();
   const { call } = made;
-  const { proposal } = await call('acme', 'brandChange', 'ada', { base_version: 0, reason: 'First', sections: { positioning: 'A breakfast.' }, offers: [{ id: 'table', name: 'Table', pattern: 'series' }] }) as { proposal: { id: string } };
+  const { proposal } = await call('acme', 'brandChange', 'ada', { base_version: 0, reason: 'First', sections: { positioning: 'A breakfast.' }, offers: [{ id: 'supper', name: 'Supper', pattern: 'series' }] }) as { proposal: { id: string } };
   await call('acme', 'brandApprove', 'ada', proposal.id);
-  const { id } = await call('acme', 'pieceSave', 'ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://table.example/' }) as { id: string };
+  const { id } = await call('acme', 'pieceSave', 'ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://supper.example/' }) as { id: string };
   await call('acme', 'pieceSave', 'ada', { id, signal: 'media', beats: [{ beat: 1, need: 'the messy notes app', options: [option('film the notes app', { source: 'film', state: 'picked', why: 'The real thing' })] }] });
   const as = (token: string | null, origin: string | null = ORIGIN) => (method: string, path: string, body?: BodyInit, type?: string) => made.worker.fetch(new Request(`${ORIGIN}${path}`, {
     method, ...(body !== undefined ? { body } : {}),

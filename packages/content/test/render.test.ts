@@ -38,7 +38,7 @@ async function reel(renders: { renderer?: Renderer } = { renderer: standIn().ren
   let scheduled = 0;
   const made = await readyCustomer({}, { ...(renders.renderer ? { renderer: renders.renderer, media: media.store } : {}), schedule: () => { scheduled += 1; } });
   const { customer } = made;
-  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://table.example/' });
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://supper.example/' });
   await customer.pieceSave('ada', {
     id: 'p1', signal: 'media', beats: [
       { beat: 1, need: 'the messy notes app', options: [option('film the notes app', { source: 'film', state: 'picked', why: 'The real thing' })] },

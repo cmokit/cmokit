@@ -8,6 +8,9 @@ import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
+import { keepBrand, withBrand } from '../ui/brand.ts';
+import { PlaysContext, usePlays } from '../ui/player.tsx';
+import { beatMedia, mediaLink } from '../brief/view.ts';
 import { PlanCard, type Outcome } from './card.tsx';
 import { approveArguments, planOf, startArguments, type Plan } from './view.ts';
 
@@ -23,6 +26,7 @@ function Root() {
     capabilities: {},
     onAppCreated: (created: App) => {
       created.ontoolresult = (result) => {
+        keepBrand(result);
         const read = planOf((result as Result).structuredContent);
         if (read) setShown(read);
       };
@@ -30,14 +34,17 @@ function Root() {
   });
   useHostStyles(app, app?.getHostContext());
 
+  // Each beat's clip CMOKit keeps, played on the card (ADR-0061).
+  const plays = usePlays(app, (shown?.pieces ?? []).flatMap((p) => (p.brief?.beats ?? []).map((beat) => mediaLink(beatMedia(beat)))));
+
   if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
 
   const start = async (plan: Plan): Promise<Outcome | null> => {
     if (!app) return NOT_YET;
     try {
-      const result = await app.callServerTool(plan.week
+      const result = await app.callServerTool(withBrand(plan.week
         ? { name: 'plan_approve', arguments: approveArguments(plan) }
-        : { name: 'experiments_start', arguments: startArguments(plan) }) as Result;
+        : { name: 'experiments_start', arguments: startArguments(plan) })) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       const fresh = planOf(result.structuredContent);
       if (fresh) setShown(fresh);
@@ -63,7 +70,7 @@ function Root() {
     return isError ? { tone: 'error', text: 'Claude did not open the link.' } : null;
   };
 
-  return <PlanCard shown={shown} start={start} ask={ask} open={open} />;
+  return <PlaysContext.Provider value={plays}><PlanCard shown={shown} start={start} ask={ask} open={open} /></PlaysContext.Provider>;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);

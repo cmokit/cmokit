@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-11-13
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0049: The cards Claude shows are MCP Apps, written in React and built into one page each

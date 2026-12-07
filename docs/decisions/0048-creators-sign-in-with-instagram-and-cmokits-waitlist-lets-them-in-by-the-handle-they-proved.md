@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-11-12
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0048: Creators sign in with Instagram, and CMOKit's waitlist lets them in by the handle they proved

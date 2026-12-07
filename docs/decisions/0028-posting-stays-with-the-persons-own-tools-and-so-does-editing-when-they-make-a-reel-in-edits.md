@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-12-05
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0028: Posting stays with the person's own tools, and so does editing when they make a Reel in Edits; CMOKit records what was posted

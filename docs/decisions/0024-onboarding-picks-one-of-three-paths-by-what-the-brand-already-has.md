@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-11-07
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0024: Onboarding picks one of three paths by what the brand already has, and every path ends in the same closing steps

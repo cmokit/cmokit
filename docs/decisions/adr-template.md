@@ -2,7 +2,7 @@
 status: "draft | proposed | accepted | rejected | deprecated | superseded by ADR-NNNN"
 kind: "requirement-driven | substrate"
 date: YYYY-MM-DD
-decision-makers: [names]
+decision-makers: [roles, never names]
 consulted: [names, or omit]
 informed: [names, or omit]
 ---

@@ -7,8 +7,10 @@ import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
+import { keepBrand, withBrand } from '../ui/brand.ts';
+import { PlaysContext, usePlays } from '../ui/player.tsx';
 import { BriefCard, type Outcome } from './card.tsx';
-import { briefOf, type BriefShown } from './view.ts';
+import { beatMedia, briefOf, mediaLink, type BriefShown } from './view.ts';
 
 type Result = { structuredContent?: unknown; content?: { type: string; text?: string }[]; isError?: boolean };
 
@@ -22,6 +24,7 @@ function Root() {
     capabilities: {},
     onAppCreated: (created: App) => {
       created.ontoolresult = (result) => {
+        keepBrand(result);
         const read = briefOf((result as Result).structuredContent);
         if (read) setShown(read);
       };
@@ -29,12 +32,15 @@ function Root() {
   });
   useHostStyles(app, app?.getHostContext());
 
+  // Each beat's clip CMOKit keeps, played on the card (ADR-0061).
+  const plays = usePlays(app, (shown?.beats ?? []).map((beat) => mediaLink(beatMedia(beat))));
+
   if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
 
   const approve = async (brief: BriefShown): Promise<Outcome | null> => {
     if (!app) return NOT_YET;
     try {
-      const result = await app.callServerTool({ name: 'piece_approve', arguments: { id: brief.piece.id, seen: brief.piece.updated_at } }) as Result;
+      const result = await app.callServerTool(withBrand({ name: 'piece_approve', arguments: { id: brief.piece.id, seen: brief.piece.updated_at } })) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       const fresh = briefOf(result.structuredContent);
       if (fresh) setShown(fresh);
@@ -60,7 +66,7 @@ function Root() {
     return isError ? { tone: 'error', text: 'Claude did not open the link.' } : null;
   };
 
-  return <BriefCard shown={shown} approve={approve} ask={ask} open={open} />;
+  return <PlaysContext.Provider value={plays}><BriefCard shown={shown} approve={approve} ask={ask} open={open} /></PlaysContext.Provider>;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);

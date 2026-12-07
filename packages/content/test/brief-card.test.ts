@@ -5,7 +5,7 @@ import { readyCustomer } from './fixtures.ts';
 
 async function drafted() {
   const { customer } = await readyCustomer();
-  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://table.example/' });
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://supper.example/' });
   await customer.pieceSave('ada', { id: 'p1', signal: 'media', beats: [{ beat: 1, options: [
     { media: 'IMG_1.mov', source: 'own', state: 'dropped', why: 'Blurry' }, { media: 'IMG_2.mov', source: 'own', state: 'picked', why: 'Sharp' },
   ] }] });
@@ -25,7 +25,7 @@ test('the brief card shows the brief as fields, and waits for Approve until it i
   const shown = briefOf(await customer.pieceShow('p1'))!;
   assert.ok(shown);
   assert.equal(briefOf({ piece: { id: 'p1' } }), undefined, 'anything without a brief is not shown');
-  assert.equal(about(shown), 'Reel, 12 s, for Table');
+  assert.equal(about(shown), 'Reel, 12 s, for Supper');
   assert.equal(hook(shown), 'Founders, breathe');
   assert.deepEqual(script(shown), [{ beat: 2, text: 'Sit with us' }], 'the script leaves out a beat that only repeats the hook');
   assert.deepEqual(state(shown), { text: 'To approve', variant: 'quiet' });
@@ -58,5 +58,5 @@ test('a brief with no length of its own takes it from where its last beat ends',
   const timed = { ...shown, brief: { ...shown.brief, seconds: null }, beats: [{ ...shown.beats[0]!, seconds: { from: 0, to: 2 } }, { ...shown.beats[1]!, seconds: { from: 2, to: 9 } }] };
   assert.equal(length(timed), 9);
   assert.equal(length({ ...timed, beats: [] }), null);
-  assert.equal(about({ ...timed, beats: [] }), 'Reel for Table');
+  assert.equal(about({ ...timed, beats: [] }), 'Reel for Supper');
 });

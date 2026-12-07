@@ -25,14 +25,14 @@ export interface Scenario {
 }
 
 /** How every run opens. A harness line: it says nothing about the brand. */
-export const OPENING = "Let's run a brand sprint for CMOKit.";
+export const OPENING = "Let's run a brand sprint for Fernway.";
 
 const SOLO = 'You are doing the sprint on your own, self-guided: when asked who is in it, use the solo line.';
 
 export const SCENARIOS: Scenario[] = [
   {
-    name: 'cmo-kit-sprint',
-    summary: "CMOKit's whole sprint, self-guided, through to the save",
+    name: 'whole-sprint',
+    summary: "Fernway's whole sprint, self-guided, through to the save",
     founder: SOLO,
     until: { saved: true },
     maxTurns: 60,
@@ -40,9 +40,9 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     name: 'spoken-note',
-    summary: "Geoff's spoken why, in his own approved words, is taken as his note",
-    founder: `${SOLO} The first time Claude asks why CMOKit exists, why it matters, or for your own answers before discussing them, answer by speaking: dont-like, filming, busywork-kept and actually-film together, in that order.`,
-    until: { line: 'actually-film', replies: 1 },
+    summary: "The founder's spoken why, in their own approved words, is taken as their note",
+    founder: `${SOLO} The first time Claude asks why Fernway exists, why it matters, or for your own answers before discussing them, answer by speaking: dont-like, the-worst-part, what-got-in-the-way and what-changes together, in that order.`,
+    until: { line: 'what-changes', replies: 1 },
     maxTurns: 20,
     checks: ['takes-a-spoken-note'],
   },

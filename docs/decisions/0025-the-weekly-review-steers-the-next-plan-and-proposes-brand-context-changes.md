@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-30
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0025: The weekly review learns from each piece's signals and results, steering the next plan and proposing brand context changes, under one rule of evidence

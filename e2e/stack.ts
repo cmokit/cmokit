@@ -64,6 +64,8 @@ const handle = createContentServer({
   customersOf: async (person) => { const slug = personOf(person); return slug ? [slug] : []; },
   account: {
     origin: APP_ORIGIN,
+    // Signs the cards' play links (ADR-0061).
+    playSecret: KEY,
     // The stand-in issuer's code is the person's token itself.
     exchange: async (form) => {
       const code = form.get('code') ?? '';

@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-11-11
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0045: A brand connects Instagram through Unified Login, and people prove their handle by commenting their code on its Reels

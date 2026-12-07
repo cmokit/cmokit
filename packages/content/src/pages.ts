@@ -290,6 +290,37 @@ export function deletedPage(): Response {
     + 'If you used Instagram with CMOKit, you can also remove CMOKit in Instagram, under Settings &gt; Website permissions &gt; Apps and websites.</p>', 200);
 }
 
+/**
+ * A kept video on a page of its own, from a signed link (ADR-0061): the card's fallback where the card
+ * cannot play it. It plays at once, muted as a phone allows, and Save video downloads it, so a phone
+ * keeps it in Files or Photos. No script, no sign-in. A lapsed link says to open the card again.
+ */
+export function watchPage(play: string | undefined): Response {
+  const body = play
+    ? `<video src="${escape(play)}" controls playsinline autoplay muted preload="auto"></video>
+<a class="save" href="${escape(`${play}&dl=1`)}" download>Save video</a>`
+    : '<p>This link has run out. Open the card in Claude again to watch it.</p>';
+  return new Response(`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer"><title>CMOKit</title>
+<style>html,body{margin:0;height:100%;background:#1f1c18;color:#fffcf6;font-family:system-ui,sans-serif}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:16px;box-sizing:border-box}
+video{width:100%;max-width:440px;max-height:calc(100% - 80px);aspect-ratio:9/16;background:#000;border-radius:12px;object-fit:contain}
+.save{display:block;width:100%;max-width:440px;box-sizing:border-box;text-align:center;padding:14px;border-radius:12px;background:#fffcf6;color:#1f1c18;font-weight:600;text-decoration:none}
+p{max-width:320px;text-align:center;line-height:1.5}</style>
+</head><body>
+${body}
+</body></html>`, {
+    status: play ? 200 : 410,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; media-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+      'x-content-type-options': 'nosniff',
+    },
+  });
+}
+
 function html(body: string, status: number): Response {
   return new Response(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
