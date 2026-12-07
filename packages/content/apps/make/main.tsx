@@ -3,7 +3,8 @@
 // which marks the step (or the beat's clip) done on the piece,
 // and on the post step finds the post on the brand's Instagram and records it, and answers the steps
 // as they now stand; the model never calls it. Open opens a page outside Claude by the host's
-// open-link, which Claude confirms. Propose a boost sends Claude a message in the person's words, so
+// open-link, which Claude confirms. Each clip and video the steps link plays on the card itself, by
+// links the card-only media tool signs. Propose a boost sends Claude a message in the person's words, so
 // the boost card comes up, and the boost still waits for their Approve there. The switch at the top
 // calls piece_maker and Make it calls piece_render; while the video is being made, the card reads
 // piece_make every few seconds until it is ready.
@@ -13,6 +14,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { keepBrand, withBrand } from '../ui/brand.ts';
+import { PlaysContext, usePlays } from '../ui/player.tsx';
 import { MakeCard, type Outcome } from './card.tsx';
 import { makingOf, rendering, type MakeStep, type Making } from './view.ts';
 
@@ -49,6 +51,11 @@ function Root() {
     }, POLL_MS);
     return () => clearTimeout(timer);
   }, [app, making, waiting]);
+
+  // Each clip and video the steps link, played on the card (ADR-0061).
+  const plays = usePlays(app, (making?.steps ?? []).flatMap((s) => [
+    ...s.items.map((i) => i.open), ...(s.beats ?? []).map((b) => b.open), ...(s.render?.videos ?? []).map((v) => v.link),
+  ]));
 
   if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
 
@@ -98,7 +105,7 @@ function Root() {
     }
   };
 
-  return <MakeCard making={making} done={done} act={act} open={open} ask={ask} />;
+  return <PlaysContext.Provider value={plays}><MakeCard making={making} done={done} act={act} open={open} ask={ask} /></PlaysContext.Provider>;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);

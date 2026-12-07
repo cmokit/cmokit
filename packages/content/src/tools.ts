@@ -10,6 +10,7 @@ import {
 import { COUNTS, PERS } from './experiments.ts';
 import { PLATFORMS } from './links.ts';
 import { MAKERS, MAKE_STEPS } from './make.ts';
+import type { Play } from './media.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
@@ -41,8 +42,11 @@ export interface Context {
   /** The account page's upload page for this brand, without its piece, when this server keeps media (ADR-0059). */
   upload?: string;
   /** The brand and the account page's address its kept files are linked under, when this server keeps media (ADR-0060). */
-  media?: { brand: string; origin: string };
+  media?: { brand: string; origin: string; play?(link: string): Promise<Play | undefined> };
 }
+
+/** The most videos one card plays: every beat's clip and every hook's video of a piece, or a week of pieces. */
+const MAX_PLAYS = 100;
 
 /** Where the upload probe sends a picked file, on the content server's own origin. */
 export const PROBE_PATH = '/probe/upload';
@@ -572,6 +576,28 @@ export const TOOLS: Tool[] = [
     annotations: readOnly('Test uploading a clip from the card'),
     card: 'probe',
     call: async (_args, { base }) => ({ probe: `${new URL(base).origin}${PROBE_PATH}` }),
+  },
+  {
+    name: 'media_play',
+    title: 'Play videos on the card',
+    description: 'Links that play the brand\'s kept clips and Reel videos right on the card that shows them, and on a page of '
+      + 'their own, each for a few hours, with no sign-in. Only the make, brief and plan cards call it, for the links they show.',
+    inputSchema: object({
+      links: { type: 'array', items: { type: 'string' }, maxItems: MAX_PLAYS, description: 'Links to the brand\'s kept files, as the card shows them.' },
+    }, ['links']),
+    annotations: readOnly('Play videos on the card'),
+    card: 'make',
+    cardOnly: true,
+    call: async (args, { media }) => {
+      if (!media?.play) throw new Refusal('This server plays no kept videos on cards.');
+      const links = [...new Set(Array.isArray(args.links) ? args.links.filter((l: unknown): l is string => typeof l === 'string') : [])].slice(0, MAX_PLAYS);
+      const plays: Record<string, Play> = {};
+      for (const link of links) {
+        const play = await media.play(link);
+        if (play) plays[link] = play;
+      }
+      return { plays };
+    },
   },
   {
     name: 'work_status',

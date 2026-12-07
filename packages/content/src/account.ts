@@ -21,8 +21,8 @@ import type { InstagramApp } from './instagram.ts';
 import type { Uploads } from './make.ts';
 import { MetaError, type MetaAdsApp } from './meta.ts';
 import { joinSnippet } from './join.ts';
-import { MAX_CLIP, MAX_VOICE, UPLOAD_PART, clipLink, clipPath, mediaType, uploadFile, uploadKey, uploadName, uploadOf, type MediaStore, type UploadFor } from './media.ts';
-import { connectPage, deletedPage, invitePage, portalPage, portalScript, signedOutPage, type AccountTab, type AccountView, type Portal, type UploadView } from './pages.ts';
+import { MAX_CLIP, MAX_VOICE, UPLOAD_PART, clipLink, clipPath, isPlayPath, mediaType, playKey, playOf, rangeBytes, rangeOf, uploadFile, uploadKey, uploadName, uploadOf, type MediaStore, type UploadFor } from './media.ts';
+import { connectPage, deletedPage, invitePage, portalPage, portalScript, signedOutPage, watchPage, type AccountTab, type AccountView, type Portal, type UploadView } from './pages.ts';
 import { accepted, type Billing, type CustomerPages, type Terms, type Tokens } from './index.ts';
 import type { CustomerCalls } from './tools.ts';
 
@@ -50,6 +50,11 @@ export interface AccountOptions {
    * slug (ADR-0042). Absent when users cannot add brands here.
    */
   addBrand?(person: string, name: string): Promise<string>;
+  /**
+   * The 32-byte secret, in base64, that the key signing play links is derived from (ADR-0061). Absent,
+   * no card plays a kept video, and the links on it download as before.
+   */
+  playSecret?: string;
   /** Every brand the person is a user of, each with the name the person gave it, if any. */
   brands?(person: string): Promise<{ slug: string; name: string | null }[]>;
   /**
@@ -123,7 +128,7 @@ const BRAND_NAME = /^[\p{L}\p{N}][\p{L}\p{N} .&'-]{0,59}$/u;
 
 /** Whether a path is the account page's; every other path falls through to the content server. */
 export function isAccountPath(pathname: string): boolean {
-  return PATHS.has(pathname) || clipPath(pathname) !== undefined;
+  return PATHS.has(pathname) || clipPath(pathname) !== undefined || isPlayPath(pathname);
 }
 
 export async function handleAccount(request: Request, url: URL, account: AccountOptions, context: AccountContext): Promise<Response> {
@@ -167,6 +172,16 @@ async function serveAccount(request: Request, url: URL, account: AccountOptions,
     return new Response(context.portal.script, {
       headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': url.search === portalScript(context.portal).slice('/portal.js'.length) ? 'public, max-age=31536000, immutable' : 'no-cache', 'x-content-type-options': 'nosniff' },
     });
+  }
+
+  // A kept video from a signed link on the card that shows it, which no session cookie reaches, so it
+  // needs no sign-in: it plays inline, a range at a time, or opens on a page of its own (ADR-0061).
+  if ((request.method === 'GET' || request.method === 'HEAD') && isPlayPath(url.pathname)) {
+    const playing = context.media && account.playSecret ? await playOf(url, await playKey(account.playSecret)) : undefined;
+    if (playing?.page === 'watch') return watchPage(`${account.origin}/play/${playing.key}?e=${url.searchParams.get('e')}&s=${url.searchParams.get('s')}`);
+    if (playing) return playMedia(request, context.media!, playing.key, url.searchParams.get('dl') === '1');
+    if (url.pathname.startsWith('/watch/')) return watchPage(undefined);
+    return new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } });
   }
 
   /** Sends the browser to the issuer's sign-in; `link` makes the way in chosen there one more into the person's account. */
@@ -772,6 +787,39 @@ async function uploadCall(request: Request, url: URL, route: string, person: str
 }
 
 /** An answer to the upload page's script that something was refused, for it to show. */
+/**
+ * A kept video for a phone's player: the bytes a Range header asks for, as Safari asks before it plays
+ * anything, or all of them; inline, or as a download with `save`. Another site's card plays it, so its
+ * resource policy allows that.
+ */
+async function playMedia(request: Request, media: MediaStore, key: string, save: boolean): Promise<Response> {
+  // A Range header that cannot be read is ignored, and the whole file sent.
+  const asked = rangeOf(request.headers.get('range')) ?? undefined;
+  const found = asked ? await media.get(key, { range: asked }).catch(() => undefined) : await media.get(key);
+  if (found === null) return new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } });
+  const whole = found ?? await media.get(key);
+  if (!whole) return new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } });
+  const bytes = asked ? rangeBytes(asked, whole.size) : undefined;
+  const headers: Record<string, string> = {
+    'content-type': whole.httpMetadata?.contentType ?? mediaType(key),
+    'content-disposition': `${save ? 'attachment' : 'inline'}; filename="${key.split('/').slice(1).join('-')}"`,
+    'accept-ranges': 'bytes', 'cache-control': 'private, max-age=3600',
+    'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'cross-origin',
+  };
+  if (asked !== undefined && (!found || !bytes)) {
+    await whole.body.cancel();
+    if (found && found !== whole) await found.body.cancel();
+    return new Response(null, { status: 416, headers: { ...headers, 'content-range': `bytes */${whole.size}` } });
+  }
+  const length = bytes ? bytes.last - bytes.first + 1 : whole.size;
+  const out = { ...headers, 'content-length': String(length), ...(bytes ? { 'content-range': `bytes ${bytes.first}-${bytes.last}/${whole.size}` } : {}) };
+  if (request.method === 'HEAD') {
+    await whole.body.cancel();
+    return new Response(null, { status: bytes ? 206 : 200, headers: out });
+  }
+  return new Response(whole.body, { status: bytes ? 206 : 200, headers: out });
+}
+
 function problem(text: string, status = 400): Response {
   return Response.json({ error: text }, { status, headers: { 'cache-control': 'no-store' } });
 }

@@ -163,10 +163,15 @@ export function mediaStore() {
       kept.set(key, new Uint8Array(value));
       if (options?.httpMetadata?.contentType) types.set(key, options.httpMetadata.contentType); else types.delete(key);
     },
-    get: async (key) => {
+    get: async (key, options) => {
       const bytes = kept.get(key);
       const contentType = types.get(key);
-      return bytes ? { body: new Response(bytes.slice()).body!, size: bytes.byteLength, ...(contentType ? { httpMetadata: { contentType } } : {}) } : null;
+      if (!bytes) return null;
+      // As R2, a range past the object's end is refused.
+      const range = options?.range;
+      if (range && !('suffix' in range) && range.offset >= bytes.byteLength) throw new Error('InvalidRange');
+      const part = !range ? bytes : 'suffix' in range ? bytes.slice(-range.suffix) : bytes.slice(range.offset, range.length === undefined ? undefined : range.offset + range.length);
+      return { body: new Response(part.slice()).body!, size: bytes.byteLength, ...(contentType ? { httpMetadata: { contentType } } : {}) };
     },
     list: async ({ prefix }) => ({ objects: [...kept.keys()].filter((k) => k.startsWith(prefix)).sort().map((key) => ({ key })), truncated: false }),
     delete: async (keys) => { for (const key of [keys].flat()) { kept.delete(key); types.delete(key); } },

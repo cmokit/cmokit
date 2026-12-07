@@ -3,6 +3,7 @@
 // the fixtures here. Nothing here reaches a real account, and nothing names a real brand or person,
 // because the recordings are published.
 
+import { readFile } from 'node:fs/promises';
 import { Customer, aesGcmVault, tally, type AdAccount, type EventSummary, type Events, type InstagramApp, type InstagramMedia, type MetaAdAccount, type MetaAdsApp } from '../packages/content/src/index.ts';
 import { KEY, approvePiece, brandSave, sqlite } from '../packages/content/test/fixtures.ts';
 import type { MediaStore } from '../packages/content/src/media.ts';
@@ -10,6 +11,8 @@ import type { Renderer } from '../packages/content/src/render.ts';
 import { APP_ORIGIN, CAPTIONS, MCP_ORIGIN, POSTED_LINK, type Seeded } from './names.ts';
 
 const DAY = 86_400_000;
+/** A three-second test pattern (VP8 in WebM, which the test browser plays), so the cards' players play a real video. */
+const CLIP = new URL('./media/test-pattern.webm', import.meta.url);
 export const CALENDAR_KEY = 'stand-in-calendar-key';
 export const PORTFOLIO_TOKEN = 'stand-in-portfolio-token';
 export const SYSTEM_TOKEN = 'stand-in-system-token';
@@ -157,9 +160,10 @@ export async function demoBrand(person: string, options: { meta?: boolean; rende
   await approvePiece(customer, person, approved.id);
   if (render) {
     // Both clips uploaded from the phone, so the Reel is ready for CMOKit to make.
+    const clip = await readFile(CLIP);
     for (const beat of [1, 2]) {
-      const key = `${render.slug}/${approved.id}/up-${beat}-demo000${beat}.mov`;
-      await render.media.put(key, new TextEncoder().encode(`stand-in clip ${beat}`).buffer as ArrayBuffer, { httpMetadata: { contentType: 'video/quicktime' } });
+      const key = `${render.slug}/${approved.id}/up-${beat}-demo000${beat}.webm`;
+      await render.media.put(key, clip.buffer.slice(clip.byteOffset, clip.byteOffset + clip.byteLength) as ArrayBuffer, { httpMetadata: { contentType: 'video/webm' } });
       await customer.pieceUpload(person, approved.id, beat, `${APP_ORIGIN}/media/${key}`);
     }
   }

@@ -9,7 +9,8 @@
 /** Where a brand's clips are kept, one object each, keyed `<brand>/<piece>/<file>`. */
 export interface MediaStore {
   put(key: string, value: ArrayBuffer, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
-  get(key: string): Promise<{ body: ReadableStream; size: number; httpMetadata?: { contentType?: string } } | null>;
+  /** The object, or with `range` only those bytes of it, `size` still the whole object's, as R2's get. */
+  get(key: string, options?: { range?: ByteRange }): Promise<{ body: ReadableStream; size: number; httpMetadata?: { contentType?: string } } | null>;
   list(options: { prefix: string; cursor?: string }): Promise<{ objects: { key: string }[]; truncated: boolean; cursor?: string }>;
   delete(keys: string | string[]): Promise<void>;
   /** Starts an upload in parts, as R2's multipart upload, for a file too big for one request. */
@@ -17,6 +18,9 @@ export interface MediaStore {
   /** An upload in parts already started, by its key and upload ID. */
   resumeMultipartUpload(key: string, uploadId: string): MultipartUpload;
 }
+
+/** Some of an object's bytes: from an offset, as many as `length` or to its end, or its last `suffix` bytes, as R2's range. */
+export type ByteRange = { offset: number; length?: number } | { suffix: number };
 
 /** One upload in parts: every part but the last is the same size, and completing it keeps the object. */
 export interface MultipartUpload {
@@ -249,4 +253,95 @@ export async function eraseClips(store: MediaStore, brand: string): Promise<numb
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
   return deleted;
+}
+
+/**
+ * A link that plays one of a brand's kept videos with no sign-in, for the card that shows it (ADR-0061).
+ * A card runs in a frame of Claude's, on another site, so the account page's session cookie never
+ * reaches it there: instead CMOKit signs the file's key and when the link lapses, and the account page
+ * plays it inline, a range of bytes at a time as a phone's player asks. A lapsed or altered link plays
+ * nothing.
+ */
+export const PLAY_SECONDS = 6 * 3600;
+/** Where a signed link plays a file, and where it opens on a page of its own, with Save video. */
+const PLAY = /^\/(play|watch)\/([a-z0-9][a-z0-9-]{0,62})\/([a-z0-9]{1,40})\/([^/]+)$/;
+const VIDEO = /\.(mp4|mov|webm)$/;
+const keys = new Map<string, Promise<CryptoKey>>();
+
+/** The key that signs play links, derived from a 32-byte secret in base64, so it is never the secret itself. */
+export function playKey(secret: string): Promise<CryptoKey> {
+  let key = keys.get(secret);
+  if (!key) {
+    const raw = Uint8Array.from(atob(secret), (c) => c.charCodeAt(0));
+    if (raw.byteLength !== 32) throw new Error('The play links\' secret must be 32 bytes, in base64.');
+    key = crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']).then((base) => crypto.subtle.deriveKey(
+      { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new TextEncoder().encode('cmokit play links') },
+      base, { name: 'HMAC', hash: 'SHA-256', length: 256 }, false, ['sign', 'verify'],
+    ));
+    keys.set(secret, key);
+  }
+  return key;
+}
+
+const signed = (key: string, expires: number) => new TextEncoder().encode(`${key}\n${expires}`);
+const base64url = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+/** A kept video's links that play it, on the card and on a page of its own, until `expires` (seconds since 1970). */
+export interface Play {
+  play: string;
+  watch: string;
+  expires: number;
+}
+
+/**
+ * The links that play the file a link to one of the brand's kept files names, or undefined when the
+ * link is to another brand's file, another origin's, or a file that is not a video.
+ */
+export async function playLinks(link: string, brand: string, origin: string, key: CryptoKey, now = Date.now()): Promise<Play | undefined> {
+  if (!link.startsWith(`${origin}/media/`)) return undefined;
+  const path = clipPath(link.slice(origin.length));
+  if (!path || path.brand !== brand || !VIDEO.test(path.key)) return undefined;
+  const expires = Math.floor(now / 1000) + PLAY_SECONDS;
+  const query = `?e=${expires}&s=${base64url(await crypto.subtle.sign('HMAC', key, signed(path.key, expires)))}`;
+  return { play: `${origin}/play/${path.key}${query}`, watch: `${origin}/watch/${path.key}${query}`, expires };
+}
+
+/** Whether a path is a signed link's, before its signature is checked. */
+export function isPlayPath(pathname: string): boolean {
+  const match = pathname.match(PLAY);
+  return !!match && VIDEO.test(match[4]!) && clipPath(`/media/${match[2]}/${match[3]}/${match[4]}`) !== undefined;
+}
+
+/** What a signed link plays and how, when its signature holds and it has not lapsed; undefined otherwise. */
+export async function playOf(url: URL, key: CryptoKey, now = Date.now()): Promise<{ page: 'play' | 'watch'; key: string } | undefined> {
+  const match = url.pathname.match(PLAY);
+  if (!match || !isPlayPath(url.pathname)) return undefined;
+  const file = `${match[2]}/${match[3]}/${match[4]}`;
+  const expires = Number(url.searchParams.get('e'));
+  const signature = url.searchParams.get('s') ?? '';
+  if (!Number.isSafeInteger(expires) || expires * 1000 < now || !/^[A-Za-z0-9_-]{43}$/.test(signature)) return undefined;
+  const bytes = Uint8Array.from(atob(signature.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+  return await crypto.subtle.verify('HMAC', key, bytes, signed(file, expires)) ? { page: match[1] as 'play' | 'watch', key: file } : undefined;
+}
+
+/**
+ * The bytes a Range header asks for, as one range: `bytes=a-b`, `bytes=a-` or `bytes=-n`. Undefined
+ * for no header or one of more than one range, which is answered whole; null for one that cannot be read.
+ */
+export function rangeOf(header: string | null): ByteRange | null | undefined {
+  if (!header) return undefined;
+  const match = header.trim().match(/^bytes=(\d*)-(\d*)$/);
+  if (!match) return header.includes(',') ? undefined : null;
+  const [, from, to] = match;
+  if (from === '' && to === '') return null;
+  if (from === '') return Number(to) > 0 ? { suffix: Number(to) } : null;
+  if (to !== '' && Number(to) < Number(from)) return null;
+  return to === '' ? { offset: Number(from) } : { offset: Number(from), length: Number(to) - Number(from) + 1 };
+}
+
+/** The first and last byte a range covers of an object of `size` bytes, or undefined when it covers none. */
+export function rangeBytes(range: ByteRange, size: number): { first: number; last: number } | undefined {
+  if ('suffix' in range) return size > 0 ? { first: Math.max(size - range.suffix, 0), last: size - 1 } : undefined;
+  if (range.offset >= size) return undefined;
+  return { first: range.offset, last: range.length === undefined ? size - 1 : Math.min(range.offset + range.length, size) - 1 };
 }

@@ -17,7 +17,7 @@
 // wires the customer's Durable Object, the vault and the event platform's adapter is worker.ts.
 
 import { connectPath, handleAccount, isAccountPath, type AccountOptions } from './account.ts';
-import { MAX_CLIP, type MediaStore } from './media.ts';
+import { MAX_CLIP, playKey, playLinks, type MediaStore } from './media.ts';
 import type { Uploads } from './make.ts';
 import { Refusal, type InstagramAccount, type InstagramStart, type MetaAds, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
 import type { InstagramApp } from './instagram.ts';
@@ -375,7 +375,9 @@ export function createContentServer(options: ContentServerOptions) {
       } : {};
       // A piece's upload page on the account page, for this brand (ADR-0059).
       // Where its kept files, a rendered Reel's videos among them, are kept and linked (ADR-0060).
-      const upload = account && options.media ? { upload: `${account.origin}/upload?b=${chosen}`, media: { brand: chosen, origin: account.origin } } : {};
+      // Where a card plays them, by links signed for the brand the call names (ADR-0061).
+      const play = account?.playSecret ? { play: async (link: string) => playLinks(link, chosen, account.origin, await playKey(account.playSecret!)) } : {};
+      const upload = account && options.media ? { upload: `${account.origin}/upload?b=${chosen}`, media: { brand: chosen, origin: account.origin, ...play } } : {};
       const answer = await respond(message, { person: checked.person, base, customer, brand: brand!, brands, ...connect, ...upload }, manage, unaccepted, options.apps);
       return Response.json(answer);
     }
@@ -440,6 +442,8 @@ const HOST_FONTS = 'https://assets.claude.ai';
 /** Where Instagram serves a post's cover, which the make card shows once CMOKit finds the post. */
 const INSTAGRAM_IMAGES = ['https://*.cdninstagram.com', 'https://*.fbcdn.net'];
 const CARD_TYPE = 'text/html;profile=mcp-app';
+/** The cards that show a brand's kept videos, and play them. */
+const PLAYING = ['make', 'brief', 'plan'];
 
 /** A tool as tools/list gives it: with its card's address when the server has the card built. */
 const listed = (tool: Tool, apps?: Apps) => {
@@ -463,13 +467,15 @@ function cardPage(page: string, origin: string): string {
   return page.includes('</head>') ? page.replace('</head>', `${faces}</head>`) : faces + page;
 }
 
-function cards(id: string | number | null, method: string, params: Record<string, any>, apps: Apps | undefined, origin: string) {
+function cards(id: string | number | null, method: string, params: Record<string, any>, apps: Apps | undefined, origin: string, media?: string) {
   const all = apps ? CARD_LIST.filter(({ card }) => apps[card]).map(({ card, ...about }) => ({ uri: CARDS[card], name: card, ...about, mimeType: CARD_TYPE })) : [];
   if (method === 'resources/list') return success(id, { resources: all });
   const card = apps && CARD_LIST.find((c) => CARDS[c.card] === params.uri && apps[c.card])?.card;
   if (card) {
     // The probe's card sends a picked file to this server, so it alone may connect to it.
-    const csp = { resourceDomains: [origin, HOST_FONTS, ...(card === 'make' ? INSTAGRAM_IMAGES : [])], ...(card === 'probe' ? { connectDomains: [origin] } : {}) };
+    // The cards that play a brand's kept videos load them from the account page's origin (ADR-0061).
+    const plays = media && PLAYING.includes(card) ? [media] : [];
+    const csp = { resourceDomains: [origin, HOST_FONTS, ...plays, ...(card === 'make' ? INSTAGRAM_IMAGES : [])], ...(card === 'probe' ? { connectDomains: [origin] } : {}) };
     return success(id, { contents: [{ uri: CARDS[card], mimeType: CARD_TYPE, text: cardPage(apps[card]!, origin), _meta: { ui: { prefersBorder: false, csp } } }] });
   }
   return failure(id, -32002, `Resource not found: ${params.uri}`);
@@ -514,7 +520,7 @@ async function respond(
   if (method === 'initialize') return initialized(id, params, apps);
   if (method === 'ping') return success(id, {});
   if (method === 'tools/list') return success(id, { tools: (unaccepted ? TOOLS.filter((t) => t.name === 'account_status') : offered(apps)).map((t) => listed(t, apps)) });
-  if (method === 'resources/list' || method === 'resources/read') return cards(id, method, params, apps, new URL(context.base).origin);
+  if (method === 'resources/list' || method === 'resources/read') return cards(id, method, params, apps, new URL(context.base).origin, context.media?.play ? context.media.origin : undefined);
   if (method === 'tools/call') {
     const tool = offered(apps).find((t) => t.name === params.name);
     if (!tool) return failure(id, -32602, `Unknown tool: ${params.name}`);

@@ -6,12 +6,15 @@
 // with its cover, a link to it and a button that asks Claude to propose its boost. A Reel CMOKit makes
 // (CNT-39) has who makes it at the top, switched in one tap, its clips uploaded, and a render step: Make
 // it, each hook's video to save once it is ready, Redo with a note, and the steps to finish it in Edits.
-import { useEffect, useState } from 'react';
+// A clip or video CMOKit keeps plays right on the card (ADR-0061), so the person sees it before they
+// approve or post it.
+import { useContext, useEffect, useState } from 'react';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
 import { CopyBlock } from '../ui/copy-block.tsx';
 import { Textarea } from '../ui/input.tsx';
 import { Notice } from '../ui/notice.tsx';
+import { Player, PlaysContext } from '../ui/player.tsx';
 import { SENT_LABEL, SENT_TEXT, useSent } from '../ui/sent.ts';
 import { about, firstShown, makerLine, markOf, progress, readyOf, startLine, type MakeBeat, type MakeItem, type MakeRender, type MakeStep, type Making } from './view.ts';
 
@@ -188,17 +191,20 @@ function Mark({ mark }: { mark: 'done' | 'next' | 'todo' }) {
 
 /** One beat on the clips step: what it shows, how its clip is got, Open where there is one, and Ready or Got it. */
 function Clip({ beat, busy, got, open, upload }: { beat: MakeBeat; busy: boolean; got(): void; open(url: string): void; upload?: string }) {
+  // A clip CMOKit keeps plays here, and its Open saves it to the phone.
+  const kept = useContext(PlaysContext);
+  const plays = !!beat.open && !!kept[beat.open];
   return (
     <li aria-label={`Beat ${beat.beat}`} className="flex flex-col gap-1.5 rounded-md border border-line px-3 py-2">
       <div className="flex items-center gap-2">
         <p className="m-0 min-w-0 flex-1 text-xs font-medium text-muted">Beat {beat.beat}</p>
         {beat.ready ? <Badge variant="accent">Ready</Badge> : <Badge>To get</Badge>}
       </div>
-      <p className="m-0 text-sm [overflow-wrap:anywhere]">{beat.need}</p>
+      {plays ? <Player link={beat.open!} label={beat.need} open={open} /> : <p className="m-0 text-sm [overflow-wrap:anywhere]">{beat.need}</p>}
       <p className="m-0 text-xs text-muted">{beat.does}</p>
       {(beat.open || !beat.ready) && (
         <div className="flex flex-wrap gap-2">
-          {beat.open && <Button onClick={() => open(beat.open!)}>Open</Button>}
+          {beat.open && <Button onClick={() => open(beat.open!)}>{plays ? 'Save video' : 'Open'}</Button>}
           {beat.upload && upload && <Button variant="primary" onClick={() => open(upload)}>Upload it</Button>}
           {!beat.ready && !beat.upload && <Button variant="primary" disabled={busy} onClick={got}>Got it</Button>}
         </div>
@@ -216,6 +222,7 @@ function Render({ render, busy, make, open, redo, sent }: {
 }) {
   const [note, setNote] = useState('');
   const [edits, setEdits] = useState(false);
+  const plays = useContext(PlaysContext);
   if (render.status === 'queued' || render.status === 'rendering') {
     return <p role="status" className="m-0 text-sm text-muted">Making it now…</p>;
   }
@@ -229,14 +236,17 @@ function Render({ render, busy, make, open, redo, sent }: {
   return (
     <div className="flex flex-col gap-3">
       <ul aria-label="Videos" className="m-0 flex list-none flex-col gap-2 p-0">
-        {render.videos.map((video) => (
-          <li key={video.hook} className="flex items-center gap-2 rounded-md border border-line px-3 py-2">
-            <p className="m-0 min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">
-              <span className="text-muted">{render.videos.length > 1 ? `Hook ${video.hook}: ` : ''}</span>{video.text ?? 'Your Reel'}
-            </p>
-            <Button onClick={() => open(video.link)}>Save video</Button>
-          </li>
-        ))}
+        {render.videos.map((video) => {
+          const label = `${render.videos.length > 1 ? `Hook ${video.hook}: ` : ''}${video.text ?? 'Your Reel'}`;
+          return (
+            <li key={video.hook} aria-label={label} className="flex flex-col gap-2 rounded-md border border-line px-3 py-2">
+              {plays[video.link]
+                ? <Player link={video.link} label={label} big open={open} />
+                : <p className="m-0 text-sm [overflow-wrap:anywhere]">{label}</p>}
+              <Button onClick={() => open(video.link)}>Save video</Button>
+            </li>
+          );
+        })}
       </ul>
       <form className="flex flex-col gap-2" onSubmit={(event) => { event.preventDefault(); if (note.trim()) redo(note.trim()); }}>
         <Textarea aria-label="What to change" rows={2} value={note} onChange={(event) => setNote(event.target.value)}
