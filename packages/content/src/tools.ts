@@ -375,6 +375,12 @@ export const TOOLS: Tool[] = [
           beat: { type: 'integer', minimum: 1, description: 'Its number, counting from 1.' },
           need: string('Its shot need, in a line.'),
           shot: string('For a clip the person records: the one instruction the upload page shows for it. Saving it keeps the brief approved.'),
+          chat: object({
+            title: string('The conversation\'s name, shown at its top, such as the channel\'s.'),
+            asked: string('What was asked, word for word.'),
+            answer: string('The answer, word for word, paragraphs separated by a blank line.'),
+            tap: string('The choice under the answer that was tapped, as it read.'),
+          }, ['asked']),
           options: {
             type: 'array',
             description: 'Every piece of media considered for this beat, kept even once dropped.',

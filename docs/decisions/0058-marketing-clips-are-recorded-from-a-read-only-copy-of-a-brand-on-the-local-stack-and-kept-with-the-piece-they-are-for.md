@@ -47,7 +47,12 @@ written in production but the clip and its link.
 > A beat's media option whose `source` is `screen` asks for a moment, as `moment: <name>` or, for a
 > moment that shows one piece, `moment: <name> <piece>`. The moments are a catalog in
 > `e2e/recorder/` (status, plan, setup, brand, brief, make and boost), each a card shown alone with
-> no host around it, then one `test.step` that is the clip. The `record-clips` workflow, started by a
+> no host around it, then one `test.step` that is the clip. Three more (question, ask and answer)
+> replay a conversation the beat keeps as its `chat` (its title, the question, the answer and the
+> choice tapped), saved with the `media` signal and never in the repository, on a plain chat page
+> drawn by the recorder; it shows no other product's screen, so nothing is scripted against one. The
+> `stock` moment plays nothing: the run downloads the video files the beat's stock options link to,
+> takes the first seconds of each, fills the 1080 by 1920 frame and joins them with ffmpeg. The `record-clips` workflow, started by a
 > maintainer on main with a piece's id and, when it is not CMOKit's own, a brand, calls the content
 > server's operator path (ADR-0030) for `snapshot`: a copy of the brand's context, proposals, pieces,
 > signals, experiments, boosts and visits, and three of its settings, read with the nightly backup's
@@ -120,7 +125,8 @@ Attractive because ADR-0057 already publishes its clips that way.
 ## More Information
 
 **Follow-on obligations.** A new moment is added to `e2e/recorder/catalog.ts` and `moments.ts`, and
-plays against the demo brand on pull requests. A table added to the customer's store is either added
+plays against the demo brand on pull requests; the chat moments play the demo's made-up chat there, and
+`stock`, which needs the beat's own links, is cut only on a real run. A table added to the customer's store is either added
 to the copy deliberately or left out of it. Deleting a brand deletes its clips (ADR-0053). How to ask
 for and run a moment is in `docs/how-to/record-marketing-clips.md`.
 

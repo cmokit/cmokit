@@ -92,6 +92,20 @@ test('a clip replaces the option that asked for it, as a media signal by the run
   await assert.rejects(customer.pieceClip('recorder', 'p1', 2, 'status', 'https://app.example/media/acme/p1/2-status.mp4'), /no screen option/);
 });
 
+test('a beat keeps the chat its replay moments play, through media saves and its clip, and needs the question asked', async () => {
+  const { customer } = await asked();
+  const chat = { title: 'studio-marketing', asked: 'How do I get the pots seen?', answer: 'Show the wheel.\n\nThen the kiln.', tap: 'Draft it' };
+  const saved = await customer.pieceSave('ada', {
+    id: 'p1', signal: 'media', beats: [{ beat: 3, need: 'the question asked', chat, options: [{ media: 'moment: ask', source: 'screen', state: 'picked', why: 'Real chat' }] }],
+  });
+  assert.deepEqual(saved.beats.find((b) => b.beat === 3)!.chat, chat);
+  const kept = await customer.pieceSave('ada', { id: 'p1', signal: 'media', beats: [{ beat: 3, options: [{ media: 'moment: ask', source: 'screen', state: 'picked', why: 'Real chat' }] }] });
+  assert.deepEqual(kept.beats.find((b) => b.beat === 3)!.chat, chat, 'a save without a chat keeps the one the beat has');
+  const clipped = await customer.pieceClip('recorder', 'p1', 3, 'ask', 'https://app.example/media/acme/p1/3-ask.mp4');
+  assert.deepEqual(clipped.beats.find((b) => b.beat === 3)!.chat, chat, 'and so does its clip');
+  await assert.rejects(customer.pieceSave('ada', { id: 'p1', signal: 'media', beats: [{ beat: 3, chat: { title: 'x', answer: 'y' }, options: [] }] }), /asked/);
+});
+
 test('erasing a brand\'s clips deletes every clip under it and no other brand\'s', async () => {
   const { kept, store } = mediaStore();
   for (const key of ['acme/p1/1-status.mp4', 'acme/p2/2-brief_p2.mp4', 'acmeco/p1/1-status.mp4']) await store.put(key, MP4.buffer);

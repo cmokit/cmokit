@@ -7,6 +7,7 @@ import type { BrandCopy, BrandProposal, Piece } from '../../packages/content/src
 import { settle, showCard, type Brand } from '../flow.ts';
 import { POSTED_LINK } from '../names.ts';
 import type { MomentName } from './catalog.ts';
+import { answer, ask, DEMO_CHAT, question, type Chat } from './chat.ts';
 
 export interface Played {
   page: Page;
@@ -16,6 +17,8 @@ export interface Played {
   id: string;
   /** The copy the brand was loaded from; none for the demo. */
   copy: BrandCopy | undefined;
+  /** The conversation a chat moment replays: the beat's own, or the demo's. */
+  chat?: Chat;
 }
 
 /** The demo's piece for each moment that shows one. */
@@ -67,7 +70,10 @@ function postOf(copy: BrandCopy | undefined, id: string): string {
   return url;
 }
 
-export const MOMENTS: Record<MomentName, { title: string; play(played: Played): Promise<void> }> = {
+/** The moments played in a browser: every one but those cut from stock clips. */
+export type PlayedName = Exclude<MomentName, 'stock'>;
+
+export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): Promise<void> }> = {
   status: {
     title: 'What is done and what is left',
     async play({ page, brand }) {
@@ -188,6 +194,24 @@ export const MOMENTS: Record<MomentName, { title: string; play(played: Played): 
         await glide(page, card.getByRole('button', { name: 'Approve and run' }));
         await settle(page);
       });
+    },
+  },
+  question: {
+    title: 'The question typed, the cursor blinking',
+    async play({ page, chat = DEMO_CHAT }) {
+      await question(page, chat, (run) => test.step(this.title, run));
+    },
+  },
+  ask: {
+    title: 'The question typed and sent',
+    async play({ page, chat = DEMO_CHAT }) {
+      await ask(page, chat, (run) => test.step(this.title, run));
+    },
+  },
+  answer: {
+    title: 'The answer, then a choice tapped',
+    async play({ page, chat = DEMO_CHAT }) {
+      await answer(page, chat, (run) => test.step(this.title, run));
     },
   },
 };

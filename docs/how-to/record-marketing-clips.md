@@ -25,10 +25,28 @@ A moment that shows one piece takes the piece's id after its name. The others ta
 | `brief` | The brief, its beats, then Approve if it isn't approved yet | a piece |
 | `make` | The make card, Done on each step until it's posted | an approved piece |
 | `boost` | A boost of the piece's Instagram post, proposed at $10 a day for 7 days | a posted piece |
+| `question` | The beat's chat: its question typed, the cursor blinking | nothing |
+| `ask` | The beat's chat: its question typed and sent | nothing |
+| `answer` | The beat's chat: the answer, then its choice tapped | nothing |
+| `stock` | The first seconds of each stock clip the beat links to, joined | nothing |
 
-Each clip is the card alone at 1080 by 1920, paced for a person to read, with no chat around it.
+Each card's clip is the card alone at 1080 by 1920, paced for a person to read, with no chat around it.
 `brand` needs a brand change waiting on the brand card, and `boost` a piece with a recorded
 Instagram post; a moment whose record is missing fails and leaves its option as it was.
+
+The chat moments replay a conversation on a plain chat page, from the words the beat keeps as its
+`chat`, saved in the same `media` save. Give `asked`, and `title`, `answer` and `tap` where the beat
+shows them; a later save without `chat` keeps the one the beat has:
+
+```json
+{ "beat": 4, "chat": { "title": "studio-marketing", "asked": "How do I get the pots seen?", "answer": "Show the wheel.", "tap": "Draft it" },
+  "options": [{ "source": "screen", "media": "moment: answer", "state": "picked", "why": "The real chat" }] }
+```
+
+`stock` takes the beat's stock options that aren't dropped and link straight to a video file (a link
+ending `.mp4`), in order, and shares 8 seconds among them. A link to a stock site's page is not
+enough: save the file's own link beside it. If the site refuses the runner's download, the summary
+says so and the beat keeps its options as they were.
 
 ## Run the recorder
 

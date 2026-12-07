@@ -9,15 +9,17 @@
 // CLOUDFLARE_API_TOKEN lets it onto the operator path; RECORDER names the run that called it.
 
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BrandCopy, Piece } from '../../packages/content/src/index.ts';
 import { askedMoment, clipFile, clipOf, linkedClip } from '../../packages/content/src/media.ts';
-import { momentProblem, type ClipRequest } from './catalog.ts';
+import { CHATS, CUT, momentProblem, type ClipRequest, type MomentName } from './catalog.ts';
 
 const SERVER = process.env.RECORD_SERVER ?? 'https://mcp.cmokit.ai';
 const APP = process.env.RECORD_APP ?? 'https://app.cmokit.ai';
+/** How long the stock moment runs, shared among its clips. */
+const STOCK_SECONDS = 8;
 const [piece, brand] = process.argv.slice(2);
 const token = process.env.CLOUDFLARE_API_TOKEN;
 const by = process.env.RECORDER ?? 'a local run';
@@ -55,8 +57,11 @@ for (const beat of record.beats) {
     })();
     if (!moment) continue;
     const problem = momentProblem(moment);
+    const name = moment.split(' ')[0] as MomentName;
     if (problem) problems.push(`Beat ${beat.beat}: ${problem}.`);
-    else asked.push({ beat: beat.beat, moment, file: clipFile(beat.beat, moment).replace(/\.mp4$/, '') });
+    else if (CHATS.includes(name) && !beat.chat) problems.push(`Beat ${beat.beat}: ${name} replays the beat's chat, and the beat keeps none.`);
+    else if (CUT.includes(name) && !stockLinks(beat.options).length) problems.push(`Beat ${beat.beat}: ${name} cuts the beat's stock clips, and it has no stock option that links to a video file.`);
+    else asked.push({ beat: beat.beat, moment, file: clipFile(beat.beat, moment).replace(/\.mp4$/, ''), ...(CHATS.includes(name) ? { chat: beat.chat } : {}) });
   }
 }
 
@@ -72,20 +77,32 @@ const copyFile = join(work, 'copy.json');
 writeFileSync(copyFile, JSON.stringify(copy));
 // The token goes no further than this script: the browser and the local stack never see it.
 const { CLOUDFLARE_API_TOKEN: _, ...rest } = process.env;
-const env = { ...rest, RECORD_COPY: copyFile, RECORD_MOMENTS: JSON.stringify(asked) };
+const played = asked.filter((r) => !isCut(r));
+const env = { ...rest, RECORD_COPY: copyFile, RECORD_MOMENTS: JSON.stringify(played) };
 
-const played = spawnSync('npx', ['playwright', 'test', '--project=reel', '--reporter=list,./e2e/clips-reporter.ts'], { stdio: 'inherit', env });
+let failed = problems.length > 0;
 const clips = join(work, 'clips');
-spawnSync('node', ['e2e/cut-clips.ts', clips], { stdio: 'inherit', env });
+if (played.length) {
+  const run = spawnSync('npx', ['playwright', 'test', '--project=reel', '--reporter=list,./e2e/clips-reporter.ts'], { stdio: 'inherit', env });
+  spawnSync('node', ['e2e/cut-clips.ts', clips], { stdio: 'inherit', env });
+  if (run.status !== 0) failed = true;
+}
 
-let failed = problems.length > 0 || played.status !== 0;
+const cutClips = new Map<ClipRequest, string>();
+for (const request of asked.filter(isCut)) {
+  const beat = record.beats.find((b) => b.beat === request.beat)!;
+  const made = await cutStock(stockLinks(beat.options), join(work, `stock-${request.beat}`));
+  if (typeof made === 'string') cutClips.set(request, made);
+  else summary(`- Beat ${request.beat}, ${request.moment}: not cut: ${made.problem}`);
+}
+
 for (const request of asked) {
-  // The moment's one step is the recording's first clip.
+  // A played moment's one step is the recording's first clip.
   const prefix = `reel-${request.file}-01-`;
   const cut = existsSync(clips) ? readdirSync(clips).find((f) => f.startsWith(prefix) && f.endsWith('.mp4')) : undefined;
-  const path = cut ? join(clips, cut) : undefined;
+  const path = isCut(request) ? cutClips.get(request) : cut ? join(clips, cut) : undefined;
   if (!path) {
-    summary(`- Beat ${request.beat}, ${request.moment}: not recorded; the run's log says why.`);
+    if (!isCut(request)) summary(`- Beat ${request.beat}, ${request.moment}: not recorded; the run's log says why.`);
     failed = true;
     continue;
   }
@@ -99,3 +116,44 @@ for (const request of asked) {
   }
 }
 process.exit(failed ? 1 : 0);
+
+function isCut(request: ClipRequest): boolean {
+  return CUT.includes(request.moment.split(' ')[0] as MomentName);
+}
+
+/** The video files a beat's stock options link to, in order, leaving out the dropped ones. */
+function stockLinks(options: Piece['beats'][number]['options']): string[] {
+  return options
+    .filter((o) => o.source === 'stock' && o.state !== 'dropped')
+    .map((o) => o.media.match(/https:\/\/[^\s]+\.mp4(?:\?[^\s]*)?/)?.[0])
+    .filter((link): link is string => Boolean(link));
+}
+
+/**
+ * The stock moment: the first seconds of each linked video, filled to the Reel's 1080 by 1920 frame
+ * and joined in order, as one clip. Gives the clip's path, or what stopped it.
+ */
+async function cutStock(links: string[], dir: string): Promise<string | { problem: string }> {
+  mkdirSync(dir, { recursive: true });
+  const each = Math.max(1.5, Math.min(4, STOCK_SECONDS / links.length));
+  const parts: string[] = [];
+  for (const [i, link] of links.entries()) {
+    const host = new URL(link).host;
+    const got = await fetch(link, { headers: { 'user-agent': 'Mozilla/5.0 (CMOKit recorder)' } }).catch((error: Error) => error);
+    if (got instanceof Error) return { problem: `${host} could not be reached: ${got.message}.` };
+    if (!got.ok) return { problem: `${host} refused the download (${got.status}).` };
+    const source = join(dir, `source-${i}.mp4`);
+    writeFileSync(source, Buffer.from(await got.arrayBuffer()));
+    const part = join(dir, `part-${i}.mp4`);
+    const trimmed = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', source, '-t', String(each), '-an',
+      '-vf', 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,setsar=1',
+      '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', part], { stdio: 'inherit' });
+    if (trimmed.status !== 0) return { problem: `ffmpeg could not read the video from ${host}.` };
+    parts.push(part);
+  }
+  const list = join(dir, 'parts.txt');
+  writeFileSync(list, parts.map((p) => `file '${p}'`).join('\n'));
+  const clip = join(dir, 'stock.mp4');
+  const joined = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', '-movflags', '+faststart', clip], { stdio: 'inherit' });
+  return joined.status === 0 ? clip : { problem: 'ffmpeg could not join the parts.' };
+}
