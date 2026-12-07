@@ -1,7 +1,8 @@
 // A brand's kept video playing on the card that shows it (ADR-0061, CNT-40): a clip a beat uses, or a
-// Reel's video, so the person sees what CMOKit made before they approve or post it. The card asks
-// CMOKit's card-only tool for links signed for a few hours, since no sign-in reaches a card, and plays
-// each in place, inline on a phone. Where the card cannot play one, Watch it opens it on a page of its
+// Reel's video, so the person sees what CMOKit made before they approve or post it. No sign-in reaches a
+// card, so each answer CMOKit gives carries links signed for a few hours for the kept videos it names;
+// the card asks CMOKit's card-only tool only for any it still lacks, and plays each in place, inline on
+// a phone. Where the card cannot play one, Watch it opens it on a page of its
 // own, which plays it at once.
 import { type App } from '@modelcontextprotocol/ext-apps';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
@@ -18,26 +19,37 @@ export const PlaysContext = createContext<Plays>({});
 
 type Result = { structuredContent?: { plays?: unknown }; isError?: boolean };
 
+/** The signed links CMOKit's answers to this card carried, by the link to the kept file each plays. */
+const kept: Plays = {};
+
+/** Keeps the signed links an answer carries, for the players on the card that got it. */
+export function keepPlays(result: unknown): void {
+  const got = (result as Result | null)?.structuredContent?.plays;
+  if (got && typeof got === 'object' && !Array.isArray(got)) Object.assign(kept, got);
+}
+
 /**
- * Signed links for the kept files among `links`, asked for again whenever the links change. Links to
- * anything else get none, and the card shows them as it did before.
+ * Signed links for the kept files among `links`: those CMOKit's answers carried, and the card-only
+ * tool's for any they lack, asked for again whenever those change. Links to anything else get none,
+ * and the card shows them as it did before.
  */
 export function usePlays(app: App | null | undefined, links: (string | null | undefined)[]): Plays {
-  const [plays, setPlays] = useState<Plays>({});
-  const asked = [...new Set(links.filter((l): l is string => !!l && /^https?:\/\/\S+\/media\//.test(l)))].sort();
-  const key = asked.join('\n');
+  const [asked, setAsked] = useState<Plays>({});
+  const wanted = [...new Set(links.filter((l): l is string => !!l && /^https?:\/\/\S+\/media\//.test(l)))].sort();
+  const missing = wanted.filter((l) => !kept[l]);
+  const key = missing.join('\n');
   useEffect(() => {
-    if (!app || asked.length === 0) return;
+    if (!app || missing.length === 0) return;
     let current = true;
-    app.callServerTool(withBrand({ name: 'media_play', arguments: { links: asked } }))
+    app.callServerTool(withBrand({ name: 'media_play', arguments: { links: missing } }))
       .then((result) => {
         const got = (result as Result).structuredContent?.plays;
-        if (current && !(result as Result).isError && got && typeof got === 'object') setPlays(got as Plays);
+        if (current && !(result as Result).isError && got && typeof got === 'object') setAsked(got as Plays);
       })
       .catch(() => undefined);
     return () => { current = false; };
   }, [app, key]);
-  return plays;
+  return Object.fromEntries(wanted.flatMap((l) => { const play = kept[l] ?? asked[l]; return play ? [[l, play]] : []; }));
 }
 
 /** Seconds as a clock, such as 0:14. */

@@ -119,7 +119,7 @@ test('a signed link opens on a page of its own that plays it, with Save video', 
   assert.match(await gone.text(), /Open the card in Claude again/);
 });
 
-test('a card gets play links only for its brand\'s kept videos, and loads them from the account page', async () => {
+test('a card gets play links only for its brand\'s kept videos, in each answer that names them, and loads them from the account page', async () => {
   const acme = await readyCustomer();
   const tokens: Tokens = { check: async (token) => (token === 'ada-token' ? { person: 'ada', audience: 'https://content.example' } : undefined) };
   const page = '<!doctype html><html><head><title>card</title></head><body>card</body></html>';
@@ -142,6 +142,22 @@ test('a card gets play links only for its brand\'s kept videos, and loads them f
   const called = await rpc('tools/call', { name: 'media_play', arguments: { links: [mine, theirs, 'https://stock.example/clip', mine] } });
   assert.deepEqual(Object.keys(called.structuredContent.plays), [mine]);
   assert.match(called.structuredContent.plays[mine].play, /^https:\/\/app\.example\/play\/acme\//);
+
+  // A brief whose beat uses a kept clip carries its signed links, for the card and the person.
+  const clip = `${APP}/media/acme/p1/5-plan.mp4`;
+  await acme.customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://supper.example/' });
+  await acme.customer.pieceSave('ada', { id: 'p1', signal: 'media', beats: [
+    { beat: 5, need: 'the plan', options: [{ media: clip, source: 'film', state: 'picked', why: 'It shows the plan' }, { media: 'https://stock.example/clip', source: 'stock', state: 'option' }] },
+  ] });
+  await acme.customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: { title: 'The plan' } });
+  const shown = await rpc('tools/call', { name: 'piece_show', arguments: { id: 'p1' } });
+  assert.deepEqual(Object.keys(shown.structuredContent.plays), [clip], 'only the kept clip is signed');
+  assert.match(shown.structuredContent.plays[clip].watch, /^https:\/\/app\.example\/watch\/acme\/p1\/5-plan\.mp4\?e=\d+&s=/);
+  assert.match(shown.content[0].text, /give them its watch link, never the link it is kept at/, 'the model hands out the watch link');
+  assert.equal(shown.structuredContent.beats[0].options[0].media, clip, 'the brief still names the clip where it is kept');
+  const plain = await rpc('tools/call', { name: 'offers_list', arguments: {} });
+  assert.equal('plays' in plain.structuredContent, false, 'an answer with no kept video carries no links');
+  assert.doesNotMatch(plain.content[0].text, /watch link/);
 
   for (const card of ['make', 'brief', 'plan']) {
     const read = await rpc('resources/read', { uri: `ui://cmokit/${card}.html` });

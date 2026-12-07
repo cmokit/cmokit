@@ -14,7 +14,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { keepBrand, withBrand } from '../ui/brand.ts';
-import { PlaysContext, usePlays } from '../ui/player.tsx';
+import { PlaysContext, keepPlays, usePlays } from '../ui/player.tsx';
 import { MakeCard, type Outcome } from './card.tsx';
 import { makingOf, rendering, type MakeStep, type Making } from './view.ts';
 
@@ -33,6 +33,7 @@ function Root() {
     onAppCreated: (created: App) => {
       created.ontoolresult = (result) => {
         keepBrand(result);
+        keepPlays(result);
         const read = makingOf((result as Result).structuredContent);
         if (read) setMaking(read);
       };
@@ -46,7 +47,7 @@ function Root() {
     if (!app || !making || !waiting) return;
     const timer = setTimeout(() => {
       app.callServerTool(withBrand({ name: 'piece_make', arguments: { id: making.piece.id } }))
-        .then((result) => { const fresh = makingOf((result as Result).structuredContent); if (fresh) setMaking(fresh); })
+        .then((result) => { keepPlays(result); const fresh = makingOf((result as Result).structuredContent); if (fresh) setMaking(fresh); })
         .catch(() => setMaking({ ...making }));
     }, POLL_MS);
     return () => clearTimeout(timer);
@@ -65,6 +66,7 @@ function Root() {
       const args = { id: making.piece.id, step: step.step, ...(beat ? { beat } : {}) };
       const result = await app.callServerTool(withBrand({ name: 'piece_step', arguments: args })) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
+      keepPlays(result);
       const fresh = makingOf(result.structuredContent);
       if (fresh) setMaking(fresh);
       return null;
@@ -81,6 +83,7 @@ function Root() {
         : { name: 'piece_render', arguments: { id: making.piece.id } };
       const result = await app.callServerTool(withBrand(call)) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
+      keepPlays(result);
       const fresh = makingOf(result.structuredContent);
       if (fresh) setMaking(fresh);
       return null;

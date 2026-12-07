@@ -52,7 +52,7 @@ export interface Context {
 }
 
 /** The most videos one card plays: every beat's clip and every hook's video of a piece, or a week of pieces. */
-const MAX_PLAYS = 100;
+export const MAX_PLAYS = 100;
 
 /** Where the upload probe sends a picked file, on the content server's own origin. */
 export const PROBE_PATH = '/probe/upload';
@@ -830,6 +830,14 @@ export const TOOLS: Tool[] = [
     call: (args, { customer }) => changed(customer, args.email, (email) => customer.waitlistDecline(email, args.restore !== true)),
   },
 ];
+
+/**
+ * What an answer that names kept videos tells the model about them (ADR-0061, CNT-40): a kept file's
+ * own link asks for a sign-in, so the person is given its signed watch link instead.
+ */
+export const PLAYS_LEAD = 'plays gives each kept clip or video this answer links a watch link that plays it with no sign-in for a '
+  + 'few hours. When the person wants to see one outside the card, give them its watch link, never the link it is kept at, '
+  + 'which asks them to sign in. Save and name media by the links they are kept at, as this answer gives them.';
 
 export const INSTRUCTIONS = `CMOKit keeps each brand's context, its pieces and their results. An account can have
 several brands and work on them at once, one in each conversation: every call names the brand it acts on in its
