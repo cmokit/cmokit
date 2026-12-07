@@ -75,7 +75,7 @@ export interface Run {
 }
 
 const PERSON = 'founder';
-const BASE = 'https://content.example/customers/cmokit';
+const BASE = 'https://content.example/customers/fernway';
 const SKILL_TOOLS = ['account_status', 'brand_read', 'brand_change'];
 
 const events: Events = {
@@ -83,8 +83,8 @@ const events: Events = {
   verify: async () => undefined, list: async () => [], tally: async () => ({}) as never,
 };
 
-/** CMOKit as a customer, as it stood before its sprint: version 1, with only its waitlist offer. */
-export async function cmoKitBeforeSprint(): Promise<Customer> {
+/** Fernway as a customer, as it stood before its sprint: version 1, with only its waitlist offer. */
+export async function brandBeforeSprint(): Promise<Customer> {
   const db = new DatabaseSync(':memory:');
   const sql: Sql = {
     all: (query, ...params) => db.prepare(query).all(...params) as ReturnType<Sql['all']>,
@@ -128,7 +128,7 @@ The person may dictate. Each part of their message is marked (spoken) or (typed)
 function founderSystem(scenario: Scenario): string {
   const lines = LINES.map((l) => `- ${l.id} [${l.kind}, ${l.mode}] answers ${l.answers}: ${l.text}`).join('\n');
   const replies = Object.entries(REPLIES).map(([k, v]) => `- ${k}: ${v}`).join('\n');
-  return `You play the founder of CMOKit, in a test of a brand-sprint facilitator. You never write your own words: each turn you choose either fixture lines, by id, or one fixed reply.
+  return `You play the founder of Fernway, in a test of a brand-sprint facilitator. You never write your own words: each turn you choose either fixture lines, by id, or one fixed reply.
 
 Lines:
 ${lines}
@@ -200,7 +200,7 @@ export async function ask<T>(client: Client, usage: Usage, model: string, system
 }
 
 export async function run(client: Client, models: Models, usage: Usage, scenario: Scenario): Promise<Run> {
-  const customer = await cmoKitBeforeSprint();
+  const customer = await brandBeforeSprint();
   const { defs, byName } = tools();
   const messages: Anthropic.MessageParam[] = [{ role: 'user', content: `(typed) ${OPENING}` }];
   const turns: Turn[] = [{ who: 'founder', reply: 'answer', ids: [], text: `(typed) ${OPENING}` }];
