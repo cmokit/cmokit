@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "substrate"
 date: 2026-10-23
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0011: Packages publish JavaScript built from their TypeScript, and the repository runs the source

@@ -16,8 +16,19 @@ export type CustomerCalls = {
   [K in 'status' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'pieceMaker' | 'pieceRender' | 'brandMaker' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'planApprove' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
+/** One of a person's brands: its slug, and the name they gave it, or its slug when they gave none. */
+export type Brand = { slug: string; name: string };
+/** The tool that lists a person's brands, the one call that names no brand (HST-21). */
+export const BRANDS_LIST = 'brands_list';
+/** The line a channel's or project's instructions keep to say which brand that conversation works on. */
+export const brandLine = (brand: Brand) => `CMOKit brand: ${brand.name}`;
+
 export interface Context {
   person: string;
+  /** The brand this call acts on (HST-21). */
+  brand?: Brand;
+  /** Every brand the person is a user of, at the hosted address; the one brand at a brand's own address. */
+  brands?: Brand[];
   /** The customer's own address, such as https://content.example/customers/acme. */
   base: string;
   customer: CustomerCalls;
@@ -100,6 +111,18 @@ async function changed(customer: CustomerCalls, email: unknown, change: (email: 
 const readOnly = (title: string) => ({ title, readOnlyHint: true, destructiveHint: false, openWorldHint: false });
 
 export const TOOLS: Tool[] = [
+  {
+    name: BRANDS_LIST,
+    title: 'Your brands',
+    description: 'The brands this account is a user of, each with the line that keeps it in a channel or project. '
+      + 'Every other tool acts on the brand its brand argument names, so one account works on several brands at once, '
+      + 'one in each conversation. Call this when the conversation\'s instructions name no brand with a "CMOKit brand:" '
+      + 'line and the person has not said which brand: ask them which, and offer its line to add to the channel\'s or '
+      + 'project\'s instructions, so that conversation keeps that brand.',
+    inputSchema: object({}),
+    annotations: readOnly('Your brands'),
+    call: async (_args, { brands = [] }) => ({ brands: brands.map((b) => ({ ...b, line: brandLine(b) })) }),
+  },
   {
     name: 'account_status',
     title: 'Account status',
@@ -776,7 +799,11 @@ export const TOOLS: Tool[] = [
   },
 ];
 
-export const INSTRUCTIONS = `CMOKit keeps this brand's context, its pieces and their results. Read the brand context with
+export const INSTRUCTIONS = `CMOKit keeps each brand's context, its pieces and their results. An account can have
+several brands and work on them at once, one in each conversation: every call names the brand it acts on in its
+brand argument. Use the brand the conversation's instructions name in a line like "CMOKit brand: Acme". When they
+name none and the person has more than one brand, ask which, with brands_list, before calling anything else, and
+offer that line for the channel's or project's instructions. Say which brand in every reply about one. Read the brand context with
 brand_read before writing anything, and write from it. Propose a change with brand_change: only the
 person's tap on Approve on the brand card saves it. A piece's brief is approved the same way, on the brief
 card piece_show opens. Never accept a credential in the conversation: if the

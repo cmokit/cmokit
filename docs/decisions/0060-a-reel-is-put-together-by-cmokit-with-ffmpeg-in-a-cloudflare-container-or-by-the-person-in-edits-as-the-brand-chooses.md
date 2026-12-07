@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-12-06
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0060: A Reel is put together by CMOKit, with FFmpeg in a Cloudflare Container, or by the person in Edits, as the brand chooses
@@ -14,7 +14,7 @@ decision-makers: [Geoff]
 Putting a Reel together in Edits is the step people stall on: every beat's clip in order, each trimmed,
 each screen's text typed in, the voiceover laid under it, once for each hook. Since ADR-0059 the clips
 and the voiceover are on CMOKit, beside the brief that says each beat's length and text, so CMOKit can
-make the video itself. Some people still want to make it themselves, and Sasha, the second user, does.
+make the video itself. Some people still want to make it themselves.
 So who puts a Reel together is a choice: a default for the brand, and a switch on each Reel (`CNT-39`).
 A Worker can't run FFmpeg; its memory and time are far below what a minute of 1080p video needs.
 Cloudflare Containers run an image beside a Worker, started through a Durable Object, on the account

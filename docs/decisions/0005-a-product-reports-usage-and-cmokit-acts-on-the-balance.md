@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-11
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0005: A product reports usage to CMOKit, which debits the customer's credit ledger and acts on its balance

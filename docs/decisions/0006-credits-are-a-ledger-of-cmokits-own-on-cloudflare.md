@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-24
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0006: Credits are a ledger of CMOKit's own, in a Durable Object per customer, and all of CMOKit's storage is on Cloudflare

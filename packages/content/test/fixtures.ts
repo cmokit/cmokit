@@ -36,8 +36,8 @@ function inTransaction(db: DatabaseSync) {
 }
 
 export const EVENTS: EventSummary[] = [
-  { id: 'evt-1', name: 'Table', url: 'https://luma.com/table-nov', start: '2026-11-18T14:00:00.000Z', end: null, timezone: 'America/New_York', venue: 'Foley Hoag', capacity: 40, remaining: 12 },
-  { id: 'evt-2', name: 'Table', url: 'https://luma.com/table-dec', start: '2026-12-09T14:00:00.000Z', end: null, timezone: 'America/New_York', venue: 'Foley Hoag', capacity: null, remaining: null },
+  { id: 'evt-1', name: 'Table', url: 'https://luma.com/table-nov', start: '2026-11-18T14:00:00.000Z', end: null, timezone: 'America/New_York', venue: 'Example Hall', capacity: 40, remaining: 12 },
+  { id: 'evt-2', name: 'Table', url: 'https://luma.com/table-dec', start: '2026-12-09T14:00:00.000Z', end: null, timezone: 'America/New_York', venue: 'Example Hall', capacity: null, remaining: null },
 ];
 
 /** A stand-in for the events interface: one calendar, with guests per event, recording its calls. */

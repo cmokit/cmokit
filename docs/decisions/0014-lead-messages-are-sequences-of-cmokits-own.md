@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-25
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0014: A lead's messages are a sequence declared in CMOKit's configuration, kept in a Durable Object per lead

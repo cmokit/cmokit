@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-11
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0004: A product's lifecycle is reached by calling its API, not by events it sends

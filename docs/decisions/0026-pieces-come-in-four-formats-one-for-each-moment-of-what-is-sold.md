@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-30
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0026: Pieces come in four formats, one for each moment of what is sold

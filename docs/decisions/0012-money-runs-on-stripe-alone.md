@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-24
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0012: Money runs on Stripe alone, behind a payments interface

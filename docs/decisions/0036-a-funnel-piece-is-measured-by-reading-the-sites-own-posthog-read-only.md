@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-31
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0036: A piece sent to a page the engine serves is measured by reading the site's own PostHog, read-only

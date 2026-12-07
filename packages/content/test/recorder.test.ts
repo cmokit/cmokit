@@ -80,12 +80,12 @@ test('a copy loads into another store, as CI\'s local stack loads it', async () 
 test('a clip replaces the option that asked for it, as a media signal by the run, and only that option', async () => {
   const { customer } = await asked();
   const link = 'https://app.example/media/acme/p1/2-brief_p1.mp4';
-  const saved = await customer.pieceClip('recorder, geoff run 7', 'p1', 2, 'brief p1', link);
+  const saved = await customer.pieceClip('recorder, owner run 7', 'p1', 2, 'brief p1', link);
   assert.deepEqual(saved.beats[0].options.map((o) => [o.media, o.source, o.state]), [[link, 'screen', 'picked'], ['film the laptop', 'film', 'option']]);
   assert.equal(saved.beats[0].need, 'the brief, approved');
   const signals = (await customer.signals('p1')).filter((s) => s.kind === 'media');
-  assert.equal(signals.at(-1)!.person, 'recorder, geoff run 7');
-  const again = await customer.pieceClip('recorder, geoff run 8', 'p1', 2, 'brief p1', link);
+  assert.equal(signals.at(-1)!.person, 'recorder, owner run 7');
+  const again = await customer.pieceClip('recorder, owner run 8', 'p1', 2, 'brief p1', link);
   assert.equal(again.beats[0].options[0].media, link, 'recording it again keeps the same link');
   assert.equal((await customer.signals('p1')).filter((s) => s.kind === 'media').length, signals.length, 'and saves nothing new');
   await assert.rejects(customer.pieceClip('recorder', 'p1', 1, 'brief p1', link), /no screen option/);
@@ -124,7 +124,7 @@ test('the recorder\'s actions answer only a Cloudflare token that can manage the
     new Response(null, { status: new Headers(init?.headers).get('authorization') === 'Bearer good' ? 200 : 403 })) as typeof fetch;
   try {
     const operate = (path: string, token: string | null, body?: BodyInit) => worker.fetch(new Request(`https://mcp.example/operator/${path}`, {
-      method: 'POST', body: body ?? '{}', headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'x-operator': 'geoff run 9' },
+      method: 'POST', body: body ?? '{}', headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'x-operator': 'owner run 9' },
     }), env);
     assert.equal((await operate('snapshot', null)).status, 404);
     assert.equal((await operate('snapshot', 'bad')).status, 404);

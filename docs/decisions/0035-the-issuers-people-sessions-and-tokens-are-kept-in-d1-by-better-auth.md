@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-30
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0035: The issuer's people, sessions and tokens are kept in D1 by Better Auth

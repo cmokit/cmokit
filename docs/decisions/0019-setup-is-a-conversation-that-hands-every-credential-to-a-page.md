@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-30
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0019: Setup is a conversation in Claude, and every credential is given on a page, never in the conversation

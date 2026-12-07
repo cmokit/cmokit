@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-11
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0002: The engine is a dependency, and a site is content

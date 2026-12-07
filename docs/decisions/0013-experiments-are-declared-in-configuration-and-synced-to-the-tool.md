@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-24
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0013: Experiments are declared in CMOKit's configuration, and the deploy makes the experiments tool match

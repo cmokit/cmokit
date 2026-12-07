@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-11-29
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0054: Paid promotion is set up and run by the person's agent, through CMOKit's tools where a platform has an API and the agent's own browser where it has none

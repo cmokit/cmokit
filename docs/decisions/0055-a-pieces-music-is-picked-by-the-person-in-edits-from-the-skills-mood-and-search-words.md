@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-12-05
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0055: A piece's music is picked by the person in Edits, from the skill's mood and search words

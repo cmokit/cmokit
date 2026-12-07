@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-11-25
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0053: A person deletes their account on the account page, which erases their brands and their sign-in

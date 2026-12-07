@@ -155,7 +155,7 @@ test('an exercise left open fails the closing check', async () => {
   assert.equal(closed.pass, true);
 });
 
-test("Geoff's approved lines reach the skill marked as spoken", () => {
+test("The founder's approved lines reach the skill marked as spoken", () => {
   const text = founderText('answer', ['dont-like', 'filming', 'busywork-kept', 'actually-film']);
   assert.equal(text.split('\n\n').length, 4);
   for (const part of text.split('\n\n')) assert.match(part, /^\(spoken\) /);

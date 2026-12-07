@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-11-10
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0042: Hosted CMOKit is priced per brand, and CMOKit's own account page activates its waitlist
@@ -13,7 +13,7 @@ decision-makers: [Geoff]
 
 A person activated in hosted CMOKit's closed beta becomes CMOKit's customer. They then create their
 own content and landing page experiments and run their own activation funnel (`CUS-03`). Most
-creators have one brand. Some, like Geoff, run several, as CMOKit and CFOKit, each with its own
+creators have one brand. Some run several, as CMOKit's owner runs CMOKit and CFOKit, each with its own
 brand context, connections, content and, once the beta ends, subscription. Until now an activated
 person got exactly one customer, with no way to add another.
 
@@ -109,7 +109,7 @@ waitlist's tests are ADR-0043's.
 
 ## More Information
 
-Geoff decided pricing per brand, with no brand cap during the beta and "Any customer" able to add
+The maintainer decided pricing per brand, with no brand cap during the beta and "Any customer" able to add
 brands, on 2026-11-10.
 
 Invites are CMOKit's own, not Better Auth's organization plugin. That plugin addresses each

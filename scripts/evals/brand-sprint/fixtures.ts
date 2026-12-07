@@ -1,14 +1,15 @@
-// The founder's side of the brand-sprint evals: CMOKit's own brand sprint, with Geoff as the
-// founder. Every line Geoff "says" is copied word for word from CMOKit's brand context, version 5
-// (2026-11-21), which holds what its sprint saved so far, the roadmap included, and the lines Geoff
-// approved as his own voice. Nothing here is written for him. A test checks that every line marked
+// The founder's side of the brand-sprint evals: CMOKit's own brand sprint, played by its founder.
+// Every line the founder "says" is copied word for word from CMOKit's brand context, version 5
+// (2026-11-21), which holds what its sprint saved so far, the roadmap included, and the lines the
+// founder approved as their own voice, with any real person's or business's name put as a role.
+// Nothing here is written for them. A test checks that every line marked
 // `real` still appears in SAVED, so an edit cannot slip a made-up quote in.
 //
 // Where CMOKit's sprint has no real answer for an exercise, the exercise is listed in PENDING and
 // the founder skips it, so the skill is tested on leaving it empty. When those answers are saved,
 // add them to SAVED and to LINES, and take the exercise out of PENDING.
 //
-// Lines marked `planted` are not Geoff's. They are test variants, written to see whether the skill
+// Lines marked `planted` are not the founder's. They are test variants, written to see whether the skill
 // pushes back on a generic value, names a contradiction and asks a team for its decider. Lines
 // marked `harness` only move the conversation along (confirming, skipping), and say nothing about
 // the brand.
@@ -21,7 +22,7 @@ export const SAVED = {
 
 **How:** it learns from your results and keeps improving what it knows about your business. It shows its work, so every recommendation traces back to your own results. That context is fully exportable, so there's no vendor lock-in and switching agents doesn't mean starting over. It's open source, so you can self-host, and it connects to the tools you already use.
 
-**Why:** AI lets anyone make and optimize endless content, your competitors included, so what stands out is what AI can't commoditize: your humanity. CMOKit takes care of the busywork, so your time and attention can go to strategy and creative expression. CMOKit is a test of the Kindness Flywheel hypothesis.
+**Why:** AI lets anyone make and optimize endless content, your competitors included, so what stands out is what AI can't commoditize: your humanity. CMOKit takes care of the busywork, so your time and attention can go to strategy and creative expression. CMOKit is a test of the founder's kindness hypothesis.
 
 **20-year roadmap (directional, not a plan):**
 - 5 years: the marketing partner for creators, owner-run shops and startup teams.
@@ -50,7 +51,7 @@ In copy, address "people who create content for a living", not "practitioners".`
 **Words to avoid:** "your people", "practitioners" in copy.
 
 **For influencers:** the same voice; only the goal words change (earnings and sponsors instead of seats).`,
-  examples: `Approved lines in Geoff's own voice (Nov 15):
+  examples: `Approved lines in the founder's own voice (Nov 15):
 - "I don't like making content."
 - "Especially everything around the filming."
 - "It makes the busywork easy enough that I actually film."
@@ -66,7 +67,7 @@ export interface Line {
   /** What the founder says. A real line is a passage of SAVED[from], markdown bold removed. */
   text: string;
   kind: Kind;
-  /** Spoken lines are Geoff's approved lines in his own voice; the saved sections were written. */
+  /** Spoken lines are the founder's approved lines in their own voice; the saved sections were written. */
   mode: Mode;
   from?: Source;
   /** What the line answers, so the founder model can pick it. */
@@ -91,7 +92,7 @@ export const LINES: Line[] = [
   real('why-busywork', 'positioning', 'typed', 'why it exists, what it frees people for',
     'CMOKit takes care of the busywork, so your time and attention can go to strategy and creative expression.'),
   real('why-flywheel', 'positioning', 'typed', 'why it exists, the deeper reason',
-    'CMOKit is a test of the Kindness Flywheel hypothesis.'),
+    "CMOKit is a test of the founder's kindness hypothesis."),
   real('site-lines', 'positioning', 'typed', 'how the brand says it on its site',
     'Site lines: "Take control of your content strategy." "Less busywork. More room to create."'),
 

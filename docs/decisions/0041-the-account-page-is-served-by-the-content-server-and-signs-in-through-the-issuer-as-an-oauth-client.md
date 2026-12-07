@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-11-10
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0041: The account page is served by the content server, and signs in through the issuer as an OAuth client

@@ -8,6 +8,14 @@ change. Index: `docs/decisions/README.md`. If a task appears to require breaking
 Every kind of document has one home (ADR-0001). Derivation runs vision → requirements → decision
 records → these rules, and citation never runs against it. Documents state what is true now.
 
+## Names
+
+Never name a real person, customer or business in requirements, decision records, plans, code,
+tests, fixtures, commit messages or pull request text. Write the role instead: the owner, a
+collaborator, a creator, a second brand, a maintainer. Tests and fixtures use made-up names (Ada,
+Bob, Acme) and `example` domains. The legal notices and package authors name the copyright holder,
+and nothing else does.
+
 ## Language and checks
 
 Everything is TypeScript on Node 24 or later, written only in syntax Node can strip, so scripts run
@@ -80,9 +88,10 @@ a package exists. (ADR-0002)
   idempotency key, are the only thing CMOKit accepts from a product. CMOKit debits them from the
   customer's ledger under their key and records them in analytics, and makes the configured calls
   when the balance falls low, is exhausted or is restored. (ADR-0005)
-- **The content server serves one customer per address and runs no model.** A call at
-  `/customers/<slug>/mcp` acts on that customer's records alone, for a person the issuer's token names
-  who is a user of that customer; the server checks tokens and issues none. No tool's input takes a
+- **The content server acts on the brand each call names and runs no model.** A call at `/mcp` acts
+  on the brand its `brand` argument names, or at `/customers/<slug>/mcp` on that brand, and on that
+  brand's records alone, for a person the issuer's token names who is a user of it; a call it cannot
+  place is refused, never guessed. The server checks tokens and issues none. No tool's input takes a
   credential: a key is entered on a one-time page and kept sealed in the customer's Durable Object, and
   events and guests are read from the event platform, never stored. (ADR-0016, ADR-0019, ADR-0029,
   ADR-0030, ADR-0032)

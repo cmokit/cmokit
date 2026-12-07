@@ -40,7 +40,7 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     name: 'spoken-note',
-    summary: "Geoff's spoken why, in his own approved words, is taken as his note",
+    summary: "The founder's spoken why, in their own approved words, is taken as their note",
     founder: `${SOLO} The first time Claude asks why CMOKit exists, why it matters, or for your own answers before discussing them, answer by speaking: dont-like, filming, busywork-kept and actually-film together, in that order.`,
     until: { line: 'actually-film', replies: 1 },
     maxTurns: 20,

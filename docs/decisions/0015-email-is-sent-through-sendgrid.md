@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-25
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0015: Email is sent through SendGrid, behind the messaging interface

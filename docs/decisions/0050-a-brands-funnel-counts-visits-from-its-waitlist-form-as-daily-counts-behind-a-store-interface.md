@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-11-13
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0050: A brand's funnel counts visits from its waitlist form, as daily counts behind a store interface

@@ -24,7 +24,7 @@ import type { InstagramApp } from './instagram.ts';
 import type { AdAccount, MetaAdsApp } from './meta.ts';
 import { handleJoin, type JoinOptions } from './join.ts';
 import { acceptedPage, donePage, gonePage, keyPage, subscriptionPage, termsPage, type Portal } from './pages.ts';
-import { INSTRUCTIONS, PROBE_PATH, TOOLS, type Context, type CustomerCalls, type Tool } from './tools.ts';
+import { BRANDS_LIST, INSTRUCTIONS, PROBE_PATH, TOOLS, brandLine, type Brand, type Context, type CustomerCalls, type Tool } from './tools.ts';
 
 export type { AccountOptions } from './account.ts';
 export type { AccountTab, AccountView, Portal } from './pages.ts';
@@ -133,6 +133,11 @@ export interface ContentServerOptions {
   customer(slug: string): CustomerCalls & CustomerPages;
   /** The customers a person is a user of, for a token that names none. */
   customersOf?(person: string): Promise<string[]>;
+  /**
+   * The brands a person is a user of, each with the name they gave it, which a call at the hosted
+   * address names (HST-21); absent, the brands are customersOf's, named by their slugs.
+   */
+  brandsOf?(person: string): Promise<{ slug: string; name: string | null }[]>;
   /** Absent when this server sells no subscription, as when it is self-hosted. */
   billing?: Billing;
   /**
@@ -203,6 +208,19 @@ const AMBIGUOUS = 'This account has more than one brand. Sign in again to choose
 /** A sign-in that names no one customer. */
 class Ambiguous extends Error {}
 
+/** The brand a call names, by its slug or its name, in any case. */
+const pick = (brands: Brand[], named: string): Brand | undefined => {
+  const asked = named.trim().toLowerCase();
+  return brands.find((b) => b.slug === asked) ?? brands.find((b) => b.name.toLowerCase() === asked);
+};
+const listOf = (brands: Brand[]) => brands.map((b) => (b.name === b.slug ? b.name : `${b.name} (${b.slug})`)).join(', ');
+const unknownBrand = (named: unknown, brands: Brand[]) => (brands.length
+  ? `${JSON.stringify(named)} is not one of this account's brands, which are: ${listOf(brands)}. Name one of them.`
+  : 'This account has no brands yet.');
+const whichBrand = (brands: Brand[]) => `This account has several brands: ${listOf(brands)}. `
+  + 'Ask the person which brand this is for, and name it in the call\'s brand argument. '
+  + `To keep one brand in a channel or project, add a line like "${brandLine(brands[0]!)}" to its instructions.`;
+
 type Message = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, any> };
 
 export function createContentServer(options: ContentServerOptions) {
@@ -217,6 +235,24 @@ export function createContentServer(options: ContentServerOptions) {
       const customers = options.customersOf ? await options.customersOf(checked.person) : [];
       if (customers.length > 1) throw new Ambiguous();
       return customers[0] ?? (options.activate ? await options.activate(checked.person) : undefined);
+    };
+
+    // The brands a person is a user of, each with its name, or the one made for them when activated.
+    const brandsFor = async (checked: { person: string; customer?: string }): Promise<Brand[]> => {
+      const listed = options.brandsOf
+        ? await options.brandsOf(checked.person)
+        : (options.customersOf ? await options.customersOf(checked.person) : []).map((slug) => ({ slug, name: null }));
+      const slugs = listed.length ? listed : checked.customer ? [{ slug: checked.customer, name: null }] : [];
+      if (!slugs.length && options.activate) {
+        const made = await options.activate(checked.person);
+        if (made) slugs.push({ slug: made, name: null });
+      }
+      return slugs.map(({ slug, name }) => ({ slug, name: name || slug }));
+    };
+    // The brand an address names, by the name the person gave it when it is one of theirs.
+    const brandAt = async (person: string, slug: string): Promise<Brand> => {
+      const listed = options.brandsOf ? (await options.brandsOf(person)).find((b) => b.slug === slug) : undefined;
+      return { slug, name: listed?.name || slug };
     };
 
     const { account } = options;
@@ -278,20 +314,6 @@ export function createContentServer(options: ContentServerOptions) {
       if (!token) return challenge();
       const checked = await options.tokens.check(token);
       if (!checked || checked.audience !== options.audience) return challenge();
-      // At the hosted address, the customer is the one the person chose when signing in, or, when
-      // they had none then, the one they have now.
-      let chosen: string | undefined;
-      try {
-        chosen = slug ?? await served(checked);
-      } catch (error) {
-        if (error instanceof Ambiguous) return new Response(AMBIGUOUS, { status: 403 });
-        throw error;
-      }
-      if (chosen !== undefined && !ONE_SLUG.test(chosen)) return new Response('This sign-in names no customer. Sign in again.', { status: 403 });
-      const customer = chosen === undefined ? undefined : options.customer(chosen);
-      if (customer && !(await customer.isUser(checked.person))) {
-        return new Response('This account is not a user of this customer.', { status: 403 });
-      }
       let message: Message;
       try {
         message = await request.json() as Message;
@@ -301,6 +323,28 @@ export function createContentServer(options: ContentServerOptions) {
       if (Array.isArray(message) || typeof message !== 'object' || message === null) {
         return Response.json(failure(null, -32600, 'Send one JSON-RPC message per request'), { status: 400 });
       }
+      // Each call names the brand it acts on, so one connection serves all of a person's brands at
+      // once, each Claude conversation keeping its own (HST-21): an address that names a brand serves
+      // it alone, and at the hosted address the brand is the one the call names, or the person's only
+      // one. A call that could act on any of several brands and names none is asked which.
+      const brands = slug !== undefined ? [await brandAt(checked.person, slug)] : await brandsFor(checked);
+      const named = message.method === 'tools/call' ? message.params?.arguments?.brand : undefined;
+      let brand: Brand | undefined;
+      if (named !== undefined && brands.length) {
+        brand = typeof named === 'string' ? pick(brands, named) : undefined;
+        if (!brand) return Response.json(refused(message.id ?? null, unknownBrand(named, brands)));
+      } else if (brands.length > 1 && message.method === 'tools/call' && message.params?.name !== BRANDS_LIST) {
+        return Response.json(refused(message.id ?? null, whichBrand(brands)));
+      } else {
+        // A call that acts on no one brand, as listing the tools, is answered as for any of them.
+        brand = brands.find((b) => b.slug === checked.customer) ?? brands[0];
+      }
+      const chosen = brand?.slug;
+      if (chosen !== undefined && !ONE_SLUG.test(chosen)) return new Response('This sign-in names no customer. Sign in again.', { status: 403 });
+      const customer = chosen === undefined ? undefined : options.customer(chosen);
+      if (customer && !(await customer.isUser(checked.person))) {
+        return new Response('This account is not a user of this customer.', { status: 403 });
+      }
       if (message.id === undefined) return new Response(null, { status: 202 });
       const back = (state: string) => `${url.origin}${SUBSCRIPTION}?s=${state}`;
       if (!customer || chosen === undefined) return Response.json(await respondUnsubscribed(message, checked.person, options.billing, back));
@@ -309,7 +353,13 @@ export function createContentServer(options: ContentServerOptions) {
         const held = await customer.billing();
         return held ? billing.portal(held, back('managed')) : undefined;
       } : undefined;
-      if (message.method === 'initialize') await customer.claudeSeen(checked.person);
+      // Claude is connected for every brand this connection serves.
+      if (message.method === 'initialize') {
+        for (const { slug: each } of brands) {
+          const seen = options.customer(each);
+          if (each === chosen || await seen.isUser(checked.person)) await seen.claudeSeen(checked.person);
+        }
+      }
       const base = `${url.origin}/customers/${chosen}`;
       const { terms } = options;
       const unaccepted = terms && !(await accepted(customer, checked, terms)) ? async () => {
@@ -326,7 +376,7 @@ export function createContentServer(options: ContentServerOptions) {
       // A piece's upload page on the account page, for this brand (ADR-0059).
       // Where its kept files, a rendered Reel's videos among them, are kept and linked (ADR-0060).
       const upload = account && options.media ? { upload: `${account.origin}/upload?b=${chosen}`, media: { brand: chosen, origin: account.origin } } : {};
-      const answer = await respond(message, { person: checked.person, base, customer, ...connect, ...upload }, manage, unaccepted, options.apps);
+      const answer = await respond(message, { person: checked.person, base, customer, brand: brand!, brands, ...connect, ...upload }, manage, unaccepted, options.apps);
       return Response.json(answer);
     }
 
@@ -373,6 +423,18 @@ const CARD_LIST = [
   { card: 'plan', title: 'Plan', description: 'A week\'s plan, or one experiment, with its design and read, to approve and start or ask to change.' },
   { card: 'probe', title: 'Upload test', description: 'A test of picking a video on the card and sending it to CMOKit, which keeps nothing.' },
 ] as const;
+/** A tool's input with the brand it acts on, which every tool but brands_list takes (HST-21). */
+const withBrand = (schema: Record<string, unknown>) => ({
+  ...schema,
+  properties: {
+    brand: {
+      type: 'string',
+      description: 'The brand this call acts on, by its name, as the "CMOKit brand:" line in this conversation\'s '
+        + 'instructions names it. Needed when the account has several brands; brands_list lists them.',
+    },
+    ...(schema.properties as Record<string, unknown> | undefined),
+  },
+});
 /** Where Claude serves the font its style variables name (Anthropic Sans), which a card loads. */
 const HOST_FONTS = 'https://assets.claude.ai';
 /** Where Instagram serves a post's cover, which the make card shows once CMOKit finds the post. */
@@ -381,7 +443,8 @@ const CARD_TYPE = 'text/html;profile=mcp-app';
 
 /** A tool as tools/list gives it: with its card's address when the server has the card built. */
 const listed = (tool: Tool, apps?: Apps) => {
-  const { call: _call, card, cardOnly, ...rest } = tool;
+  const { call: _call, card, cardOnly, ...bare } = tool;
+  const rest = tool.name === BRANDS_LIST ? bare : { ...bare, inputSchema: withBrand(bare.inputSchema) };
   if (!card || !apps?.[card]) return rest;
   // Hosts read the nested key; older ones read the flat one. A card-only tool is hidden from the model.
   const ui = cardOnly ? { resourceUri: CARDS[card], visibility: ['app'] } : { resourceUri: CARDS[card] };
@@ -411,8 +474,10 @@ function cards(id: string | number | null, method: string, params: Record<string
   }
   return failure(id, -32002, `Resource not found: ${params.uri}`);
 }
-const result = (id: string | number | null, data: unknown, lead?: string) => {
-  const structured = Array.isArray(data) ? { items: data } : data as Record<string, unknown>;
+const result = (id: string | number | null, data: unknown, brand?: Brand, lead?: string) => {
+  const answered = Array.isArray(data) ? { items: data } : data as Record<string, unknown>;
+  // Every answer names the brand it is about, so a reply can say it (HST-22).
+  const structured = brand && answered && typeof answered === 'object' && !('brand' in answered) ? { brand, ...answered } : answered;
   const text = JSON.stringify(structured, null, 1);
   return success(id, { content: [{ type: 'text', text: lead ? `${lead}\n${text}` : text }], structuredContent: structured });
 };
@@ -457,7 +522,8 @@ async function respond(
     if (!isStatus && unaccepted) return refused(id, UNACCEPTED);
     if (!isStatus && (await context.customer.access()) === 'lapsed') return refused(id, LAPSED);
     try {
-      let data = await tool.call(params.arguments ?? {}, context);
+      const { brand: _named, ...args } = (params.arguments ?? {}) as Record<string, unknown>;
+      let data = await tool.call(args, context);
       if (isStatus && unaccepted) {
         const status = data as { missing: unknown[] };
         data = { ...status, missing: [await unaccepted(), ...status.missing] };
@@ -465,9 +531,9 @@ async function respond(
       if (isStatus && manage) {
         // The status still answers when the billing portal cannot be reached.
         const link = await manage().catch(() => undefined);
-        if (link) return result(id, { ...data as Record<string, unknown>, subscription: { manage: link } });
+        if (link) return result(id, { ...data as Record<string, unknown>, subscription: { manage: link } }, context.brand);
       }
-      return result(id, data, tool.card && apps?.[tool.card] ? tool.lead : undefined);
+      return result(id, data, tool.name === BRANDS_LIST ? undefined : context.brand, tool.card && apps?.[tool.card] ? tool.lead : undefined);
     } catch (error) {
       if (error instanceof Refusal || (error as Error).name === 'Refusal') {
         return success(id, { content: [{ type: 'text', text: (error as Error).message }], isError: true });

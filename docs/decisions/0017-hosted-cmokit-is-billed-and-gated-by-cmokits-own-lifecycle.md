@@ -2,7 +2,7 @@
 status: "proposed"
 kind: "requirement-driven"
 date: 2026-10-30
-decision-makers: [Geoff]
+decision-makers: [maintainer]
 ---
 
 # ADR-0017: Hosted CMOKit is billed and gated by CMOKit's own lifecycle, and meters nothing yet

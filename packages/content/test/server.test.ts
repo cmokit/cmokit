@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createContentServer, TOOLS, type Tokens } from '../src/index.ts';
-import { CALENDAR_KEY, newCustomer, readyCustomer } from './fixtures.ts';
+import { brandSave, CALENDAR_KEY, newCustomer, readyCustomer } from './fixtures.ts';
 
 const ORIGIN = 'https://content.example';
 const tokens: Tokens = {
@@ -118,13 +118,72 @@ test('a person who had no customer at sign-in is served the one they have now, o
   await acme.customer.setAccess('active');
   assert.equal((await rpc('tools/call', { name: 'brand_read', arguments: {} })).result.isError, undefined);
 
-  // Two customers since sign-in: the person signs in again to choose.
+  // Two customers since sign-in: the same connection serves both, and a call that names neither is
+  // asked which (HST-21).
   theirs.ada = ['acme', 'globex'];
-  const two = await handle(new Request(`${ORIGIN}/mcp`, {
-    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ada-chose-nothing' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-  }));
-  assert.equal(two.status, 403);
+  assert.ok((await rpc('tools/list')).result.tools!.some((t) => t.name === 'brands_list'));
+  const unnamed = (await rpc('tools/call', { name: 'brand_read', arguments: {} })).result;
+  assert.equal(unnamed.isError, true);
+  assert.match(unnamed.content![0].text, /several brands: acme, globex/);
+  assert.match(unnamed.content![0].text, /CMOKit brand: acme/);
+  const named = (await rpc('tools/call', { name: 'brand_read', arguments: { brand: 'ACME' } })).result;
+  assert.equal(named.isError, undefined);
+  assert.deepEqual(named.structuredContent.brand, { slug: 'acme', name: 'acme' });
+  const listed = (await rpc('tools/call', { name: 'brands_list', arguments: {} })).result.structuredContent;
+  assert.deepEqual(listed.brands.map((b: { line: string }) => b.line), ['CMOKit brand: acme', 'CMOKit brand: globex']);
+});
+
+test('one connection works on two brands at once, each call naming its own, and a collaborator uses the brand shared with them', async () => {
+  const acme = await readyCustomer();
+  const globex = newCustomer();
+  await globex.customer.addUser('ada');
+  await globex.customer.addUser('bob');
+  await brandSave(globex.customer, 'ada', { base_version: 0, reason: 'First version', sections: { positioning: 'Robots for bakeries.' } });
+  const customers: Record<string, typeof acme.customer> = { acme: acme.customer, globex: globex.customer };
+  const theirs: Record<string, string[]> = { ada: ['acme', 'globex'], bob: ['globex'] };
+  const names: Record<string, string> = { acme: 'Acme', globex: 'Globex Bakery' };
+  const handle = createContentServer({
+    issuer: 'https://auth.example', audience: ORIGIN, tokens,
+    customer: (slug) => customers[slug] ?? newCustomer().customer,
+    brandsOf: async (person) => (theirs[person] ?? []).map((slug) => ({ slug, name: names[slug] })),
+  });
+  const call = async (token: string, name: string, args: object = {}) => {
+    const response = await handle(new Request(`${ORIGIN}/mcp`, {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    }));
+    return (await response.json() as { result: { structuredContent?: any; isError?: boolean; content: { text: string }[] } }).result;
+  };
+
+  // Two conversations, one per brand, take turns on the same connection; neither switches the other.
+  for (let turn = 0; turn < 2; turn++) {
+    const inAcme = await call('ada-token', 'brand_read', { brand: 'Acme' });
+    assert.deepEqual(inAcme.structuredContent.brand, { slug: 'acme', name: 'Acme' });
+    assert.match(JSON.stringify(inAcme.structuredContent), /A breakfast for founders/);
+    const inGlobex = await call('ada-token', 'brand_read', { brand: 'globex bakery' });
+    assert.deepEqual(inGlobex.structuredContent.brand, { slug: 'globex', name: 'Globex Bakery' });
+    assert.match(JSON.stringify(inGlobex.structuredContent), /Robots for bakeries/);
+    assert.doesNotMatch(JSON.stringify(inGlobex.structuredContent), /breakfast/);
+  }
+
+  // A brand that is not theirs is refused, with the brands they have.
+  const unknown = await call('ada-token', 'brand_read', { brand: 'Initech' });
+  assert.equal(unknown.isError, true);
+  assert.match(unknown.content[0].text, /Acme/);
+  assert.match(unknown.content[0].text, /Globex Bakery/);
+
+  // brands_list gives each brand's line for a channel's or project's instructions.
+  const listed = (await call('ada-token', 'brands_list')).structuredContent.brands;
+  assert.deepEqual(listed.map((b: { line: string }) => b.line), ['CMOKit brand: Acme', 'CMOKit brand: Globex Bakery']);
+
+  // The collaborator, signed in from their own Claude, reads and changes the one brand shared with
+  // them, and cannot reach the owner's other brand (HST-21).
+  const shared = await call('bob-token', 'brand_read');
+  assert.deepEqual(shared.structuredContent.brand, { slug: 'globex', name: 'Globex Bakery' });
+  const proposed = await call('bob-token', 'brand_change', { brand: 'Globex Bakery', base_version: shared.structuredContent.version, reason: 'Sharper', sections: { voice: 'Crisp.' } });
+  assert.equal(proposed.isError, undefined, proposed.content?.[0]?.text);
+  assert.equal(proposed.structuredContent.brand.slug, 'globex');
+  assert.equal((await call('bob-token', 'brand_read', { brand: 'Acme' })).isError, true);
 });
 
 test('without billing, a person who is no customer\'s user is told to ask whoever runs the server', async () => {
@@ -152,7 +211,7 @@ test('MCP over Streamable HTTP, statelessly: initialize, notifications, tools', 
   assert.equal((await handle(new Request(`${ORIGIN}/customers/acme/mcp`, { headers: { authorization: 'Bearer ada-token' } }))).status, 405);
   const listed = await (await rpc('acme', 'ada-token', 'tools/list')).json() as any;
   assert.deepEqual(listed.result.tools.map((t: { name: string }) => t.name), [
-    'account_status', 'setup_check', 'boost_propose', 'boost_change', 'boost_results', 'brand_read', 'brand_maker', 'brand_change', 'brand_history', 'offers_list', 'piece_save', 'piece_show', 'piece_make', 'piece_maker', 'piece_render', 'posts_find', 'work_status', 'pieces_list', 'experiment_save', 'experiments_list', 'plan_show', 'experiment_show', 'results_read', 'funnel_read', 'waitlist_list',
+    'brands_list', 'account_status', 'setup_check', 'boost_propose', 'boost_change', 'boost_results', 'brand_read', 'brand_maker', 'brand_change', 'brand_history', 'offers_list', 'piece_save', 'piece_show', 'piece_make', 'piece_maker', 'piece_render', 'posts_find', 'work_status', 'pieces_list', 'experiment_save', 'experiments_list', 'plan_show', 'experiment_show', 'results_read', 'funnel_read', 'waitlist_list',
     'waitlist_activate', 'waitlist_decline',
   ]);
   assert.equal(listed.result.tools.find((t: { name: string }) => t.name === 'waitlist_list')._meta, undefined, 'no card without a built card');
@@ -403,7 +462,7 @@ test('the upload probe counts what a card sends and keeps nothing, and only its 
     method: 'POST', headers: { authorization: 'Bearer ada-token', 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
   }))).json() as any).result;
   const called = await rpc('tools/call', { name: 'upload_probe', arguments: {} });
-  assert.deepEqual(called.structuredContent, { probe: `${ORIGIN}/probe/upload` });
+  assert.deepEqual(called.structuredContent, { brand: { slug: 'acme', name: 'acme' }, probe: `${ORIGIN}/probe/upload` });
   const read = async (uri: string) => (await rpc('resources/read', { uri })).contents[0]._meta.ui.csp;
   assert.deepEqual((await read('ui://cmokit/probe.html')).connectDomains, [ORIGIN]);
   assert.equal((await read('ui://cmokit/status.html')).connectDomains, undefined, 'no other card connects');
