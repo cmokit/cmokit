@@ -21,8 +21,14 @@ export type CustomerCalls = {
 export type Brand = { slug: string; name: string };
 /** The tool that lists a person's brands, the one call that names no brand (HST-21). */
 export const BRANDS_LIST = 'brands_list';
-/** The line a channel's or project's instructions keep to say which brand that conversation works on. */
-export const brandLine = (brand: Brand) => `CMOKit brand: ${brand.name}`;
+/** Whether another of these brands has this brand's name, in any case, so the name alone can't pick it. */
+export const nameShared = (brand: Brand, brands: Brand[]) =>
+  brands.some((b) => b.slug !== brand.slug && b.name.toLowerCase() === brand.name.toLowerCase());
+/**
+ * The line a channel's or project's instructions keep to say which brand that conversation works on:
+ * its name, or its slug where another of the person's brands has the same name.
+ */
+export const brandLine = (brand: Brand, brands: Brand[] = []) => `CMOKit brand: ${nameShared(brand, brands) ? brand.slug : brand.name}`;
 
 export interface Context {
   person: string;
@@ -125,7 +131,7 @@ export const TOOLS: Tool[] = [
       + 'project\'s instructions, so that conversation keeps that brand.',
     inputSchema: object({}),
     annotations: readOnly('Your brands'),
-    call: async (_args, { brands = [] }) => ({ brands: brands.map((b) => ({ ...b, line: brandLine(b) })) }),
+    call: async (_args, { brands = [] }) => ({ brands: brands.map((b) => ({ ...b, line: brandLine(b, brands) })) }),
   },
   {
     name: 'account_status',
