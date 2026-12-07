@@ -9,6 +9,8 @@ import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { keepBrand, withBrand } from '../ui/brand.ts';
+import { PlaysContext, usePlays } from '../ui/player.tsx';
+import { beatMedia, mediaLink } from '../brief/view.ts';
 import { PlanCard, type Outcome } from './card.tsx';
 import { approveArguments, planOf, startArguments, type Plan } from './view.ts';
 
@@ -31,6 +33,9 @@ function Root() {
     },
   });
   useHostStyles(app, app?.getHostContext());
+
+  // Each beat's clip CMOKit keeps, played on the card (ADR-0061).
+  const plays = usePlays(app, (shown?.pieces ?? []).flatMap((p) => (p.brief?.beats ?? []).map((beat) => mediaLink(beatMedia(beat)))));
 
   if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
 
@@ -65,7 +70,7 @@ function Root() {
     return isError ? { tone: 'error', text: 'Claude did not open the link.' } : null;
   };
 
-  return <PlanCard shown={shown} start={start} ask={ask} open={open} />;
+  return <PlaysContext.Provider value={plays}><PlanCard shown={shown} start={start} ask={ask} open={open} /></PlaysContext.Provider>;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);

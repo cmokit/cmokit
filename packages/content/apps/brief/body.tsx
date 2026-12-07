@@ -1,10 +1,11 @@
 // A piece's brief (ADR-0049, CNT-34), short enough to read on a phone: the hook, the script as it reads
 // on screen and the caption, with everything else (its facts, each beat's shot and media, the values to
-// paste and its notes) folded under Details. The brief card shows it to approve one piece, and the plan
+// paste and its notes) folded under Details. A beat's clip CMOKit keeps plays there (ADR-0061). The brief card shows it to approve one piece, and the plan
 // card shows it under each piece so Approve the week approves every brief as the person saw it.
-import { useState, type ReactNode } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
 import { Button } from '../ui/button.tsx';
 import { MarkdownText } from '../ui/markdown.tsx';
+import { Player, PlaysContext } from '../ui/player.tsx';
 import { beatHeading, beatMedia, facts, hook, mediaLink, script, values, type BriefShown, type Fact } from './view.ts';
 
 export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
@@ -20,6 +21,7 @@ export function BriefBody({ shown, open, told, name }: {
 }) {
   const { brief, beats, handoff } = shown;
   const named = (part: string) => (name ? `${name}: ${part.toLowerCase()}` : part);
+  const plays = useContext(PlaysContext);
   const opening = hook(shown);
   const lines = script(shown);
   return (
@@ -70,9 +72,12 @@ export function BriefBody({ shown, open, told, name }: {
                     {beat.text && <p className="m-0"><span className="text-muted">On screen: </span>{beat.text}</p>}
                     {beat.line && <p className="m-0"><span className="text-muted">Said: </span>{beat.line}</p>}
                     {media && !link && <p className="m-0 [overflow-wrap:anywhere]"><span className="text-muted">Use: </span>{media}</p>}
+                    {link && plays[link] && (
+                      <Player link={link} label={`Beat ${beat.beat}'s clip`} open={async (url) => told(await open(url))} />
+                    )}
                     {link && (
                       <p className="m-0 flex items-center gap-2"><span className="text-muted">Use: the clip</span>
-                        <Button variant="outline" size="sm" onClick={async () => told(await open(link))}>Open</Button></p>
+                        <Button variant="outline" size="sm" onClick={async () => told(await open(link))}>{plays[link] ? 'Save video' : 'Open'}</Button></p>
                     )}
                   </div>
                 );
