@@ -31,6 +31,7 @@ function screen(chat: Chat, { typed = '', sent = false, empty = false }: { typed
   html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, "Liberation Sans", sans-serif; -webkit-font-smoothing: antialiased; }
   header { position: sticky; top: 0; z-index: 2; height: 50px; display: flex; align-items: center; justify-content: center; background: var(--bg); border-bottom: 1px solid var(--line); font-weight: 500; font-size: 15px; }
   main { padding: 12px 18px 300px; }
+  main.empty { padding-bottom: 24px; }
   .hello { font-family: Georgia, "Liberation Serif", serif; font-size: 26px; text-align: center; margin: 124px 0 24px; }
   .asked { margin: 8px 0 18px auto; max-width: 85%; width: fit-content; background: var(--bubble); border-radius: 18px; padding: 10px 14px; font-size: 16px; line-height: 1.45; }
   .answer { font-family: Georgia, "Liberation Serif", serif; font-size: 17px; line-height: 1.55; }
@@ -41,13 +42,13 @@ function screen(chat: Chat, { typed = '', sent = false, empty = false }: { typed
   @keyframes tap { from { transform: scale(.4); opacity: 1; } to { transform: scale(1); opacity: .9; } }
   .box { margin: 0 14px; background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 14px 52px 14px 16px; position: relative; min-height: 120px; }
   .box.bottom { position: fixed; left: 0; right: 0; bottom: 14px; min-height: 60px; }
-  textarea { width: 100%; border: 0; outline: 0; resize: none; font: 16px/24px system-ui, "Liberation Sans", sans-serif; color: var(--ink); caret-color: var(--ink); background: transparent; height: 96px; }
+  textarea { width: 100%; border: 0; outline: 0; resize: none; font: 16px/24px system-ui, "Liberation Sans", sans-serif; color: var(--ink); caret-color: var(--ink); background: transparent; height: 104px; }
   .box.bottom textarea { height: 28px; }
   textarea::placeholder { color: var(--muted); }
   .send { position: absolute; right: 12px; bottom: 10px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-size: 18px; line-height: 32px; }
 </style></head><body>
 <header>${escape(chat.title ?? '')}</header>
-<main>${empty ? `<div class="hello">What's on your mind?</div>` : ''}${sent ? `<div class="asked">${escape(chat.asked)}</div>` : ''}<div class="answer"></div></main>
+<main${empty ? ' class="empty"' : ''}>${empty ? `<div class="hello">What's on your mind?</div>` : ''}${sent ? `<div class="asked">${escape(chat.asked)}</div>` : ''}<div class="answer"></div></main>
 <div class="box${empty ? '' : ' bottom'}"><textarea aria-label="Message" placeholder="Reply...">${escape(typed)}</textarea><button class="send" aria-label="Send">&#8593;</button></div>
 </body></html>`;
 }
