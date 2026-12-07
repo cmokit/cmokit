@@ -257,9 +257,13 @@ export function accountFor(env: ContentEnv): AccountOptions | undefined {
         body: form.toString(),
       });
       if (!response.ok) return undefined;
-      const body = await response.json() as { access_token?: unknown; expires_in?: unknown };
+      const body = await response.json() as { access_token?: unknown; expires_in?: unknown; refresh_token?: unknown };
       if (typeof body.access_token !== 'string') return undefined;
-      return { access_token: body.access_token, ...(typeof body.expires_in === 'number' ? { expires_in: body.expires_in } : {}) };
+      return {
+        access_token: body.access_token,
+        ...(typeof body.expires_in === 'number' ? { expires_in: body.expires_in } : {}),
+        ...(typeof body.refresh_token === 'string' ? { refresh_token: body.refresh_token } : {}),
+      };
     },
     email: (person) => issuer.email(person),
     ...(issuer.instagram ? { handle: async (person: string) => (await issuer.instagram!(person))?.handle ?? null } : {}),
