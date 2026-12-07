@@ -4,8 +4,9 @@
 // kept is sent to the server in parts so a long 4K clip goes through; the voiceover is recorded here
 // from the script or chosen as a file. Each file lands on the piece the moment it is sent, and the
 // make card in Claude shows the beat ready. The card shown is kept in the page's link, so a link can
-// open on a beat and a reload comes back to it. Ask Claude keeps the person's place and question on the
-// piece for Claude to answer in the chat, and the page shows what changed when they come back to it.
+// open on a beat and a reload comes back to it. Edit the text changes a beat's on-screen text or the
+// script, and saving it is the person's approval of that change. Ask Claude keeps the person's place and
+// question on the piece for Claude to answer in the chat, and the page shows what changed when they come back to it.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { UploadView } from '../../src/pages.ts';
 import { Button, buttonVariants } from '../ui/button.tsx';
@@ -261,6 +262,58 @@ function AskClaude({ view, target, left, landed }: { view: UploadView; target: T
   );
 }
 
+/**
+ * Edit the text: a beat's on-screen text, or the voiceover's script, changed in place. Saving it is the
+ * person's approval of that change, so the piece stays approved as it now reads.
+ */
+function EditText({ view, target, text, landed }: { view: UploadView; target: Target; text: string | null; landed: (uploads: Uploads) => void }) {
+  const voice = 'voice' in target;
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(text ?? '');
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const id = `text-${'voice' in target ? 'voice' : target.beat}`;
+  if (!open) {
+    return (
+      <p className="mt-6 text-sm">
+        <button type="button" onClick={() => { setDraft(text ?? ''); setSaved(false); setOpen(true); }}
+          className="cursor-pointer text-accent underline decoration-1 underline-offset-[.18em]">{voice ? 'Edit the script' : 'Edit the text'}</button>
+        {saved && <span className="text-muted"> Saved.</span>}
+      </p>
+    );
+  }
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const done = await call<{ uploads: Uploads }>('/upload/text', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ b: view.brand.slug, p: view.piece.id, ...target, text: draft }),
+      });
+      landed(done.uploads);
+      setSaved(true);
+      setOpen(false);
+    } catch (stopped) {
+      setError(stopped instanceof Stopped ? stopped.message : 'Something went wrong on this page. Reload it and try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-6">
+      <label htmlFor={id} className="text-sm font-medium">{voice ? 'Script' : 'Text on screen'}</label>
+      <textarea id={id} value={draft} onChange={(event) => setDraft(event.currentTarget.value)} rows={voice ? 6 : 3} maxLength={voice ? 3000 : 300}
+        className="mt-1.5 w-full rounded-md border border-line bg-surface px-3 py-2 text-base" />
+      <div className="mt-3 flex gap-3">
+        <Button variant="outline" size="md" className="flex-1" disabled={busy} onClick={() => { setOpen(false); setError(null); }}>Cancel</Button>
+        <Button variant="primary" size="md" className="flex-1" disabled={busy || (voice && !draft.trim())} onClick={save}>Save</Button>
+      </div>
+      {error && <Notice tone="error" className="mt-3">{error}</Notice>}
+    </div>
+  );
+}
+
 /** How to screen record on an iPhone, opened in place. */
 function HowToRecord() {
   return (
@@ -302,6 +355,7 @@ function BeatCard({ view, beat, first, hidden, left, landed }: {
       </div>
       {error && <Notice tone="error" className="mt-3">{error}</Notice>}
       {beat.screen && <HowToRecord />}
+      <EditText view={view} target={{ beat: beat.beat }} text={beat.text} landed={landed} />
       <AskClaude view={view} target={{ beat: beat.beat }} left={left} landed={landed} />
     </Card>
   );
@@ -407,6 +461,7 @@ function Voice({ view, voice, hidden, left, landed }: {
         )}
       </div>
       {(problem ?? error) && <Notice tone="error" className="mt-3">{problem ?? error}</Notice>}
+      {voice.script && <EditText view={view} target={{ voice: true }} text={voice.script} landed={landed} />}
       <AskClaude view={view} target={{ voice: true }} left={left} landed={landed} />
     </Card>
   );

@@ -41,6 +41,9 @@ export const SAVES = ['planned', 'drafted', 'shown', 'edited', 'rejected', 'post
 export interface Left { step: number | 'voice'; text: string; by: string; at: string }
 /** The longest question the upload page keeps. */
 export const MAX_LEFT = 1000;
+/** The longest on-screen text a beat takes, and the longest voiceover script, edited on the upload page. */
+export const MAX_TEXT = 300;
+export const MAX_SCRIPT = 3000;
 /** How a piece's images, video and voice were made, as the content skill's AI content rules define each level. */
 export const AI_LEVELS = ['L0', 'L1', 'L2', 'L3', 'L4', 'L5', 'L6'] as const;
 /**
@@ -1719,6 +1722,38 @@ export class Customer {
     piece.left = { step, text: asked, by: person, at: iso(now) };
     piece.updated_at = iso(now);
     this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
+    return uploads(piece);
+  }
+
+  /**
+   * Changes a beat's on-screen text, or a Reel's voiceover script, as a user edited and saved it on the
+   * upload page (ADR-0059). Their save approves the brief with that change (CNT-34), so it stays
+   * approved, by them, as it now stands; both the edit and the approval are kept as signals. Empty
+   * text takes a beat's on-screen text away; a script can't be empty. Text left as it was changes nothing.
+   */
+  async pieceText(person: string, id: string, step: number | 'voice', text: string): Promise<Uploads> {
+    const piece = this.#uploadable(id);
+    if (piece.status === 'posted') throw new Refusal(`Piece ${piece.id} is already posted, so its text stays as it was.`);
+    if (piece.status !== 'approved') throw new Refusal(`Piece ${piece.id}'s brief isn't approved yet. Approve it on its card, then edit its text here.`);
+    const shown = uploads(piece);
+    if (step === 'voice' ? !shown.voice : !shown.beats.some((b) => b.beat === step)) throw new Refusal('That card is not on this piece\'s upload page.');
+    const given = text.trim();
+    if (step === 'voice') {
+      if (!given) throw new Refusal('Write the script, or ask Claude to rework it.');
+      if (given.length > MAX_SCRIPT) throw new Refusal(`Keep the script under ${MAX_SCRIPT} characters.`);
+      if (!piece.handoff) throw new Refusal(`Piece ${piece.id} has no script to edit.`);
+      if (piece.handoff.script === given) return shown;
+      piece.handoff.script = given;
+    } else {
+      if (given.length > MAX_TEXT) throw new Refusal(`Keep the text under ${MAX_TEXT} characters.`);
+      const beat = piece.beats.find((b) => b.beat === step)!;
+      if ((beat.text ?? '') === given) return shown;
+      beat.text = given || null;
+    }
+    const now = this.#now();
+    this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'edited', person,
+      JSON.stringify(step === 'voice' ? { on: 'upload', script: given } : { on: 'upload', beat: step, text: given || null }));
+    this.#approvePiece(piece, person, now);
     return uploads(piece);
   }
 

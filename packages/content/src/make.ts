@@ -377,10 +377,10 @@ function shownAs(option: Option): string {
 export interface Uploads {
   piece: { id: string; kind: Piece['kind']; title: string; status: Piece['status'] };
   /**
-   * Each beat but a text card's, with what it shows, the one instruction for getting its clip, whether
-   * that is a screen recording, and the clip it has, if any.
+   * Each beat but a text card's, with what it shows, its on-screen text, the one instruction for getting
+   * its clip, whether that is a screen recording, and the clip it has, if any.
    */
-  beats: { beat: number; need: string; does: string; screen: boolean; how: CaptureHow | null; open: string | null }[];
+  beats: { beat: number; need: string; text: string | null; does: string; screen: boolean; how: CaptureHow | null; open: string | null }[];
   /** A Reel's voiceover: its script, and the recording kept, if any; null for any other kind. */
   voice: { script: string | null; link: string | null; at: string | null } | null;
   /** The question left for Claude from this page, still to answer: the card and what was asked. */
@@ -403,6 +403,7 @@ export function uploads(piece: Piece): Uploads {
     const screen = pick?.source === 'screen';
     beats.push({
       beat: b.beat, need: b.need ?? b.text ?? (pick && !isLink(pick.media) ? pick.media : `Beat ${b.beat}`),
+      text: b.text,
       does: b.shot ?? TO_UPLOAD[how?.how ?? 'own'],
       screen, how: has?.how ?? null, open: has?.open ?? null,
     });

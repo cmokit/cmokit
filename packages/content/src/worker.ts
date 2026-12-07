@@ -227,7 +227,7 @@ const CALLS = ['status', 'connection', 'eventsLink', 'eventsDisconnect', 'brandR
   'funnelVisit', 'funnelRead',
   'instagramStart', 'instagramTake', 'instagramSave', 'instagramAccount', 'instagramCount', 'instagramDisconnect',
   'metaSave', 'metaAds', 'metaDisconnect', 'setupCheck', 'boostPropose', 'boostApprove', 'boostChange', 'boostResults', 'postsFind',
-  'leave', 'waitlistForget', 'backup', 'restore', 'forgetAgain', 'erase', 'snapshot', 'pieceClip', 'pieceUploads', 'pieceUpload', 'pieceVoice', 'pieceLeave'] as const;
+  'leave', 'waitlistForget', 'backup', 'restore', 'forgetAgain', 'erase', 'snapshot', 'pieceClip', 'pieceUploads', 'pieceUpload', 'pieceVoice', 'pieceLeave', 'pieceText'] as const;
 type Call = (typeof CALLS)[number];
 
 /** How many renderers run at once, each its own container; a brand's render goes to one of them at random. */
