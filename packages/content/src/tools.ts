@@ -345,6 +345,7 @@ export const TOOLS: Tool[] = [
           text: string('Its on-screen text.'),
           line: string('What is said over it, if anything.'),
           need: string('Its shot need, in a line.'),
+          shot: string('For a clip the person records: the one instruction the upload page shows for it, in a sentence or two, such as "Type this, then hold on the cursor: …".'),
         }, ['beat']) },
       }, ['title']),
       handoff: object({
@@ -369,6 +370,7 @@ export const TOOLS: Tool[] = [
         items: object({
           beat: { type: 'integer', minimum: 1, description: 'Its number, counting from 1.' },
           need: string('Its shot need, in a line.'),
+          shot: string('For a clip the person records: the one instruction the upload page shows for it. Saving it keeps the brief approved.'),
           options: {
             type: 'array',
             description: 'Every piece of media considered for this beat, kept even once dropped.',

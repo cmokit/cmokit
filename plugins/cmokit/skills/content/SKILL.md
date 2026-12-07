@@ -279,7 +279,10 @@ Steps for a Reel; a carousel or photo post works the same with slides in place o
    source `screen` is a screen recording; when its media is a link, it is a clip CMOKit recorded, which
    the person opens from the brief card or the make card and saves to their phone. A screen recording
    the person makes on their phone is also source `screen`, with its media described in words; source
-   `film` is only for footage shot with the camera. Then they open the Edits template for that structure and drop the
+   `film` is only for footage shot with the camera. For each beat the person records or films, save
+   its recording steps as `shot` with its media: the one instruction the upload page shows on that
+   beat's card, in a sentence or two of plain words, with any text to type quoted exactly, such as
+   "Type this, then hold on the cursor for two seconds: my notes are a mess". It keeps the approval. Then they open the Edits template for that structure and drop the
    picks into its slots in beat order. The first time a structure is used, they set each clip to its
    beat's seconds and save the result as the template.
 5. **Finishing.** Write the Edits checklist from `references/reels.md`. Ask Claude Design, with the
@@ -318,8 +321,11 @@ step in order, then one step at a time (get the clips, put it together, voiceove
 hook's version, post, Story), each with its values to copy, and a Done the person taps. The
 clips step lists each beat with how its clip is got and whether it is ready, and a Got it the person
 taps on each; a clip CMOKit recorded, or one the person uploaded, is ready already. The clips step
-opens the piece's upload page, where the person sends each beat's clip from their phone, any length,
-and records the voiceover while reading the script; each lands on the piece as it is sent. The track
+opens the piece's upload page, one card for each beat and one for the voiceover, which the person
+swipes or steps through in any order: each beat's card has its recording steps and one upload button,
+and the voiceover's has the script to record while reading it; each lands on the piece as it is sent.
+Each beat's Upload it on the make card opens the page at that beat. Don't repeat a beat's recording
+steps in chat; the page has them. The track
 step is optional and has a Skip. Done on the post step finds the post on the brand's Instagram by its
 caption and records it, then shows it with a button to propose its boost. Don't repeat the steps or
 values in your reply; say one line about what comes first. When beats still need the person's clips,
@@ -339,8 +345,8 @@ makes isn't there yet: they add a track in Instagram when they post, or finish i
 
 Where no card shows, give the steps from `piece_make` one message at a time, in its order: the step's
 title and what it does, then each value in its own code block so it has a copy button. Wait for the
-person to say a step is done before giving the next. On the clips step, give each beat with how its
-clip is got and whether it is ready, and the upload page's link. When they say it's posted, find it with
+person to say a step is done before giving the next. On the clips step, give each beat with whether it
+is ready, and the upload page's link, ending `&beat=<n>` for the first beat not ready. When they say it's posted, find it with
 `posts_find` (step 7).
 
 ### Where things stand

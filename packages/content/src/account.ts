@@ -18,6 +18,7 @@
 
 import { Refusal, SECTIONS } from './customer.ts';
 import type { InstagramApp } from './instagram.ts';
+import type { Uploads } from './make.ts';
 import { MetaError, type MetaAdsApp } from './meta.ts';
 import { joinSnippet } from './join.ts';
 import { MAX_CLIP, MAX_VOICE, UPLOAD_PART, clipLink, clipPath, mediaType, uploadFile, uploadKey, uploadName, uploadOf, type MediaStore, type UploadFor } from './media.ts';
@@ -575,6 +576,20 @@ function keptPath(value: string | undefined): string | undefined {
   return piece === undefined && (CONNECTS as readonly string[]).includes(what ?? '') ? connectPath(what as Connects, slug!) : undefined;
 }
 
+/**
+ * The card an upload page opens on, from its link: `beat=N` for a beat's, `step=voice` for the
+ * voiceover's, else the first beat still without a clip (the voiceover's when all have one).
+ */
+function openAt(url: URL, found: Uploads): number {
+  const voice = found.voice ? found.beats.length : -1;
+  if (url.searchParams.get('step') === 'voice' && voice >= 0) return voice;
+  const beat = Number(url.searchParams.get('beat'));
+  const named = found.beats.findIndex((b) => b.beat === beat);
+  if (named >= 0) return named;
+  const open = found.beats.findIndex((b) => !b.open);
+  return open >= 0 ? open : Math.max(voice, 0);
+}
+
 /** A piece's upload page, for a user of the brand its link names; it shows that brand from now on. */
 async function uploadPage(url: URL, person: string, account: AccountOptions, context: AccountContext): Promise<Response> {
   const slug = url.searchParams.get('b') ?? '';
@@ -589,7 +604,7 @@ async function uploadPage(url: URL, person: string, account: AccountOptions, con
     throw error;
   });
   if (typeof found === 'string') view.notice = { text: found, tone: 'error' };
-  else view.upload = { ...found, brand: { slug, name }, part: UPLOAD_PART, maxClip: MAX_CLIP, maxVoice: MAX_VOICE };
+  else view.upload = { ...found, brand: { slug, name }, part: UPLOAD_PART, maxClip: MAX_CLIP, maxVoice: MAX_VOICE, at: openAt(url, found) };
   const response = portalPage(context.portal, view, 'upload');
   response.headers.append('set-cookie', cookie(BRAND, slug, BRAND_SECONDS));
   return response;

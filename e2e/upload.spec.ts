@@ -1,5 +1,7 @@
-// A piece's upload page (ADR-0059): opened from the make card's clips step, it takes each beat's clip
-// from the phone and the Reel's voiceover, and the make card then shows those beats uploaded and ready.
+// A piece's upload page (ADR-0059): opened from the make card's clips step, it shows one card for each
+// beat and one for the voiceover, stepped through with Next and Back or a tap on the progress bar, and
+// kept in the page's link. It takes each beat's clip from the phone and the Reel's voiceover, and the
+// make card then shows those beats uploaded and ready.
 
 import { expect, test } from '@playwright/test';
 import { APP_ORIGIN, call, seed, settle, signIn } from './flow.ts';
@@ -17,32 +19,47 @@ test('a creator uploads a Reel\'s clips and voiceover from their phone', async (
     return open;
   });
 
-  await test.step('Sign in and open the upload page', async () => {
+  const steps = page.getByRole('list', { name: 'Steps' });
+  await test.step('Sign in and open the upload page on the first beat', async () => {
     await signIn(page, brand);
     await page.goto(link);
     await expect(page.getByRole('heading', { level: 1, name: 'Your first bowl will wobble' })).toBeVisible();
-    await expect(page.getByText('0 of 2 clips ready')).toBeVisible();
+    await expect(page.getByText('Beat 1 of 2')).toBeVisible();
+    await expect(steps.getByRole('button')).toHaveCount(3);
+    await expect(page).toHaveURL(/[?&]beat=1(&|$)/);
     await settle(page);
   });
 
-  const beat = (n: number) => page.getByRole('list', { name: 'Clips' }).getByRole('listitem').nth(n - 1);
-  await test.step('Upload each beat\'s clip', async () => {
-    await beat(1).locator('input[type=file]').setInputFiles(file('clay.mov', 'video/quicktime'));
-    await expect(beat(1).getByText('Uploaded')).toBeVisible();
-    await expect(beat(1).getByRole('link', { name: 'Download the clip' })).toBeVisible();
+  const card = (name: string) => page.getByRole('region', { name });
+  await test.step('Upload each beat\'s clip, stepping on with Next', async () => {
+    await card('Beat 1').locator('input[type=file]').setInputFiles(file('clay.mov', 'video/quicktime'));
+    await expect(steps.getByRole('button', { name: 'Beat 1, ready' })).toBeVisible();
+    await expect(card('Beat 1').getByText('Upload a new one')).toBeVisible();
     await settle(page);
-    await beat(2).locator('input[type=file]').setInputFiles(file('bowl.mp4', 'video/mp4'));
-    await expect(beat(2).getByText('Uploaded')).toBeVisible();
-    await expect(page.getByText('2 of 2 clips ready')).toBeVisible();
+    await page.getByRole('button', { name: 'Next' }).click();
+    await expect(page.getByText('Beat 2 of 2')).toBeVisible();
+    await expect(page).toHaveURL(/[?&]beat=2(&|$)/);
+    await card('Beat 2').locator('input[type=file]').setInputFiles(file('bowl.mp4', 'video/mp4'));
+    await expect(steps.getByRole('button', { name: 'Beat 2, ready' })).toBeVisible();
     await settle(page);
   });
 
-  await test.step('Add the voiceover', async () => {
-    const voice = page.getByRole('heading', { name: 'Voiceover' });
-    await voice.scrollIntoViewIfNeeded();
-    await expect(page.getByText('Your first bowl will wobble. That is the point.')).toBeVisible();
-    await page.locator('section', { has: voice }).locator('input[type=file]').setInputFiles(file('voice.m4a', 'audio/mp4'));
-    await expect(page.getByRole('link', { name: 'Download your recording' })).toBeVisible();
+  await test.step('A reload comes back to the same beat, and Back steps back', async () => {
+    await page.reload();
+    await expect(page.getByText('Beat 2 of 2')).toBeVisible();
+    await expect(card('Beat 2').getByRole('link', { name: 'Download the clip' })).toBeVisible();
+    await page.getByRole('button', { name: 'Back' }).click();
+    await expect(page.getByText('Beat 1 of 2')).toBeVisible();
+    await settle(page);
+  });
+
+  await test.step('Tap the last step to add the voiceover', async () => {
+    await steps.getByRole('button', { name: 'Voiceover' }).click();
+    await expect(page).toHaveURL(/[?&]step=voice(&|$)/);
+    await expect(card('Voiceover').getByText('Your first bowl will wobble. That is the point.')).toBeVisible();
+    await card('Voiceover').locator('input[type=file]').setInputFiles(file('voice.m4a', 'audio/mp4'));
+    await expect(card('Voiceover').getByRole('link', { name: 'Download your recording' })).toBeVisible();
+    await expect(page.getByText('All set. Go back to Claude to make the Reel.')).toBeVisible();
     await settle(page);
   });
 

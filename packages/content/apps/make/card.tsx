@@ -121,7 +121,8 @@ export function MakeCard({ making, done, act, open, ask }: {
         {step.beats && (
           <ul aria-label="Clips" className="m-0 flex list-none flex-col gap-2 p-0">
             {step.beats.map((beat) => (
-              <Clip key={beat.beat} beat={beat} busy={busy} got={() => gotIt(beat.beat)} open={async (url) => setNotice(await open(url))} />
+              <Clip key={beat.beat} beat={beat} busy={busy} got={() => gotIt(beat.beat)} open={async (url) => setNotice(await open(url))}
+                upload={making.upload ? `${making.upload}&beat=${beat.beat}` : undefined} />
             ))}
           </ul>
         )}
@@ -186,7 +187,7 @@ function Mark({ mark }: { mark: 'done' | 'next' | 'todo' }) {
 }
 
 /** One beat on the clips step: what it shows, how its clip is got, Open where there is one, and Ready or Got it. */
-function Clip({ beat, busy, got, open }: { beat: MakeBeat; busy: boolean; got(): void; open(url: string): void }) {
+function Clip({ beat, busy, got, open, upload }: { beat: MakeBeat; busy: boolean; got(): void; open(url: string): void; upload?: string }) {
   return (
     <li aria-label={`Beat ${beat.beat}`} className="flex flex-col gap-1.5 rounded-md border border-line px-3 py-2">
       <div className="flex items-center gap-2">
@@ -195,9 +196,10 @@ function Clip({ beat, busy, got, open }: { beat: MakeBeat; busy: boolean; got():
       </div>
       <p className="m-0 text-sm [overflow-wrap:anywhere]">{beat.need}</p>
       <p className="m-0 text-xs text-muted">{beat.does}</p>
-      {(beat.open || (!beat.ready && !beat.upload)) && (
+      {(beat.open || !beat.ready) && (
         <div className="flex flex-wrap gap-2">
           {beat.open && <Button onClick={() => open(beat.open!)}>Open</Button>}
+          {beat.upload && upload && <Button variant="primary" onClick={() => open(upload)}>Upload it</Button>}
           {!beat.ready && !beat.upload && <Button variant="primary" disabled={busy} onClick={got}>Got it</Button>}
         </div>
       )}
