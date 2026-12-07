@@ -14,7 +14,7 @@ const MP4 = new Uint8Array([0, 0, 0, 24, ...new TextEncoder().encode('ftypisom')
 async function asked() {
   const made = await readyCustomer();
   const { customer } = made;
-  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://table.example/' });
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://supper.example/' });
   await customer.pieceSave('ada', {
     id: 'p1', signal: 'media', beats: [
       { beat: 2, need: 'the brief, approved', options: [
@@ -116,9 +116,9 @@ test('erasing a brand\'s clips deletes every clip under it and no other brand\'s
 test('the recorder\'s actions answer only a Cloudflare token that can manage the account, and keep a clip on its option', async () => {
   const { worker, env, media, call } = await hosted();
   // A piece with a screen option, made through the object as the tools make it.
-  const { proposal } = await call('acme', 'brandChange', 'ada', { base_version: 0, reason: 'First', sections: { positioning: 'A breakfast.' }, offers: [{ id: 'table', name: 'Table', pattern: 'series' }] }) as { proposal: { id: string } };
+  const { proposal } = await call('acme', 'brandChange', 'ada', { base_version: 0, reason: 'First', sections: { positioning: 'A breakfast.' }, offers: [{ id: 'supper', name: 'Supper', pattern: 'series' }] }) as { proposal: { id: string } };
   await call('acme', 'brandApprove', 'ada', proposal.id);
-  const { id } = await call('acme', 'pieceSave', 'ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://table.example/' }) as { id: string };
+  const { id } = await call('acme', 'pieceSave', 'ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://supper.example/' }) as { id: string };
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async (_input: string, init?: RequestInit) =>
     new Response(null, { status: new Headers(init?.headers).get('authorization') === 'Bearer good' ? 200 : 403 })) as typeof fetch;

@@ -31,7 +31,7 @@ async function setup(meta: { assets?: MetaAssets; eligible?: boolean; refuse?: '
     loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '' }), reelComments: async () => ({ reels: 0, comments: [] }),
     recent: async () => [],
     post: async (token, ig, post) => (token === 'portfolio-token' && ig === 'ig-1' && (post === POST || post === 'm-1')
-      ? { id: 'm-1', link: POST, caption: 'Table night is back', kind: 'Reel' } : null),
+      ? { id: 'm-1', link: POST, caption: 'Supper night is back', kind: 'Reel' } : null),
   };
   const ads: MetaAdsApp = {
     loginUrl: () => '', connect: async () => ({ token: '', id: '', adAccounts: [] }),
@@ -39,7 +39,7 @@ async function setup(meta: { assets?: MetaAssets; eligible?: boolean; refuse?: '
     locales: async (_token, q) => [{ key: 6, name: 'English (US)' }, { key: 24, name: 'English (UK)' }].filter((l) => l.name.toLowerCase().startsWith(q.toLowerCase())),
     async partnership(token, business, ig, code) {
       asked.lookups.push(`${token} ${business} ${ig} ${code}`);
-      if (code === 'GOOD-CODE') return { id: 'cm-9', link: 'https://www.instagram.com/reel/CRE8/', caption: 'My night at Table', kind: 'video', eligibility: 'AD_READY', errors: [] };
+      if (code === 'GOOD-CODE') return { id: 'cm-9', link: 'https://www.instagram.com/reel/CRE8/', caption: 'My night at Supper', kind: 'video', eligibility: 'AD_READY', errors: [] };
       if (code === 'MUSIC-CODE') return { id: 'cm-8', link: '', caption: '', kind: 'video', eligibility: 'INELIGIBLE', errors: ['This reel uses copyrighted music'] };
       return null;
     },
@@ -76,7 +76,7 @@ test('a proposal says exactly what runs and the most it can cost, and nothing is
   const { boost } = await customer.boostPropose('ada', INPUT);
   assert.equal(boost.status, 'proposed');
   assert.equal(boost.platform, 'meta');
-  assert.deepEqual(boost.post, { id: 'm-1', link: POST, caption: 'Table night is back', kind: 'Reel' });
+  assert.deepEqual(boost.post, { id: 'm-1', link: POST, caption: 'Supper night is back', kind: 'Reel' });
   assert.deepEqual(boost.audience, { name: null, countries: ['US'], place: null, age_min: 18, age_max: 65, languages: [] }, 'countries given name no audience of the brand\'s');
   assert.equal(boost.dsa, null);
   assert.equal(boost.most, 35, '$5 a day for seven days');
@@ -246,8 +246,8 @@ test('a boost for an experiment shows its hypothesis, metric, win bar and read d
     { label: 'Read', value: 'The day after its last boost ends' },
   ]);
 
-  await brandSave(customer, 'ada', { base_version: 0, reason: 'The table is promoted', offers: [{ id: 'table', name: 'Table', pattern: 'series' }] });
-  const piece = await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', audience: 'primary', destination: 'https://table.example/', experiment: id } as never);
+  await brandSave(customer, 'ada', { base_version: 0, reason: 'The supper is promoted', offers: [{ id: 'supper', name: 'Supper', pattern: 'series' }] });
+  const piece = await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', audience: 'primary', destination: 'https://supper.example/', experiment: id } as never);
   assert.equal((await customer.boostPropose('ada', { ...INPUT, piece: piece.id })).boost.experiment?.id, id, 'the piece\'s experiment when none is named');
 
   await customer.experimentSave('ada', { id, step: 'abandoned', reason: 'The post was taken down' });
@@ -256,14 +256,14 @@ test('a boost for an experiment shows its hypothesis, metric, win bar and read d
 
 test('a boost for visits sends people to the piece\'s tracked link for Instagram, and needs a piece posted there', async () => {
   const { customer, asked } = await setup();
-  await brandSave(customer, 'ada', { base_version: 0, reason: 'The table is promoted', offers: [{ id: 'table', name: 'Table', pattern: 'series' }] });
-  const piece = await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', audience: 'primary', destination: 'https://table.example/join' } as never);
-  const link = `https://table.example/join?utm_source=instagram&utm_medium=social&utm_campaign=table&utm_content=${piece.id}`;
+  await brandSave(customer, 'ada', { base_version: 0, reason: 'The supper is promoted', offers: [{ id: 'supper', name: 'Supper', pattern: 'series' }] });
+  const piece = await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', audience: 'primary', destination: 'https://supper.example/join' } as never);
+  const link = `https://supper.example/join?utm_source=instagram&utm_medium=social&utm_campaign=supper&utm_content=${piece.id}`;
 
   const { boost } = await customer.boostPropose('ada', { ...INPUT, goal: 'visits', piece: piece.id });
   assert.equal(boost.goal, 'visits');
   assert.equal(boost.link, link);
-  assert.deepEqual(terms(boost)[0], { label: 'Goal', value: 'Visits to table.example' });
+  assert.deepEqual(terms(boost)[0], { label: 'Goal', value: 'Visits to supper.example' });
   await customer.boostApprove('ada', boost.id);
   assert.equal(asked.plans[0]!.link, link, 'the plan carries the link, so Meta runs it for link clicks');
   const read = (await customer.boostResults()).boosts[0]!;
@@ -272,7 +272,7 @@ test('a boost for visits sends people to the piece\'s tracked link for Instagram
   ], 'judged by clicks on its link, not all 12 clicks');
 
   await assert.rejects(customer.boostPropose('ada', { ...INPUT, goal: 'visits' }), /Give the piece it promotes/);
-  const tiktok = await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'table', format: 'teaser', kind: 'reel', audience: 'primary', destination: 'https://table.example/', platforms: ['tiktok'] } as never);
+  const tiktok = await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', audience: 'primary', destination: 'https://supper.example/', platforms: ['tiktok'] } as never);
   await assert.rejects(customer.boostPropose('ada', { ...INPUT, goal: 'visits', piece: tiktok.id }), /isn't posted on Instagram/);
   await assert.rejects(customer.boostPropose('ada', { ...INPUT, goal: 'sales' }), /goal/);
 });
@@ -288,13 +288,13 @@ test('the Graph client runs a boost for visits as a traffic campaign for link cl
   await ads.boost('t', {
     account: 'act_1', page: 'page-1', instagram: 'ig-1', media: 'm-1', name: 'CMOKit boost b1', budget: 500, per: 'day',
     start: later(0), end: later(7), audience: { countries: ['US'], place: null, age_min: 18, age_max: 65, locales: [] }, special_ad_categories: [],
-    link: 'https://table.example/join?utm_content=p1',
+    link: 'https://supper.example/join?utm_content=p1',
   }, () => {});
   const at = (path: string) => calls.find((c) => c.path === path)!.params;
   assert.equal(at('/act_1/campaigns').objective, 'OUTCOME_TRAFFIC');
   assert.deepEqual([at('/act_1/adsets').optimization_goal, at('/act_1/adsets').destination_type, at('/act_1/adsets').billing_event], ['LINK_CLICKS', 'WEBSITE', 'IMPRESSIONS']);
   assert.equal(at('/act_1/adcreatives').source_instagram_media_id, 'm-1', 'still the brand\'s own post');
-  assert.deepEqual(JSON.parse(at('/act_1/adcreatives').call_to_action!), { type: 'LEARN_MORE', value: { link: 'https://table.example/join?utm_content=p1' } });
+  assert.deepEqual(JSON.parse(at('/act_1/adcreatives').call_to_action!), { type: 'LEARN_MORE', value: { link: 'https://supper.example/join?utm_content=p1' } });
 });
 
 /** A boost approved and running: $5 a day for seven days, $35 at most. */
@@ -489,10 +489,10 @@ test('a partnership ad runs a creator\'s post by the code they shared, with the 
   const { post: _post, ...rest } = INPUT;
   const { boost } = await customer.boostPropose('ada', { ...rest, ad_code: ' GOOD-CODE ' });
   assert.deepEqual(asked.lookups, ['system-token biz-1 ig-1 GOOD-CODE'], 'found through the brand\'s portfolio and Instagram account');
-  assert.deepEqual(boost.post, { id: 'cm-9', link: 'https://www.instagram.com/reel/CRE8/', caption: 'My night at Table', kind: 'video' });
+  assert.deepEqual(boost.post, { id: 'cm-9', link: 'https://www.instagram.com/reel/CRE8/', caption: 'My night at Supper', kind: 'video' });
   assert.deepEqual(boost.partnership, { code: 'GOOD-CODE' });
   assert.deepEqual(terms(boost).slice(1, 3), [
-    { label: 'Creator\'s post', value: 'My night at Table' },
+    { label: 'Creator\'s post', value: 'My night at Supper' },
     { label: 'Partnership ad', value: 'Shows the creator and the brand, with the brand as sponsor' },
   ]);
   await customer.boostApprove('ada', boost.id);

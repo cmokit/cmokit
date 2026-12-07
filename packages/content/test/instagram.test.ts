@@ -220,7 +220,7 @@ test('each connection\'s page connects it, and once it is there shows what it is
   assert.equal(`${link.origin}${link.pathname}`, `${APP}/customers/acme/connect`);
   assert.equal((await customer.connect(link.searchParams.get('t')!, CALENDAR_KEY)).ok, true);
   const events = await page('/events/connect?b=acme');
-  assert.match(events, /Connected: Table calendar\./);
+  assert.match(events, /Connected: Supper calendar\./);
   assert.match(events, /<form method="post" action="\/events\/disconnect">/);
   assert.equal((await post('/events/disconnect')).headers.get('location'), '/?events=disconnected');
   assert.deepEqual(await customer.connection('events'), { label: 'Stand-in Events', name: null });

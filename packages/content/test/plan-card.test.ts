@@ -12,11 +12,11 @@ async function planned() {
   const made = await readyCustomer();
   const { customer } = made;
   await brandSave(customer, 'ada', {
-    base_version: 1, reason: 'A goal', offers: [{ id: 'table', name: 'Table', pattern: 'series', destination: 'https://table.example/', goal: { result: 'joins' } as never }],
+    base_version: 1, reason: 'A goal', offers: [{ id: 'supper', name: 'Supper', pattern: 'series', destination: 'https://supper.example/', goal: { result: 'joins' } as never }],
   });
-  await customer.experimentSave('ada', { step: 'proposed', offer: 'table', hypothesis: 'Tension beats the offer', why: 'w' });
+  await customer.experimentSave('ada', { step: 'proposed', offer: 'supper', hypothesis: 'Tension beats the offer', why: 'w' });
   await customer.experimentSave('ada', { id: 'EXP-001', step: 'designed', design: DESIGN });
-  const piece = { signal: 'planned' as const, offer: 'table', format: 'teaser', kind: 'reel' };
+  const piece = { signal: 'planned' as const, offer: 'supper', format: 'teaser', kind: 'reel' };
   await customer.pieceSave('ada', { ...piece, experiment: 'EXP-001' });
   await customer.pieceSave('ada', { ...piece, experiment: 'EXP-001' });
   await customer.pieceSave('ada', { ...piece, kind: 'carousel', week: 'this' });
@@ -41,7 +41,7 @@ test('a piece is planned for next week unless a week is given, and the week\'s p
   assert.equal(approveLine(plan), 'Approve the week starts EXP-001. 2 pieces have no brief yet, to approve once drafted.');
   assert.equal(plan.pieces[0]!.brief, null, 'no brief before it is drafted');
   assert.deepEqual(plainPieces(plan), []);
-  assert.equal(pieceLine(plan.pieces[0]!), 'Reel p1 · Reel for Table · planned');
+  assert.equal(pieceLine(plan.pieces[0]!), 'Reel p1 · Reel for Supper · planned');
 
   const [experiment] = plan.experiments;
   assert.deepEqual(state(experiment!), { text: 'To start', variant: 'quiet' });
@@ -97,7 +97,7 @@ test('Approve the week starts the experiments and approves the briefs the plan c
   const brief = plan.pieces[0]!.brief!;
   assert.equal(brief.brief.title, 'The quiet table');
   assert.equal(brief.handoff?.hooks[0]?.text, 'Nobody checked their phone', 'the card shows each brief as the brief card does');
-  assert.equal(pieceLine(plan.pieces[0]!), 'The quiet table · Reel for Table · drafted');
+  assert.equal(pieceLine(plan.pieces[0]!), 'The quiet table · Reel for Supper · drafted');
 
   await customer.pieceSave('ada', { id: 'p2', signal: 'drafted', brief: { title: 'Bring two friends' } });
   await assert.rejects(customer.planApprove('ada', approveArguments(plan)), /The plan changed after this card showed it/);

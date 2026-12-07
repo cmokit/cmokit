@@ -159,7 +159,7 @@ test('one connection works on two brands at once, each call naming its own, and 
   for (let turn = 0; turn < 2; turn++) {
     const inAcme = await call('ada-token', 'brand_read', { brand: 'Acme' });
     assert.deepEqual(inAcme.structuredContent.brand, { slug: 'acme', name: 'Acme' });
-    assert.match(JSON.stringify(inAcme.structuredContent), /A breakfast for founders/);
+    assert.match(JSON.stringify(inAcme.structuredContent), /A weekly supper for makers/);
     const inGlobex = await call('ada-token', 'brand_read', { brand: 'globex bakery' });
     assert.deepEqual(inGlobex.structuredContent.brand, { slug: 'globex', name: 'Globex Bakery' });
     assert.match(JSON.stringify(inGlobex.structuredContent), /Robots for bakeries/);
@@ -237,9 +237,9 @@ test('a tool call reaches only its customer\'s records, and a refusal is a tool 
   assert.equal(brand.structuredContent.version, 1);
   assert.equal((await call('globex', 'bob-token', 'brand_read')).structuredContent.version, 0);
   const planned = await call('acme', 'ada-token', 'piece_save', {
-    signal: 'planned', week: '2026-W47', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://luma.com/table-nov',
+    signal: 'planned', week: '2026-W47', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://luma.com/supper-nov',
   });
-  assert.equal(planned.structuredContent.links.instagram, 'https://luma.com/table-nov?utm_source=instagram&utm_medium=social&utm_campaign=table&utm_content=p1');
+  assert.equal(planned.structuredContent.links.instagram, 'https://luma.com/supper-nov?utm_source=instagram&utm_medium=social&utm_campaign=supper&utm_content=p1');
   assert.equal((await call('acme', 'ada-token', 'pieces_list')).structuredContent.items.length, 1);
   assert.equal((await call('globex', 'bob-token', 'pieces_list')).structuredContent.items.length, 0);
   const refused = await call('acme', 'ada-token', 'brand_change', { base_version: 0, reason: 'x', sections: { voice: 'y' } });

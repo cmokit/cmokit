@@ -133,9 +133,9 @@ test('Home shows the brand, its brand context and connections, and changes none 
   assert.equal(page.status, 200);
   const html = await page.text();
   assert.match(await (await get('/account', session('ada-token'))).text(), /ada@example\.com/);
-  assert.match(html, /A breakfast for founders\./);
+  assert.match(html, /A weekly supper for makers\./);
   assert.match(html, /<li><strong[^>]*>No<\/strong> hype<\/li>/, 'a section\'s Markdown is shown formatted');
-  assert.match(html, /Table/);
+  assert.match(html, /Supper/);
   assert.match(html, /not accepted .*the beta terms/);
   assert.match(html, /\/customers\/acme\/terms\?t=/);
   assert.match(html, /ask Claude/);
@@ -215,7 +215,7 @@ test('Home leads a new brand through setup, marking each step done from what the
   // Then the first Reel, and setup ends once one is planned.
   html = await step();
   assert.match(words(html), /Setup: step 7 of 7 Plan your first Reel/);
-  await acme.pieceSave('ada', { signal: 'planned', week: '2026-W47', offer: 'table', format: 'teaser', kind: 'reel', destination: 'https://luma.com/table-nov' });
+  await acme.pieceSave('ada', { signal: 'planned', week: '2026-W47', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://luma.com/supper-nov' });
   html = await step();
   assert.doesNotMatch(html, /Setup: step/);
   assert.doesNotMatch(html, /<form/, 'a set-up Home changes nothing');
@@ -226,7 +226,7 @@ test('the export downloads everything held for the customer', async () => {
   const response = await get('/export', session('ada-token'));
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-disposition')!, /attachment; filename="cmokit-export\.json"/);
-  assert.match(await response.text(), /A breakfast for founders\./);
+  assert.match(await response.text(), /A weekly supper for makers\./);
 });
 
 test('signing out clears the session, and other paths at the account origin fall through to the content server', async () => {

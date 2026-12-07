@@ -34,14 +34,14 @@ test('events are listed page by page within a range', async () => {
   });
   const { fetcher, requests } = fakeLuma({
     '/v1/calendars/events/list': [
-      { entries: [event('evt-1', 'table-nov')], has_more: true, next_cursor: 'c2' },
-      { entries: [event('evt-2', 'https://luma.com/table-dec')], has_more: false },
+      { entries: [event('evt-1', 'supper-nov')], has_more: true, next_cursor: 'c2' },
+      { entries: [event('evt-2', 'https://luma.com/supper-dec')], has_more: false },
     ],
   });
   const found = await luma(fetcher).list('k', { after: '2026-11-09T00:00:00.000Z' });
   assert.deepEqual(found.map((e) => [e.id, e.url, e.venue, e.capacity, e.remaining]), [
-    ['evt-1', 'https://luma.com/table-nov', 'Example Hall', 40, 12],
-    ['evt-2', 'https://luma.com/table-dec', 'Example Hall', 40, 12],
+    ['evt-1', 'https://luma.com/supper-nov', 'Example Hall', 40, 12],
+    ['evt-2', 'https://luma.com/supper-dec', 'Example Hall', 40, 12],
   ]);
   assert.equal(requests[0].url.searchParams.get('after'), '2026-11-09T00:00:00.000Z');
   assert.equal(requests[1].url.searchParams.get('pagination_cursor'), 'c2');
