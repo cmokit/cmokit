@@ -22,6 +22,8 @@ export interface ClipRequest {
   file: string;
   /** The conversation a chat moment replays: the beat's own. */
   chat?: Chat;
+  /** The week the plan moment shows: the piece's own, so the clip shows the plan it is part of. */
+  week?: string;
 }
 
 /** What is wrong with a moment as asked for, or undefined when the catalog plays it. */

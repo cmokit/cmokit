@@ -38,6 +38,6 @@ for (const request of requests) {
     const brand = await seed(api, `reel-${request.file}`, { copy: !!copy });
     const demo = DEMO[name];
     const id = record ?? (demo ? brand.seeded[demo] : '');
-    await MOMENTS[name].play({ page, request: api, brand, id, copy, chat: request.chat });
+    await MOMENTS[name].play({ page, request: api, brand, id, copy, chat: request.chat, week: request.week });
   });
 }

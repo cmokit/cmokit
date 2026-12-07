@@ -19,6 +19,8 @@ export interface Played {
   copy: BrandCopy | undefined;
   /** The conversation a chat moment replays: the beat's own, or the demo's. */
   chat?: Chat;
+  /** The week the plan moment shows; the coming week's otherwise. */
+  week?: string;
 }
 
 /** The demo's piece for each moment that shows one. */
@@ -94,8 +96,8 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
   },
   plan: {
     title: 'The week\'s plan and its experiments',
-    async play({ page, brand }) {
-      const card = await shown(page, brand, 'plan_show', /^Plan for /);
+    async play({ page, brand, week }) {
+      const card = await shown(page, brand, 'plan_show', /^Plan for /, week ? { week } : {});
       await test.step(this.title, async () => {
         await settle(page);
         for (const experiment of await card.getByRole('region', { name: /^EXP-/ }).all()) {
