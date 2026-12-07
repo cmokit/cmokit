@@ -17,11 +17,16 @@ export function film(page: Page, dir: string): { started: Date; stop(): Promise<
   const started = new Date();
   const shots: { file: string; at: number }[] = [];
   let running = true;
+  let missed: unknown;
   const taking = (async () => {
     while (running && !page.isClosed()) {
       const before = Date.now();
-      // The caret shows, as a person typing would see it.
-      const image = await page.screenshot({ type: 'jpeg', quality: 92, caret: 'initial', timeout: 5_000 }).catch(() => undefined);
+      // The caret shows, as a person typing would see it. A screenshot asked for as the page starts
+      // to navigate can wait out the navigation, so one that takes long is let go and asked again.
+      const image = await page.screenshot({ type: 'jpeg', quality: 92, caret: 'initial', timeout: 1_000 }).catch((error: unknown) => {
+        missed = error;
+        return undefined;
+      });
       if (!image) {
         await new Promise((resolve) => setTimeout(resolve, 50));
         continue;
@@ -36,7 +41,7 @@ export function film(page: Page, dir: string): { started: Date; stop(): Promise<
     async stop() {
       running = false;
       await taking;
-      if (!shots.length) throw new Error('No screenshot of the page was taken.');
+      if (!shots.length) throw new Error(`No screenshot of the page was taken: ${missed instanceof Error ? missed.message : String(missed)}`);
       // The first screenshot stands in for the moments before it, so the video's time is the page's.
       const lines = shots.map((shot, i) => {
         const until = shots[i + 1]?.at ?? shot.at + 1000 / FPS;
