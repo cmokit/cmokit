@@ -54,6 +54,8 @@ export interface Tool {
   card?: 'waitlist' | 'setup' | 'boost' | 'make' | 'status' | 'brief' | 'brand' | 'plan' | 'probe';
   /** Called only by its card, never by the model, so listed only where cards are (ADR-0049). */
   cardOnly?: true;
+  /** A line Claude reads before the result, where the card shows it: what to say, so Claude does not repeat the card. */
+  lead?: string;
   call(args: Record<string, any>, context: Context): Promise<unknown>;
 }
 
@@ -407,10 +409,14 @@ export const TOOLS: Tool[] = [
       + 'media picked, caption and every other value to paste, with the experiment and offer it is for. Call it each time you save '
       + 'a brief, and whenever the person asks to see one. Where Claude shows cards, the person sees the brief card, with Approve, '
       + 'which only their tap records, and Change, which sends you what they want changed; redraft it, save it with edited and show '
-      + 'it again. Otherwise show it as text: it cannot be approved without the card. It changes nothing.',
+      + 'it again. The card is the brief: never repeat or summarize it in your reply; say one line about what to look at or do '
+      + 'next. Only where Claude shows no cards, give its hook, script and caption as text: it cannot be approved without the card. '
+      + 'It changes nothing.',
     inputSchema: object({ id: string('The piece.') }, ['id']),
     annotations: readOnly('Show a piece\'s brief'),
     card: 'brief',
+    lead: 'The person sees this brief on the brief card. Do not repeat or summarize it: say one line about what to look at or do '
+      + 'next. The brief, for your own use:',
     call: (args, { customer }) => {
       if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the piece\'s id.');
       return customer.pieceShow(args.id);

@@ -12,10 +12,29 @@ export const briefOf = (data: unknown): BriefShown | undefined => {
 
 const KINDS = { reel: 'Reel', carousel: 'Carousel', photo: 'Photo post', story: 'Story' } as const;
 
-/** The piece in a line: its kind, the offer it promotes and its experiment, if any. */
+/** Its length in seconds: the brief's own, or else where its last timed beat ends; null when neither says. */
+export function length(shown: BriefShown): number | null {
+  if (shown.brief.seconds) return shown.brief.seconds;
+  const ends = shown.beats.map((b) => b.seconds?.to ?? 0);
+  return ends.length && Math.max(...ends) > 0 ? Math.max(...ends) : null;
+}
+
+/** The piece in a line: its kind, length, the offer it promotes and its experiment, if any. */
 export function about(shown: BriefShown): string {
   const { kind, offer } = shown.piece;
-  return `${KINDS[kind]} for ${shown.offer?.name ?? offer}${shown.experiment ? `, ${shown.experiment.id}` : ''}`;
+  const seconds = length(shown);
+  return `${KINDS[kind]}${seconds ? `, ${seconds} s,` : ''} for ${shown.offer?.name ?? offer}${shown.experiment ? `, ${shown.experiment.id}` : ''}`;
+}
+
+/** The hook the piece opens with: the chosen one, which is saved first; null when it has none. */
+export const hook = (shown: BriefShown): string | null => shown.handoff?.hooks[0]?.text ?? null;
+
+/** The piece's script, as it reads on screen: each beat's on-screen text, by beat, leaving out beats that only repeat a hook. */
+export function script(shown: BriefShown): { beat: number; text: string }[] {
+  const hooks = new Set((shown.handoff?.hooks ?? []).map((h) => h.text.trim()));
+  return shown.beats
+    .filter((b): b is Beat & { text: string } => !!b.text?.trim() && !hooks.has(b.text.trim()))
+    .map((b) => ({ beat: b.beat, text: b.text }));
 }
 
 /** Where the brief stands: waiting for the person's Approve, approved, posted or rejected. */

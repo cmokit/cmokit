@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { about, approvable, approval, beatHeading, beatMedia, briefOf, changeMessage, facts, makeMessage, state, values } from '../apps/brief/view.ts';
+import { about, approvable, approval, beatHeading, beatMedia, briefOf, changeMessage, facts, hook, length, makeMessage, script, state, values } from '../apps/brief/view.ts';
 import { readyCustomer } from './fixtures.ts';
 
 async function drafted() {
@@ -25,7 +25,9 @@ test('the brief card shows the brief as fields, and waits for Approve until it i
   const shown = briefOf(await customer.pieceShow('p1'))!;
   assert.ok(shown);
   assert.equal(briefOf({ piece: { id: 'p1' } }), undefined, 'anything without a brief is not shown');
-  assert.equal(about(shown), 'Reel for Table');
+  assert.equal(about(shown), 'Reel, 12 s, for Table');
+  assert.equal(hook(shown), 'Founders, breathe');
+  assert.deepEqual(script(shown), [{ beat: 2, text: 'Sit with us' }], 'the script leaves out a beat that only repeats the hook');
   assert.deepEqual(state(shown), { text: 'To approve', variant: 'quiet' });
   assert.equal(approvable(shown), true);
   assert.equal(approval(shown), null);
@@ -49,4 +51,12 @@ test('the brief card shows the brief as fields, and waits for Approve until it i
   assert.equal(approvable(approved), false);
   assert.equal(approval(approved), 'Approved by ada on Nov 9, 2026.');
   assert.equal(makeMessage(approved), 'Open the make card for The quiet table (piece p1).');
+});
+
+test('a brief with no length of its own takes it from where its last beat ends', async () => {
+  const shown = briefOf(await (await drafted()).pieceShow('p1'))!;
+  const timed = { ...shown, brief: { ...shown.brief, seconds: null }, beats: [{ ...shown.beats[0]!, seconds: { from: 0, to: 2 } }, { ...shown.beats[1]!, seconds: { from: 2, to: 9 } }] };
+  assert.equal(length(timed), 9);
+  assert.equal(length({ ...timed, beats: [] }), null);
+  assert.equal(about({ ...timed, beats: [] }), 'Reel for Table');
 });
