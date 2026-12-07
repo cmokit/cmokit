@@ -150,6 +150,13 @@ export function createAuth(options: AuthOptions) {
         allowUnauthenticatedClientRegistration: true,
         disableJwtPlugin: true,
         storeTokens: { hash: (token) => sha256(token) },
+        // A connection's access token lasts an hour and its refresh token 30 days from its last use, and
+        // each refresh rotates it. A refresh retried or raced with the token just rotated, as by two of
+        // Claude's conversations at once, gets the same answer back for a minute, rather than being
+        // taken for a stolen token, which would end every connection the person has.
+        accessTokenExpiresIn: 60 * 60,
+        refreshTokenExpiresIn: 30 * 86_400,
+        refreshTokenReuseInterval: 60,
         // The brand a connection serves is chosen after signing in, and the tokens name it (ADR-0029).
         postLogin: {
           page: '/choose',

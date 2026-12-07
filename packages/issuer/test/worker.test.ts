@@ -236,6 +236,33 @@ test('an email code signs a person in, and the token names them and their custom
   }
 });
 
+test('a refresh retried or raced with the token just rotated gets the same answer, and ends no connection', async () => {
+  const { worker, personBy } = setup();
+  const net = outside();
+  try {
+    await emailSignIn(worker, 'ada@example.com', net.mail);
+    await worker.addCustomer(personBy('ada@example.com')!, 'acme');
+    const signedIn = await emailSignIn(worker, 'ada@example.com', net.mail);
+    const tokens = await tokensFor(worker, signedIn.done.headers.get('location')!, signedIn.clientId, signedIn.verifier);
+    const refresh = (token: string) => worker.fetch(new Request(`${ISSUER}/oauth2/token`, {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: token, client_id: signedIn.clientId, resource: AUDIENCE }),
+    }));
+    const first = await refresh(tokens.refresh_token!);
+    assert.equal(first.status, 200, await first.clone().text());
+    const rotated = await first.json() as { access_token: string; refresh_token: string };
+    // Two of Claude's conversations refreshing at once send the old token twice.
+    const again = await refresh(tokens.refresh_token!);
+    assert.equal(again.status, 200, await again.clone().text());
+    assert.equal((await again.json() as { refresh_token: string }).refresh_token, rotated.refresh_token);
+    assert.ok(await worker.validateToken(AUDIENCE, rotated.access_token), 'the connection still works');
+    const next = await refresh(rotated.refresh_token);
+    assert.equal(next.status, 200, await next.clone().text());
+  } finally {
+    net.restore();
+  }
+});
+
 test('a refreshed token names the same person and customer, after the sign-in ended', async () => {
   const { worker, personBy, db } = setup();
   const net = outside();
@@ -975,10 +1002,10 @@ test('the copy keeps the first person who proved an address, and reports what it
   assert.deepEqual(await worker.waysIn('two'), ['google:g-1']);
 });
 
-test("the account page's own client, which asks for no refresh token, signs a person in", async () => {
+test("the account page's own client signs a person in, with a refresh token that keeps them signed in", async () => {
   const { worker } = setup({ APP_URL: APP });
   const CLIENT = `${APP}/client.json`;
-  const net = outside({ [CLIENT]: { client_id: CLIENT, client_name: 'CMOKit account', client_uri: APP, redirect_uris: [`${APP}/callback`], grant_types: ['authorization_code'], response_types: ['code'], token_endpoint_auth_method: 'none' } });
+  const net = outside({ [CLIENT]: { client_id: CLIENT, client_name: 'CMOKit account', client_uri: APP, redirect_uris: [`${APP}/callback`], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' } });
   try {
     const verifier = 'w'.repeat(64);
     const go = browser(worker);
@@ -988,6 +1015,7 @@ test("the account page's own client, which asks for no refresh token, signs a pe
     assert.equal(done.status, 302, await done.clone().text());
     const tokens = await tokensFor(worker, done.headers.get('location')!, CLIENT, verifier, `${APP}/callback`);
     assert.ok(await worker.validateToken(AUDIENCE, tokens.access_token));
+    assert.ok(tokens.refresh_token, 'the page renews its session without signing in again');
   } finally {
     net.restore();
   }

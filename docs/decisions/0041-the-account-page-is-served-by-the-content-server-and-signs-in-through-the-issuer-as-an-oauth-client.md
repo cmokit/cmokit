@@ -45,7 +45,9 @@ sign-in and the one set of records and adds no secret.
 > The account page is served by the content server Worker at `APP_URL`, as `https://app.cmokit.ai`.
 > It signs a person in through the issuer as a public OAuth client named by its Client ID Metadata
 > Document at `<APP_URL>/client.json`, with PKCE and the content server's audience, and keeps the
-> access token in an HttpOnly, Secure, SameSite=Lax cookie. It serves the customer the hosted MCP
+> access token and its refresh token in HttpOnly, Secure, SameSite=Lax cookies. When the access token
+> has expired, the page trades the refresh token for a new pair before it answers, so a person stays
+> signed in for 30 days from their last visit. It serves the customer the hosted MCP
 > address would serve, only to that customer's users. It shows the account and downloads its export;
 > changes are made in Claude. The issuer allows `<APP_URL>/callback` as a redirect only where its own
 > `APP_URL` names it.
@@ -53,16 +55,17 @@ sign-in and the one set of records and adds no secret.
 ### Consequences
 
 * Good, because a person signs in the same way as in Claude and sees exactly what Claude sees.
-* Good, because the page holds no secret, and a script on it cannot read the token.
+* Good, because the page holds no secret, and a script on it cannot read either token.
+* Good, because a person signs in once a month at most, not every hour.
 * Bad, because the page is read-only until a change is worth a form of its own; until then the page
   says to ask Claude.
-* Neutral, because the session lasts as long as the access token, an hour, and then the person signs
-  in again.
+* Neutral, because a stolen refresh token cookie works for up to 30 days, as a stolen session cookie
+  would; signing out forgets it, and a reused refresh token ends that connection at the issuer.
 
 ### Confirmation
 
 Tests in `packages/content/test/account.test.ts` check the metadata document, the PKCE sign-in, the
-state check, the cookie's attributes, the refusal of other customers' people and other audiences,
+state check, the cookie's attributes, the renewal by refresh token, the refusal of other customers' people and other audiences,
 and the export. A test in `packages/issuer/test/worker.test.ts` checks that the account page's
 callback is allowed only where `APP_URL` names it.
 
@@ -103,4 +106,4 @@ removes it and its redirect.
 ## Revisit when
 
 * The page needs to change records, not only show them.
-* People need to stay signed in longer than an access token lasts.
+* People need to stay signed in longer than 30 days without visiting.

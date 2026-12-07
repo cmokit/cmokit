@@ -38,7 +38,8 @@ async function server(options: { terms?: boolean; brands?: boolean; cmokit?: str
       origin: APP,
       exchange: async (form) => {
         exchanged.push(form);
-        return form.get('code') === 'good-code' ? { access_token: 'ada-token', expires_in: 3600 } : undefined;
+        if (form.get('grant_type') === 'refresh_token') return form.get('refresh_token') === 'ada-renew' ? { access_token: 'ada-token', expires_in: 3600, refresh_token: 'ada-renew-2' } : undefined;
+        return form.get('code') === 'good-code' ? { access_token: 'ada-token', expires_in: 3600, refresh_token: 'ada-renew' } : undefined;
       },
       email: async (person) => (person === 'ada' ? 'ada@example.com' : null),
       ...(options.brands ? {
@@ -83,7 +84,7 @@ test('the account page describes itself as a public OAuth client by its metadata
   const { get } = await server();
   assert.deepEqual(await (await get('/client.json')).json(), {
     client_id: `${APP}/client.json`, client_name: 'CMOKit account', client_uri: APP,
-    redirect_uris: [`${APP}/callback`], grant_types: ['authorization_code'], response_types: ['code'],
+    redirect_uris: [`${APP}/callback`], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
     token_endpoint_auth_method: 'none',
   });
 });
@@ -508,4 +509,40 @@ test('a malformed invite link is never kept, and an invite page without one says
   const opened = await get('/invite?b=acme&t=short');
   assert.match(opened.headers.get('set-cookie')!, /^__Host-cmokit-invite=;/);
   assert.equal((await get('/invite', session('ada-token'))).status, 410);
+});
+
+test('a session whose access token expired is renewed with its refresh token, without signing in again', async () => {
+  const { get, exchanged } = await server();
+  const done = await get('/callback?code=good-code&state=s', '__Host-cmokit-signin=s.v');
+  const renew = done.headers.getSetCookie().find((c) => c.startsWith('__Host-cmokit-renew=ada-renew;'))!;
+  assert.match(renew, /HttpOnly/);
+  assert.match(renew, /Max-Age=2592000/);
+
+  // The access token's cookie is gone; the refresh token renews it and the page is shown.
+  exchanged.length = 0;
+  const page = await get('/', '__Host-cmokit-renew=ada-renew');
+  assert.equal(page.status, 200);
+  assert.equal(exchanged[0].get('grant_type'), 'refresh_token');
+  assert.equal(exchanged[0].get('client_id'), `${APP}/client.json`);
+  assert.equal(exchanged[0].get('resource'), ORIGIN);
+  const cookies = page.headers.getSetCookie();
+  assert.ok(cookies.some((c) => c.startsWith('__Host-cmokit-session=ada-token;')), 'a new access token is kept');
+  assert.ok(cookies.some((c) => c.startsWith('__Host-cmokit-renew=ada-renew-2;')), 'and the rotated refresh token');
+
+  // A live access token needs no renewal.
+  exchanged.length = 0;
+  await get('/', `${session('ada-token')}; __Host-cmokit-renew=ada-renew-2`);
+  assert.equal(exchanged.length, 0);
+
+  // A refresh token the issuer refuses is forgotten, and the person signs in again.
+  const refused = await get('/', '__Host-cmokit-renew=revoked');
+  assert.equal(refused.headers.get('location'), '/signin');
+  assert.ok(refused.headers.getSetCookie().some((c) => /^__Host-cmokit-renew=;.*Max-Age=0/.test(c)));
+
+});
+
+test('signing out forgets the refresh token too', async () => {
+  const { post } = await server();
+  const out = await post('/signout', {}, session('ada-token'));
+  assert.ok(out.headers.getSetCookie().some((c) => /^__Host-cmokit-renew=;.*Max-Age=0/.test(c)));
 });

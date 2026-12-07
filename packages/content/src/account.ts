@@ -29,8 +29,11 @@ import type { CustomerCalls } from './tools.ts';
 export interface AccountOptions {
   /** The account page's own origin, such as https://app.cmokit.ai. */
   origin: string;
-  /** Trades a code at the issuer's token endpoint for an access token, or undefined when refused. */
-  exchange(form: URLSearchParams): Promise<{ access_token: string; expires_in?: number } | undefined>;
+  /**
+   * Trades a code, or a refresh token, at the issuer's token endpoint for an access token and the
+   * refresh token that renews it, or undefined when refused.
+   */
+  exchange(form: URLSearchParams): Promise<{ access_token: string; expires_in?: number; refresh_token?: string } | undefined>;
   /** The email address a person proved when signing in, if any. */
   email(person: string): Promise<string | null>;
   /** The Instagram handle a person last signed in with, if any, shown when they proved no address (ADR-0048). */
@@ -88,6 +91,10 @@ export interface AccountContext {
 }
 
 const SESSION = '__Host-cmokit-session';
+/** The refresh token that renews the session's access token when it expires, so a person stays signed in. */
+const RENEW = '__Host-cmokit-renew';
+/** As long as the issuer's refresh token lasts from its last use. */
+const RENEW_SECONDS = 30 * 86_400;
 const SIGNIN = '__Host-cmokit-signin';
 const SIGNIN_SECONDS = 600;
 /** The brand the page shows, as the person last switched to it; checked against their brands each time. */
@@ -120,6 +127,24 @@ export function isAccountPath(pathname: string): boolean {
 }
 
 export async function handleAccount(request: Request, url: URL, account: AccountOptions, context: AccountContext): Promise<Response> {
+  // A session renewed on the way keeps its new cookies, whatever the page answers.
+  const renewed: string[] = [];
+  const response = await serveAccount(request, url, account, context, renewed);
+  if (renewed.length === 0) return response;
+  const out = new Response(response.body, response);
+  for (const value of renewed) out.headers.append('set-cookie', value);
+  return out;
+}
+
+/** The session's cookies for a token: the access token for as long as it lasts, and the refresh token that renews it. */
+function sessionCookies(token: { access_token: string; expires_in?: number; refresh_token?: string }): string[] {
+  return [
+    cookie(SESSION, token.access_token, token.expires_in ?? 3600),
+    ...(token.refresh_token ? [cookie(RENEW, token.refresh_token, RENEW_SECONDS)] : []),
+  ];
+}
+
+async function serveAccount(request: Request, url: URL, account: AccountOptions, context: AccountContext, renewed: string[]): Promise<Response> {
   const clientId = `${account.origin}/client.json`;
   const redirectUri = `${account.origin}/callback`;
   const route = `${request.method} ${url.pathname}`;
@@ -130,7 +155,7 @@ export async function handleAccount(request: Request, url: URL, account: Account
       client_name: 'CMOKit account',
       client_uri: account.origin,
       redirect_uris: [redirectUri],
-      grant_types: ['authorization_code'],
+      grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
       token_endpoint_auth_method: 'none',
     });
@@ -174,13 +199,14 @@ export async function handleAccount(request: Request, url: URL, account: Account
     const headers = new Headers({ location: readCookie(request, INVITE) ? '/invite' : step ?? '/' });
     headers.append('set-cookie', cookie(SIGNIN, '', 0));
     if (step) headers.append('set-cookie', cookie(CONNECT, '', 0));
-    headers.append('set-cookie', cookie(SESSION, token.access_token, token.expires_in ?? 3600));
+    for (const value of sessionCookies(token)) headers.append('set-cookie', value);
     return new Response(null, { status: 302, headers });
   }
 
   if (route === 'POST /signout') {
     const response = signedOutPage();
     response.headers.append('set-cookie', cookie(SESSION, '', 0));
+    response.headers.append('set-cookie', cookie(RENEW, '', 0));
     return response;
   }
 
@@ -210,8 +236,21 @@ export async function handleAccount(request: Request, url: URL, account: Account
   }
 
   const session = readCookie(request, SESSION);
-  const checked = session ? await context.tokens.check(session) : undefined;
-  if (!checked || checked.audience !== context.audience) {
+  let checked = session ? await context.tokens.check(session) : undefined;
+  if (checked && checked.audience !== context.audience) checked = undefined;
+  // An access token that expired is renewed with the refresh token, without signing in again.
+  const renew = checked ? undefined : readCookie(request, RENEW);
+  if (renew) {
+    const token = await account.exchange(new URLSearchParams({ grant_type: 'refresh_token', refresh_token: renew, client_id: clientId, resource: context.audience }));
+    const fresh = token ? await context.tokens.check(token.access_token) : undefined;
+    if (token && fresh && fresh.audience === context.audience) {
+      checked = fresh;
+      renewed.push(...sessionCookies(token));
+    } else {
+      renewed.push(cookie(RENEW, '', 0));
+    }
+  }
+  if (!checked) {
     // The upload page's script is told, so it can say to sign in again.
     if (UPLOADS.includes(route)) return problem('You were signed out. Reload this page to sign in again.', 401);
     // A connect step or an upload page opened before signing in is kept, so that signing in comes back to it.
@@ -261,6 +300,7 @@ export async function handleAccount(request: Request, url: URL, account: Account
     if (refused) return seeOther(`${back}?delete=refused`);
     const response = deletedPage();
     response.headers.append('set-cookie', cookie(SESSION, '', 0));
+    response.headers.append('set-cookie', cookie(RENEW, '', 0));
     return response;
   }
 
