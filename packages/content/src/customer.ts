@@ -331,6 +331,11 @@ export interface Beat {
   text: string | null;
   /** What is said over it, if anything. */
   line: string | null;
+  /**
+   * What the person does to record its clip, in a line or two, as the upload page shows it, with any
+   * exact words to type or say; absent until written, and for a text card.
+   */
+  shot?: string;
   options: MediaOption[];
 }
 
@@ -376,7 +381,7 @@ export interface MediaOption {
 export interface BriefInput {
   title?: unknown; emotion?: unknown; structure?: unknown; seconds?: unknown; promote?: unknown;
   ai?: { level?: unknown; check?: unknown }; flags?: unknown; notes?: unknown;
-  beats?: { beat?: unknown; from?: unknown; to?: unknown; text?: unknown; line?: unknown; need?: unknown }[];
+  beats?: { beat?: unknown; from?: unknown; to?: unknown; text?: unknown; line?: unknown; need?: unknown; shot?: unknown }[];
 }
 
 /** What the brief card shows (CNT-34): a drafted piece's brief and everything it says, to approve or change. */
@@ -1326,7 +1331,7 @@ export class Customer {
     brief?: BriefInput; reason?: string; note?: string; experiment?: string;
     platform?: string; posted_at?: string; url?: string; trial?: boolean;
     numbers?: Record<string, number>; currency?: string;
-    beats?: { beat?: unknown; need?: unknown; options?: unknown }[];
+    beats?: { beat?: unknown; need?: unknown; shot?: unknown; options?: unknown }[];
     handoff?: HandoffInput;
   }): Promise<Piece> {
     const now = this.#now();
@@ -1410,10 +1415,12 @@ export class Customer {
         case 'media': {
           // The beats named replace those beats' media; every other beat is kept as it was. A beat's
           // seconds, on-screen text and spoken line are the brief's, so a media save keeps them, and
-          // keeps its shot need unless it gives one.
+          // keeps its shot need and recording steps unless it gives them; neither needs the brief
+          // approved again.
           const given = beats(input.beats).map((g) => {
             const was = piece.beats.find((b) => b.beat === g.beat);
-            return { ...g, need: g.need ?? was?.need ?? null, seconds: was?.seconds ?? null, text: was?.text ?? null, line: was?.line ?? null };
+            const shot = g.shot ?? was?.shot;
+            return { ...g, need: g.need ?? was?.need ?? null, seconds: was?.seconds ?? null, text: was?.text ?? null, line: was?.line ?? null, ...(shot ? { shot } : {}) };
           });
           const kept = piece.beats.filter((b) => !given.some((g) => g.beat === b.beat));
           piece.beats = [...kept, ...given].sort((a, b) => a.beat - b.beat);
@@ -3165,8 +3172,9 @@ function beats(given: unknown): Beat[] {
     if (typeof beat !== 'number' || !Number.isInteger(beat) || beat < 1) throw new Refusal('Each beat needs its number, counting from 1.');
     if (seen.has(beat)) throw new Refusal(`Beat ${beat} is given twice; give each beat once, with all its options.`);
     seen.add(beat);
-    const { need, options } = b as { need?: unknown; options?: unknown };
+    const { need, shot, options } = b as { need?: unknown; shot?: unknown; options?: unknown };
     if (need !== undefined && typeof need !== 'string') throw new Refusal(`Beat ${beat}'s need must be a line of text.`);
+    if (shot !== undefined && typeof shot !== 'string') throw new Refusal(`Beat ${beat}'s recording steps must be text.`);
     if (!Array.isArray(options)) throw new Refusal(`Give beat ${beat}'s options as a list, empty if there are none yet.`);
     const list: MediaOption[] = options.map((o) => {
       const option = (o ?? {}) as Record<string, unknown>;
@@ -3178,12 +3186,15 @@ function beats(given: unknown): Beat[] {
       return { media, source: oneOf(option.source as string | undefined, MEDIA_SOURCES, 'source'), watched: option.watched === true, state, why };
     });
     if (list.filter((o) => o.state === 'picked').length > 1) throw new Refusal(`Beat ${beat} has more than one pick; pick one, and leave or drop the rest.`);
-    return { beat, seconds: null, need: typeof need === 'string' && need.trim() ? need.trim() : null, text: null, line: null, options: list };
+    return {
+      beat, seconds: null, need: typeof need === 'string' && need.trim() ? need.trim() : null, text: null, line: null,
+      ...(typeof shot === 'string' && shot.trim() ? { shot: shot.trim() } : {}), options: list,
+    };
   });
 }
 
-/** One line of a brief's beat sheet: a beat's seconds, on-screen text, spoken line and shot need. */
-type SheetLine = Pick<Beat, 'beat' | 'seconds' | 'text' | 'line' | 'need'>;
+/** One line of a brief's beat sheet: a beat's seconds, on-screen text, spoken line and shot need, and how to record it. */
+type SheetLine = Pick<Beat, 'beat' | 'seconds' | 'text' | 'line' | 'need' | 'shot'>;
 
 /** A Markdown table, which a brief's notes never hold: the beat sheet is the piece's beats. */
 const TABLE = /^\s*\|.*\|\s*$\n^\s*\|?\s*:?-{3,}/m;
@@ -3231,9 +3242,11 @@ function briefOf(given: BriefInput | undefined): { brief: Brief; sheet: SheetLin
     const to = number(b.to, `beat ${beat} to`);
     if ((from === null) !== (to === null)) throw new Refusal(`Give beat ${beat} both from and to, or neither.`);
     if (from !== null && to !== null && to <= from) throw new Refusal(`Beat ${beat} must end after it starts.`);
+    const shot = line(b.shot, `beat ${beat} recording steps`);
     return {
       beat, seconds: from !== null && to !== null ? { from, to } : null,
       text: line(b.text, `beat ${beat} on-screen text`), line: line(b.line, `beat ${beat} spoken line`), need: line(b.need, `beat ${beat} shot need`),
+      ...(shot ? { shot } : {}),
     };
   });
   return { brief, sheet };
@@ -3241,14 +3254,16 @@ function briefOf(given: BriefInput | undefined): { brief: Brief; sheet: SheetLin
 
 /**
  * The beats with a beat sheet laid over them, keeping each beat's media. With replace, as when a brief is
- * saved, the sheet is the whole of it: a beat it leaves out keeps only its media and shot need. Without,
+ * saved, the sheet is the whole of it: a beat it leaves out keeps only its media, shot need and recording steps. Without,
  * as when old briefs were read, it only fills what a beat lacks.
  */
 function mergeSheet(beats: Beat[], sheet: SheetLine[], replace = false): Beat[] {
   const merged = beats.map((b) => {
     const s = sheet.find((l) => l.beat === b.beat);
-    if (replace) return { ...b, seconds: s?.seconds ?? null, text: s?.text ?? null, line: s?.line ?? null, need: s?.need ?? b.need };
-    return s ? { ...b, seconds: b.seconds ?? s.seconds, text: b.text ?? s.text, line: b.line ?? s.line, need: b.need ?? s.need } : b;
+    // How to record a beat is not the brief's wording, so a sheet without it keeps the beat's.
+    const shot = (replace ? s?.shot ?? b.shot : b.shot ?? s?.shot);
+    if (replace) return { ...b, seconds: s?.seconds ?? null, text: s?.text ?? null, line: s?.line ?? null, need: s?.need ?? b.need, ...(shot ? { shot } : {}) };
+    return s ? { ...b, seconds: b.seconds ?? s.seconds, text: b.text ?? s.text, line: b.line ?? s.line, need: b.need ?? s.need, ...(shot ? { shot } : {}) } : b;
   });
   for (const s of sheet) if (!merged.some((b) => b.beat === s.beat)) merged.push({ ...s, options: [] });
   return merged.sort((a, b) => a.beat - b.beat);

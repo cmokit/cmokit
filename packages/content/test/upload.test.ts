@@ -53,13 +53,13 @@ test('an upload is kept under a name of its own, by the type the phone gives it'
 test('an uploaded clip is the beat\'s pick, ready on the make card, and a new one replaces it', async () => {
   const { customer } = await reel();
   assert.deepEqual((await customer.pieceUploads('p1')).beats, [
-    { beat: 1, need: 'the messy notes app', how: null, open: null },
-    { beat: 3, need: 'the plan card', how: null, open: null },
+    { beat: 1, need: 'the messy notes app', does: 'Film it on your phone, held upright, then upload it.', screen: false, how: null, open: null },
+    { beat: 3, need: 'the plan card', does: 'Screen record it on your phone, then upload it.', screen: true, how: null, open: null },
   ], 'every beat but a text card takes a clip');
   const first = `${ORIGIN}/media/acme/p1/up-1-aaaaaaaa.mov`;
   const saved = await customer.pieceUpload('ada', 'p1', 1, first);
   assert.equal(saved.replaced, null);
-  assert.deepEqual(saved.uploads.beats[0], { beat: 1, need: 'the messy notes app', how: 'uploaded', open: first });
+  assert.deepEqual(saved.uploads.beats[0], { beat: 1, need: 'the messy notes app', does: 'Uploaded.', screen: false, how: 'uploaded', open: first });
   const [piece] = await customer.piecesList();
   assert.equal(piece.status, 'approved', 'an upload keeps the approval');
   assert.deepEqual(piece.beats[0].options.map((o) => [o.media, o.source, o.state]), [['film the notes app', 'film', 'option'], [first, 'own', 'picked']]);
@@ -69,7 +69,7 @@ test('an uploaded clip is the beat\'s pick, ready on the make card, and a new on
   assert.deepEqual(step('clips').items, [{ label: 'Upload page', text: 'Upload clips from your phone, any size', open: `${ORIGIN}/upload?b=acme&p=p1` }]);
   assert.deepEqual(step('clips').beats!.map((b) => [b.beat, b.how, b.ready]), [[1, 'uploaded', true], [2, 'card', true], [3, 'screen', false]]);
   assert.deepEqual(step('build').items.find((i) => i.label === 'Beat 1, use'), { label: 'Beat 1, use', text: 'The clip you uploaded', open: first });
-  assert.deepEqual(step('voice').items.at(-1), { label: 'Upload page', text: 'Record it while you read the script', open: `${ORIGIN}/upload?b=acme&p=p1` });
+  assert.deepEqual(step('voice').items.at(-1), { label: 'Upload page', text: 'Record it while you read the script', open: `${ORIGIN}/upload?b=acme&p=p1&step=voice` });
   assert.equal((await customer.pieceMake('p1')).steps.find((s) => s.step === 'clips')!.items.length, 0, 'no link without the page');
 
   const second = `${ORIGIN}/media/acme/p1/up-1-bbbbbbbb.mp4`;
@@ -78,6 +78,21 @@ test('an uploaded clip is the beat\'s pick, ready on the make card, and a new on
   const [now] = await customer.piecesList();
   assert.deepEqual(now.beats[0].options.map((o) => [o.media, o.state]), [['film the notes app', 'option'], [second, 'picked']], 'the earlier upload is gone');
   await assert.rejects(customer.pieceUpload('ada', 'p1', 9, second), /no beat 9/);
+});
+
+test('a beat\'s recording steps are saved with its media, keep the approval, and are the upload page\'s instruction', async () => {
+  const { customer } = await reel();
+  const shot = 'Type this, then hold on the cursor: my notes are a mess';
+  await customer.pieceSave('ada', {
+    id: 'p1', signal: 'media', beats: [
+      { beat: 3, shot, options: [option('screen recording of the plan', { source: 'screen', state: 'picked', why: 'The real thing' })] },
+    ],
+  });
+  const [piece] = await customer.piecesList();
+  assert.equal(piece.status, 'approved', 'recording steps need no new approval');
+  assert.equal(piece.beats[2].need, 'the plan card', 'the shot need is kept');
+  assert.deepEqual((await customer.pieceUploads('p1')).beats.at(-1), { beat: 3, need: 'the plan card', does: shot, screen: true, how: null, open: null });
+  await assert.rejects(customer.pieceSave('ada', { id: 'p1', signal: 'media', beats: [{ beat: 3, shot: 3, options: [] }] } as never), /recording steps must be text/);
 });
 
 test('a Reel keeps a voiceover from the upload page, and the voice step opens it', async () => {
@@ -125,9 +140,13 @@ test('the upload page is a user\'s alone, and signing in comes back to it', asyn
   assert.equal(shown.status, 200);
   assert.match(shown.headers.get('content-security-policy')!, /connect-src 'self'; media-src blob:/);
   const html = await shown.text();
-  assert.match(html, /Choose a video/);
+  assert.match(html, /Beat 1 of 1/);
+  assert.match(html, /Upload the recording/);
   assert.match(html, /the messy notes app/);
-  assert.match(html, /Record the voiceover|Choose a recording/);
+  assert.match(html, /Film it on your phone, held upright, then upload it\./);
+  assert.match(html, /Read this out/);
+  assert.match(await (await ada('GET', `/upload?b=acme&p=${id}&step=voice`)).text(), /<p[^>]*>Voiceover<\/p>/, 'a link can open on the voiceover');
+  assert.match(await (await ada('GET', `/upload?b=acme&p=${id}&beat=1`)).text(), /Beat 1 of 1/, 'or on a beat');
   assert.equal((await bob('GET', `/upload?b=acme&p=${id}`)).status, 303, 'another brand\'s user goes to their own account');
   assert.equal((await ada('GET', '/upload?b=acme&p=nope')).headers.get('location') ?? '', '', 'a piece not found shows a notice');
   const signedOut = await out('GET', `/upload?b=acme&p=${id}`);
@@ -154,7 +173,7 @@ test('a clip goes up in parts, lands on its beat, is served with its type, and a
   const done = await json(ada)('/upload/done', { k: key, u: upload, parts });
   assert.equal(done.status, 200);
   const link = `${ORIGIN}/media/${key}`;
-  assert.deepEqual((await done.json() as { uploads: { beats: unknown[] } }).uploads.beats, [{ beat: 1, need: 'the messy notes app', how: 'uploaded', open: link }]);
+  assert.deepEqual((await done.json() as { uploads: { beats: unknown[] } }).uploads.beats, [{ beat: 1, need: 'the messy notes app', does: 'Uploaded.', screen: false, how: 'uploaded', open: link }]);
   const [piece] = await call('acme', 'piecesList') as { beats: { options: { media: string; state: string }[] }[] }[];
   assert.deepEqual(piece.beats[0].options.map((o) => [o.media, o.state]), [['film the notes app', 'option'], [link, 'picked']]);
 

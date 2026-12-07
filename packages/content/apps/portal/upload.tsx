@@ -1,10 +1,12 @@
-// A piece's upload page (ADR-0059): each beat that needs a clip takes one from the person's phone, of
-// any size up to the largest kept, sent to the server in parts so a long 4K clip goes through; a Reel
-// also takes its voiceover, recorded here from the script or chosen as a file. Each file lands on the
-// piece the moment it is sent, and the make card in Claude shows the beat ready.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+// A piece's upload page (ADR-0059): one card for each beat that needs a clip, and one for a Reel's
+// voiceover, swiped or stepped through in any order, with where the person is and what is ready over
+// them. Each beat's card has its one instruction and one button. A clip of any size up to the largest
+// kept is sent to the server in parts so a long 4K clip goes through; the voiceover is recorded here
+// from the script or chosen as a file. Each file lands on the piece the moment it is sent, and the
+// make card in Claude shows the beat ready. The card shown is kept in the page's link, so a link can
+// open on a beat and a reload comes back to it.
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { UploadView } from '../../src/pages.ts';
-import { Badge } from '../ui/badge.tsx';
 import { Button, buttonVariants } from '../ui/button.tsx';
 import { Notice } from '../ui/notice.tsx';
 import { cn } from '../ui/cn.ts';
@@ -113,52 +115,134 @@ function useSender(view: UploadView, target: Target, landed: (uploads: Uploads) 
 
 export function UploadPage({ view }: { view: UploadView }) {
   const [shown, setShown] = useState<Uploads>(view);
-  const ready = shown.beats.filter((b) => b.how).length;
+  const [at, setAt] = useState(view.at);
+  const track = useRef<HTMLDivElement>(null);
+  const cards = shown.beats.length + (shown.voice ? 1 : 0);
+  const ready = (i: number) => i < shown.beats.length ? !!shown.beats[i]!.how : !!shown.voice?.link;
+  const done = cards > 0 && Array.from({ length: cards }, (_, i) => ready(i)).every(Boolean);
+  const screen = shown.beats.some((b) => b.screen);
+
+  // The page opens on the card its link names: the server rendered the first, so it moves there first thing.
+  useLayoutEffect(() => {
+    const el = track.current;
+    if (el && view.at) el.scrollLeft = view.at * el.clientWidth;
+  }, []);
+  // The card shown is kept in the link, so a reload, or coming back from Claude, opens on it.
+  useEffect(() => {
+    const url = new URL(location.href);
+    url.searchParams.delete('beat');
+    url.searchParams.delete('step');
+    if (at < shown.beats.length) url.searchParams.set('beat', String(shown.beats[at]!.beat));
+    else if (shown.voice) url.searchParams.set('step', 'voice');
+    history.replaceState(history.state, '', url);
+  }, [at]);
+
+  const go = (i: number) => {
+    const el = track.current;
+    if (!el || i < 0 || i >= cards) return;
+    setAt(i);
+    el.scrollTo({ left: i * el.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+  const swiped = () => {
+    const el = track.current;
+    if (el?.clientWidth) setAt(Math.min(cards - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth))));
+  };
+
   return (
     <>
       <p className="mb-1 text-sm text-muted">{view.brand.name ?? view.brand.slug}</p>
-      <h1 className="mb-2 font-display text-[1.625rem] leading-tight font-semibold tracking-tight text-balance">{shown.piece.title}</h1>
-      <p className="text-sm text-muted">
-        {shown.beats.length
-          ? `${ready} of ${shown.beats.length} clips ready. Choose each clip from your phone, any length, up to ${size(view.maxClip)}. Each one lands on the piece as soon as it is sent.`
-          : 'Every beat of this piece is a card CMOKit makes, so it needs no clips from you.'}
-      </p>
+      <h1 className="mb-4 font-display text-[1.625rem] leading-tight font-semibold tracking-tight text-balance">{shown.piece.title}</h1>
+      {done && <Notice className="mb-4">All set. Go back to Claude to {shown.piece.kind === 'reel' ? 'make the Reel' : 'finish it'}.</Notice>}
+      {shown.beats.length === 0 && <p className="mb-4 text-sm text-muted">Every beat of this piece is a card CMOKit makes, so it needs no clips from you.</p>}
 
-      {shown.beats.length > 0 && (
-        <ul aria-label="Clips" className="m-0 mt-6 list-none border-t border-line p-0">
-          {shown.beats.map((b) => <BeatRow key={b.beat} view={view} beat={b} landed={setShown} />)}
-        </ul>
+      {cards > 0 && (
+        <>
+          <p className="text-sm font-medium">{at < shown.beats.length ? `Beat ${at + 1} of ${shown.beats.length}` : 'Voiceover'}</p>
+          <ol aria-label="Steps" className="m-0 mt-1 flex list-none gap-1 p-0">
+            {Array.from({ length: cards }, (_, i) => {
+              const name = i < shown.beats.length ? `Beat ${i + 1}` : 'Voiceover';
+              return (
+                <li key={name} className="flex-1">
+                  <button type="button" onClick={() => go(i)} aria-current={i === at ? 'step' : undefined}
+                    aria-label={`${name}${ready(i) ? ', ready' : ''}`} className="block w-full cursor-pointer py-2.5">
+                    <span className={cn('block h-1.5 rounded-full', ready(i) ? 'bg-accent' : 'bg-sunk', i === at && 'outline-2 outline-offset-2 outline-ink')} />
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+
+          <div ref={track} onScroll={swiped}
+            className="-mx-4 mt-3 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {shown.beats.map((b, i) => (
+              <BeatCard key={b.beat} view={view} beat={b} first={i === 0 && screen && !done} hidden={i !== at} landed={setShown} />
+            ))}
+            {shown.voice && <Voice view={view} voice={shown.voice} hidden={at !== shown.beats.length} landed={setShown} />}
+          </div>
+
+          <div className="mt-6 flex gap-3">
+            <Button variant="outline" size="md" className="flex-1" disabled={at === 0} onClick={() => go(at - 1)}>Back</Button>
+            <Button variant="outline" size="md" className="flex-1" disabled={at >= cards - 1} onClick={() => go(at + 1)}>Next</Button>
+          </div>
+        </>
       )}
 
-      {shown.voice && <Voice view={view} voice={shown.voice} landed={setShown} />}
-
-      <p className="mt-10 text-sm text-muted">When you are done, go back to Claude: the make card shows what is ready.</p>
-      <p className="mt-2 text-sm"><a href="/" className="text-accent underline decoration-1 underline-offset-[.18em]">Your account</a></p>
+      <p className="mt-10 text-sm"><a href="/" className="text-accent underline decoration-1 underline-offset-[.18em]">Your account</a></p>
     </>
   );
 }
 
-function BeatRow({ view, beat, landed }: { view: UploadView; beat: UploadView['beats'][number]; landed: (uploads: Uploads) => void }) {
-  const { sending, error, start } = useSender(view, { beat: beat.beat }, landed);
+/** One card in the row: the width of the page, snapping into place, and out of reach while another is shown. */
+function Card({ label, hidden, children }: { label: string; hidden: boolean; children: ReactNode }) {
   return (
-    <li className="border-b border-line py-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 [overflow-wrap:anywhere]">
-          <p className="text-xs font-semibold tracking-wide text-muted uppercase">Beat {beat.beat}</p>
-          <p className="mt-0.5">{beat.need}</p>
-        </div>
-        <Badge variant={beat.how ? 'accent' : 'quiet'}>{beat.how === 'uploaded' ? 'Uploaded' : beat.how === 'recorded' ? 'Recorded' : 'Needs a clip'}</Badge>
-      </div>
-      {beat.open && !sending && (
-        <p className="mt-2 text-sm"><a href={beat.open} className="text-accent underline decoration-1 underline-offset-[.18em]">Download the clip</a></p>
+    <section aria-label={label} inert={hidden} className="w-full shrink-0 snap-center snap-always px-4">
+      {children}
+    </section>
+  );
+}
+
+/** How to screen record on an iPhone, opened in place. */
+function HowToRecord() {
+  return (
+    <details className="mt-4 text-sm">
+      <summary className="cursor-pointer text-accent underline decoration-1 underline-offset-[.18em]">How do I screen record?</summary>
+      <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted">
+        <li>Swipe down from the top right corner to open Control Center.</li>
+        <li>Tap Screen Recording, the dot in a circle, and wait for the countdown.</li>
+        <li>Do the beat, then tap the red bar at the top and Stop. It is saved to Photos.</li>
+      </ol>
+      <p className="mt-2 text-muted">Not in Control Center? Touch and hold an empty space there, tap Add a Control, and add Screen Recording.</p>
+    </details>
+  );
+}
+
+function BeatCard({ view, beat, first, hidden, landed }: {
+  view: UploadView; beat: UploadView['beats'][number]; first: boolean; hidden: boolean; landed: (uploads: Uploads) => void;
+}) {
+  const { sending, error, start } = useSender(view, { beat: beat.beat }, landed);
+  // The clip just sent, to watch back; one sent before shows as a link to it.
+  const [preview, setPreview] = useState<string | null>(null);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+  const upload = async (file: File) => {
+    if (await start(file)) setPreview(URL.createObjectURL(file));
+  };
+  return (
+    <Card label={`Beat ${beat.beat}`} hidden={hidden}>
+      {first && <p className="mb-3 text-sm font-medium">Turn on Do Not Disturb first.</p>}
+      <h2 className="font-display text-lg leading-tight font-semibold tracking-tight [overflow-wrap:anywhere] first-letter:uppercase">{beat.need}</h2>
+      <p className="mt-2 whitespace-pre-line [overflow-wrap:anywhere]">{beat.does}</p>
+      {preview && !sending && <video src={preview} controls playsInline className="mt-4 max-h-80 w-full rounded-md bg-sunk" />}
+      {beat.open && !preview && !sending && (
+        <p className="mt-4 text-sm"><a href={beat.open} className="text-accent underline decoration-1 underline-offset-[.18em]">Download the clip</a></p>
       )}
-      <div className="mt-3">
+      <div className="mt-4">
         {sending ? <Progress sending={sending} /> : (
-          <Choose accept="video/*" onFile={start}>{beat.how ? 'Replace the clip' : 'Choose a video'}</Choose>
+          <Choose accept="video/*" onFile={upload} primary={!beat.how}>{beat.how ? 'Upload a new one' : 'Upload the recording'}</Choose>
         )}
       </div>
       {error && <Notice tone="error" className="mt-3">{error}</Notice>}
-    </li>
+      {beat.screen && <HowToRecord />}
+    </Card>
   );
 }
 
@@ -189,7 +273,7 @@ function Progress({ sending }: { sending: Sending }) {
 }
 
 /** A Reel's voiceover: recorded here while reading the script, or chosen as a recording made elsewhere. */
-function Voice({ view, voice, landed }: { view: UploadView; voice: NonNullable<UploadView['voice']>; landed: (uploads: Uploads) => void }) {
+function Voice({ view, voice, hidden, landed }: { view: UploadView; voice: NonNullable<UploadView['voice']>; hidden: boolean; landed: (uploads: Uploads) => void }) {
   const { sending, error, start } = useSender(view, { voice: true }, landed);
   // Whether this browser records, known only once the page runs, so the server's page matches the first render.
   const [records, setRecords] = useState(false);
@@ -230,11 +314,8 @@ function Voice({ view, voice, landed }: { view: UploadView; voice: NonNullable<U
   };
 
   return (
-    <section className="mt-10 border-t border-line pt-6">
-      <div className="flex items-start justify-between gap-3">
-        <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">Voiceover</h2>
-        <Badge variant={voice.link ? 'accent' : 'quiet'}>{voice.link ? 'Saved' : 'Not yet'}</Badge>
-      </div>
+    <Card label="Voiceover" hidden={hidden}>
+      <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">Read this out</h2>
       {voice.script
         ? <blockquote className="mt-3 rounded-lg bg-sunk p-4 whitespace-pre-wrap">{voice.script}</blockquote>
         : <p className="mt-3 text-sm text-muted">The piece has no script yet. Ask Claude for the hand-off, then read it here.</p>}
@@ -263,6 +344,6 @@ function Voice({ view, voice, landed }: { view: UploadView; voice: NonNullable<U
         )}
       </div>
       {(problem ?? error) && <Notice tone="error" className="mt-3">{problem ?? error}</Notice>}
-    </section>
+    </Card>
   );
 }

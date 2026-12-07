@@ -43,9 +43,19 @@ request's size limit.
 
 > `piece_make` and `piece_step` give the make card the page's link,
 > `https://app.cmokit.ai/upload?b=<brand>&p=<piece>`, which the clips step opens and the voice step
-> opens until a recording is kept. The page shows each beat but a text card's with what it needs and
-> whether it has a clip, and for a Reel the script with a recorder (`MediaRecorder`, a phone's own
-> `audio/mp4` first) and a file chooser for a recording made elsewhere. Opened signed out, it is kept
+> opens until a recording is kept; each beat on the clips step links the page at its own card
+> (`&beat=<n>`), and the voice step at the voiceover's (`&step=voice`). The page is a row of cards the
+> person swipes or steps through with Back and Next, in any order: one for each beat but a text card,
+> then, for a Reel, the voiceover. Over them, "Beat N of M" and a bar with a segment for each card,
+> filled once it has its clip or recording, and tapped to jump there. A beat's card has what it shows,
+> one instruction for getting its clip (the beat's recording steps, `shot`, written by the skill with
+> the brief, or else a line for how its clip is got), one upload button, a preview of the clip just
+> sent, and for a screen recording how to make one on an iPhone; the first card says to turn on Do Not
+> Disturb when any beat is a screen recording. The voiceover's card has the script with a recorder
+> (`MediaRecorder`, a phone's own `audio/mp4` first) and a file chooser for a recording made
+> elsewhere. The card shown is kept in the page's link, so a reload comes back to it; a link with no
+> card opens on the first beat still without a clip. When every card is ready the page says to go back
+> to Claude. Opened signed out, it is kept
 > in the connect cookie and signing in comes back to it; opened by someone who is not a user of the
 > brand, it goes to their own account. A file goes up in four calls from the page's own origin, each
 > answered in JSON: `start` checks the person, the piece, the beat or voiceover, the file's type and
@@ -74,12 +84,13 @@ request's size limit.
 
 ### Confirmation
 
-`packages/content/test/upload.test.ts` checks how an upload is named and typed, that a clip becomes its
-beat's pick and keeps the piece's approval, that a new upload replaces the last and deletes its file,
-that a Reel alone takes a voiceover, that the page and its calls answer only the brand's users from the
-page's origin, that a clip goes up in parts and comes back with its type, and that an unfinished upload
-is dropped. `packages/content/test/migrations.test.ts` checks that pieces kept before have no
-voiceover.
+`packages/content/test/upload.test.ts` checks how an upload is named and typed, that a beat's recording
+steps are saved with its media and keep the approval, that the page opens on the card its link names,
+that a clip becomes its beat's pick and keeps the piece's approval, that a new upload replaces the last
+and deletes its file, that a Reel alone takes a voiceover, that the page and its calls answer only the
+brand's users from the page's origin, that a clip goes up in parts and comes back with its type, and
+that an unfinished upload is dropped. `packages/content/test/migrations.test.ts` checks that pieces
+kept before have no voiceover.
 
 ## Pros and Cons of the Options
 

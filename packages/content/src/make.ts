@@ -255,7 +255,7 @@ export function makeSteps(piece: Piece, upload?: string, maker: Maker = 'edits',
       items: [
         { label: 'Script', copy: handoff.script },
         ...(piece.voice ? [{ label: 'Your recording', text: 'Recorded on the upload page', open: piece.voice.link }]
-          : upload ? [{ label: 'Upload page', text: 'Record it while you read the script', open: upload }] : []),
+          : upload ? [{ label: 'Upload page', text: 'Record it while you read the script', open: `${upload}&step=voice` }] : []),
       ],
     });
   } else if (reel && handoff?.script) {
@@ -268,7 +268,7 @@ export function makeSteps(piece: Piece, upload?: string, maker: Maker = 'edits',
       items: [
         { label: 'Script', copy: handoff.script },
         ...(piece.voice ? [{ label: 'Your recording', text: 'Recorded on the upload page', open: piece.voice.link }]
-          : upload ? [{ label: 'Upload page', text: 'Record it while you read the script', open: upload }] : []),
+          : upload ? [{ label: 'Upload page', text: 'Record it while you read the script', open: `${upload}&step=voice` }] : []),
       ],
     });
   }
@@ -371,8 +371,11 @@ function shownAs(option: Option): string {
 /** What the upload page shows for a piece (ADR-0059): each beat that takes a clip, and a Reel's voiceover. */
 export interface Uploads {
   piece: { id: string; kind: Piece['kind']; title: string; status: Piece['status'] };
-  /** Each beat but a text card's, with what it shows and the clip it has, if any. */
-  beats: { beat: number; need: string; how: CaptureHow | null; open: string | null }[];
+  /**
+   * Each beat but a text card's, with what it shows, the one instruction for getting its clip, whether
+   * that is a screen recording, and the clip it has, if any.
+   */
+  beats: { beat: number; need: string; does: string; screen: boolean; how: CaptureHow | null; open: string | null }[];
   /** A Reel's voiceover: its script, and the recording kept, if any; null for any other kind. */
   voice: { script: string | null; link: string | null; at: string | null } | null;
 }
@@ -387,7 +390,12 @@ export function uploads(piece: Piece): Uploads {
     const how = pick ? capture(pick) : undefined;
     if (how?.how === 'card') continue;
     const has = how && (how.how === 'recorded' || how.how === 'uploaded') ? how : undefined;
-    beats.push({ beat: b.beat, need: b.need ?? b.text ?? (pick && !isLink(pick.media) ? pick.media : `Beat ${b.beat}`), how: has?.how ?? null, open: has?.open ?? null });
+    const screen = pick?.source === 'screen';
+    beats.push({
+      beat: b.beat, need: b.need ?? b.text ?? (pick && !isLink(pick.media) ? pick.media : `Beat ${b.beat}`),
+      does: b.shot ?? TO_UPLOAD[how?.how ?? 'own'],
+      screen, how: has?.how ?? null, open: has?.open ?? null,
+    });
   }
   return {
     piece: { id: piece.id, kind: piece.kind, title: piece.brief?.title ?? `${KIND_NAMES[piece.kind]} ${piece.id}`, status: piece.status },

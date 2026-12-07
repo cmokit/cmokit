@@ -139,6 +139,8 @@ export interface UploadView extends Uploads {
   part: number;
   maxClip: number;
   maxVoice: number;
+  /** The card it opens on, counting from 0: a beat's, in order, then the voiceover's; from the link's beat or step. */
+  at: number;
 }
 
 /**
