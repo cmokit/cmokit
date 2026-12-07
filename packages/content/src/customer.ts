@@ -34,9 +34,13 @@ export const PATTERNS = ['launch', 'series', 'event', 'format', 'product'] as co
 export const FORMATS = ['teaser', 'spotlight', 'recap', 'community_question'] as const;
 export const KINDS = ['reel', 'carousel', 'photo', 'story'] as const;
 export const AUDIENCES = ['primary', 'secondary'] as const;
-export const SIGNALS = ['planned', 'drafted', 'shown', 'edited', 'approved', 'rejected', 'posted', 'reported', 'media', 'linked'] as const;
+export const SIGNALS = ['planned', 'drafted', 'shown', 'edited', 'approved', 'rejected', 'posted', 'reported', 'media', 'linked', 'answered'] as const;
 /** The signals piece_save records: every one but approved, which only the person's tap on the brief card records (CNT-34). */
-export const SAVES = ['planned', 'drafted', 'shown', 'edited', 'rejected', 'posted', 'reported', 'media', 'linked'] as const;
+export const SAVES = ['planned', 'drafted', 'shown', 'edited', 'rejected', 'posted', 'reported', 'media', 'linked', 'answered'] as const;
+/** A question a user left on the upload page for Claude: the card they were on, what they asked, who and when. */
+export interface Left { step: number | 'voice'; text: string; by: string; at: string }
+/** The longest question the upload page keeps. */
+export const MAX_LEFT = 1000;
 /** How a piece's images, video and voice were made, as the content skill's AI content rules define each level. */
 export const AI_LEVELS = ['L0', 'L1', 'L2', 'L3', 'L4', 'L5', 'L6'] as const;
 /**
@@ -279,6 +283,11 @@ export interface Piece {
   voice: { link: string; by: string; at: string } | null;
   /** Who makes a Reel (CNT-39): CMOKit, or the person in Edits; null for the brand's default. */
   maker: Maker | null;
+  /**
+   * Where a user left the upload page to talk it over in Claude (ADR-0059): the card, a beat's number
+   * or the voiceover, what they asked, who and when; null once Claude has answered it.
+   */
+  left: Left | null;
   /** A Reel's video as CMOKit renders it (ADR-0060); null until one is asked for. */
   render: RenderState | null;
   /**
@@ -676,6 +685,18 @@ export const MIGRATIONS: readonly Migration[] = [
         const piece = JSON.parse(row.record as string) as Omit<Piece, 'maker' | 'render'> & Partial<Pick<Piece, 'maker' | 'render'>>;
         if (piece.maker !== undefined && piece.render !== undefined) continue;
         sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, maker: piece.maker ?? null, render: piece.render ?? null }), row.id);
+      }
+    },
+  },
+  {
+    version: 12,
+    name: 'a piece keeps the question a user leaves on the upload page for Claude',
+    up(sql) {
+      // Every piece kept before has none.
+      for (const row of sql.all('SELECT id, record FROM pieces')) {
+        const piece = JSON.parse(row.record as string) as Omit<Piece, 'left'> & { left?: Piece['left'] };
+        if (piece.left !== undefined) continue;
+        sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, left: null }), row.id);
       }
     },
   },
@@ -1359,7 +1380,7 @@ export class Customer {
         audience: oneOf(input.audience ?? 'primary', AUDIENCES, 'audience'),
         destination, platforms: (input.platforms ?? ['instagram']).map((p) => oneOf(p, PLATFORMS, 'platform')),
         status: 'planned', brand_version: version || null, brief: null, approved: null, rejection: null, experiment: input.experiment ?? null,
-        beats: [], handoff: null, made: {}, captured: {}, voice: null, maker: null, render: null, posts: [], reported: {}, results: null, links: {}, created_at: iso(now), updated_at: iso(now),
+        beats: [], handoff: null, made: {}, captured: {}, voice: null, maker: null, left: null, render: null, posts: [], reported: {}, results: null, links: {}, created_at: iso(now), updated_at: iso(now),
       };
     } else {
       piece = this.#piece(input.id);
@@ -1438,6 +1459,11 @@ export class Customer {
           piece.experiment = experiment.id;
           break;
         }
+        case 'answered':
+          // The question left on the upload page is answered in the chat, so it is not asked again.
+          if (!piece.left) throw new Refusal(`Piece ${piece.id} has no question waiting from the upload page.`);
+          piece.left = null;
+          break;
         default:
           throw new Refusal(`signal must be one of ${SAVES.join(', ')}`);
       }
@@ -1676,6 +1702,24 @@ export class Customer {
   /** What the upload page shows for a piece (ADR-0059). A rejected piece takes no uploads. */
   async pieceUploads(id: string): Promise<Uploads> {
     return uploads(this.#uploadable(id));
+  }
+
+  /**
+   * Keeps where a user left the upload page to talk it over in Claude, and what they asked (ADR-0059),
+   * for Claude to answer in any chat; a later question replaces it.
+   */
+  async pieceLeave(person: string, id: string, step: number | 'voice', text: string): Promise<Uploads> {
+    const piece = this.#uploadable(id);
+    const shown = uploads(piece);
+    if (step === 'voice' ? !shown.voice : !shown.beats.some((b) => b.beat === step)) throw new Refusal('That card is not on this piece\'s upload page.');
+    const asked = text.trim();
+    if (!asked) throw new Refusal('Say what is on your mind.');
+    if (asked.length > MAX_LEFT) throw new Refusal(`Keep it under ${MAX_LEFT} characters.`);
+    const now = this.#now();
+    piece.left = { step, text: asked, by: person, at: iso(now) };
+    piece.updated_at = iso(now);
+    this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
+    return uploads(piece);
   }
 
   /**

@@ -95,6 +95,11 @@ export interface Making {
   upload?: string;
   /** On a Reel CMOKit can render, who makes this one, which the card switches in one tap (CNT-39). */
   maker?: Maker;
+  /**
+   * The question a user left on the upload page for Claude, still to answer: the card they were on, what
+   * they asked and when, and the page's link back to that card when there is a page.
+   */
+  left?: { step: number | 'voice'; text: string; at: string; back?: string };
   steps: MakeStep[];
   next: MakeStepId | null;
 }
@@ -255,7 +260,7 @@ export function makeSteps(piece: Piece, upload?: string, maker: Maker = 'edits',
       items: [
         { label: 'Script', copy: handoff.script },
         ...(piece.voice ? [{ label: 'Your recording', text: 'Recorded on the upload page', open: piece.voice.link }]
-          : upload ? [{ label: 'Upload page', text: 'Record it while you read the script', open: `${upload}&step=voice` }] : []),
+          : upload ? [{ label: 'Upload page', text: 'Record it while you read the script', open: cardLink(upload, 'voice') }] : []),
       ],
     });
   } else if (reel && handoff?.script) {
@@ -268,7 +273,7 @@ export function makeSteps(piece: Piece, upload?: string, maker: Maker = 'edits',
       items: [
         { label: 'Script', copy: handoff.script },
         ...(piece.voice ? [{ label: 'Your recording', text: 'Recorded on the upload page', open: piece.voice.link }]
-          : upload ? [{ label: 'Upload page', text: 'Record it while you read the script', open: `${upload}&step=voice` }] : []),
+          : upload ? [{ label: 'Upload page', text: 'Record it while you read the script', open: cardLink(upload, 'voice') }] : []),
       ],
     });
   }
@@ -378,9 +383,14 @@ export interface Uploads {
   beats: { beat: number; need: string; does: string; screen: boolean; how: CaptureHow | null; open: string | null }[];
   /** A Reel's voiceover: its script, and the recording kept, if any; null for any other kind. */
   voice: { script: string | null; link: string | null; at: string | null } | null;
+  /** The question left for Claude from this page, still to answer: the card and what was asked. */
+  left: { step: number | 'voice'; text: string; at: string } | null;
 }
 
 const KIND_NAMES: Record<Piece['kind'], string> = { reel: 'Reel', carousel: 'Carousel', photo: 'Photo post', story: 'Story' };
+
+/** The upload page's link opening on one card: a beat's, by its number, or the voiceover's. */
+export const cardLink = (upload: string, step: number | 'voice') => `${upload}&${step === 'voice' ? 'step=voice' : `beat=${step}`}`;
 
 /** The upload page's view of a piece. */
 export function uploads(piece: Piece): Uploads {
@@ -401,6 +411,7 @@ export function uploads(piece: Piece): Uploads {
     piece: { id: piece.id, kind: piece.kind, title: piece.brief?.title ?? `${KIND_NAMES[piece.kind]} ${piece.id}`, status: piece.status },
     beats,
     voice: piece.kind === 'reel' ? { script: piece.handoff?.script ?? null, link: piece.voice?.link ?? null, at: piece.voice?.at ?? null } : null,
+    left: piece.left ? { step: piece.left.step, text: piece.left.text, at: piece.left.at } : null,
   };
 }
 
@@ -422,5 +433,6 @@ export function making(piece: Piece, upload?: string, maker?: Maker, print: stri
     next: steps.find((s) => !s.done)?.step ?? null,
     ...(upload ? { upload } : {}),
     ...(maker ? { maker } : {}),
+    ...(piece.left ? { left: { step: piece.left.step, text: piece.left.text, at: piece.left.at, ...(upload ? { back: cardLink(upload, piece.left.step) } : {}) } } : {}),
   };
 }

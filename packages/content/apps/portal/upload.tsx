@@ -4,14 +4,15 @@
 // kept is sent to the server in parts so a long 4K clip goes through; the voiceover is recorded here
 // from the script or chosen as a file. Each file lands on the piece the moment it is sent, and the
 // make card in Claude shows the beat ready. The card shown is kept in the page's link, so a link can
-// open on a beat and a reload comes back to it.
+// open on a beat and a reload comes back to it. Ask Claude keeps the person's place and question on the
+// piece for Claude to answer in the chat, and the page shows what changed when they come back to it.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { UploadView } from '../../src/pages.ts';
 import { Button, buttonVariants } from '../ui/button.tsx';
 import { Notice } from '../ui/notice.tsx';
 import { cn } from '../ui/cn.ts';
 
-type Uploads = Pick<UploadView, 'piece' | 'beats' | 'voice'>;
+type Uploads = Pick<UploadView, 'piece' | 'beats' | 'voice' | 'left'>;
 type Target = { beat: number } | { voice: true };
 
 /** The type a file is sent as when the phone gives none, from its ending. */
@@ -127,6 +128,16 @@ export function UploadPage({ view }: { view: UploadView }) {
     const el = track.current;
     if (el && view.at) el.scrollLeft = view.at * el.clientWidth;
   }, []);
+  // Coming back from Claude, the page shows what changed there, such as a clip CMOKit recorded.
+  useEffect(() => {
+    const back = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = await call<{ uploads: Uploads }>(`/upload/view?${new URLSearchParams({ b: view.brand.slug, p: view.piece.id })}`, { method: 'GET' }).catch(() => null);
+      if (now) setShown(now.uploads);
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, []);
   // The card shown is kept in the link, so a reload, or coming back from Claude, opens on it.
   useEffect(() => {
     const url = new URL(location.href);
@@ -175,9 +186,9 @@ export function UploadPage({ view }: { view: UploadView }) {
           <div ref={track} onScroll={swiped}
             className="-mx-4 mt-3 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {shown.beats.map((b, i) => (
-              <BeatCard key={b.beat} view={view} beat={b} first={i === 0 && screen && !done} hidden={i !== at} landed={setShown} />
+              <BeatCard key={b.beat} view={view} beat={b} first={i === 0 && screen && !done} hidden={i !== at} left={shown.left?.step === b.beat ? shown.left : null} landed={setShown} />
             ))}
-            {shown.voice && <Voice view={view} voice={shown.voice} hidden={at !== shown.beats.length} landed={setShown} />}
+            {shown.voice && <Voice view={view} voice={shown.voice} hidden={at !== shown.beats.length} left={shown.left?.step === 'voice' ? shown.left : null} landed={setShown} />}
           </div>
 
           <div className="mt-6 flex gap-3">
@@ -201,6 +212,55 @@ function Card({ label, hidden, children }: { label: string; hidden: boolean; chi
   );
 }
 
+type Left = UploadView['left'];
+
+/**
+ * Ask Claude: one box for what is on the person's mind, kept on the piece with the card they are on, so
+ * Claude answers it in the chat and links back here. Once kept, the card says so until it is answered.
+ */
+function AskClaude({ view, target, left, landed }: { view: UploadView; target: Target; left: Left; landed: (uploads: Uploads) => void }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (left && !open) {
+    return <Notice className="mt-6">Saved. Go back to Claude, and it will pick up from here.</Notice>;
+  }
+  if (!open) {
+    return (
+      <p className="mt-6 text-sm">
+        <button type="button" onClick={() => setOpen(true)} className="cursor-pointer text-accent underline decoration-1 underline-offset-[.18em]">Ask Claude</button>
+      </p>
+    );
+  }
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const saved = await call<{ uploads: Uploads }>('/upload/ask', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ b: view.brand.slug, p: view.piece.id, ...target, text }),
+      });
+      landed(saved.uploads);
+      setOpen(false);
+      setText('');
+    } catch (stopped) {
+      setError(stopped instanceof Stopped ? stopped.message : 'Something went wrong on this page. Reload it and try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-6">
+      <label htmlFor={`ask-${'voice' in target ? 'voice' : target.beat}`} className="text-sm font-medium">What's on your mind?</label>
+      <textarea id={`ask-${'voice' in target ? 'voice' : target.beat}`} value={text} onChange={(event) => setText(event.currentTarget.value)} rows={3} maxLength={1000}
+        className="mt-1.5 w-full rounded-md border border-line bg-surface px-3 py-2 text-base" />
+      <Button variant="primary" size="md" className="mt-3 w-full" disabled={busy || !text.trim()} onClick={save}>Save and go to Claude</Button>
+      {error && <Notice tone="error" className="mt-3">{error}</Notice>}
+    </div>
+  );
+}
+
 /** How to screen record on an iPhone, opened in place. */
 function HowToRecord() {
   return (
@@ -216,8 +276,8 @@ function HowToRecord() {
   );
 }
 
-function BeatCard({ view, beat, first, hidden, landed }: {
-  view: UploadView; beat: UploadView['beats'][number]; first: boolean; hidden: boolean; landed: (uploads: Uploads) => void;
+function BeatCard({ view, beat, first, hidden, left, landed }: {
+  view: UploadView; beat: UploadView['beats'][number]; first: boolean; hidden: boolean; left: Left; landed: (uploads: Uploads) => void;
 }) {
   const { sending, error, start } = useSender(view, { beat: beat.beat }, landed);
   // The clip just sent, to watch back; one sent before shows as a link to it.
@@ -242,6 +302,7 @@ function BeatCard({ view, beat, first, hidden, landed }: {
       </div>
       {error && <Notice tone="error" className="mt-3">{error}</Notice>}
       {beat.screen && <HowToRecord />}
+      <AskClaude view={view} target={{ beat: beat.beat }} left={left} landed={landed} />
     </Card>
   );
 }
@@ -273,7 +334,9 @@ function Progress({ sending }: { sending: Sending }) {
 }
 
 /** A Reel's voiceover: recorded here while reading the script, or chosen as a recording made elsewhere. */
-function Voice({ view, voice, hidden, landed }: { view: UploadView; voice: NonNullable<UploadView['voice']>; hidden: boolean; landed: (uploads: Uploads) => void }) {
+function Voice({ view, voice, hidden, left, landed }: {
+  view: UploadView; voice: NonNullable<UploadView['voice']>; hidden: boolean; left: Left; landed: (uploads: Uploads) => void;
+}) {
   const { sending, error, start } = useSender(view, { voice: true }, landed);
   // Whether this browser records, known only once the page runs, so the server's page matches the first render.
   const [records, setRecords] = useState(false);
@@ -344,6 +407,7 @@ function Voice({ view, voice, hidden, landed }: { view: UploadView; voice: NonNu
         )}
       </div>
       {(problem ?? error) && <Notice tone="error" className="mt-3">{problem ?? error}</Notice>}
+      <AskClaude view={view} target={{ voice: true }} left={left} landed={landed} />
     </Card>
   );
 }

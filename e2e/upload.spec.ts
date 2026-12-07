@@ -1,7 +1,8 @@
 // A piece's upload page (ADR-0059): opened from the make card's clips step, it shows one card for each
 // beat and one for the voiceover, stepped through with Next and Back or a tap on the progress bar, and
 // kept in the page's link. It takes each beat's clip from the phone and the Reel's voiceover, and the
-// make card then shows those beats uploaded and ready.
+// make card then shows those beats uploaded and ready. Ask Claude keeps the person's question on the
+// piece, with a link back to the card they asked it from.
 
 import { expect, test } from '@playwright/test';
 import { APP_ORIGIN, call, seed, settle, signIn } from './flow.ts';
@@ -50,6 +51,17 @@ test('a creator uploads a Reel\'s clips and voiceover from their phone', async (
     await expect(card('Beat 2').getByRole('link', { name: 'Download the clip' })).toBeVisible();
     await page.getByRole('button', { name: 'Back' }).click();
     await expect(page.getByText('Beat 1 of 2')).toBeVisible();
+    await settle(page);
+  });
+
+  await test.step('Ask Claude about a beat, and the question waits on the piece', async () => {
+    await card('Beat 1').getByRole('button', { name: 'Ask Claude' }).click();
+    await card('Beat 1').getByLabel('What\'s on your mind?').fill('Should the bowl be wet or dry?');
+    await card('Beat 1').getByRole('button', { name: 'Save and go to Claude' }).click();
+    await expect(card('Beat 1').getByText('Saved. Go back to Claude, and it will pick up from here.')).toBeVisible();
+    const making = await call<{ left?: { step: number; text: string; back?: string } }>(request, brand, 'piece_make', { id });
+    expect([making.left?.step, making.left?.text]).toEqual([1, 'Should the bowl be wet or dry?']);
+    expect(making.left?.back).toBe(`${link}&beat=1`);
     await settle(page);
   });
 
