@@ -77,4 +77,4 @@ deletes its clips.
 Add its name to `e2e/recorder/catalog.ts`, with whether it shows one piece, and how it plays to
 `e2e/recorder/moments.ts`: the card shown alone, then one `test.step` that is the clip. The `record`
 workflow plays every moment against the demo brand on each pull request that changes the cards, and
-fails if one breaks or its clip isn't 1080 wide.
+fails if one breaks or its clip doesn't fill the 1080 by 1920 frame.

@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import type { BrandCopy, Piece } from '../../packages/content/src/index.ts';
 import { askedMoment, clipFile, clipOf, linkedClip } from '../../packages/content/src/media.ts';
 import { CHATS, CUT, momentProblem, type ClipRequest, type MomentName } from './catalog.ts';
+import { fillsFrame } from './frames.ts';
 
 const SERVER = process.env.RECORD_SERVER ?? 'https://mcp.cmokit.ai';
 const APP = process.env.RECORD_APP ?? 'https://app.cmokit.ai';
@@ -103,6 +104,12 @@ for (const request of asked) {
   const path = isCut(request) ? cutClips.get(request) : cut ? join(clips, cut) : undefined;
   if (!path) {
     if (!isCut(request)) summary(`- Beat ${request.beat}, ${request.moment}: not recorded; the run's log says why.`);
+    failed = true;
+    continue;
+  }
+  // A screen that fills only part of the frame never reaches the Reel.
+  if (!fillsFrame(path)) {
+    summary(`- Beat ${request.beat}, ${request.moment}: not kept: it does not fill the 1080 by 1920 frame.`);
     failed = true;
     continue;
   }

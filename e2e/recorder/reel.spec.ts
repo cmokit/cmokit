@@ -4,11 +4,22 @@
 // whose clips go in the `recordings` artifact like every other flow's.
 
 import { readFileSync } from 'node:fs';
-import { test } from '@playwright/test';
+import { test as base } from '@playwright/test';
 import type { BrandCopy } from '../../packages/content/src/index.ts';
 import { seed } from '../flow.ts';
 import { CATALOG, CUT, momentProblem, type ClipRequest, type MomentName } from './catalog.ts';
+import { film } from './frames.ts';
 import { DEMO, MOMENTS, type PlayedName } from './moments.ts';
+
+// The page is filmed at the device's scale (frames.ts); the clips reporter reads when the film began.
+const test = base.extend({
+  page: async ({ page }, use, info) => {
+    const camera = film(page, info.outputPath('frames'));
+    info.annotations.push({ type: 'video-start', description: camera.started.toISOString() });
+    await use(page);
+    await info.attach('video', { path: await camera.stop(), contentType: 'video/mp4' });
+  },
+});
 
 const copy = process.env.RECORD_COPY ? JSON.parse(readFileSync(process.env.RECORD_COPY, 'utf8')) as BrandCopy : undefined;
 const asked = process.env.RECORD_MOMENTS ? JSON.parse(process.env.RECORD_MOMENTS) as ClipRequest[] : undefined;

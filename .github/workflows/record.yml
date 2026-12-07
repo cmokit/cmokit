@@ -52,27 +52,20 @@ jobs:
       # The stack serves the built cards and account page.
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - name: Run the flows, paced
-        env:
-          E2E_PACE: 1200
-        run: npx playwright test ${{ github.event_name == 'pull_request' && '--project=mobile --project=reel' || '' }}
+      # The recorder films the reel project's moments with ffmpeg as they play.
       - name: Install ffmpeg
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
+      - name: Run the flows, paced
+        env:
+          E2E_PACE: 1200
+        run: npx playwright test ${{ github.event_name == 'pull_request' && '--project=mobile --project=reel' || '' }}
       - name: Cut the clips
         run: node e2e/cut-clips.ts recording
-      # A moment's clip goes into a Reel, so it has to be a Reel's full width.
-      - name: Check the moments' clips are 1080 wide
-        run: |
-          shopt -s nullglob
-          clips=(recording/reel-*-01-*.mp4)
-          [ ${#clips[@]} -gt 0 ] || { echo "::error::No moment was recorded."; exit 1; }
-          for clip in "${clips[@]}"; do
-            width=$(ffprobe -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 "$clip")
-            [ "$width" = 1080 ] || { echo "::error::$clip is $width wide, not 1080."; exit 1; }
-          done
-          echo "${#clips[@]} moments, each 1080 wide."
+      # A moment's clip goes into a Reel, so it has to fill a Reel's whole 1080 by 1920 frame.
+      - name: Check the moments' clips fill the frame
+        run: node e2e/recorder/check-clips.ts recording/reel-*-01-*.mp4"
       - id: upload
         uses: actions/upload-artifact@v4
         with:

@@ -21,6 +21,12 @@ function pageOpened(steps: TestStep[]): Date | undefined {
   return undefined;
 }
 
+// The recorder films the page itself (recorder/frames.ts) and notes when its film began.
+function filmed(test: TestCase, result: TestResult): Date | undefined {
+  const at = [...(result.annotations ?? []), ...test.annotations].find((a) => a.type === 'video-start')?.description;
+  return at ? new Date(at) : undefined;
+}
+
 export default class ClipsReporter implements Reporter {
   onTestEnd(test: TestCase, result: TestResult): void {
     const video = result.attachments.find((a) => a.name === 'video')?.path;
@@ -33,7 +39,7 @@ export default class ClipsReporter implements Reporter {
     const recording: Recording = {
       name: named ?? (screen ? `${flow}-${screen}` : flow),
       video,
-      clips: clipsOf(pageOpened(result.steps) ?? result.startTime, steps),
+      clips: clipsOf(filmed(test, result) ?? pageOpened(result.steps) ?? result.startTime, steps),
     };
     mkdirSync(OUT, { recursive: true });
     writeFileSync(join(OUT, `${recording.name}.json`), JSON.stringify(recording, null, 2));
