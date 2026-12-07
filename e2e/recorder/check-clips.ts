@@ -13,7 +13,9 @@ if (!clips.length) {
 }
 let failed = false;
 for (const clip of clips) {
-  const size = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0:s=x', clip], { encoding: 'utf8' }).stdout.trim();
+  // Some ffprobe builds end the line with a separator of their own, so only the two numbers count.
+  const probed = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0:s=x', clip], { encoding: 'utf8' }).stdout;
+  const size = /\d+x\d+/.exec(probed)?.[0];
   if (size !== '1080x1920') {
     console.log(`::error::${clip} is ${size || 'unreadable'}, not 1080x1920.`);
     failed = true;
