@@ -268,7 +268,7 @@ export function makeSteps(piece: Piece, upload?: string, maker: Maker = 'edits',
       items: [
         { label: 'Script', copy: handoff.script },
         ...(piece.voice ? [{ label: 'Your recording', text: 'Recorded on the upload page', open: piece.voice.link }]
-          : upload ? [{ label: 'Upload page', text: 'Record it while you read the script', open: upload }] : []),
+          : upload ? [{ label: 'Upload page', text: 'Record it while you read the script', open: `${upload}&step=voice` }] : []),
       ],
     });
   }
