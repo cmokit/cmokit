@@ -2,14 +2,26 @@
 // it, as `brief pd7w0pgrci`. A beat's screen option asks for one as `moment: <name>[ <piece>]`; how
 // each is played is in moments.ts. Kept apart from it so the run script loads no browser.
 
-export const CATALOG = { status: false, plan: false, setup: false, brand: false, brief: true, make: true, boost: true } as const;
+import type { Chat } from './chat.ts';
+
+export const CATALOG = {
+  status: false, plan: false, setup: false, brand: false, brief: true, make: true, boost: true,
+  question: false, ask: false, answer: false, stock: false,
+} as const;
 export type MomentName = keyof typeof CATALOG;
+
+/** The moments that replay the conversation the beat keeps as its chat, rather than showing a card. */
+export const CHATS: MomentName[] = ['question', 'ask', 'answer'];
+/** The moments cut from the beat's own stock clips with ffmpeg, with no browser. */
+export const CUT: MomentName[] = ['stock'];
 
 /** One clip to record: the beat it is for, the moment, and the file it is kept as. */
 export interface ClipRequest {
   beat: number;
   moment: string;
   file: string;
+  /** The conversation a chat moment replays: the beat's own. */
+  chat?: Chat;
 }
 
 /** What is wrong with a moment as asked for, or undefined when the catalog plays it. */

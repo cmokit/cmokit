@@ -348,7 +348,21 @@ export interface Beat {
    * exact words to type or say; absent until written, and for a text card.
    */
   shot?: string;
+  /**
+   * The conversation a screen recording of a chat replays (ADR-0058): what was asked, the answer, and
+   * the choice tapped under it, word for word as they were; absent for any other beat.
+   */
+  chat?: Chat;
   options: MediaOption[];
+}
+
+/** A conversation a beat's chat moment replays: where it was, what was asked, the answer, and the choice tapped. */
+export interface Chat {
+  /** The conversation's name, shown at the top, such as a channel's. */
+  title: string | null;
+  asked: string;
+  answer: string | null;
+  tap: string | null;
 }
 
 /**
@@ -1355,7 +1369,7 @@ export class Customer {
     brief?: BriefInput; reason?: string; note?: string; experiment?: string;
     platform?: string; posted_at?: string; url?: string; trial?: boolean;
     numbers?: Record<string, number>; currency?: string;
-    beats?: { beat?: unknown; need?: unknown; shot?: unknown; options?: unknown }[];
+    beats?: { beat?: unknown; need?: unknown; shot?: unknown; chat?: unknown; options?: unknown }[];
     handoff?: HandoffInput;
   }): Promise<Piece> {
     const now = this.#now();
@@ -1444,7 +1458,11 @@ export class Customer {
           const given = beats(input.beats).map((g) => {
             const was = piece.beats.find((b) => b.beat === g.beat);
             const shot = g.shot ?? was?.shot;
-            return { ...g, need: g.need ?? was?.need ?? null, seconds: was?.seconds ?? null, text: was?.text ?? null, line: was?.line ?? null, ...(shot ? { shot } : {}) };
+            const chat = g.chat ?? was?.chat;
+            return {
+              ...g, need: g.need ?? was?.need ?? null, seconds: was?.seconds ?? null, text: was?.text ?? null, line: was?.line ?? null,
+              ...(shot ? { shot } : {}), ...(chat ? { chat } : {}),
+            };
           });
           const kept = piece.beats.filter((b) => !given.some((g) => g.beat === b.beat));
           piece.beats = [...kept, ...given].sort((a, b) => a.beat - b.beat);
@@ -3251,7 +3269,7 @@ function beats(given: unknown): Beat[] {
     if (typeof beat !== 'number' || !Number.isInteger(beat) || beat < 1) throw new Refusal('Each beat needs its number, counting from 1.');
     if (seen.has(beat)) throw new Refusal(`Beat ${beat} is given twice; give each beat once, with all its options.`);
     seen.add(beat);
-    const { need, shot, options } = b as { need?: unknown; shot?: unknown; options?: unknown };
+    const { need, shot, chat, options } = b as { need?: unknown; shot?: unknown; chat?: unknown; options?: unknown };
     if (need !== undefined && typeof need !== 'string') throw new Refusal(`Beat ${beat}'s need must be a line of text.`);
     if (shot !== undefined && typeof shot !== 'string') throw new Refusal(`Beat ${beat}'s recording steps must be text.`);
     if (!Array.isArray(options)) throw new Refusal(`Give beat ${beat}'s options as a list, empty if there are none yet.`);
@@ -3265,11 +3283,27 @@ function beats(given: unknown): Beat[] {
       return { media, source: oneOf(option.source as string | undefined, MEDIA_SOURCES, 'source'), watched: option.watched === true, state, why };
     });
     if (list.filter((o) => o.state === 'picked').length > 1) throw new Refusal(`Beat ${beat} has more than one pick; pick one, and leave or drop the rest.`);
+    const replayed = chatOf(chat, beat);
     return {
       beat, seconds: null, need: typeof need === 'string' && need.trim() ? need.trim() : null, text: null, line: null,
-      ...(typeof shot === 'string' && shot.trim() ? { shot: shot.trim() } : {}), options: list,
+      ...(typeof shot === 'string' && shot.trim() ? { shot: shot.trim() } : {}), ...(replayed ? { chat: replayed } : {}), options: list,
     };
   });
+}
+
+/** A beat's chat as `piece_save` gives it, or undefined when it gives none. */
+function chatOf(given: unknown, beat: number): Chat | undefined {
+  if (given === undefined || given === null) return undefined;
+  if (typeof given !== 'object' || Array.isArray(given)) throw new Refusal(`Give beat ${beat}'s chat as its title, asked, answer and tap.`);
+  const field = (name: 'title' | 'asked' | 'answer' | 'tap'): string | null => {
+    const value = (given as Record<string, unknown>)[name];
+    if (value === undefined || value === null) return null;
+    if (typeof value !== 'string') throw new Refusal(`Beat ${beat}'s chat ${name} must be text.`);
+    return value.trim() || null;
+  };
+  const asked = field('asked');
+  if (!asked) throw new Refusal(`Beat ${beat}'s chat needs what was asked.`);
+  return { title: field('title'), asked, answer: field('answer'), tap: field('tap') };
 }
 
 /** One line of a brief's beat sheet: a beat's seconds, on-screen text, spoken line and shot need, and how to record it. */

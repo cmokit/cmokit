@@ -7,24 +7,26 @@ import { readFileSync } from 'node:fs';
 import { test } from '@playwright/test';
 import type { BrandCopy } from '../../packages/content/src/index.ts';
 import { seed } from '../flow.ts';
-import { CATALOG, momentProblem, type ClipRequest, type MomentName } from './catalog.ts';
-import { DEMO, MOMENTS } from './moments.ts';
+import { CATALOG, CUT, momentProblem, type ClipRequest, type MomentName } from './catalog.ts';
+import { DEMO, MOMENTS, type PlayedName } from './moments.ts';
 
 const copy = process.env.RECORD_COPY ? JSON.parse(readFileSync(process.env.RECORD_COPY, 'utf8')) as BrandCopy : undefined;
 const asked = process.env.RECORD_MOMENTS ? JSON.parse(process.env.RECORD_MOMENTS) as ClipRequest[] : undefined;
 if (asked && !copy) throw new Error('RECORD_MOMENTS needs RECORD_COPY: clips are recorded from a copy of the brand.');
 
-const requests: ClipRequest[] = asked ?? (Object.keys(CATALOG) as MomentName[]).map((moment, i) => ({ beat: i + 1, moment, file: `demo-${moment}` }));
+// Stock clips are cut by the run script, not played.
+const requests: ClipRequest[] = (asked ?? (Object.keys(CATALOG) as MomentName[]).map((moment, i) => ({ beat: i + 1, moment, file: `demo-${moment}` })))
+  .filter((r) => !CUT.includes(r.moment.split(' ')[0] as MomentName));
 
 for (const request of requests) {
   // The demo's moments name no piece; the demo's own stands in for it.
   const problem = asked ? momentProblem(request.moment) : undefined;
   test(request.file, { annotation: { type: 'recording', description: `reel-${request.file}` } }, async ({ page, request: api }) => {
-    const [name, record] = request.moment.split(' ') as [MomentName, string | undefined];
+    const [name, record] = request.moment.split(' ') as [PlayedName, string | undefined];
     if (problem) throw new Error(`Beat ${request.beat}: ${problem}.`);
     const brand = await seed(api, `reel-${request.file}`, { copy: !!copy });
     const demo = DEMO[name];
     const id = record ?? (demo ? brand.seeded[demo] : '');
-    await MOMENTS[name].play({ page, request: api, brand, id, copy });
+    await MOMENTS[name].play({ page, request: api, brand, id, copy, chat: request.chat });
   });
 }
