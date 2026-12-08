@@ -14,7 +14,7 @@ import type { Play } from './media.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
-  [K in 'status' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'pieceMaker' | 'pieceRender' | 'brandMaker' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'planApprove' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
+  [K in 'status' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'pieceMaker' | 'pieceRender' | 'pieceRenderDue' | 'brandMaker' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'planApprove' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
 /** One of a person's brands: its slug, and the name they gave it, or its slug when they gave none. */
@@ -498,18 +498,30 @@ export const TOOLS: Tool[] = [
     name: 'piece_approve',
     title: 'Approve a piece',
     description: 'Approves a piece\'s brief as the brief card showed it, by the piece\'s id and when the brief shown was saved. '
-      + 'Only the brief card calls it, when the person taps Approve there.',
+      + 'With accept, keeps the changes since the last approval the person has approved one at a time, and approves the brief once '
+      + 'they are all there. Where CMOKit makes the Reel and has everything it needs, approving starts its video. '
+      + 'Only the brief card calls it, when the person taps Approve all, Approve, or Approve just this there.',
     inputSchema: object({
       id: string('The piece.'),
       seen: string('When the brief the card showed was saved, as piece_show gave it.'),
+      accept: { type: 'array', items: { type: 'string' }, description: 'The ids of the changes approved one at a time so far, as piece_show gave them; leave out to approve the whole brief.' },
     }, ['id', 'seen']),
     annotations: { title: 'Approve a piece', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     card: 'brief',
     cardOnly: true,
-    call: (args, { customer, person }) => {
+    call: async (args, context) => {
+      const { customer, person, upload, media } = context;
       if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the piece\'s id.');
       if (typeof args.seen !== 'string' || !args.seen) throw new Refusal('Give when the brief shown was saved, as piece_show gave it.');
-      return customer.pieceApprove(person, args.id, args.seen);
+      if (args.accept !== undefined && (!Array.isArray(args.accept) || args.accept.some((a) => typeof a !== 'string'))) {
+        throw new Refusal('accept is a list of the changes\' ids, as piece_show gave them.');
+      }
+      const shown = await customer.pieceApprove(person, args.id, args.seen, args.accept as string[] | undefined);
+      // Approving a Reel CMOKit makes, with its clips and voiceover in, starts its video: no second tap.
+      if (shown.piece.status === 'approved' && media && await customer.pieceRenderDue(person, args.id, media, uploadPage(upload, args.id))) {
+        return briefNamed(await customer.pieceShow(args.id), namer(context));
+      }
+      return briefNamed(shown, namer(context));
     },
   },
   {

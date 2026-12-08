@@ -1,6 +1,6 @@
-// The brief card (ADR-0049): a drafted piece's brief, Change, which sends Claude the person's words,
-// and Approve, which only the person's tap records; then Make it, which asks for the make card. The
-// beats' clips CMOKit keeps play in a row under the script (ADR-0061).
+// The brief card (ADR-0049): a drafted piece's brief as a storyboard, Change, which sends Claude the
+// person's words, and Approve, which only the person's tap records; then Make it, which asks for the make
+// card. Each beat's clip CMOKit keeps plays beside its words (ADR-0061).
 
 import { expect, test } from '@playwright/test';
 import { call, seed, seen, settle, showCard, type } from './flow.ts';
@@ -42,12 +42,12 @@ test('a creator reads a brief, asks for a change, approves it and starts making 
   });
 });
 
-test('a creator watches a beat\'s clip right under the brief\'s script', async ({ page, request }) => {
+test('a creator watches a beat\'s clip right beside its words on the storyboard', async ({ page, request }) => {
   const brand = await seed(request, 'brief-clips', { render: true });
-  const clips = await test.step('Claude shows the brief, its clips under the script', async () => {
+  const clips = await test.step('Claude shows the brief, each beat with its clip', async () => {
     const card = await showCard(page, brand, 'piece_show', { args: { id: brand.seeded.approved }, say: 'Show me the brief with its clips.' });
-    const clips = card.getByRole('region', { name: 'Clips' });
-    await expect(clips.getByRole('listitem')).toHaveCount(2);
+    const clips = card.getByRole('region', { name: 'Storyboard' });
+    await expect(clips.locator('video')).toHaveCount(2);
     // The clips sit above Details, which stays folded.
     await expect(card.getByRole('group', { name: 'Details' })).not.toHaveAttribute('open', '');
     await settle(page);
@@ -58,6 +58,82 @@ test('a creator watches a beat\'s clip right under the brief\'s script', async (
     await clips.getByRole('button', { name: 'Play Beat 1' }).click();
     const video = clips.locator('video[aria-label="Beat 1"]');
     await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 10_000 }).toBeGreaterThan(0.3);
+    await settle(page);
+  });
+});
+
+test('a creator approves only what changed since they last approved the brief, all at once', async ({ page, request }) => {
+  const brand = await seed(request, 'brief-changes');
+  const id = brand.seeded.drafted;
+  const card = await test.step('Approve the brief', async () => {
+    const card = await showCard(page, brand, 'piece_show', { args: { id }, say: 'Show me the brief for the calm one.' });
+    await card.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(card.getByRole('button', { name: 'Make it' })).toBeVisible();
+    await settle(page);
+    return card;
+  });
+
+  await test.step('Claude changes a beat, and the caption line that repeats it', async () => {
+    await call(request, brand, 'piece_save', {
+      id, signal: 'edited',
+      brief: {
+        title: 'Clay under the nails', emotion: 'calm', seconds: 15,
+        beats: [{ beat: 1, text: 'Ten minutes in', need: 'the wheel starting' }, { beat: 2, text: 'Nobody checked their phone with hands busy in clay', need: 'a table of four, laughing' }],
+      },
+      handoff: { hooks: [{ text: 'Ten minutes in, nobody checked their phone' }], caption: 'Thursday wheel night. Phones in the basket, hands busy in clay. Link in bio.' },
+    });
+    await showCard(page, brand, 'piece_show', { args: { id }, say: 'What changed?' });
+    const changes = card.getByRole('region', { name: 'Changes' });
+    await expect(changes.getByRole('heading', { name: '1 change since you approved' })).toBeVisible();
+    await expect(card.getByRole('region', { name: 'Storyboard' }).locator('ins')).toHaveText('with hands busy in clay');
+    await expect(card.getByRole('region', { name: 'Caption' }).getByText('Part of change 1')).toBeVisible();
+    await settle(page);
+  });
+
+  await test.step('Flip through it in context', async () => {
+    await card.getByRole('button', { name: 'Flip through' }).click();
+    await expect(card.getByRole('heading', { name: 'Comes with it, one approval' })).toBeVisible();
+    await settle(page);
+    await card.getByRole('button', { name: 'Storyboard' }).click();
+  });
+
+  await test.step('Approve all', async () => {
+    await card.getByRole('button', { name: 'Approve all' }).click();
+    await expect(card.getByRole('button', { name: 'Make it' })).toBeVisible();
+    const shown = await call<{ piece: { status: string } }>(request, brand, 'piece_show', { id });
+    expect(shown.piece.status).toBe('approved');
+    await settle(page);
+  });
+});
+
+test('a tap on Approve that saves nothing says why beside the button, and tells Claude', async ({ page, request }) => {
+  const brand = await seed(request, 'brief');
+  const id = brand.seeded.drafted;
+  const card = await test.step('Claude shows the brief, then saves a new one the card has not shown', async () => {
+    const card = await showCard(page, brand, 'piece_show', { args: { id }, say: 'Show me the brief for the calm one.' });
+    await expect(card.getByRole('heading', { name: 'Clay under the nails' })).toBeVisible();
+    await call(request, brand, 'piece_save', {
+      id, signal: 'edited',
+      brief: {
+        title: 'Clay under the nails', emotion: 'calm', seconds: 15,
+        beats: [{ beat: 1, text: 'Ten minutes in', need: 'the wheel starting' }, { beat: 2, text: 'Nobody checked their phone', need: 'a table of four, laughing' }],
+      },
+    });
+    await settle(page);
+    return card;
+  });
+
+  await test.step('Approve on the old card: the reason shows right above the button', async () => {
+    const approve = card.getByRole('button', { name: 'Approve', exact: true });
+    await approve.click();
+    const why = card.getByText('The brief changed after this card showed it.', { exact: false });
+    await expect(why).toBeVisible();
+    const [said, button] = [await why.boundingBox(), await approve.boundingBox()];
+    expect(said && button && button.y - said.y).toBeGreaterThan(0);
+    expect(said && button && button.y - said.y).toBeLessThan(200);
+    await expect(page.locator('.user').last()).toContainText('I tapped Approve on "Clay under the nails", and it did not save. The card says: The brief changed');
+    const shown = await call<{ piece: { status: string } }>(request, brand, 'piece_show', { id });
+    expect(shown.piece.status).toBe('drafted');
     await settle(page);
   });
 });

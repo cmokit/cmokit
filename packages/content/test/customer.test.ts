@@ -228,9 +228,11 @@ test('a brief is saved as fields, and approved only as the card showed it', asyn
   assert.deepEqual(await customer.pieceApprove('ada', 'p1', fresh.piece.updated_at), approved, 'a second tap records nothing');
   assert.equal((await customer.signals('p1')).filter((x) => x.kind === 'approved').length, 1);
 
-  const redrafted = await customer.pieceSave('ada', { id: 'p1', signal: 'edited', brief: { title: 'Quieter still' } });
+  const renamed = await customer.pieceSave('ada', { id: 'p1', signal: 'edited', brief: { title: 'Quieter still' } });
+  assert.equal(renamed.status, 'approved', 'a save that changes nothing the audience sees or hears keeps the approval');
+  const redrafted = await customer.pieceSave('ada', { id: 'p1', signal: 'edited', brief: { title: 'Quieter still', beats: [{ beat: 1, text: 'Founders, rest' }] } });
   assert.equal(redrafted.status, 'drafted');
-  assert.equal(redrafted.approved, null, 'a brief saved after approval needs approving again');
+  assert.equal(redrafted.approved, null, 'a brief whose words changed after approval needs approving again');
   await assert.rejects(customer.pieceMake('p1'), /only an approved piece/);
 });
 
