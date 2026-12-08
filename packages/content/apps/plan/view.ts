@@ -77,7 +77,7 @@ export function readOf(experiment: ExperimentShown): { label: string; why: strin
   return {
     label: LABELS[read.label],
     why: read.why,
-    pieces: read.pieces.map((p) => `${p.id}${p.id === read.leader ? ' (leads)' : ''}: ${p.value === null ? 'not in yet' : String(p.value)}`),
+    pieces: read.pieces.map((p) => `${p.name}${p.id === read.leader ? ' (leads)' : ''}: ${p.value === null ? 'not in yet' : String(p.value)}`),
   };
 }
 
@@ -133,7 +133,7 @@ export function started(plan: Plan): string | null {
   ];
   if (!steps.length) return null;
   const last = steps.reduce((a, b) => (a.at > b.at ? a : b));
-  return `${plan.week ? 'Approved' : 'Started'} by ${last.by} on ${day(last.at)}.`;
+  return `${plan.week ? 'Approved' : 'Started'}${last.by ? ` by ${last.by}` : ''} on ${day(last.at)}.`;
 }
 
 /** The message Change sends Claude, in the person's words, naming the plan or the experiment. */

@@ -54,7 +54,7 @@ const day = (at: string) => new Date(`${at.length === 10 ? `${at}T12:00:00Z` : a
 
 /** Who approved it and when, in a line. */
 export const approval = (shown: BriefShown): string | null =>
-  shown.approved ? `Approved by ${shown.approved.by} on ${day(shown.approved.at)}.` : null;
+  shown.approved ? `Approved${shown.approved.by ? ` by ${shown.approved.by}` : ''} on ${day(shown.approved.at)}.` : null;
 
 export interface Fact { label: string; value: string }
 

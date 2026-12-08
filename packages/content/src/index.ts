@@ -385,7 +385,8 @@ export function createContentServer(options: ContentServerOptions) {
       // Where a card plays them, by links signed for the brand the call names (ADR-0061).
       const play = account?.playSecret ? { play: async (link: string) => playLinks(link, chosen, account.origin, await playKey(account.playSecret!)) } : {};
       const upload = account && options.media ? { upload: `${account.origin}/upload?b=${chosen}`, media: { brand: chosen, origin: account.origin, ...play } } : {};
-      const answer = await respond(message, { person: checked.person, base, customer, brand: brand!, brands, ...connect, ...upload }, manage, unaccepted, options.apps);
+      const who = options.account ? { who: (person: string) => options.account!.email(person) } : {};
+      const answer = await respond(message, { person: checked.person, base, customer, brand: brand!, brands, ...connect, ...upload, ...who }, manage, unaccepted, options.apps);
       return Response.json(answer);
     }
 
