@@ -102,3 +102,25 @@ test('a tap reaches only its own card\'s tools, and a forged or lapsed tap, or o
 
   assert.equal((await customer.pieceShow('p1')).piece.status, 'drafted', 'nothing saved');
 });
+
+test('a refused tap still carries the card\'s address, so its next tap reaches CMOKit itself', async () => {
+  const { rpc, tap } = await drafted();
+  const shown = await rpc('piece_show', { id: 'p1' });
+  const to = shown._meta['cmokit/tap'];
+  const stale = await (await tap(to, { name: 'piece_approve', arguments: { id: 'p1', seen: '2020-01-01T00:00:00.000Z' } })).json() as any;
+  assert.equal(stale.isError, true);
+  assert.match(stale.content[0].text, /changed after this card showed it/);
+  assert.match(stale._meta['cmokit/tap'], new RegExp(`^${ORIGIN}/tap/`), 'the refusal carries the address');
+  const again = await (await tap(stale._meta['cmokit/tap'], { name: 'piece_approve', arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at } })).json() as any;
+  assert.equal(again.structuredContent.piece.status, 'approved', 'the next tap at that address saves');
+});
+
+test('a tap that names changes on a brief never approved approves it whole', async () => {
+  const { customer, rpc, tap } = await drafted();
+  const shown = await rpc('piece_show', { id: 'p1' });
+  assert.equal(shown.structuredContent.changes, null);
+  const answer = await (await tap(shown._meta['cmokit/tap'], { name: 'piece_approve', arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at, accept: [] } })).json() as any;
+  assert.equal(answer.isError, undefined, answer.content?.[0]?.text);
+  assert.equal(answer.structuredContent.piece.status, 'approved');
+  assert.equal((await customer.pieceShow('p1')).approved?.by, 'ada');
+});

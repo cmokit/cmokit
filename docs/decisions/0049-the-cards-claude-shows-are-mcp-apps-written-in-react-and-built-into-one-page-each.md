@@ -124,7 +124,8 @@ brand card's word-by-word changes, offers and targeting. `packages/content/test/
 the plan card's week, experiments, design lines, briefs, what Approve the week approves and what it
 and Start send. `packages/content/test/taps.test.ts`: the tap address is in the answer's `_meta` and
 nowhere the model reads, a tap approves a brief as that person, and a tap is refused for a tool another
-card calls, a forged or lapsed address, or someone who is not a user. `e2e/brief.spec.ts`: Approve saves
+card calls, a forged or lapsed address, or someone who is not a user; a refused tap still carries the
+address, and a tap on a brief never approved approves it whole. `e2e/brief.spec.ts`: Approve saves
 in a host that answers the card's calls without making them. `server.test.ts` also asserts that `piece_approve`, `brand_approve`, `experiments_start`
 and `plan_approve` are marked for the app alone. `packages/content/test/status.test.ts`: the status card's sections,
 what each piece, boost and experiment has done and left, the message or page each button starts,
@@ -167,7 +168,11 @@ in its own pull request and record. The dismissable notice and the copy block ar
 **What a tap that fails says.** A card shows what came of a tap beside the button tapped, never only at
 the card's top, which on a long card is off screen while the person is at the button. A tap on Approve
 that saves nothing also tells Claude, in the person's chat, what the card said and which host it runs
-in, so the chat knows it did not go through and why without the person reading it off the card.
+in, so the chat knows it did not go through and why without the person reading it off the card. Claude
+on iPhone refuses a card's message, so there the card's own words are all the person sees. Every
+answer to a card's call carries the card's tap address, a refusal too, so a tap after a refused one
+still reaches CMOKit itself. A brief never approved has no changes to approve one at a time: the card
+names changes only while some wait, and any Approve on such a brief approves it whole.
 
 **The card trace.** Each brand keeps a trace of its cards, hop by hop, so a tap that stops can be
 followed to where it stopped rather than guessed at. CMOKit records each card page a host fetches,
@@ -175,7 +180,7 @@ with a short id of the build it served; each tool call, made by the host or by a
 came from, whether it saved and whether its answer carried the card's tap address; and each tap it
 refuses, with why. Each card page is served with that build id and an address, `/trace/<token>`, sealed
 like a tap's for the brand and person whose host fetched it, where the card reports that it loaded,
-the host it runs in and whether that host offers to make tool calls for cards, each answer it got and
+the host it runs in and whether that host offers to make tool calls for cards, which button was tapped, each answer it got and
 whether that carried its tap address, each tap and the way it went, each message it sent Claude, and
 what came of each. A report goes by fetch, and by an image's address when the fetch fails, so a card
 whose connections are blocked still shows up, with why. A report sealed for a card that has lapsed is

@@ -10,7 +10,7 @@ export const TRACE_ROWS = 300;
 /** The longest any one value in a row is kept. */
 const MAX_TEXT = 300;
 /** The fields a card's report may carry, each a short value. */
-const CARD_FIELDS = ['event', 'card', 'build', 'host', 'server_tools', 'tap', 'path', 'tool', 'outcome', 'detail', 'via', 'seq', 'since_load'] as const;
+const CARD_FIELDS = ['event', 'card', 'build', 'host', 'server_tools', 'tap', 'path', 'tool', 'outcome', 'detail', 'button', 'connected', 'status', 'structured', 'meta', 'via', 'seq', 'since_load'] as const;
 
 /** Where a row came from: the server itself, or a card's own report, with or without its tap address. */
 export type TraceSource = 'server' | 'card' | 'card-unsigned';
