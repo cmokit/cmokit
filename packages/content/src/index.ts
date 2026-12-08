@@ -19,6 +19,7 @@
 import { connectPath, handleAccount, isAccountPath, type AccountOptions } from './account.ts';
 import { MAX_CLIP, playKey, playLinks, type MediaStore, type Play } from './media.ts';
 import { TAP, TAP_META, tapOf, tapToken } from './taps.ts';
+import { buildOf, cardReport, logTrace, type TraceRow } from './trace.ts';
 import type { Uploads } from './make.ts';
 import { Refusal, type InstagramAccount, type InstagramStart, type MetaAds, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
 import type { InstagramApp } from './instagram.ts';
@@ -336,6 +337,7 @@ export function createContentServer(options: ContentServerOptions) {
       const { tapSecret } = options;
       const tap = tapSecret ? async (card: string) => `${url.origin}/tap/${await tapToken({ brand: chosen, person: checked.person, card: tapping ?? card }, tapSecret)}` : undefined;
       const answer = await respond(message, { person: checked.person, base, customer, brand: brand!, brands, ...connect, ...upload, ...who }, manage, unaccepted, options.apps, tap);
+      await traceServed(customer, chosen, message, answer, tapping);
       return Response.json(answer);
     };
 
@@ -384,7 +386,8 @@ export function createContentServer(options: ContentServerOptions) {
       }, options.join);
     }
 
-    if ((match = url.pathname.match(TAP))) return tapped(request, match[1]!, options.tapSecret, serve);
+    if ((match = url.pathname.match(TAP))) return tapped(request, match[1]!, options.tapSecret, serve, options.customer);
+    if ((match = url.pathname.match(TRACE))) return cardTraced(request, url, match[1]!, options.tapSecret, options.customer);
 
     const slug = url.pathname.match(MCP)?.[1];
     if (slug !== undefined || url.pathname === HOSTED) {
@@ -488,13 +491,16 @@ const offered = (apps?: Apps) => TOOLS.filter((t) => (apps || !t.cardOnly) && (t
  * A card's page, with the look's two fonts loaded from this server's own origin, which the card's
  * content security policy names as its one other source.
  */
-function cardPage(page: string, origin: string): string {
-  const faces = `<style>@font-face{font-family:'Schibsted Grotesk';src:url(${origin}/fonts/display.woff2) format('woff2');font-weight:400 900;font-display:swap}`
+function cardPage(page: string, origin: string, build: string, trace?: string): string {
+  // The card reports what it sees to the trace at an address sealed for the person who fetched it
+  // (ADR-0049), naming the build it runs.
+  const report = `<meta name="cmokit-build" content="${build}">${trace ? `<meta name="cmokit-trace" content="${trace}">` : ''}`;
+  const faces = report + `<style>@font-face{font-family:'Schibsted Grotesk';src:url(${origin}/fonts/display.woff2) format('woff2');font-weight:400 900;font-display:swap}`
     + `@font-face{font-family:'Instrument Sans';src:url(${origin}/fonts/body.woff2) format('woff2');font-weight:400 700;font-display:swap}</style>`;
   return page.includes('</head>') ? page.replace('</head>', `${faces}</head>`) : faces + page;
 }
 
-function cards(id: string | number | null, method: string, params: Record<string, any>, apps: Apps | undefined, origin: string, media?: string) {
+async function cards(id: string | number | null, method: string, params: Record<string, any>, apps: Apps | undefined, origin: string, media?: string, trace?: (card: string) => Promise<string>) {
   const all = apps ? CARD_LIST.filter(({ card }) => apps[card]).map(({ card, ...about }) => ({ uri: CARDS[card], name: card, ...about, mimeType: CARD_TYPE })) : [];
   if (method === 'resources/list') return success(id, { resources: all });
   const card = apps && CARD_LIST.find((c) => CARDS[c.card] === params.uri && apps[c.card])?.card;
@@ -504,7 +510,8 @@ function cards(id: string | number | null, method: string, params: Record<string
     // origin (ADR-0061).
     const plays = media && PLAYING.includes(card) ? [media] : [];
     const csp = { resourceDomains: [origin, HOST_FONTS, ...plays, ...(card === 'make' ? INSTAGRAM_IMAGES : [])], connectDomains: [origin] };
-    return success(id, { contents: [{ uri: CARDS[card], mimeType: CARD_TYPE, text: cardPage(apps[card]!, origin), _meta: { ui: { prefersBorder: false, csp } } }] });
+    const build = await buildOf(apps[card]!);
+    return success(id, { contents: [{ uri: CARDS[card], mimeType: CARD_TYPE, text: cardPage(apps[card]!, origin, build, trace ? await trace(card) : undefined), _meta: { ui: { prefersBorder: false, csp }, [BUILD_META]: build } }] });
   }
   return failure(id, -32002, `Resource not found: ${params.uri}`);
 }
@@ -576,7 +583,11 @@ async function respond(
   if (method === 'initialize') return initialized(id, params, apps);
   if (method === 'ping') return success(id, {});
   if (method === 'tools/list') return success(id, { tools: (unaccepted ? TOOLS.filter((t) => t.name === 'account_status') : offered(apps)).map((t) => listed(t, apps)) });
-  if (method === 'resources/list' || method === 'resources/read') return cards(id, method, params, apps, new URL(context.base).origin, context.media?.play ? context.media.origin : undefined);
+  if (method === 'resources/list' || method === 'resources/read') {
+    // A card reports to the trace at its tap address's twin, sealed the same way (ADR-0049).
+    const trace = tap ? async (card: string) => (await tap(card)).replace(/\/tap\/([^/]+)$/, `${TRACE_PATH}/$1`) : undefined;
+    return cards(id, method, params, apps, new URL(context.base).origin, context.media?.play ? context.media.origin : undefined, trace);
+  }
   if (method === 'tools/call') {
     const tool = offered(apps).find((t) => t.name === params.name);
     if (!tool) return failure(id, -32602, `Unknown tool: ${params.name}`);
@@ -685,27 +696,101 @@ async function tapped(
   token: string,
   secret: string | undefined,
   serve: (checked: { person: string; customer: string }, slug: string, message: Message, card: string) => Promise<Response>,
+  customerOf: (slug: string) => CustomerCalls,
 ): Promise<Response> {
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type' };
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { ...cors, allow: 'POST, OPTIONS' } });
   const no = (text: string, status = 200) => Response.json({ content: [{ type: 'text', text }], isError: true }, { status, headers: cors });
   const tap = secret ? await tapOf(token, secret) : undefined;
-  if (!tap) return no('This card has been open too long for CMOKit to take its tap. Ask Claude to show it again.');
+  // A tap CMOKit refuses is traced too, with why, so the trace shows a tap that arrived and went no further.
+  const refuse = async (why: string, text: string, status?: number) => {
+    const row = { source: 'server' as const, event: 'tap-refused', fields: { why, ...(tap ? { card: tap.card } : {}) } };
+    logTrace(tap?.brand, row);
+    if (tap) await customerOf(tap.brand).traceAdd(row).catch(() => undefined);
+    return no(text, status);
+  };
+  if (!tap) return refuse(secret ? 'token lapsed or not sealed here' : 'no tap secret on this server', 'This card has been open too long for CMOKit to take its tap. Ask Claude to show it again.');
   let call: { name?: unknown; arguments?: unknown };
   try {
     call = JSON.parse(await request.text()) as typeof call;
   } catch {
-    return no('Send the tool and its arguments as JSON.', 400);
+    return refuse('not JSON', 'Send the tool and its arguments as JSON.', 400);
   }
   const tool = TOOLS.find((t) => t.name === call?.name);
-  if (!tool || (tool.card !== tap.card && tool.name !== 'media_play')) return no(`That is not a tool this card calls.`, 403);
+  if (!tool || (tool.card !== tap.card && tool.name !== 'media_play')) return refuse(`tool ${String(call?.name).slice(0, 40)} is not this card's`, `That is not a tool this card calls.`, 403);
   const args = call.arguments && typeof call.arguments === 'object' && !Array.isArray(call.arguments) ? call.arguments : {};
   const response = await serve({ person: tap.person, customer: tap.brand }, tap.brand,
     { jsonrpc: '2.0', id: 0, method: 'tools/call', params: { name: tool.name, arguments: { ...args, brand: tap.brand } } }, tap.card);
   if (!response.headers.get('content-type')?.includes('json')) return no(`CMOKit did not take the tap: ${(await response.text()) || response.status}`);
   const body = await response.json() as { result?: object; error?: { message?: string } };
   return body.result ? Response.json(body.result, { headers: cors }) : no(`CMOKit did not take the tap: ${body.error?.message ?? 'no answer'}`);
+}
+
+/** Where a card sends what it sees to the trace (ADR-0049), with a token sealed like a tap's. */
+export const TRACE_PATH = '/trace';
+const TRACE = /^\/trace\/([A-Za-z0-9_-]{40,600})$/;
+/** The key in a card page's _meta that names its build, which the trace records with each fetch. */
+const BUILD_META = 'cmokit/build';
+
+/**
+ * Traces a call a user made, by the host or by a tap (ADR-0049): a card's page fetched and its build, or a
+ * tool called, the card it came from and whether it saved. Tracing never stops the call it traces.
+ */
+async function traceServed(customer: CustomerCalls, brand: string, message: Message, answer: unknown, tapping?: string): Promise<void> {
+  let row: Omit<TraceRow, 'at'> | undefined;
+  const result = (answer as { result?: Record<string, any>; error?: { message?: string } }).result;
+  if (message.method === 'resources/read') {
+    const content = result?.contents?.[0];
+    row = { source: 'server', event: 'card-fetched', fields: { card: String(message.params?.uri ?? ''), build: content?._meta?.[BUILD_META] ?? 'none' } };
+  } else if (message.method === 'tools/call' && message.params?.name !== 'card_trace') {
+    const name = String(message.params?.name ?? '');
+    const tool = TOOLS.find((t) => t.name === name);
+    const text = result?.content?.find((c: { type: string }) => c.type === 'text')?.text;
+    const outcome = !result ? 'failed' : result.isError ? 'refused' : 'done';
+    row = {
+      source: 'server', event: tapping ? 'tap' : 'call',
+      fields: {
+        tool: name, by: tapping ? 'tap' : 'host', ...(tapping ?? tool?.card ? { card: tapping ?? tool!.card! } : {}), outcome,
+        ...(outcome !== 'done' ? { detail: String(text ?? (answer as { error?: { message?: string } }).error?.message ?? '') } : {}),
+        ...(tool?.card ? { tap_address: Boolean(result?._meta?.[TAP_META]) } : {}),
+      },
+    };
+  }
+  if (!row) return;
+  logTrace(brand, row);
+  await customer.traceAdd(row).catch((error: Error) => console.log(JSON.stringify({ trace: 'not-kept', why: error.message })));
+}
+
+/**
+ * What a card reports of itself (ADR-0049): that it loaded, the answers it got, each tap and the way it
+ * went. It comes by fetch, or by an image's address where the card's connections are blocked, so the
+ * trace shows that too. The address is sealed for the brand and person whose host fetched the card,
+ * and is still taken after it lapses, marked so, as a card the host kept from an earlier fetch reports
+ * with it; it lets a card add to its brand's trace and nothing else. Open to any origin, as a card's
+ * frame has none of its own.
+ */
+async function cardTraced(request: Request, url: URL, token: string, secret: string | undefined, customerOf: (slug: string) => CustomerCalls): Promise<Response> {
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type' };
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (request.method !== 'POST' && request.method !== 'GET') return new Response(null, { status: 405, headers: { ...cors, allow: 'GET, POST, OPTIONS' } });
+  const sealed = secret ? await tapOf(token, secret, Date.now(), { lapsed: true }) : undefined;
+  if (!sealed) return new Response(null, { status: 404, headers: cors });
+  let body: unknown;
+  try {
+    body = request.method === 'POST'
+      ? { ...JSON.parse((await request.text()).slice(0, 4000)), via: 'fetch' }
+      : { ...JSON.parse(atob((url.searchParams.get('r') ?? '').replace(/-/g, '+').replace(/_/g, '/')).slice(0, 4000)), via: 'image' };
+  } catch {
+    return new Response(null, { status: 400, headers: cors });
+  }
+  const report = cardReport(body);
+  if (!report) return new Response(null, { status: 400, headers: cors });
+  const lapsed = sealed.expires * 1000 < Date.now();
+  const row = { source: 'card' as const, event: report.event, fields: { card: sealed.card, ...report.fields, ...(lapsed ? { lapsed } : {}) } };
+  logTrace(sealed.brand, row);
+  await customerOf(sealed.brand).traceAdd(row).catch(() => undefined);
+  return new Response(null, { status: 204, headers: cors });
 }
 
 /**

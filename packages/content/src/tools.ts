@@ -14,7 +14,7 @@ import type { Play } from './media.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
-  [K in 'status' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'pieceMaker' | 'pieceRender' | 'pieceRenderDue' | 'brandMaker' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'planApprove' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'isUser' | 'access' | 'billing']: Customer[K];
+  [K in 'status' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'pieceMaker' | 'pieceRender' | 'pieceRenderDue' | 'brandMaker' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'planApprove' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'traceAdd' | 'traceRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
 /** One of a person's brands: its slug, and the name they gave it, or its slug when they gave none. */
@@ -833,6 +833,22 @@ export const TOOLS: Tool[] = [
     }, ['from', 'to']),
     annotations: readOnly('Read the funnel'),
     call: (args, { customer }) => customer.funnelRead({ from: args.from, to: args.to }),
+  },
+  {
+    name: 'card_trace',
+    title: 'Read the card trace',
+    description: 'What CMOKit saw of the brand\'s cards, oldest first: each card page the host fetched and its build; each '
+      + 'tool call, made by the host or by a tap on a card, and whether it saved; each tap CMOKit refused and why; and what '
+      + 'each card reported of itself (that it loaded, the answers it got and whether they carried its tap address, each '
+      + 'tap and the way it went, and what came of it). source is server for what CMOKit saw, card for a card\'s report '
+      + 'sent with its tap address, and card-unsigned for one sent without. Use it to find where a tap on a card stops. '
+      + 'It keeps no one\'s name or email, and only the latest rows.',
+    inputSchema: object({
+      since: string('Only rows from this time on, as an ISO date and time. Leave it out for the latest rows.'),
+      limit: { type: 'integer', minimum: 1, maximum: 300, description: 'How many of the latest rows, 100 when left out.' },
+    }),
+    annotations: readOnly('Read the card trace'),
+    call: async (args, { customer }) => ({ rows: await customer.traceRead({ ...(args.since ? { since: args.since } : {}), ...(args.limit ? { limit: args.limit } : {}) }) }),
   },
   {
     name: 'waitlist_list',
