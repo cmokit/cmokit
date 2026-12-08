@@ -95,27 +95,38 @@ export function BriefBody({ shown, open, told, name }: {
   );
 }
 
+/** One beat's tile in the row of clips: one that plays here, a link to open, or none yet. */
+type Tile = { beat: number; play: string | null; open: string | null };
+
 /**
- * The beats' clips CMOKit keeps, in a row under the script, each a tile that plays in place; a beat
- * with no clip yet shows an empty tile. Nothing until at least one clip can play.
+ * The beats' clips, in a row under the script: a clip CMOKit keeps plays in place, a clip kept
+ * elsewhere opens with a tap, and a beat with no clip yet shows an empty tile. Nothing when no beat
+ * has a clip.
  */
 function Clips({ shown, label, open }: { shown: BriefShown; label: string; open(url: string): void }) {
   const plays = useContext(PlaysContext);
-  const tiles = shown.beats.flatMap((beat) => {
+  const tiles: Tile[] = shown.beats.flatMap((beat): Tile[] => {
     const link = mediaLink(beatMedia(beat));
-    if (link && plays[link]) return [{ beat: beat.beat, link }];
-    return link ? [] : [{ beat: beat.beat, link: null }];
+    if (!link) return [{ beat: beat.beat, play: null, open: null }];
+    if (plays[link]) return [{ beat: beat.beat, play: link, open: null }];
+    // A kept clip not yet signed would ask the person to sign in, so it waits for its signed link.
+    return /\/media\//.test(new URL(link).pathname) ? [] : [{ beat: beat.beat, play: null, open: link }];
   });
-  if (!tiles.some((t) => t.link)) return null;
+  if (!tiles.some((t) => t.play || t.open)) return null;
   return (
     <section aria-label={label} className="flex flex-col gap-2 rounded-md border border-accent px-3 py-2 text-sm">
       <h3 className="m-0 text-xs font-semibold text-accent-strong">Clips · tap one to watch</h3>
       <ul className="m-0 flex list-none gap-2.5 overflow-x-auto p-0">
         {tiles.map((t) => (
           <li key={t.beat} aria-label={`Beat ${t.beat}`} className="shrink-0">
-            {t.link ? <Player link={t.link} label={`Beat ${t.beat}`} small open={open} /> : (
+            {t.play ? <Player link={t.play} label={`Beat ${t.beat}`} small open={open} /> : (
               <figure className="m-0 flex flex-col gap-1.5">
-                <div className="flex aspect-[9/16] w-[90px] items-center justify-center rounded-md border border-dashed border-line p-2 text-center text-xs text-muted">No clip yet</div>
+                {t.open ? (
+                  <button type="button" aria-label={`Open beat ${t.beat}'s clip`} onClick={() => open(t.open!)}
+                    className="flex aspect-[9/16] w-[90px] cursor-pointer items-center justify-center rounded-md border border-line bg-sunk p-2 text-center text-xs text-ink">Open the clip</button>
+                ) : (
+                  <div className="flex aspect-[9/16] w-[90px] items-center justify-center rounded-md border border-dashed border-line p-2 text-center text-xs text-muted">No clip yet</div>
+                )}
                 <figcaption className="text-xs text-muted">Beat {t.beat}</figcaption>
               </figure>
             )}

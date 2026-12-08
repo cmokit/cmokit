@@ -57,7 +57,8 @@ private to the brand, and needs nothing but the key CMOKit already has.
 > card each video is a 9:16 tile with a play button; a tap plays it inline, with the phone's own
 > controls, and its length is shown under it. On a brief, on the brief and plan cards, the beats' clips
 > sit in a row of smaller tiles right under the script, above Details, so the person sees them before they
-> approve; a beat with no clip yet shows an empty tile, and the row shows only once one clip can play.
+> approve; a clip kept elsewhere opens with a tap, a beat with no clip yet shows an empty tile, and the
+> row shows only once a beat has a clip.
 > A clip that has a player keeps its button, now Save video,
 > and the Reel keeps Save video, so either still saves to the phone. A video the card can't play shows
 > Watch it, which opens the watch page.
