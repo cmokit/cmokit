@@ -5,7 +5,7 @@
 
 import {
   AI_LEVELS, AUDIENCES, CERTAINTIES, DECISIONS, EXPERIMENT_SAVES, FORMATS, GOAL_RESULTS, KINDS, NUMBERS, RESULT_LABELS, PATTERNS, REJECTIONS, Refusal, SECTIONS,
-  BOOST_GOALS, MEDIA_SOURCES, MEDIA_STATES, PAID_PLATFORMS, SAVES, SPECIAL_AD_CATEGORIES, VEHICLES, type BoostChangeInput, type BoostInput, type ConnectionPages, type Customer, type ExperimentInput,
+  BOOST_GOALS, MEDIA_SOURCES, MEDIA_STATES, PAID_PLATFORMS, SAVES, SPECIAL_AD_CATEGORIES, VEHICLES, type BoostChangeInput, type BoostInput, type BriefShown, type ConnectionPages, type Customer, type ExperimentInput, type Plan,
 } from './customer.ts';
 import { COUNTS, PERS } from './experiments.ts';
 import { PLATFORMS } from './links.ts';
@@ -49,6 +49,39 @@ export interface Context {
   upload?: string;
   /** The brand and the account page's address its kept files are linked under, when this server keeps media (ADR-0060). */
   media?: { brand: string; origin: string; play?(link: string): Promise<Play | undefined> };
+  /** A person's email, so a card can name who approved or started something, when this server keeps accounts. */
+  who?(person: string): Promise<string | null>;
+}
+
+/**
+ * Who a card names, as the person looking knows them: "you", or another user's email. Someone this
+ * server can't name, such as a user who has left, is '' and the card names no one: no account id
+ * reaches a card.
+ */
+function namer({ person, who }: Context): (by: string) => Promise<string> {
+  const known = new Map<string, Promise<string>>();
+  return (by) => {
+    if (by === person) return Promise.resolve('you');
+    if (!known.has(by)) known.set(by, (who ? who(by).catch(() => null) : Promise.resolve(null)).then((email) => email ?? ''));
+    return known.get(by)!;
+  };
+}
+
+/** A brief as its card shows it, with who approved it named. */
+async function briefNamed(shown: BriefShown, name: (by: string) => Promise<string>): Promise<BriefShown> {
+  return shown.approved ? { ...shown, approved: { ...shown.approved, by: await name(shown.approved.by) } } : shown;
+}
+
+/** A plan as its card shows it, with who started its experiments and approved its briefs named. */
+async function planNamed(plan: Plan, context: Context): Promise<Plan> {
+  const name = namer(context);
+  return {
+    ...plan,
+    experiments: await Promise.all(plan.experiments.map(async (e) => ({
+      ...e, history: await Promise.all(e.history.map(async (h) => ({ ...h, by: await name(h.by) }))),
+    }))),
+    pieces: await Promise.all(plan.pieces.map(async (p) => ({ ...p, brief: p.brief ? await briefNamed(p.brief, name) : null }))),
+  };
 }
 
 /** The most videos one card plays: every beat's clip and every hook's video of a piece, or a week of pieces. */
@@ -456,9 +489,9 @@ export const TOOLS: Tool[] = [
     card: 'brief',
     lead: 'The person sees this brief on the brief card. Do not repeat or summarize it: say one line about what to look at or do '
       + 'next. The brief, for your own use:',
-    call: (args, { customer }) => {
+    call: async (args, context) => {
       if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the piece\'s id.');
-      return customer.pieceShow(args.id);
+      return briefNamed(await context.customer.pieceShow(args.id), namer(context));
     },
   },
   {
@@ -705,7 +738,7 @@ export const TOOLS: Tool[] = [
     inputSchema: object({ week }),
     annotations: readOnly('Show the week\'s plan'),
     card: 'plan',
-    call: (args, { customer }) => customer.planShow(typeof args.week === 'string' && args.week ? args.week : 'next'),
+    call: async (args, context) => planNamed(await context.customer.planShow(typeof args.week === 'string' && args.week ? args.week : 'next'), context),
   },
   {
     name: 'experiment_show',
@@ -717,9 +750,9 @@ export const TOOLS: Tool[] = [
     inputSchema: object({ id: string('The experiment, such as EXP-002.') }, ['id']),
     annotations: readOnly('Show an experiment'),
     card: 'plan',
-    call: (args, { customer }) => {
+    call: async (args, context) => {
       if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the experiment\'s id.');
-      return customer.experimentShow(args.id);
+      return planNamed(await context.customer.experimentShow(args.id), context);
     },
   },
   {

@@ -30,8 +30,9 @@ export type Label = 'finding' | 'lean' | 'too_early';
 
 /** Whether the win bar was met, from each piece's numbers, and the label that follows. */
 export interface Read {
-  pieces: { id: string; value: number | null; count: number | null; tiebreakers: (number | null)[] }[];
-  /** What is not in yet, such as "p1's reach", which keeps the read too early. */
+  /** Each piece, with its name as people know it: its brief's title, or its id before it has one. */
+  pieces: { id: string; name: string; value: number | null; count: number | null; tiebreakers: (number | null)[] }[];
+  /** What is not in yet, such as "Hook H1's reach", which keeps the read too early. */
   missing: string[];
   /** The piece that leads on what decided the direction; null when nothing separates them. */
   leader: string | null;
@@ -119,6 +120,9 @@ export interface Counted {
   boosts: Boost[];
 }
 
+/** A piece as people know it: its brief's title, or its id before it has a brief. */
+export const named = (piece: Piece): string => piece.brief?.title ?? piece.id;
+
 /** A piece's value of a metric, its count, and what is missing when either can't be worked out. */
 export function measure(metric: Metric, piece: Piece, counted: Counted): { value: number | null; count: number | null; missing: string | null } {
   const ran = counted.boosts.filter((b) => b.piece === piece.id && b.results);
@@ -145,14 +149,14 @@ export function measure(metric: Metric, piece: Piece, counted: Counted): { value
     default:
       count = piece.reported[metric.count] ?? null;
   }
-  if (count === null) return { value: null, count: null, missing: `${piece.id}'s ${countWords(metric.count, counted.goal)}` };
+  if (count === null) return { value: null, count: null, missing: `${named(piece)}'s ${countWords(metric.count, counted.goal)}` };
   let whole: number | null;
   switch (metric.per) {
     case 'reach': whole = piece.reported.reach ?? sum((b) => b.results!.reach); break;
     case 'dollar': whole = sum((b) => b.results!.spend); break;
     default: whole = 1;
   }
-  if (!whole) return { value: null, count, missing: `${piece.id}'s ${metric.per === 'dollar' ? 'spend' : 'reach'}` };
+  if (!whole) return { value: null, count, missing: `${named(piece)}'s ${metric.per === 'dollar' ? 'spend' : 'reach'}` };
   return { value: round(count / whole), count, missing: null };
 }
 
@@ -166,7 +170,7 @@ export function judge(design: Design, pieces: Piece[], counted: Counted): Read |
   if (pieces.length < 2) return null;
   const { metric, win_bar: bar, tiebreakers } = design;
   const main = pieces.map((p) => measure(metric, p, counted));
-  const rows: Read['pieces'] = pieces.map((p, i) => ({ id: p.id, value: main[i]!.value, count: main[i]!.count, tiebreakers: [] }));
+  const rows: Read['pieces'] = pieces.map((p, i) => ({ id: p.id, name: named(p), value: main[i]!.value, count: main[i]!.count, tiebreakers: [] }));
   const missing = main.flatMap((m) => (m.missing ? [m.missing] : []));
   const read = (fields: Omit<Read, 'pieces' | 'missing'>): Read => ({ pieces: rows, missing, ...fields });
   const words = metricWords(metric, counted.goal);
@@ -179,7 +183,7 @@ export function judge(design: Design, pieces: Piece[], counted: Counted): Read |
   const enough = rate || (top !== null && main[top]!.count! >= bar.at_least);
   if (top !== null && enough) {
     const label = design.certainty === 'finding' ? 'finding' : 'lean';
-    return read({ leader, met: true, by: metric, label, why: `${leader} met the win bar on ${words}, so it is ${label === 'finding' ? 'a finding' : 'a lean, since the read is directional'}.` });
+    return read({ leader, met: true, by: metric, label, why: `${named(pieces[top]!)} met the win bar on ${words}, so it is ${label === 'finding' ? 'a finding' : 'a lean, since the read is directional'}.` });
   }
   const few = !rate && main.every((m) => m.count! < bar.at_least);
   if (!few) return read({ leader: null, met: false, by: null, label: 'too_early', why: `Too early: nothing separates the pieces by ${bar.times} times on ${words}.` });
@@ -195,7 +199,7 @@ export function judge(design: Design, pieces: Piece[], counted: Counted): Read |
     const first = ahead(measured.map((m) => m.value!), bar.times);
     if (first !== null) {
       const by = pieces[first]!.id;
-      return read({ leader: by, met: false, by: tiebreaker, label: 'lean', why: `Every piece has fewer than ${bar.at_least} ${countWords(metric.count, counted.goal)}, so the tiebreaker ${metricWords(tiebreaker, counted.goal)} chose ${by}: a lean.` });
+      return read({ leader: by, met: false, by: tiebreaker, label: 'lean', why: `Every piece has fewer than ${bar.at_least} ${countWords(metric.count, counted.goal)}, so the tiebreaker ${metricWords(tiebreaker, counted.goal)} chose ${named(pieces[first]!)}: a lean.` });
     }
   }
   return read({ leader: null, met: false, by: null, label: 'too_early', why: `Too early: every piece has fewer than ${bar.at_least} ${countWords(metric.count, counted.goal)}, and no tiebreaker separates them.` });

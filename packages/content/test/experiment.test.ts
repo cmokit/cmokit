@@ -165,7 +165,7 @@ test('experiments list by status, offer, variable and metric, with their pieces,
   assert.deepEqual(due.map((e) => [e.id, e.read_on, e.counted_from, e.pieces]), [['EXP-001', '2026-11-13', 'waitlist', [{ id: 'p1', result: 2 }, { id: 'p2', result: 0 }]]]);
   assert.equal(due[0].win_bar, 'at least 3 joins and 1.5 times the next piece\'s joins per reach');
   assert.equal(due[0].read?.label, 'too_early');
-  assert.equal(due[0].read?.why, 'Too early: p1\'s reach and p2\'s reach are not in yet.');
+  assert.equal(due[0].read?.why, 'Too early: Piece p1\'s reach and Piece p2\'s reach are not in yet.');
 
   await customer.experimentSave('ada', { id: 'EXP-001', step: 'analyzed', against_prediction: '2 joins against 0' });
   assert.deepEqual((await customer.resultsRead({ from: '2026-11-09', to: '2026-11-15' })).experiments_due, [], 'analyzed is no longer due');
