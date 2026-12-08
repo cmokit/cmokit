@@ -9,6 +9,7 @@ import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
+import { openLink } from '../ui/open.ts';
 import { StatusCard, type Outcome } from './card.tsx';
 import { statusOf, type StatusAction, type WorkStatus } from './view.ts';
 
@@ -51,8 +52,7 @@ function Root() {
     if (!app) return NOT_YET;
     try {
       if (action.open) {
-        const { isError } = await app.openLink({ url: action.open });
-        return isError ? { tone: 'error', text: 'Claude did not open the link.' } : null;
+        return await openLink(app, action.open) ? null : { tone: 'error', text: 'Claude did not open the link.' };
       }
       if (!action.ask) return null;
       // Back in the conversation, so the step's own card shows there.
