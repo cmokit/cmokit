@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { about, action, approveArguments, approveLine, changeMessage, facts, heading, pieceLine, plainPieces, planOf, readLine, startArguments, started, state } from '../apps/plan/view.ts';
+import { about, action, approveArguments, approveLine, changeMessage, facts, heading, pieceLine, plainPieces, planOf, readLine, readOf, startArguments, started, state } from '../apps/plan/view.ts';
 import { brandSave, readyCustomer } from './fixtures.ts';
 
 const DESIGN = {
@@ -120,4 +120,10 @@ test('Approve the week starts the experiments and approves the briefs the plan c
   const briefsOnly = await customer.planShow('this');
   assert.deepEqual([thisWeek.waiting, briefsOnly.waiting], [{ experiments: [], briefs: [] }, { experiments: [], briefs: ['p3'] }]);
   assert.equal(approveLine(briefsOnly), 'Approve the week approves the brief shown.');
+});
+
+test('a read shows its label once, ahead of why', () => {
+  const read = (label: 'too_early' | 'lean', why: string) => readOf({ read: { label, why, leader: null, met: false, by: null, missing: [], pieces: [] } } as never);
+  assert.equal(read('too_early', 'Too early: no piece\'s spend is in yet.')?.why, 'No piece\'s spend is in yet.');
+  assert.equal(read('lean', 'Every piece has fewer than 3 joins.')?.why, 'Every piece has fewer than 3 joins.');
 });
