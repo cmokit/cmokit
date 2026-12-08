@@ -20,9 +20,8 @@ export function BriefBody({ shown, open, told, name }: {
   /** Names the brief's parts after it, where more than one brief is shown. */
   name?: string;
 }) {
-  const { brief, beats, handoff } = shown;
+  const { handoff } = shown;
   const named = (part: string) => (name ? `${name}: ${part.toLowerCase()}` : part);
-  const plays = useContext(PlaysContext);
   const opening = hook(shown);
   const lines = script(shown);
   return (
@@ -47,51 +46,68 @@ export function BriefBody({ shown, open, told, name }: {
           <Clamped text={handoff.caption} />
         </Part>
       )}
-      <details aria-label={named('Details')} className="group border-t border-line pt-2 text-sm">
-        <summary className="cursor-pointer text-muted">Details: test, shots, values to paste and notes</summary>
-        <div className="mt-2 flex flex-col gap-3">
-          <Facts lines={facts(shown)} label={named('The brief')} />
-          {handoff && handoff.hooks.length > 0 && (
-            <Section title={handoff.hooks.length === 1 ? 'Hook' : 'Hooks'} label={named(handoff.hooks.length === 1 ? 'Hook in full' : 'Hooks')}>
-              {handoff.hooks.map((h, i) => (
-                <div key={i} className="flex flex-col gap-0.5 text-sm">
-                  <p className="m-0 font-medium">{handoff.hooks.length > 1 ? `${i + 1}. ` : ''}{h.text}</p>
-                  {h.line && <p className="m-0 text-muted">Said: {h.line}</p>}
-                  {h.frame && <p className="m-0 text-muted">First frame: {h.frame}</p>}
-                </div>
-              ))}
-            </Section>
-          )}
-          {beats.length > 0 && (
-            <Section title="Beats" label={named('Beats')}>
-              {beats.map((beat) => {
-                const media = beatMedia(beat);
-                const link = mediaLink(media);
-                return (
-                  <div key={beat.beat} className="flex flex-col gap-0.5 border-t border-line pt-2 text-sm first:border-t-0 first:pt-0">
-                    <p className="m-0 text-xs font-medium text-muted">{beatHeading(beat)}</p>
-                    {beat.need && <p className="m-0">{beat.need}</p>}
-                    {beat.text && <p className="m-0"><span className="text-muted">On screen: </span>{beat.text}</p>}
-                    {beat.line && <p className="m-0"><span className="text-muted">Said: </span>{beat.line}</p>}
-                    {media && !link && <p className="m-0 [overflow-wrap:anywhere]"><span className="text-muted">Use: </span>{media}</p>}
-                    {link && (
-                      <p className="m-0 flex items-center gap-2"><span className="text-muted">Use: the clip</span>
-                        <Button variant="outline" size="sm" onClick={async () => told(await open(link))}>{plays[link] ? 'Save video' : 'Open'}</Button></p>
-                    )}
-                  </div>
-                );
-              })}
-            </Section>
-          )}
-          <Facts lines={values(shown)} label={named('To paste')} />
-          {brief.notes && (
-            <Section title="Notes" label={named('Notes')}>
-              <MarkdownText text={brief.notes} className="text-sm" />
-            </Section>
-          )}
-        </div>
-      </details>
+      <Details shown={shown} open={open} told={told} name={name} />
     </>
+  );
+}
+
+/** Everything else in the brief, folded: its facts, each beat's shot and media, the values to paste and its notes. */
+export function Details({ shown, open, told, name, summary = 'Details: test, shots, values to paste and notes' }: {
+  shown: BriefShown;
+  open(url: string): Promise<Outcome | null>;
+  told(outcome: Outcome | null): void;
+  name?: string;
+  /** What the fold says while closed. */
+  summary?: string;
+}) {
+  const { brief, beats, handoff } = shown;
+  const named = (part: string) => (name ? `${name}: ${part.toLowerCase()}` : part);
+  const plays = useContext(PlaysContext);
+  return (
+  <details aria-label={named('Details')} className="group border-t border-line pt-2 text-sm">
+    <summary className="cursor-pointer text-muted">{summary}</summary>
+    <div className="mt-2 flex flex-col gap-3">
+      <Facts lines={facts(shown)} label={named('The brief')} />
+      {handoff && handoff.hooks.length > 0 && (
+        <Section title={handoff.hooks.length === 1 ? 'Hook' : 'Hooks'} label={named(handoff.hooks.length === 1 ? 'Hook in full' : 'Hooks')}>
+          {handoff.hooks.map((h, i) => (
+            <div key={i} className="flex flex-col gap-0.5 text-sm">
+              <p className="m-0 font-medium">{handoff.hooks.length > 1 ? `${i + 1}. ` : ''}{h.text}</p>
+              {h.line && <p className="m-0 text-muted">Said: {h.line}</p>}
+              {h.frame && <p className="m-0 text-muted">First frame: {h.frame}</p>}
+            </div>
+          ))}
+        </Section>
+      )}
+      {beats.length > 0 && (
+        <Section title="Beats" label={named('Beats')}>
+          {beats.map((beat) => {
+            const media = beatMedia(beat);
+            const link = mediaLink(media);
+            return (
+              <div key={beat.beat} className="flex flex-col gap-0.5 border-t border-line pt-2 text-sm first:border-t-0 first:pt-0">
+                <p className="m-0 text-xs font-medium text-muted">{beatHeading(beat)}</p>
+                {beat.need && <p className="m-0">{beat.need}</p>}
+                {beat.text && <p className="m-0"><span className="text-muted">On screen: </span>{beat.text}</p>}
+                {beat.line && <p className="m-0"><span className="text-muted">Said: </span>{beat.line}</p>}
+                {media && !link && <p className="m-0 [overflow-wrap:anywhere]"><span className="text-muted">Use: </span>{media}</p>}
+                {link && (
+                  <p className="m-0 flex items-center gap-2"><span className="text-muted">Use: the clip</span>
+                    <Button variant="outline" size="sm" onClick={async () => told(await open(link))}>{plays[link] ? 'Save video' : 'Open'}</Button></p>
+                )}
+              </div>
+            );
+          })}
+        </Section>
+      )}
+      <Facts lines={values(shown)} label={named('To paste')} />
+      {brief.notes && (
+        <Section title="Notes" label={named('Notes')}>
+          <MarkdownText text={brief.notes} className="text-sm" />
+        </Section>
+      )}
+    </div>
+  </details>
   );
 }
 
@@ -149,7 +165,7 @@ function Part({ title, label, children }: { title: string; label: string; childr
 }
 
 /** Long text cut to two lines, with More to show the rest. */
-function Clamped({ text }: { text: string }) {
+export function Clamped({ text }: { text: string }) {
   const [all, setAll] = useState(false);
   const long = text.length > 120 || text.includes('\n');
   return (

@@ -71,7 +71,8 @@ difference, and the host can load a card before the tool is called.
 > A decision is recorded only by the person's tap on a card, through a tool only that card calls
 > (`CNT-34`): Approve on the boost card runs a boost (`boost_approve`), Approve on the brief card
 > approves a piece's brief as the card showed it (`piece_approve`, refused if the brief was saved again
-> since), Approve on the brand card saves a proposed brand context change (`brand_approve`,
+> since; once a brief has been approved, only the changes since are asked about, by Approve all or one
+> at a time, against the brief, beats and hand-off values kept with each approval), Approve on the brand card saves a proposed brand context change (`brand_approve`,
 > ADR-0023), Start on an experiment's plan card starts the experiment it showed
 > (`experiments_start`, ADR-0056), and Approve the week on the week's plan card, which shows each
 > drafted piece's brief, starts the experiments and approves the briefs it showed, together

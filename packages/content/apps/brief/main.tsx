@@ -1,6 +1,7 @@
 // The brief card's connection to Claude, through the MCP Apps SDK (ADR-0049, CNT-34). The host hands the
 // card piece_show's result. Approve calls the server's card-only tool, which records the approval of the
-// brief as the card showed it, and answers the brief as it now stands; the model never calls it. Change
+// brief as the card showed it, or of the changes since the last approval the person approved one at a
+// time, and answers the brief as it now stands; the model never calls it. Change
 // and Make it send Claude a message in the person's words.
 import { type App } from '@modelcontextprotocol/ext-apps';
 import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
@@ -39,10 +40,11 @@ function Root() {
 
   if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
 
-  const approve = async (brief: BriefShown): Promise<Outcome | null> => {
+  const approve = async (brief: BriefShown, accept?: string[]): Promise<Outcome | null> => {
     if (!app) return NOT_YET;
     try {
-      const result = await app.callServerTool(withBrand({ name: 'piece_approve', arguments: { id: brief.piece.id, seen: brief.piece.updated_at } })) as Result;
+      const args = { id: brief.piece.id, seen: brief.piece.updated_at, ...(accept ? { accept } : {}) };
+      const result = await app.callServerTool(withBrand({ name: 'piece_approve', arguments: args })) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       keepPlays(result);
       const fresh = briefOf(result.structuredContent);

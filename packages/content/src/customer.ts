@@ -11,6 +11,7 @@ import { MetaError, type AdAccount, type BoostNumbers, type MetaAdAccount, type 
 import { PLATFORMS, destinationProblem, trackedLink, type Platform } from './links.ts';
 import { MAKERS, MAKE_STEPS, making, uploads, type Maker, type MakeStepId, type Making, type Uploads } from './make.ts';
 import { clipLink, isUploadLink, keyOfLink, putStream, renderKey, uploadName, type MediaStore } from './media.ts';
+import { changes, type Approved, type Change } from './changes.ts';
 import { renderJobs, renderPrint, textFile, type RenderFile, type Renderer, type RenderState } from './render.ts';
 import {
   COUNTS, PERS, RATES, countWords, designWords, fromWritten, goalResult, judge, readOn, resolveWeek, weekDays,
@@ -271,6 +272,11 @@ export interface Piece {
   brief: Brief | null;
   /** Who approved the brief as it stands, and when, by their tap on the brief card (CNT-34); null until then, and again once it is edited. */
   approved: { by: string; at: string } | null;
+  /**
+   * The changes since the brief was last approved that the person has approved one at a time on the brief
+   * card, by id (changes.ts); the last one approves the brief. Absent or empty until then, and again once saved.
+   */
+  accepted?: string[];
   rejection: { reason: string; note: string | null } | null;
   /** The experiment it was planned for or linked to, if any. */
   experiment: string | null;
@@ -420,6 +426,15 @@ export interface BriefShown {
   };
   brief: Brief;
   approved: Piece['approved'];
+  /**
+   * What changed since the person last approved it, each against the wording they approved, linked edits
+   * counted once; null for a brief never approved, which is approved whole.
+   */
+  changes: Change[] | null;
+  /** The changes the person has approved one at a time, by id. */
+  accepted: string[];
+  /** Where CMOKit's video of it stands, once asked for (ADR-0060); null until then. */
+  render: RenderState['status'] | null;
   beats: Beat[];
   handoff: Handoff | null;
   /** The offer it promotes, by name, with the goal it is judged by. */
@@ -1407,14 +1422,18 @@ export class Customer {
       switch (input.signal) {
         case 'drafted':
         case 'edited': {
-          // A saved brief needs the person's Approve on the brief card again, even once approved before.
+          // A saved brief needs the person's Approve on the brief card again, unless nothing the audience
+          // sees or hears changed since they last approved it (changes.ts): then that approval stands.
           const { brief, sheet } = briefOf(input.brief);
           piece.brief = brief;
           piece.beats = mergeSheet(piece.beats, sheet, true);
           if (input.handoff !== undefined) withHandoff(piece, input.handoff);
           piece.brand_version = (await this.brandRead()).version || null;
-          piece.status = 'drafted';
-          piece.approved = null;
+          const last = this.#lastApproval(piece.id);
+          const stands = last !== null && changes(last.approved, piece).length === 0 && (piece.status === 'drafted' || piece.status === 'approved');
+          piece.status = stands ? 'approved' : 'drafted';
+          piece.approved = stands ? last.by : null;
+          piece.accepted = [];
           piece.rejection = null;
           break;
         }
@@ -1509,7 +1528,8 @@ export class Customer {
         id: piece.id, kind: piece.kind, format: piece.format, audience: piece.audience, offer: piece.offer, destination: piece.destination,
         status: piece.status, brand_version: piece.brand_version, link: piece.links.instagram ?? Object.values(piece.links)[0] ?? null, updated_at: piece.updated_at,
       },
-      brief: piece.brief, approved: piece.approved, beats: piece.beats, handoff: piece.handoff,
+      brief: piece.brief, approved: piece.approved, changes: this.#changes(piece), accepted: piece.accepted ?? [],
+      render: piece.render?.status ?? null, beats: piece.beats, handoff: piece.handoff,
       offer: offer ? { name: offer.name, goal: offer.goal ?? null } : null,
       experiment: experiment ? {
         id: experiment.id, status: experiment.status, hypothesis: experiment.hypothesis,
@@ -1521,9 +1541,12 @@ export class Customer {
   /**
    * Approves a piece's brief as the brief card showed it, by the person who tapped Approve there (CNT-34).
    * Only the card calls it. seen is when the brief the card showed was saved: one saved since is refused,
-   * so the person approves only what they saw. A second tap records nothing and answers the piece as approved.
+   * so the person approves only what they saw. accept, when given, is the changes since the last approval
+   * the person has approved one at a time (BriefShown.changes), by id: once it holds them all, the brief is
+   * approved; until then they are kept and nothing else is. A second tap records nothing and answers the
+   * piece as approved.
    */
-  async pieceApprove(person: string, id: string, seen: string): Promise<BriefShown> {
+  async pieceApprove(person: string, id: string, seen: string, accept?: string[]): Promise<BriefShown> {
     const piece = this.#piece(id);
     // A brief saved since an approval clears it, so an approved piece's brief is the one approved.
     if (piece.approved) return this.pieceShow(id);
@@ -1531,13 +1554,41 @@ export class Customer {
     if (piece.status === 'rejected') throw new Refusal(`Piece ${piece.id} was rejected. Ask Claude to redraft it, then approve the new brief.`);
     if (piece.status === 'posted') throw new Refusal(`Piece ${piece.id} is already posted.`);
     if (seen !== piece.updated_at) throw new Refusal('The brief changed after this card showed it. Ask Claude to show it again, and approve what you see.');
+    if (accept !== undefined) {
+      const ids = (this.#changes(piece) ?? []).map((c) => c.id);
+      if (!ids.length) throw new Refusal(`Piece ${piece.id} has never been approved, so it is approved whole.`);
+      const unknown = accept.filter((a) => !ids.includes(a));
+      if (unknown.length) throw new Refusal(`No change ${unknown.join(', ')} is waiting on this brief; the changes are ${ids.join(', ')}.`);
+      if (!ids.every((i) => accept.includes(i))) {
+        piece.accepted = ids.filter((i) => accept.includes(i));
+        this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
+        return this.pieceShow(id);
+      }
+    }
     this.#approvePiece(piece, person, this.#now());
     return this.pieceShow(id);
+  }
+
+  /** Who last approved a piece and when, with the brief, beats and hand-off values they approved; null if no one has. */
+  #lastApproval(id: string): { by: { by: string; at: string }; approved: Approved } | null {
+    const row = this.#sql.all("SELECT person, at, data FROM signals WHERE piece = ? AND kind = 'approved' ORDER BY at DESC, rowid DESC LIMIT 1", id)[0];
+    if (!row) return null;
+    const data = JSON.parse(row.data as string) as Partial<Approved>;
+    if (!data.brief || !Array.isArray(data.beats)) return null;
+    return { by: { by: row.person as string, at: iso(row.at as number) }, approved: { brief: data.brief, beats: data.beats, handoff: data.handoff ?? null } };
+  }
+
+  /** What changed in a piece waiting for approval since it was last approved; null if it never was, empty once approved. */
+  #changes(piece: Piece): Change[] | null {
+    if (piece.approved || piece.status === 'posted') return [];
+    const last = this.#lastApproval(piece.id);
+    return last ? changes(last.approved, piece) : null;
   }
 
   /** Records a drafted piece's approval by the person, with the brief, beats and hand-off they approved. */
   #approvePiece(piece: Piece, person: string, now: number) {
     piece.approved = { by: person, at: iso(now) };
+    piece.accepted = [];
     piece.status = 'approved';
     piece.updated_at = iso(now);
     this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
@@ -1648,6 +1699,21 @@ export class Customer {
     this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'made', person, JSON.stringify({ step: 'render' }));
     this.#deps.schedule?.();
     return this.#making(piece, upload);
+  }
+
+  /**
+   * Starts the video of an approved Reel CMOKit makes, on the person's approval of its brief (ADR-0060),
+   * when everything it needs is in and no video of it as it stands is made or being made. Answers whether
+   * it started one; anything still missing leaves it to Make it on the make card.
+   */
+  async pieceRenderDue(person: string, id: string, where: { brand: string; origin: string }, upload?: string): Promise<boolean> {
+    const piece = this.#piece(id);
+    if (piece.status !== 'approved' || piece.kind !== 'reel' || !this.#rendering() || this.#makerOf(piece) !== 'cmokit') return false;
+    const print = renderPrint(piece);
+    if (!print || (piece.render && piece.render.status !== 'failed' && piece.render.print === print)) return false;
+    if (this.#making(piece).steps.some((s) => s.step === 'voice' && !s.done)) return false;
+    await this.pieceRender(person, id, where, upload);
+    return true;
   }
 
   /**

@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import { putStream, UPLOAD_PART } from '../src/media.ts';
 import { ffmpegArgs, httpRenderer, renderJobs, renderPrint, wrap, type Renderer } from '../src/render.ts';
 import { startRenderer } from '../renderer/server.ts';
+import { TOOLS } from '../src/tools.ts';
 import { approvePiece, mediaStore, readyCustomer } from './fixtures.ts';
 
 const ORIGIN = 'https://app.example';
@@ -184,6 +185,35 @@ test('CMOKit renders one video for each hook from the clips kept, and keeps it w
   for (const key of before) assert.equal(media.kept.has(key), false);
   assert.equal((await customer.pieceMake('p1')).steps.find((s) => s.step === 'render')!.render!.status, 'ready');
   assert.equal(renderPrint((await customer.piecesList())[0]!), (await customer.piecesList())[0]!.render!.print);
+});
+
+test('approving a changed brief starts the video once everything it needs is in, with no second tap', async () => {
+  const made = await reel();
+  const { customer } = made;
+  await upload(made, 1, 'aaaaaaaa');
+  await upload(made, 3, 'cccccccc');
+  await customer.pieceStep('ada', 'p1', 'voice');
+  const approve = TOOLS.find((t) => t.name === 'piece_approve')!;
+  const tap = async (accept?: string[]) => {
+    const shown = await customer.pieceShow('p1');
+    return approve.call({ id: 'p1', seen: shown.piece.updated_at, ...(accept ? { accept } : {}) }, { person: 'ada', base: '', customer: customer as never, media: WHERE } as never) as ReturnType<typeof customer.pieceShow>;
+  };
+  const edit = (text: string, caption = 'A caption') => customer.pieceSave('ada', {
+    id: 'p1', signal: 'edited', brief: { title: 'Show the mess', seconds: 9, beats: [{ beat: 1, text: 'My week' }, { beat: 2, text }] } as never,
+    handoff: { hooks: [{ text: 'Your notes are lying to you' }, { text: 'Stop planning in five apps' }], caption, script: 'Your notes are a mess.' } as never,
+  });
+
+  await edit('One place for the whole plan');
+  let shown = await tap(['beat-2']);
+  assert.equal(shown.piece.status, 'approved', 'the last change approved approves the brief');
+  assert.equal(shown.render, 'queued');
+  assert.equal(made.scheduled(), 1);
+  await customer.renderRun();
+
+  await edit('One place for the whole plan', 'A new caption');
+  shown = await tap();
+  assert.equal(shown.render, 'ready', 'a caption is not in the video, so it is not made again');
+  assert.equal(made.scheduled(), 1);
 });
 
 test('a render that fails says so on the make card, and one that stopped partway runs again', async () => {

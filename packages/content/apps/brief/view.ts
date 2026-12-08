@@ -1,7 +1,9 @@
 // The brief card's view of a piece's brief (ADR-0049, CNT-34), kept apart from the card so a test reads
 // it: the piece in a line, its state, and the brief's facts as labelled lines.
+import type { Change, Edit } from '../../src/changes.ts';
 import type { Beat, BriefShown } from '../../src/customer.ts';
 
+export type { Change, Edit } from '../../src/changes.ts';
 export type { Beat, BriefShown } from '../../src/customer.ts';
 
 /** What piece_show and piece_approve answer, or undefined for anything else. */
@@ -112,3 +114,83 @@ export const changeMessage = (shown: BriefShown, text: string): string =>
 
 /** The message Make it sends Claude once the brief is approved. */
 export const makeMessage = (shown: BriefShown): string => `Open the make card for ${shown.brief.title} (piece ${shown.piece.id}).`;
+
+// The storyboard brief card (CNT-34): what changed since the person last approved the brief, each change
+// shown in place with its old words struck, and the brief's state in a few short lines.
+
+/** Words that differ between two versions of a text: the same start, the old middle, the new middle, the same end. */
+export interface Diff { pre: string; del: string; ins: string; post: string }
+
+/** The word-level difference between what was approved and what the brief says now. */
+export function diff(before: string | null, after: string | null): Diff {
+  const a = (before ?? '').split(/(\s+)/);
+  const b = (after ?? '').split(/(\s+)/);
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let end = 0;
+  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  // The spaces around the new words stay with the words that stay, so pre, ins and post read as the text now.
+  const middle = b.slice(start, b.length - end).join('');
+  const [, lead = '', ins = '', trail = ''] = /^(\s*)([\s\S]*?)(\s*)$/.exec(middle) ?? [];
+  return {
+    pre: b.slice(0, start).join('') + lead,
+    del: a.slice(start, a.length - end).join('').trim(),
+    ins,
+    post: trail + b.slice(b.length - end).join(''),
+  };
+}
+
+/** The changes still waiting for the person's approval, in the order the card numbers them. */
+export const waiting = (shown: BriefShown): Change[] => (shown.changes ?? []).filter((c) => !shown.accepted.includes(c.id));
+
+/** A change's number on the card: its place among all changes since the last approval, from 1. */
+export const changeNumber = (shown: BriefShown, change: Change): number => (shown.changes ?? []).indexOf(change) + 1;
+
+/** The waiting change on a beat, if any. */
+export const beatChange = (shown: BriefShown, beat: number): Change | null => waiting(shown).find((c) => c.beat === beat) ?? null;
+
+/** The waiting change that has a part with this label, as the caption, in it or coming with it. */
+export const partChange = (shown: BriefShown, label: string): Change | null =>
+  waiting(shown).find((c) => c.label === label || c.with.some((w) => w.label === label)) ?? null;
+
+/** The edit to a part a change makes, as the caption's, whether the change is to it or comes with it. */
+export const partEdit = (change: Change, label: string): Edit | null =>
+  change.label === label ? change : change.with.find((w) => w.label === label) ?? null;
+
+const short = (text: string, most = 48): string => (text.length > most ? `${text.slice(0, most).replace(/\s+\S*$/, '')}…` : text);
+
+/** A change in a line for the list of changes: the part, and its new words. */
+export function changeTitle(change: Edit): string {
+  if (!change.after) return `${change.label}: taken out`;
+  const { ins } = diff(change.before, change.after);
+  return `${change.label}: “${short(ins || change.after)}”`;
+}
+
+/** How many changes wait, as the panel's heading. */
+export const changesHeading = (count: number): string => `${count} ${count === 1 ? 'change' : 'changes'} since you approved`;
+
+export interface Status { name: string; value: string; ok: boolean }
+
+/** The brief's state in a few short lines: what is approved, what waits, and what is in. */
+export function status(shown: BriefShown): Status[] {
+  const approved = shown.piece.status === 'approved' || shown.piece.status === 'posted';
+  const first = shown.changes === null && !approved;
+  const part = (name: string, change: Change | null): Status =>
+    approved ? { name, value: 'approved', ok: true }
+      : first ? { name, value: 'to approve', ok: false }
+        : change ? { name, value: `in change ${changeNumber(shown, change)}`, ok: false } : { name, value: 'approved', ok: true };
+  const beatsWaiting = waiting(shown).filter((c) => c.beat !== null).length;
+  const lines: (Status | null)[] = [
+    shown.handoff?.hooks.length ? part('Hook', waiting(shown).find((c) => c.id.startsWith('hook-')) ?? null) : null,
+    shown.beats.length ? (beatsWaiting && !approved ? { name: 'Script', value: `${beatsWaiting} to approve`, ok: false } : part('Script', null)) : null,
+    shown.handoff?.caption ? part('Caption', partChange(shown, 'Caption')) : null,
+  ];
+  const clips = shown.beats.filter((b) => beatMedia(b) !== null).length;
+  if (shown.beats.length) lines.push(clips === shown.beats.length ? { name: 'Clips', value: 'all in', ok: true } : { name: 'Clips', value: `${clips} of ${shown.beats.length} in`, ok: false });
+  lines.push(shown.brief.flags.length ? { name: 'Checks', value: `${shown.brief.flags.length} to look at`, ok: false } : { name: 'Checks', value: 'passed', ok: true });
+  if (shown.brief.ai) lines.push(['L0', 'L1'].includes(shown.brief.ai.level) ? { name: 'AI label', value: 'not needed', ok: true } : { name: 'AI label', value: 'turn it on', ok: false });
+  return lines.filter((l): l is Status => l !== null);
+}
+
+/** True while CMOKit is making the video, as approving starts it once everything it needs is in. */
+export const making = (shown: BriefShown): boolean => shown.render === 'queued' || shown.render === 'rendering';

@@ -220,7 +220,7 @@ export interface CustomerClass {
 }
 
 /** The calls the Worker may make on a customer's object. */
-const CALLS = ['status', 'connection', 'eventsLink', 'eventsDisconnect', 'brandRead', 'brandHistory', 'brandChange', 'brandApprove', 'offersList', 'pieceSave', 'pieceShow', 'pieceApprove', 'piecesList', 'pieceMake', 'pieceStep', 'pieceMaker', 'pieceRender', 'brandMaker', 'workStatus', 'experimentSave', 'experimentsList', 'experimentShow', 'planShow', 'planApprove', 'experimentsStart', 'resultsRead', 'isUser',
+const CALLS = ['status', 'connection', 'eventsLink', 'eventsDisconnect', 'brandRead', 'brandHistory', 'brandChange', 'brandApprove', 'offersList', 'pieceSave', 'pieceShow', 'pieceApprove', 'piecesList', 'pieceMake', 'pieceStep', 'pieceMaker', 'pieceRender', 'pieceRenderDue', 'brandMaker', 'workStatus', 'experimentSave', 'experimentsList', 'experimentShow', 'planShow', 'planApprove', 'experimentsStart', 'resultsRead', 'isUser',
   'access', 'billing', 'linkFor', 'connect', 'termsAccepted', 'termsRecord', 'termsLink', 'termsFor', 'acceptTerms', 'provision', 'setAccess', 'addUser', 'exportAll',
   'claudeSeen', 'claudeConnected', 'inviteCreate', 'inviteFor', 'inviteAccept', 'users', 'userRemove', 'invites', 'inviteCancel',
   'waitlistSites', 'waitlistSetSites', 'waitlistJoin', 'waitlistList', 'waitlistActivate', 'waitlistDecline', 'waitlistActivated', 'waitlistActivatedInstagram',
