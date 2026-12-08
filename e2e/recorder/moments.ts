@@ -100,8 +100,11 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
       const card = await shown(page, brand, 'plan_show', /^Plan for /, week ? { week } : {});
       await test.step(this.title, async () => {
         await settle(page);
+        // Each experiment's pieces, not its design: a design is a wall of words on a phone, and the
+        // pieces are the week's plan. An experiment with no pieces yet is shown as it is.
         for (const experiment of await card.getByRole('region', { name: /^EXP-/ }).all()) {
-          await glide(page, experiment);
+          const pieces = experiment.locator('summary, p').filter({ hasText: ' · ' });
+          await glide(page, (await pieces.count()) ? pieces.last() : experiment);
           await settle(page);
         }
         // Long enough to read the plan, even one with nothing to scroll to.
