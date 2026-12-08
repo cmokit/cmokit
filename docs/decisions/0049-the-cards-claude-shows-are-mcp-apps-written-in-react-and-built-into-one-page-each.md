@@ -61,6 +61,8 @@ difference, and the host can load a card before the tool is called.
 > A tool only its card calls, such as Done on the make card's steps (`piece_step`), is marked for the app alone
 > (`_meta.ui.visibility: ["app"]`) and is listed only where the server has the cards. A card opens a
 > page outside Claude only by the host's `ui/open-link`, which Claude confirms with the person.
+> A burst of taps on one link, such as a phone's ghost click, asks the host once (`ui/open.ts`), so
+> the person sees one Open link dialog.
 > The setup card changes nothing itself: Connect and Disconnect each open that connection's page on
 > the account page (ADR-0019), where the person connects or disconnects it.
 > A card starts a step that has its own card or needs Claude, such as the status card's buttons, only
@@ -98,6 +100,7 @@ difference, and the host can load a card before the tool is called.
 
 ### Confirmation
 
+`e2e/render.spec.ts`: a double tap on Save video asks the host to open the video once.
 `packages/content/test/server.test.ts`: with the cards built, the waitlist tools and account_status
 name theirs, the server lists and serves them with the fonts from its own origin, the card-only tool
 is marked for the app, and without the cards nothing changes and the card-only tool is not there.

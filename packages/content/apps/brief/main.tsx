@@ -7,10 +7,11 @@ import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
+import { openLink } from '../ui/open.ts';
 import { keepBrand, withBrand } from '../ui/brand.ts';
 import { PlaysContext, keepPlays, usePlays } from '../ui/player.tsx';
 import { BriefCard, type Outcome } from './card.tsx';
-import { beatMedia, briefOf, mediaLink, type BriefShown } from './view.ts';
+import { beatMedia, briefOf, type BriefShown } from './view.ts';
 
 type Result = { structuredContent?: unknown; content?: { type: string; text?: string }[]; isError?: boolean };
 
@@ -34,7 +35,7 @@ function Root() {
   useHostStyles(app, app?.getHostContext());
 
   // Each beat's clip CMOKit keeps, played on the card (ADR-0061).
-  const plays = usePlays(app, (shown?.beats ?? []).map((beat) => mediaLink(beatMedia(beat))));
+  const plays = usePlays(app, (shown?.beats ?? []).map(beatMedia));
 
   if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
 
@@ -64,8 +65,7 @@ function Root() {
 
   const open = async (url: string): Promise<Outcome | null> => {
     if (!app) return NOT_YET;
-    const { isError } = await app.openLink({ url }).catch(() => ({ isError: true }));
-    return isError ? { tone: 'error', text: 'Claude did not open the link.' } : null;
+    return await openLink(app, url) ? null : { tone: 'error', text: 'Claude did not open the link.' };
   };
 
   return <PlaysContext.Provider value={plays}><BriefCard shown={shown} approve={approve} ask={ask} open={open} /></PlaysContext.Provider>;

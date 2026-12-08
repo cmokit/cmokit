@@ -13,6 +13,7 @@ import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
+import { openLink } from '../ui/open.ts';
 import { keepBrand, withBrand } from '../ui/brand.ts';
 import { PlaysContext, keepPlays, usePlays } from '../ui/player.tsx';
 import { MakeCard, type Outcome } from './card.tsx';
@@ -94,8 +95,7 @@ function Root() {
 
   const open = async (url: string): Promise<Outcome | null> => {
     if (!app) return NOT_YET;
-    const { isError } = await app.openLink({ url });
-    return isError ? { tone: 'error', text: 'Claude did not open the link.' } : null;
+    return await openLink(app, url) ? null : { tone: 'error', text: 'Claude did not open the link.' };
   };
 
   const ask = async (text: string): Promise<Outcome | null> => {

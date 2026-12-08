@@ -62,12 +62,14 @@ export function clock(seconds: number): string {
  * The video a link names, playing on the card: a tile with a play button until tapped, then the
  * phone's own player, inline. Nothing when the card has no signed link for it.
  */
-export function Player({ link, label, big = false, open }: {
+export function Player({ link, label, big = false, small = false, open }: {
   link: string;
   /** What the video is, shown under it with its length once known. */
   label: string;
   /** The Reel itself, shown larger than a beat's clip. */
   big?: boolean;
+  /** One of a row of clips, shown smaller so a phone fits three across. */
+  small?: boolean;
   /** Opens a page outside Claude, which Claude confirms with the person. */
   open(url: string): void;
 }) {
@@ -96,7 +98,7 @@ export function Player({ link, label, big = false, open }: {
 
   return (
     <figure className="m-0 flex flex-col gap-1.5">
-      <div className={`relative aspect-[9/16] overflow-hidden rounded-md bg-[#000] ${big ? 'w-full max-w-[240px]' : 'w-32'}`}>
+      <div className={`relative aspect-[9/16] overflow-hidden rounded-md bg-[#000] ${big ? 'w-full max-w-[240px]' : small ? 'w-[90px]' : 'w-32'}`}>
         <video ref={video} src={`${play.play}#t=0.1`} preload="metadata" playsInline controls={started} aria-label={label}
           onLoadedMetadata={(event) => { const d = event.currentTarget.duration; if (Number.isFinite(d) && d > 0) setSeconds(d); }}
           onError={() => setFailed(true)} className="h-full w-full object-contain" />

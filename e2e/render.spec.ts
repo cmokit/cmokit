@@ -58,10 +58,13 @@ test('CMOKit makes a Reel from its uploaded clips', async ({ page, request }) =>
   });
 
   await test.step('Save the video, and see the steps to finish it in Edits', async () => {
-    await card.getByRole('list', { name: 'Videos' }).getByRole('button', { name: 'Save video' }).click();
+    // A double tap, as a phone's ghost click sends, still asks Claude to open the video once.
+    await card.getByRole('list', { name: 'Videos' }).getByRole('button', { name: 'Save video' }).dblclick();
     const made = await call<{ steps: { step: string; render?: { videos: { link: string }[] } }[] }>(request, brand, 'piece_make', { id });
     const link = made.steps.find((s) => s.step === 'render')!.render!.videos[0]!.link;
     await expect.poll(async () => (await seen(page)).opened).toContain(link);
+    await page.waitForTimeout(500);
+    expect((await seen(page)).opened.filter((l) => l === link)).toHaveLength(1);
     await card.getByRole('button', { name: 'Finish in Edits' }).click();
     await expect(card.getByRole('list', { name: 'Finish in Edits' }).getByRole('listitem')).toHaveCount(3);
     await settle(page);
