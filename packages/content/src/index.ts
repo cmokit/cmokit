@@ -17,14 +17,14 @@
 // wires the customer's Durable Object, the vault and the event platform's adapter is worker.ts.
 
 import { connectPath, handleAccount, isAccountPath, type AccountOptions } from './account.ts';
-import { MAX_CLIP, playKey, playLinks, type MediaStore } from './media.ts';
+import { MAX_CLIP, playKey, playLinks, type MediaStore, type Play } from './media.ts';
 import type { Uploads } from './make.ts';
 import { Refusal, type InstagramAccount, type InstagramStart, type MetaAds, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
 import type { InstagramApp } from './instagram.ts';
 import type { AdAccount, MetaAdsApp } from './meta.ts';
 import { handleJoin, type JoinOptions } from './join.ts';
 import { acceptedPage, donePage, gonePage, keyPage, subscriptionPage, termsPage, type Portal } from './pages.ts';
-import { BRANDS_LIST, INSTRUCTIONS, PROBE_PATH, TOOLS, brandLine, type Brand, type Context, type CustomerCalls, type Tool } from './tools.ts';
+import { BRANDS_LIST, INSTRUCTIONS, MAX_PLAYS, PLAYS_LEAD, PROBE_PATH, TOOLS, brandLine, type Brand, type Context, type CustomerCalls, type Tool } from './tools.ts';
 
 export type { AccountOptions } from './account.ts';
 export type { AccountTab, AccountView, Portal } from './pages.ts';
@@ -487,13 +487,39 @@ function cards(id: string | number | null, method: string, params: Record<string
   }
   return failure(id, -32002, `Resource not found: ${params.uri}`);
 }
-const result = (id: string | number | null, data: unknown, brand?: Brand, lead?: string) => {
+const result = (id: string | number | null, data: unknown, brand?: Brand, lead?: string, plays?: Record<string, Play>) => {
   const answered = Array.isArray(data) ? { items: data } : data as Record<string, unknown>;
   // Every answer names the brand it is about, so a reply can say it (HST-22).
-  const structured = brand && answered && typeof answered === 'object' && !('brand' in answered) ? { brand, ...answered } : answered;
+  const named = brand && answered && typeof answered === 'object' && !('brand' in answered) ? { brand, ...answered } : answered;
+  // An answer that links kept videos carries their signed links, for its card and the person (ADR-0061).
+  const structured = plays && Object.keys(plays).length > 0 ? { ...named, plays } : named;
+  const leads = [lead, structured !== named ? PLAYS_LEAD : undefined].filter(Boolean).join('\n');
   const text = JSON.stringify(structured, null, 1);
-  return success(id, { content: [{ type: 'text', text: lead ? `${lead}\n${text}` : text }], structuredContent: structured });
+  return success(id, { content: [{ type: 'text', text: leads ? `${leads}\n${text}` : text }], structuredContent: structured });
 };
+
+/**
+ * Signed links for the brand's kept videos an answer links (ADR-0061, CNT-40), so the card that shows
+ * the answer plays them with no call of its own, and the person is never handed a link that asks them
+ * to sign in.
+ */
+async function playsIn(data: unknown, media: NonNullable<Context['media']>): Promise<Record<string, Play> | undefined> {
+  if (!media.play) return undefined;
+  const links = new Set<string>();
+  const walk = (value: unknown): void => {
+    if (links.size >= MAX_PLAYS) return;
+    if (typeof value === 'string') { if (value.startsWith(`${media.origin}/media/`)) links.add(value); }
+    else if (Array.isArray(value)) value.forEach(walk);
+    else if (value && typeof value === 'object') Object.values(value).forEach(walk);
+  };
+  walk(data);
+  const plays: Record<string, Play> = {};
+  for (const link of links) {
+    const play = await media.play(link);
+    if (play) plays[link] = play;
+  }
+  return plays;
+}
 const refused = (id: string | number | null, text: string) => success(id, { content: [{ type: 'text', text }], isError: true });
 
 /** A signed-in person who is no customer's user yet: account_status alone, with the link to subscribe. */
@@ -546,7 +572,8 @@ async function respond(
         const link = await manage().catch(() => undefined);
         if (link) return result(id, { ...data as Record<string, unknown>, subscription: { manage: link } }, context.brand);
       }
-      return result(id, data, tool.name === BRANDS_LIST ? undefined : context.brand, tool.card && apps?.[tool.card] ? tool.lead : undefined);
+      const plays = context.media && tool.name !== 'media_play' ? await playsIn(data, context.media) : undefined;
+      return result(id, data, tool.name === BRANDS_LIST ? undefined : context.brand, tool.card && apps?.[tool.card] ? tool.lead : undefined, plays);
     } catch (error) {
       if (error instanceof Refusal || (error as Error).name === 'Refusal') {
         return success(id, { content: [{ type: 'text', text: (error as Error).message }], isError: true });

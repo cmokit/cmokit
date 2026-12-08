@@ -8,7 +8,7 @@ import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { keepBrand, withBrand } from '../ui/brand.ts';
-import { PlaysContext, usePlays } from '../ui/player.tsx';
+import { PlaysContext, keepPlays, usePlays } from '../ui/player.tsx';
 import { BriefCard, type Outcome } from './card.tsx';
 import { beatMedia, briefOf, mediaLink, type BriefShown } from './view.ts';
 
@@ -25,6 +25,7 @@ function Root() {
     onAppCreated: (created: App) => {
       created.ontoolresult = (result) => {
         keepBrand(result);
+        keepPlays(result);
         const read = briefOf((result as Result).structuredContent);
         if (read) setShown(read);
       };
@@ -42,6 +43,7 @@ function Root() {
     try {
       const result = await app.callServerTool(withBrand({ name: 'piece_approve', arguments: { id: brief.piece.id, seen: brief.piece.updated_at } })) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
+      keepPlays(result);
       const fresh = briefOf(result.structuredContent);
       if (fresh) setShown(fresh);
       return null;
