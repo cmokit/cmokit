@@ -29,8 +29,9 @@ test('a creator sees what is left to do, and starts the next step', async ({ pag
 
   await test.step('Tap the next step, and Claude gets its words', async () => {
     await card.getByRole('region', { name: 'Next' }).getByRole('button').click();
+    // The message goes to Claude after the click, so wait for it to land.
+    await expect.poll(async () => (await seen(page)).messages.length).toBe(1);
     const { messages } = await seen(page);
-    expect(messages).toHaveLength(1);
     await expect(page.locator('.user').last()).toHaveText(messages[0]);
     await settle(page);
   });
