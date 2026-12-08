@@ -6,7 +6,7 @@
 // page to open. Nothing here posts, spends or approves.
 
 import type { Boost, ExperimentShown, Piece, SetupPiece } from './customer.ts';
-import { makeSteps } from './make.ts';
+import { makeSteps, type MakeStep } from './make.ts';
 
 /** What a button does: send Claude a message in the person's words, or open a page outside Claude. */
 export interface StatusAction {
@@ -20,6 +20,8 @@ export interface StatusLine {
   what: string;
   detail?: string;
   action?: StatusAction;
+  /** A piece's make steps in order, each with whether it is done, for the line that makes it. */
+  steps?: { label: string; done: boolean }[];
 }
 
 export interface StatusSection {
@@ -35,6 +37,10 @@ export interface WorkStatus {
   checked_at: string;
 }
 
+/** A piece's make steps, as its make card shows them; the person's own tools make it when none is given. */
+export type StepsOf = (piece: Piece) => MakeStep[];
+const byTheirTools: StepsOf = (piece) => makeSteps(piece);
+
 /** The Meta setup the boosts in view need: what Meta shows, or why it could not be read. */
 export type SetupRead = { pieces: SetupPiece[] } | { error: string } | null;
 
@@ -45,13 +51,18 @@ export function pieceTitle(piece: Piece): string {
   return piece.brief?.title || `${KINDS[piece.kind]} ${piece.id}`;
 }
 
+/** Each make step's name in a word, for the card's row of steps. */
+const STEP_LABELS: Record<MakeStep['step'], string> = {
+  clips: 'Clips', build: 'Edit', voice: 'Voiceover', render: 'Video', music: 'Music', hooks: 'Hooks', post: 'Post', story: 'Story',
+};
+
 const day = (at: string) => new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 const money = (boost: Boost) =>
   `${boost.budget.amount} ${boost.ad_account.currency} ${boost.budget.per === 'day' ? 'a day' : 'in all'}`;
 
 /** One piece's lines: its brief, card values, making, post and boost, each done or left. */
-export function pieceLines(piece: Piece, boosts: Boost[], promoted: boolean): { done: StatusLine[]; left: StatusLine[] } {
+export function pieceLines(piece: Piece, boosts: Boost[], promoted: boolean, stepsOf: StepsOf = byTheirTools): { done: StatusLine[]; left: StatusLine[] } {
   const done: StatusLine[] = [];
   const left: StatusLine[] = [];
   const title = pieceTitle(piece);
@@ -66,27 +77,31 @@ export function pieceLines(piece: Piece, boosts: Boost[], promoted: boolean): { 
     });
   }
   if (piece.status === 'planned') {
-    left.push({ what: `Write ${title}`, action: { label: 'Write it', ask: `Write the brief for ${named}.` } });
+    left.push({ what: 'Write the brief', detail: title, action: { label: 'Write it', ask: `Write the brief for ${named}.` } });
     return { done, left };
   }
   if (piece.status === 'drafted') {
-    left.push({ what: `Approve ${title}`, action: { label: 'Review', ask: `Show me the brief for ${named} to approve.` } });
+    left.push({ what: 'Approve the brief', detail: title, action: { label: 'Review', ask: `Show me the brief for ${named} to approve.` } });
     return { done, left };
   }
   done.push({ what: `${title}: approved` });
 
   if (!piece.handoff) {
     left.push({
-      what: `Save the card values for ${title}`, detail: 'The make card needs its text, caption and music.',
-      action: { label: 'Save them', ask: `Save the make card's values for ${named}.` },
+      what: piece.kind === 'reel' ? 'Finish the video plan' : 'Finish the make plan', detail: title,
+      action: { label: 'Finish', ask: `Save the make card's values for ${named}.` },
     });
   } else {
-    const steps = makeSteps(piece);
+    const steps = stepsOf(piece);
     const made = steps.filter((s) => s.done).length;
     if (piece.status === 'approved') {
+      // The step to do now names the line; a skippable one shows on the make card, not in the row.
+      const shown = steps.filter((s) => !s.optional);
+      const now = shown.find((s) => !s.done) ?? steps.find((s) => !s.done);
       left.push({
-        what: `Make and post ${title}`, detail: `${made} of ${steps.length} steps done`,
+        what: now?.title ?? `Post ${title}`, detail: title,
         action: { label: made ? 'Carry on' : 'Make it', ask: `Open the make card for ${named}.` },
+        steps: shown.map((s) => ({ label: STEP_LABELS[s.step], done: s.done !== null })),
       });
     } else if (made < steps.length) {
       const story = steps.find((s) => s.step === 'story' && !s.done);
@@ -115,7 +130,7 @@ export function pieceLines(piece: Piece, boosts: Boost[], promoted: boolean): { 
 }
 
 /** An experiment's section: its pieces' lines, then starting it or reading it. */
-export function experimentSection(experiment: ExperimentShown, pieces: Piece[], boosts: Boost[], today: string): StatusSection {
+export function experimentSection(experiment: ExperimentShown, pieces: Piece[], boosts: Boost[], today: string, stepsOf: StepsOf = byTheirTools): StatusSection {
   const promoted = experiment.design?.vehicle === 'paid';
   const section: StatusSection = { title: `${experiment.id}: ${experiment.hypothesis}`, done: [], left: [] };
   const readOn = experiment.read_on;
@@ -130,7 +145,7 @@ export function experimentSection(experiment: ExperimentShown, pieces: Piece[], 
     section.about = experiment.status === 'concluded' ? 'Concluded' : 'Abandoned';
   }
   for (const piece of pieces) {
-    const lines = pieceLines(piece, boosts, promoted);
+    const lines = pieceLines(piece, boosts, promoted, stepsOf);
     section.done.push(...lines.done);
     section.left.push(...lines.left);
   }
@@ -167,9 +182,10 @@ export function workStatus(input: {
   today: string;
   now: string;
   named: boolean;
+  stepsOf?: StepsOf;
 }): WorkStatus {
-  const { experiments, pieces, boosts, today } = input;
-  const sections = experiments.map((e) => experimentSection(e, pieces.filter((p) => p.experiment === e.id), boosts, today));
+  const { experiments, pieces, boosts, today, stepsOf = byTheirTools } = input;
+  const sections = experiments.map((e) => experimentSection(e, pieces.filter((p) => p.experiment === e.id), boosts, today, stepsOf));
   if (!input.named) {
     const inView = new Set(experiments.map((e) => e.id));
     const others = pieces.filter((p) => !(p.experiment && inView.has(p.experiment))
@@ -177,7 +193,7 @@ export function workStatus(input: {
     if (others.length) {
       const section: StatusSection = { title: 'Other pieces in progress', done: [], left: [] };
       for (const piece of others) {
-        const lines = pieceLines(piece, boosts, false);
+        const lines = pieceLines(piece, boosts, false, stepsOf);
         section.done.push(...lines.done);
         section.left.push(...lines.left);
       }

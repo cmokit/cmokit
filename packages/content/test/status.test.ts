@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { counts, next, statusOf } from '../apps/status/view.ts';
+import { counts, next, rest, statusOf } from '../apps/status/view.ts';
 import type { Boost, Experiment, ExperimentShown, Piece } from '../src/customer.ts';
 import { experimentSection, pieceLines, pieceTitle, setupSection, workStatus } from '../src/status.ts';
 import { approvePiece, readyCustomer } from './fixtures.ts';
@@ -34,27 +34,31 @@ test('each piece says what is done and what is left, with the button that starts
 
   const planned = await lines(ids.planned);
   assert.deepEqual(planned.done, []);
+  assert.equal(planned.left[0]!.what, 'Write the brief');
   assert.equal(planned.left[0]!.action!.label, 'Write it');
   assert.match(planned.left[0]!.action!.ask!, new RegExp(`Write the brief for .*piece ${ids.planned}`));
 
   const drafted = await lines(ids.drafted);
-  assert.equal(drafted.left[0]!.what, 'Approve Drafted one', 'a piece is named by its brief\'s title');
+  assert.equal(drafted.left[0]!.what, 'Approve the brief');
+  assert.equal(drafted.left[0]!.detail, 'Drafted one', 'a piece is named by its brief\'s title');
   assert.match(drafted.left[0]!.action!.ask!, /to approve\.$/);
 
   const bare = await lines(ids.bare);
   assert.deepEqual(bare.done.map((l) => l.what), ['No values: approved']);
-  assert.deepEqual(bare.left.map((l) => l.action!.label), ['Save them'], 'no make card without its values');
+  assert.deepEqual(bare.left.map((l) => [l.what, l.detail, l.action!.label]), [['Finish the video plan', 'No values', 'Finish']], 'no make card without its values');
 
   const ready = await lines(ids.ready);
   const make = ready.left[0]!;
   assert.equal(make.action!.label, 'Make it');
-  assert.match(make.detail!, /^0 of \d+ steps done$/);
+  assert.equal(make.detail, 'Show the mess');
+  assert.ok(make.steps!.length > 1 && make.steps!.every((s) => !s.done), 'each make step in a row, none done');
+  assert.equal(make.what, 'Post it', 'the line names the step to do now: this piece has no clips to get');
   assert.match(make.action!.ask!, /^Open the make card for "Show the mess"/);
 
   await customer.pieceStep('ada', ids.ready, 'music');
   const begun = await lines(ids.ready);
   assert.equal(begun.left[0]!.action!.label, 'Carry on');
-  assert.match(begun.left[0]!.detail!, /^1 of /);
+  assert.ok(!begun.left[0]!.steps!.some((s) => s.label === 'Music'), 'a step that can be skipped is left out of the row');
 
   await customer.pieceStep('ada', ids.ready, 'post');
   const posted = await lines(ids.ready);
@@ -138,6 +142,7 @@ test('the status puts each experiment first, then the other pieces in flight', a
   const read = statusOf(JSON.parse(JSON.stringify(status)))!;
   assert.deepEqual(counts(read), { done: 2, left: 6 });
   assert.equal(next(read)!.line.what, 'Start EXP-001', 'the first thing left with a button is next');
+  assert.equal(rest(read, next(read)!.line).length, 5, 'the rest is everything else left, in order');
   assert.equal(statusOf({ piece: {} }), undefined);
 });
 

@@ -18,7 +18,7 @@ A moment that shows one piece takes the piece's id after its name. The others ta
 
 | Moment | What the clip shows | Takes |
 |---|---|---|
-| `status` | What is done and what is left, then See everything | nothing |
+| `status` | What is left to do, then the rest from Show more | nothing |
 | `plan` | The week's plan, gliding through each experiment | nothing |
 | `setup` | What is connected and what is left | nothing |
 | `brand` | The brand change waiting on Approve, then Approve | nothing |

@@ -1,31 +1,35 @@
-// The status card (ADR-0049): what is done and left this week, the whole list in full screen, and a
-// step's button there, which sends Claude the step's own words and puts the card back in the chat.
+// The status card (ADR-0049): what is left to do, the next thing first, the rest opened in place from
+// Show more, and a step's button, which sends Claude the step's own words.
 
 import { expect, test } from '@playwright/test';
 import { seed, seen, settle, showCard } from './flow.ts';
 
-test('a creator sees what is done and left, and starts the next step', async ({ page, request }) => {
+test('a creator sees what is left to do, and starts the next step', async ({ page, request }) => {
   const brand = await seed(request, 'status');
-  const card = await test.step('Ask Claude what is done and what is left', async () => {
+  const card = await test.step('Ask Claude what is left to do', async () => {
     const card = await showCard(page, brand, 'work_status', { say: 'Where are we this week?' });
-    await expect(card.getByRole('heading', { name: 'Done and left' })).toBeVisible();
+    await expect(card.getByRole('heading', { name: 'To do' })).toBeVisible();
     await expect(card.getByRole('region', { name: 'Next' })).toBeVisible();
     await settle(page);
     return card;
   });
 
-  await test.step('See everything', async () => {
-    await card.getByRole('button', { name: 'See everything' }).click();
-    await expect(page.locator('body.fullscreen')).toBeVisible();
-    expect((await seen(page)).modes).toEqual(['fullscreen']);
-    await settle(page);
+  await test.step('Show the rest in place', async () => {
+    const more = card.getByRole('button', { name: /^Show \d+ more$/ });
+    if (await more.isVisible()) {
+      const list = card.getByRole('list', { name: 'Also to do' }).getByRole('listitem');
+      const before = await list.count();
+      await more.click();
+      await expect(card.getByRole('button', { name: 'Show less' })).toBeVisible();
+      expect(await list.count()).toBeGreaterThan(before);
+      expect((await seen(page)).modes).toEqual([]);
+      await settle(page);
+    }
   });
 
-  await test.step('Tap a step, and Claude gets its words', async () => {
-    await card.getByRole('list', { name: 'Left' }).getByRole('button').first().click();
-    await expect(page.locator('body.fullscreen')).toHaveCount(0);
-    const { messages, modes } = await seen(page);
-    expect(modes).toEqual(['fullscreen', 'inline']);
+  await test.step('Tap the next step, and Claude gets its words', async () => {
+    await card.getByRole('region', { name: 'Next' }).getByRole('button').click();
+    const { messages } = await seen(page);
     expect(messages).toHaveLength(1);
     await expect(page.locator('.user').last()).toHaveText(messages[0]);
     await settle(page);

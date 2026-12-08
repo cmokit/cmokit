@@ -91,8 +91,9 @@ difference, and the host can load a card before the tool is called.
 > record in it is never taken for a save.
 > A card follows Claude's design guidelines for MCP Apps: inline it fits its content with no scrolling
 > of its own, at most a handful of items, at most two buttons and visible controls in place of menus,
-> and a list longer than that opens full screen from the card's own button, by `requestDisplayMode`.
-> A host that offers no full screen, or refuses it, shows the full view in place. Backgrounds, text,
+> and a list longer than that opens full screen from the card's own button, by `requestDisplayMode`,
+> or in place under the handful from a Show more, as the status card's does. A host that offers no full
+> screen, or refuses it, shows the full view in place. Backgrounds, text,
 > borders and the body font are the host's style variables, with CMOKit's look as the accent, the
 > heading font and the fallback where a host sends none.
 

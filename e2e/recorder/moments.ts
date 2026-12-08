@@ -77,18 +77,15 @@ export type PlayedName = Exclude<MomentName, 'stock'>;
 
 export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): Promise<void> }> = {
   status: {
-    title: 'What is done and what is left',
+    title: 'What is left to do',
     async play({ page, brand }) {
-      const card = await shown(page, brand, 'work_status', 'Done and left');
+      const card = await shown(page, brand, 'work_status', 'To do');
       await test.step(this.title, async () => {
         await settle(page);
-        const all = card.getByRole('button', { name: 'See everything' });
-        if (await all.isVisible()) {
-          await all.click();
-          // Shown alone, the full-screen card is the page's only content and is fixed, so the body
-          // itself has no height; the card is what shows.
-          await expect(page.locator('body')).toHaveClass(/\bfullscreen\b/);
-          await expect(page.locator('body.fullscreen .card')).toBeVisible();
+        const more = card.getByRole('button', { name: /^Show \d+ more$/ });
+        if (await more.isVisible()) {
+          await more.click();
+          await expect(card.getByRole('button', { name: 'Show less' })).toBeVisible();
           await settle(page);
         }
       });
