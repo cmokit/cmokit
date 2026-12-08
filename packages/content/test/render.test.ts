@@ -199,7 +199,7 @@ test('approving a changed brief starts the video once everything it needs is in,
     return approve.call({ id: 'p1', seen: shown.piece.updated_at, ...(accept ? { accept } : {}) }, { person: 'ada', base: '', customer: customer as never, media: WHERE } as never) as ReturnType<typeof customer.pieceShow>;
   };
   const edit = (text: string, caption = 'A caption') => customer.pieceSave('ada', {
-    id: 'p1', signal: 'edited', brief: { title: 'Show the mess', seconds: 9, beats: [{ beat: 1, text: 'My week' }, { beat: 2, text }] } as never,
+    id: 'p1', signal: 'edited', brief: { title: 'Wheel night', seconds: 9, beats: [{ beat: 1, text: 'My week' }, { beat: 2, text }] } as never,
     handoff: { hooks: [{ text: 'Your notes are lying to you' }, { text: 'Stop planning in five apps' }], caption, script: 'Your notes are a mess.' } as never,
   });
 

@@ -160,7 +160,7 @@ test('text edited and saved on the upload page changes the piece, and the save i
   await assert.rejects(customer.pieceText('ada', 'p1', 1, 'x'.repeat(301)), /under 300/);
   await assert.rejects(customer.pieceText('ada', 'p1', 'voice', 'x'.repeat(3001)), /under 3000/);
 
-  await customer.pieceSave('ada', { id: 'p1', signal: 'edited', brief: { title: 'Show the mess', beats: [{ beat: 1, text: 'A new first line' }] } });
+  await customer.pieceSave('ada', { id: 'p1', signal: 'edited', brief: { title: 'Wheel night', beats: [{ beat: 1, text: 'A new first line' }] } });
   await assert.rejects(customer.pieceText('ada', 'p1', 1, 'Hi'), /isn't approved yet/, 'a brief waiting on its card is approved there');
 });
 
