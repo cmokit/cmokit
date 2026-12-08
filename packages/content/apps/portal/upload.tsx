@@ -2,7 +2,7 @@
 // voiceover, swiped or stepped through in any order, with where the person is and what is ready over
 // them. Each beat's card has its one instruction and one button. A clip of any size up to the largest
 // kept is sent to the server in parts so a long 4K clip goes through; the voiceover is recorded here
-// from the script or chosen as a file. Each file lands on the piece the moment it is sent, and the
+// with the script, read whole or on a teleprompter that practices before a take, or chosen as a file. Each file lands on the piece the moment it is sent, and the
 // make card in Claude shows the beat ready. The card shown is kept in the page's link, so a link can
 // open on a beat and a reload comes back to it. Edit the text changes a beat's on-screen text or the
 // script, and saving it is the person's approval of that change. Ask Claude keeps the person's place and
@@ -12,6 +12,7 @@ import type { UploadView } from '../../src/pages.ts';
 import { Button, buttonVariants } from '../ui/button.tsx';
 import { Notice } from '../ui/notice.tsx';
 import { cn } from '../ui/cn.ts';
+import { SPEEDS, advance, clock, pace, type Speed } from './teleprompter.ts';
 
 type Uploads = Pick<UploadView, 'piece' | 'beats' | 'voice' | 'left'>;
 type Target = { beat: number } | { voice: true };
@@ -361,10 +362,11 @@ function BeatCard({ view, beat, first, hidden, left, landed }: {
   );
 }
 
-/** A file input that looks like a button: on a phone it offers the camera roll, files and the camera. */
-function Choose({ accept, onFile, children, primary }: { accept: string; onFile: (file: File) => unknown; children: ReactNode; primary?: boolean }) {
+/** A file input that looks like a button, or a link: on a phone it offers the camera roll, files and the camera. */
+function Choose({ accept, onFile, children, primary, link }: { accept: string; onFile: (file: File) => unknown; children: ReactNode; primary?: boolean; link?: boolean }) {
   return (
-    <label className={cn(buttonVariants({ variant: primary ? 'primary' : 'outline', size: 'md' }), 'w-full')}>
+    <label className={link ? 'cursor-pointer text-accent underline decoration-1 underline-offset-[.18em] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus'
+      : cn(buttonVariants({ variant: primary ? 'primary' : 'outline', size: 'md' }), 'w-full')}>
       {children}
       <input type="file" accept={accept} className="sr-only" onChange={(event) => {
         const file = event.currentTarget.files?.[0];
@@ -387,82 +389,285 @@ function Progress({ sending }: { sending: Sending }) {
   );
 }
 
-/** A Reel's voiceover: recorded here while reading the script, or chosen as a recording made elsewhere. */
+/**
+ * Where the voiceover's card is: reading the whole script, practicing with the teleprompter (nothing is
+ * recorded), done practicing, counting down to a take, or recording one while the teleprompter scrolls.
+ */
+type Phase = 'read' | 'practice' | 'practiced' | 'countdown' | 'recording';
+
+/** The teleprompter's ink and paper, the same in light and dark so the band reads as a teleprompter's. */
+const PROMPTER = 'bg-[#1f1c18] text-[#f2efe8]';
+const FADE = 'bg-[#1f1c18]/70';
+
+/**
+ * A Reel's voiceover: read the whole script, practice it with the teleprompter, then record it while the
+ * teleprompter scrolls, or choose a recording made elsewhere. Practice records nothing; a take starts
+ * after a 3, 2, 1 countdown, at the speed practiced, and is listened back before it is saved.
+ */
 function Voice({ view, voice, hidden, left, landed }: {
   view: UploadView; voice: NonNullable<UploadView['voice']>; hidden: boolean; left: Left; landed: (uploads: Uploads) => void;
 }) {
   const { sending, error, start } = useSender(view, { voice: true }, landed);
   // Whether this browser records, known only once the page runs, so the server's page matches the first render.
   const [records, setRecords] = useState(false);
-  const [recording, setRecording] = useState(false);
+  const [phase, setPhase] = useState<Phase>('read');
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState<Speed>('Normal');
+  // Each practice and each take starts the teleprompter from the top.
+  const [round, setRound] = useState(0);
+  const [count, setCount] = useState(3);
+  const [seconds, setSeconds] = useState(0);
   const [take, setTake] = useState<{ blob: Blob; url: string } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
+  const mic = useRef<MediaStream | null>(null);
   useEffect(() => setRecords(typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia), []);
   useEffect(() => () => { if (take) URL.revokeObjectURL(take.url); }, [take]);
+  useEffect(() => () => mic.current?.getTracks().forEach((t) => t.stop()), []);
+  // Swiping to another card pauses a practice.
+  useEffect(() => { if (hidden) setPlaying(false); }, [hidden]);
 
+  const release = () => {
+    mic.current?.getTracks().forEach((t) => t.stop());
+    mic.current = null;
+  };
+
+  const practice = () => {
+    setRound((r) => r + 1);
+    setPhase('practice');
+    setPlaying(true);
+  };
+
+  /** Asks for the microphone first, so the countdown starts only once the page can record. */
   const record = async () => {
     setProblem(null);
-    let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mic.current = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
-      return setProblem('This page can\'t use your microphone. Allow it in your browser\'s settings, or record in Voice Memos and choose the file below.');
+      return setProblem('This page can\'t use your microphone. Allow it in your browser\'s settings, or record in Voice Memos and choose the file.');
     }
+    setTake(null);
+    setRound((r) => r + 1);
+    setCount(3);
+    setPhase('countdown');
+  };
+
+  useEffect(() => {
+    if (phase !== 'countdown') return;
+    const timer = setInterval(() => setCount((c) => c - 1), 1000);
+    return () => clearInterval(timer);
+  }, [phase]);
+
+  useEffect(() => {
+    if (phase !== 'countdown' || count > 0 || !mic.current) return;
+    const stream = mic.current;
     const type = RECORDINGS.find((t) => MediaRecorder.isTypeSupported(t));
     const made = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
     const chunks: Blob[] = [];
     made.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
     made.onstop = () => {
-      stream.getTracks().forEach((t) => t.stop());
+      release();
       const blob = new Blob(chunks, { type: made.mimeType || type || 'audio/mp4' });
       setTake({ blob, url: URL.createObjectURL(blob) });
-      setRecording(false);
+      setPhase('practiced');
     };
     made.start(1000);
     recorder.current = made;
-    setTake(null);
-    setRecording(true);
+    setSeconds(0);
+    setPhase('recording');
+  }, [phase, count]);
+
+  useEffect(() => {
+    if (phase !== 'recording') return;
+    const began = Date.now();
+    const timer = setInterval(() => setSeconds((Date.now() - began) / 1000), 250);
+    return () => clearInterval(timer);
+  }, [phase]);
+
+  const cancel = () => {
+    release();
+    setPhase('practiced');
   };
 
   const save = async () => {
     // A recording that did not land stays, to save again.
-    if (take && await start(take.blob)) setTake(null);
+    if (take && await start(take.blob)) {
+      setTake(null);
+      setPhase('read');
+    }
+  };
+
+  const prompting = phase !== 'read';
+  const taking = phase === 'countdown' || phase === 'recording';
+  const turn = (on: boolean) => {
+    setPlaying(false);
+    if (on) {
+      setRound((r) => r + 1);
+      setPhase('practice');
+    } else setPhase('read');
+  };
+
+  const body = (): ReactNode => {
+    if (sending) return <Progress sending={sending} />;
+    if (take) {
+      return (
+        <>
+          <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">Listen back</h2>
+          <audio controls src={take.url} className="mt-3 w-full" />
+          <div className="mt-4 space-y-3">
+            <Button variant="primary" size="md" className="w-full" onClick={save}>Save this recording</Button>
+            <Button variant="ghost" size="md" className="w-full" onClick={record}>Record again</Button>
+          </div>
+        </>
+      );
+    }
+    if (!voice.script) {
+      return (
+        <>
+          <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">Read it through</h2>
+          <p className="mt-3 text-sm text-muted">The piece has no script yet. Ask Claude for the hand-off, then read it here.</p>
+          <div className="mt-4"><Choose accept="audio/*" onFile={start}>Choose a recording</Choose></div>
+        </>
+      );
+    }
+    if (phase === 'read') {
+      return (
+        <>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">Read it through</h2>
+            <Switch on={false} onChange={turn} />
+          </div>
+          <blockquote className="mt-2 rounded-lg bg-sunk p-4 whitespace-pre-wrap">{voice.script}</blockquote>
+          {voice.link && (
+            <p className="mt-4 text-sm">
+              <a href={voice.link} className="text-accent underline decoration-1 underline-offset-[.18em]">Download your recording</a>
+              {voice.at ? <span className="text-muted">, saved {voice.at.slice(0, 10)}</span> : null}
+            </p>
+          )}
+          <Button variant="primary" size="md" className="mt-4 w-full" onClick={practice}>Practice</Button>
+          <p className="mt-3 text-center text-sm"><Choose accept="audio/*" onFile={start} link>Choose a recording</Choose></p>
+        </>
+      );
+    }
+    return (
+      <>
+        <div className="flex min-h-11 items-center justify-between gap-3">
+          {phase === 'practice' ? <span className="rounded-full bg-sunk px-3 py-1 text-sm font-medium">Practice, not recording</span>
+            : phase === 'practiced' ? <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">Practice done</h2>
+            : (
+              <span className="inline-flex items-center gap-2 rounded-full bg-problem-bg px-3 py-1 text-sm font-semibold text-problem">
+                <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-problem" aria-hidden="true" />
+                {phase === 'countdown' ? 'Get ready' : `Recording ${clock(seconds)}`}
+              </span>
+            )}
+          {taking ? <span className="text-sm text-muted">{speed} speed</span> : <Switch on onChange={turn} />}
+        </div>
+        <Prompter key={`${taking ? 'take' : 'practice'}-${round}`} script={voice.script} speed={speed}
+          running={phase === 'recording' || (phase === 'practice' && playing)} recording={taking}
+          count={phase === 'countdown' ? count : null} onEnd={() => { if (phase === 'practice') setPhase('practiced'); }} />
+        {phase === 'practice' && (
+          <div className="mt-3 flex items-center gap-3">
+            <button type="button" onClick={() => setPlaying(!playing)} aria-label={playing ? 'Pause' : 'Play'}
+              className="flex h-14 w-14 flex-none cursor-pointer items-center justify-center rounded-full bg-accent text-on-accent hover:bg-accent-strong">
+              {playing
+                ? <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><rect x="4" y="3" width="4" height="14" rx="1" fill="currentColor" /><rect x="12" y="3" width="4" height="14" rx="1" fill="currentColor" /></svg>
+                : <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><path d="M6 3.5v13l11-6.5z" fill="currentColor" /></svg>}
+            </button>
+            <div role="group" aria-label="Speed" className="flex flex-1 gap-1 rounded-full bg-sunk p-1">
+              {(Object.keys(SPEEDS) as Speed[]).map((s) => (
+                <button key={s} type="button" aria-pressed={s === speed} onClick={() => setSpeed(s)}
+                  className={cn('h-10 flex-1 cursor-pointer rounded-full text-sm font-medium', s === speed && 'bg-surface ring-1 ring-line')}>{s}</button>
+              ))}
+            </div>
+          </div>
+        )}
+        {phase === 'practiced' && (
+          <div className="mt-3 space-y-3">
+            {records ? (
+              <>
+                <p className="text-center text-sm text-muted">Same speed: {speed}. It counts down 3, 2, 1, then scrolls.</p>
+                <Button variant="primary" size="md" className="w-full" onClick={record}>
+                  <span className="h-2.5 w-2.5 rounded-full bg-on-accent" aria-hidden="true" />Record the voiceover
+                </Button>
+              </>
+            ) : <Choose accept="audio/*" onFile={start} primary>Choose a recording</Choose>}
+            <Button variant="ghost" size="md" className="w-full" onClick={practice}>Practice again</Button>
+          </div>
+        )}
+        {taking && (
+          <Button variant="danger" size="md" className="mt-3 w-full border-0 bg-problem text-problem-bg hover:bg-problem/90"
+            onClick={() => phase === 'recording' ? recorder.current?.stop() : cancel()}>
+            <span className="h-3 w-3 rounded-sm bg-problem-bg" aria-hidden="true" />{phase === 'recording' ? 'Stop recording' : 'Cancel'}
+          </Button>
+        )}
+      </>
+    );
   };
 
   return (
     <Card label="Voiceover" hidden={hidden}>
-      <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">Read this out</h2>
-      {voice.script
-        ? <blockquote className="mt-3 rounded-lg bg-sunk p-4 whitespace-pre-wrap">{voice.script}</blockquote>
-        : <p className="mt-3 text-sm text-muted">The piece has no script yet. Ask Claude for the hand-off, then read it here.</p>}
-      {voice.link && !take && !sending && (
-        <p className="mt-4 text-sm">
-          <a href={voice.link} className="text-accent underline decoration-1 underline-offset-[.18em]">Download your recording</a>
-          {voice.at ? <span className="text-muted">, saved {voice.at.slice(0, 10)}</span> : null}
-        </p>
-      )}
-      <div className="mt-4 space-y-3">
-        {sending ? <Progress sending={sending} /> : take ? (
-          <>
-            <audio controls src={take.url} className="w-full" />
-            <Button variant="primary" size="md" className="w-full" onClick={save}>Save this recording</Button>
-            <Button variant="ghost" size="md" className="w-full" onClick={record}>Record again</Button>
-          </>
-        ) : recording ? (
-          <Button variant="danger" size="md" className="w-full" onClick={() => recorder.current?.stop()}>
-            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-problem" aria-hidden="true" />Stop recording
-          </Button>
-        ) : (
-          <>
-            {records && <Button variant="primary" size="md" className="w-full" onClick={record}>{voice.link ? 'Record it again' : 'Record the voiceover'}</Button>}
-            <Choose accept="audio/*" onFile={start}>{records ? 'Or choose a recording' : 'Choose a recording'}</Choose>
-          </>
-        )}
-      </div>
+      {body()}
       {(problem ?? error) && <Notice tone="error" className="mt-3">{problem ?? error}</Notice>}
-      {voice.script && <EditText view={view} target={{ voice: true }} text={voice.script} landed={landed} />}
-      <AskClaude view={view} target={{ voice: true }} left={left} landed={landed} />
+      {!prompting && !take && voice.script && <EditText view={view} target={{ voice: true }} text={voice.script} landed={landed} />}
+      {!taking && <AskClaude view={view} target={{ voice: true }} left={left} landed={landed} />}
     </Card>
+  );
+}
+
+/** The Teleprompter switch: off reads the whole script, on shows it a few lines at a time. */
+function Switch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)}
+      className={cn('flex min-h-11 cursor-pointer items-center gap-2 text-sm', on ? 'text-ink' : 'text-muted')}>
+      Teleprompter
+      <span aria-hidden="true" className={cn('flex h-[26px] w-11 items-center rounded-full p-[3px]', on ? 'justify-end bg-accent' : 'border border-muted bg-sunk')}>
+        <span className={cn('h-5 w-5 rounded-full', on ? 'bg-on-accent' : 'border border-muted bg-surface')} />
+      </span>
+    </button>
+  );
+}
+
+/**
+ * The script a few lines at a time, scrolling through a band at the chosen speed. Lines outside the band
+ * are dimmed; the last line reaches the band as the last word is read, and the scroll stops there.
+ */
+function Prompter({ script, speed, running, recording, count, onEnd }: {
+  script: string; speed: Speed; running: boolean; recording: boolean; count: number | null; onEnd: () => void;
+}) {
+  const text = useRef<HTMLDivElement>(null);
+  const band = useRef<HTMLDivElement>(null);
+  const at = useRef(0);
+  const ended = useRef(onEnd);
+  ended.current = onEnd;
+  useEffect(() => {
+    const el = text.current;
+    const b = band.current;
+    if (!running || !el || !b) return;
+    // The text starts with its first line in the band, so it moves until its last line is there.
+    const distance = Math.max(0, el.offsetHeight - b.offsetTop - b.offsetHeight);
+    const perSecond = pace(script, speed, distance);
+    let last = performance.now();
+    let frame = 0;
+    const step = (now: number) => {
+      at.current = advance(at.current, perSecond, (now - last) / 1000, distance);
+      last = now;
+      el.style.transform = `translateY(${-at.current}px)`;
+      if (at.current >= distance) return ended.current();
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [running, speed, script]);
+  return (
+    <div className={cn('relative mt-2 h-[min(26rem,55svh)] overflow-hidden rounded-lg', PROMPTER, recording && 'ring-2 ring-problem')}>
+      <div ref={text} className="px-5 pt-[6.5rem] font-display text-[1.625rem] leading-normal font-semibold whitespace-pre-wrap [overflow-wrap:anywhere]">{script}</div>
+      <div aria-hidden="true" className={cn('absolute inset-x-0 top-0 h-24', FADE)} />
+      <div ref={band} aria-hidden="true" className="absolute inset-x-0 top-24 h-24 border-y border-[#f2efe8]/25" />
+      <div aria-hidden="true" className={cn('absolute inset-x-0 top-48 bottom-0', FADE)} />
+      <span aria-hidden="true" className="absolute top-[8.4rem] left-1.5 border-y-[9px] border-l-[9px] border-y-transparent border-l-[#86c2a9]" />
+      {count !== null && count > 0 && (
+        <p aria-live="assertive" className={cn('absolute inset-0 m-0 flex items-center justify-center font-display text-7xl font-semibold', FADE)}>{count}</p>
+      )}
+    </div>
   );
 }

@@ -199,7 +199,7 @@ test('the upload page is a user\'s alone, and signing in comes back to it', asyn
   assert.match(html, /Upload the recording/);
   assert.match(html, /the messy notes app/);
   assert.match(html, /Film it on your phone, held upright, then upload it\./);
-  assert.match(html, /Read this out/);
+  assert.match(html, /Read it through/);
   assert.match(await (await ada('GET', `/upload?b=acme&p=${id}&step=voice`)).text(), /<p[^>]*>Voiceover<\/p>/, 'a link can open on the voiceover');
   assert.match(await (await ada('GET', `/upload?b=acme&p=${id}&beat=1`)).text(), /Beat 1 of 1/, 'or on a beat');
   assert.equal((await bob('GET', `/upload?b=acme&p=${id}`)).status, 303, 'another brand\'s user goes to their own account');
