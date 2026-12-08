@@ -42,10 +42,12 @@ trust (`CNT-40`).
 Chosen option: "Signed play links", because it plays the file where the person already is, keeps it
 private to the brand, and needs nothing but the key CMOKit already has.
 
-> The make, brief and plan cards collect the `/media/` links of the clips and videos they show and call
-> `media_play`, a tool only cards see, with the brand named as every call names it. For each link on the
-> account page's own origin, in the call's brand, to a video (`.mp4`, `.mov` or `.webm`), it returns two
-> links: `/play/<brand>/<piece>/<file>` and `/watch/<brand>/<piece>/<file>`, each with an expiry six
+> Every answer CMOKit's tools give that names a `/media/` link carries, under `plays`, the signed links
+> for each, and tells the model to hand the person a watch link, never a `/media/` one, which asks them to
+> sign in; the answer still names each file by its `/media/` link, which is what a save keeps. The make,
+> brief and plan cards play from those, and call `media_play`, a tool only cards see, with the brand named
+> as every call names it, only for a link the answer they hold lacks. For each link on the account page's
+> own origin, in the brand, to a video (`.mp4`, `.mov` or `.webm`), signing gives two links: `/play/<brand>/<piece>/<file>` and `/watch/<brand>/<piece>/<file>`, each with an expiry six
 > hours on and an HMAC-SHA256 of the file's key and that expiry. The HMAC key is derived by HKDF from
 > `CREDENTIAL_KEY`, with its own label, so no secret is added. `/play/` serves the file inline, in byte
 > ranges (206, and 416 for a range past its end), to any origin, and as a download with `dl=1`; a link
@@ -66,6 +68,9 @@ private to the brand, and needs nothing but the key CMOKit already has.
 * Bad, because anyone the person forwards a play link to can watch that one file until it lapses.
 * Bad, because a card left open longer than six hours shows players whose links have lapsed, until the
   card is opened again.
+* Good, because a card plays what its answer carries with no call of its own, so a host that refuses a
+  card's call, or a chat whose tool list predates `media_play`, still plays it.
+* Bad, because a model can forward a watch link, which plays without a sign-in until it lapses.
 * Neutral, because `media_play` names the make card's resource, as every tool here names one, and the
   brief and plan cards call it too; the MCP Apps extension scopes a tool marked for apps to its server,
   not to one card.
@@ -75,7 +80,8 @@ private to the brand, and needs nothing but the key CMOKit already has.
 `packages/content/test/play.test.ts` checks signing and lapse, the byte ranges, that the account page
 serves a signed link inline and in ranges and refuses one forged, altered, unsigned, for another brand
 or to a file since deleted, the watch page with and without a live link, that `media_play` is seen by
-cards alone and signs only its brand's videos, and that the make, brief and plan cards' resource policy
+cards alone and signs only its brand's videos, that a brief's answer carries the signed links of the
+kept clips its beats use and tells the model to give the watch link, an answer with none carries none, and that the make, brief and plan cards' resource policy
 lets them load media from the account page. `e2e/render.spec.ts` taps a clip's and the Reel's play
 button on the make card and waits until each is playing.
 
@@ -108,8 +114,9 @@ Attractive because it is the simplest: no signing, and a link never lapses.
 
 ## More Information
 
-**Follow-on obligations.** A new card that shows a kept video calls `media_play` and is added to the
-cards whose resource policy allows the account page's media. Rotating `CREDENTIAL_KEY` lapses every
+**Follow-on obligations.** A new card that shows a kept video keeps the `plays` of each answer it gets,
+falls back to `media_play`, and is added to the cards whose resource policy allows the account page's
+media. Rotating `CREDENTIAL_KEY` lapses every
 play link at once, which only means opening the card again.
 
 **Reversal cost.** Low: removing the tool and the two routes leaves each card's Save video and Open

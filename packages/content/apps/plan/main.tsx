@@ -9,7 +9,7 @@ import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { keepBrand, withBrand } from '../ui/brand.ts';
-import { PlaysContext, usePlays } from '../ui/player.tsx';
+import { PlaysContext, keepPlays, usePlays } from '../ui/player.tsx';
 import { beatMedia, mediaLink } from '../brief/view.ts';
 import { PlanCard, type Outcome } from './card.tsx';
 import { approveArguments, planOf, startArguments, type Plan } from './view.ts';
@@ -27,6 +27,7 @@ function Root() {
     onAppCreated: (created: App) => {
       created.ontoolresult = (result) => {
         keepBrand(result);
+        keepPlays(result);
         const read = planOf((result as Result).structuredContent);
         if (read) setShown(read);
       };
@@ -46,6 +47,7 @@ function Root() {
         ? { name: 'plan_approve', arguments: approveArguments(plan) }
         : { name: 'experiments_start', arguments: startArguments(plan) })) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
+      keepPlays(result);
       const fresh = planOf(result.structuredContent);
       if (fresh) setShown(fresh);
       return null;
