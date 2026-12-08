@@ -1,30 +1,29 @@
-// The status card (ADR-0049, CNT-17): what is done and what is left on the brand's work in flight, in
-// two views. Inline it fits its content with two buttons, as Claude's guidelines ask: the counts, the one
-// thing to do next and its button, and "See everything". Full screen, every section with each thing done
-// and each thing left, each left with its button. A button either sends Claude a message in the
-// person's words, which brings up that step's own card, or opens a page outside Claude. A button whose
-// message was sent reads Sent and stays off, since the card it brings up can take a moment to show.
-// Nothing on this card posts, spends or approves: those steps ask on their own cards.
+// The status card (ADR-0049, CNT-17): a to-do list of the brand's work in flight. Inline it fits its
+// content, as Claude's guidelines ask: the count left, the one thing to do next with its steps and its
+// button, and the next two things left. "Show more" opens the rest in place, below them, with a count of
+// what is done; "Show less" folds it back. A button either sends Claude a message in the person's words,
+// which brings up that step's own card, or opens a page outside Claude. A button whose message was sent
+// reads Sent and stays off, since the card it brings up can take a moment to show. Nothing on this card
+// posts, spends or approves: those steps ask on their own cards.
 import { useState } from 'react';
-import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
 import { Notice } from '../ui/notice.tsx';
 import { SENT_LABEL, SENT_TEXT, useSent } from '../ui/sent.ts';
-import { counts, next, type StatusAction, type StatusLine, type StatusSection, type WorkStatus } from './view.ts';
+import { counts, next, rest, type StatusAction, type StatusLine, type WorkStatus } from './view.ts';
 
-export type View = 'summary' | 'full';
 export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
 
-export function StatusCard({ status, act, view, expand }: {
+/** How many things left show under the next one before "Show more". */
+export const SHOWN = 2;
+
+export function StatusCard({ status, act }: {
   status: WorkStatus | null;
   /** Does what a button says: sends its message to Claude or opens its page. Answers what to tell the person. */
   act(action: StatusAction): Promise<Outcome | null>;
-  view: View;
-  /** Opens everything. Called straight from the button's click, as Claude asks for full screen. */
-  expand(): void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<Outcome | null>(null);
+  const [open, setOpen] = useState(false);
   const sent = useSent();
 
   if (status === null) return <Skeleton />;
@@ -40,37 +39,35 @@ export function StatusCard({ status, act, view, expand }: {
   };
   const wasSent = (action: StatusAction) => action.ask !== undefined && sent.has(action.ask);
   const total = counts(status);
-  const header = (
-    <header className="flex flex-col gap-0.5">
-      <h2 className="m-0 font-display text-lg font-semibold tracking-tight">Done and left</h2>
-      <p className="m-0 text-xs text-muted">{total.done} done · {total.left} left</p>
-    </header>
-  );
-  const banner = notice && <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.text}</Notice>;
-
-  if (view === 'full') {
-    return (
-      <div className="flex flex-col gap-4 p-3 sm:p-4">
-        {header}
-        {banner}
-        {status.sections.length === 0 && <Empty />}
-        {status.sections.map((section, s) => <Section key={section.title} section={section} id={`${s}`} busy={busy} press={press} wasSent={wasSent} />)}
-      </div>
-    );
-  }
-
   const first = next(status);
+  const others = first ? rest(status, first.line) : [];
+  const shown = open ? others : others.slice(0, SHOWN);
+  const more = others.length - SHOWN;
+
   return (
     <div className="flex flex-col gap-3 p-3 sm:p-4">
-      {header}
-      {banner}
-      {first ? (
-        <section aria-label="Next" className="flex flex-col gap-2 rounded-md border border-line bg-surface px-3 py-3">
-          <p className="m-0 text-xs text-muted">Next · {first.section.title}</p>
-          <Line line={first.line} id="next" busy={busy} press={press} wasSent={wasSent} primary />
-        </section>
-      ) : <Empty />}
-      {status.sections.length > 0 && <Button variant="outline" size="md" onClick={expand}>See everything</Button>}
+      <header className="flex items-baseline justify-between gap-2">
+        <h2 className="m-0 font-display text-lg font-semibold tracking-tight">To do</h2>
+        <p className="m-0 text-xs text-muted">{total.left ? `${total.left} left` : 'All done'}</p>
+      </header>
+      {notice && <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.text}</Notice>}
+      {first ? <Next line={first.line} busy={busy} press={press} wasSent={wasSent} /> : <Empty />}
+      {shown.length > 0 && (
+        <ul aria-label="Also to do" className="m-0 flex list-none flex-col p-0">
+          {shown.map((line, i) => (
+            <li key={`${line.what}-${i}`} className="border-b border-line py-2.5 last:border-b-0">
+              <Line line={line} id={`${i}`} busy={busy} press={press} wasSent={wasSent} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {open && total.done > 0 && <p className="m-0 text-xs text-muted">{total.done} done</p>}
+      {more > 0 && (
+        <button type="button" onClick={() => setOpen(!open)}
+          className="cursor-pointer self-start border-0 bg-transparent p-0 py-1 text-sm font-medium text-accent hover:text-accent-strong">
+          {open ? 'Show less' : `Show ${more} more`}
+        </button>
+      )}
     </div>
   );
 }
@@ -78,40 +75,43 @@ export function StatusCard({ status, act, view, expand }: {
 type Press = (key: string, action: StatusAction) => void;
 type WasSent = (action: StatusAction) => boolean;
 
-function Section({ section, id, busy, press, wasSent }: {
-  section: StatusSection; id: string; busy: string | null; press: Press; wasSent: WasSent;
-}) {
+/** The thing to do next, set apart: what it is, its piece, its steps, and its button across the card. */
+function Next({ line, busy, press, wasSent }: { line: StatusLine; busy: string | null; press: Press; wasSent: WasSent }) {
+  const done = line.action ? wasSent(line.action) : false;
   return (
-    <section aria-label={section.title} className="flex flex-col gap-2">
+    <section aria-label="Next" className="flex flex-col gap-3 rounded-lg bg-sunk p-3.5">
       <div className="flex flex-col gap-0.5">
-        <h3 className="m-0 text-base font-semibold">{section.title}</h3>
-        {section.about && <p className="m-0 text-xs text-muted">{section.about}</p>}
+        <p className="m-0 text-xs font-semibold uppercase tracking-wider text-muted">Next</p>
+        <h3 className="m-0 font-display text-xl font-semibold tracking-tight [overflow-wrap:anywhere]">{line.what}</h3>
+        {line.detail && <p className="m-0 text-sm text-muted [overflow-wrap:anywhere]">{line.detail}</p>}
       </div>
-      {section.left.length > 0 && (
-        <ul aria-label="Left" className="m-0 flex list-none flex-col gap-2 p-0">
-          {section.left.map((line, i) => (
-            <li key={`${line.what}-${i}`} className="rounded-md border border-line bg-surface px-3 py-2.5">
-              <Line line={line} id={`${id}-${i}`} busy={busy} press={press} wasSent={wasSent} />
-            </li>
-          ))}
-        </ul>
-      )}
-      {section.done.length > 0 && (
-        <ul aria-label="Done" className="m-0 flex list-none flex-col gap-1 p-0">
-          {section.done.map((line, i) => (
-            <li key={`${line.what}-${i}`} className="flex items-start gap-2 text-sm text-muted">
-              <Badge>Done</Badge>
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{line.what}{line.detail ? ` · ${line.detail}` : ''}</span>
-            </li>
-          ))}
-        </ul>
+      {line.steps && line.steps.length > 1 && <Steps steps={line.steps} />}
+      {line.action && (
+        <Button variant="primary" size="md" disabled={busy !== null || done} onClick={() => press('next', line.action!)}>
+          {busy === 'next' ? 'Sending…' : done ? SENT_LABEL : line.action.label}
+        </Button>
       )}
     </section>
   );
 }
 
-function Line({ line, id, busy, press, wasSent, primary }: {
-  line: StatusLine; id: string; busy: string | null; press: Press; wasSent: WasSent; primary?: boolean;
+/** A piece's make steps in a row: each done one filled, the one to do now outlined. */
+function Steps({ steps }: { steps: { label: string; done: boolean }[] }) {
+  const now = steps.findIndex((s) => !s.done);
+  return (
+    <ol aria-label="Steps" className="m-0 flex list-none gap-1 p-0">
+      {steps.map((step, i) => (
+        <li key={step.label} aria-current={i === now ? 'step' : undefined} className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <div className={`h-1.5 rounded-full ${step.done ? 'bg-accent' : 'bg-line'} ${i === now ? 'outline outline-2 outline-offset-2 outline-ink' : ''}`} />
+          <span className={`truncate text-xs ${i === now ? 'font-semibold' : 'text-muted'}`}>{step.label}{step.done ? <span className="sr-only">, done</span> : null}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Line({ line, id, busy, press, wasSent }: {
+  line: StatusLine; id: string; busy: string | null; press: Press; wasSent: WasSent;
 }) {
   const done = line.action ? wasSent(line.action) : false;
   return (
@@ -121,7 +121,7 @@ function Line({ line, id, busy, press, wasSent, primary }: {
         {line.detail && <p className="m-0 text-xs text-muted [overflow-wrap:anywhere]">{line.detail}</p>}
       </div>
       {line.action && (
-        <Button variant={primary ? 'primary' : 'outline'} disabled={busy !== null || done} onClick={() => press(id, line.action!)}>
+        <Button variant="outline" disabled={busy !== null || done} onClick={() => press(id, line.action!)}>
           {busy === id ? 'Sending…' : done ? SENT_LABEL : line.action.label}
         </Button>
       )}
@@ -130,15 +130,15 @@ function Line({ line, id, busy, press, wasSent, primary }: {
 }
 
 function Empty() {
-  return <p className="m-0 rounded-md border border-dashed border-line px-4 py-5 text-center text-sm text-muted">Nothing in flight.</p>;
+  return <p className="m-0 rounded-md border border-dashed border-line px-4 py-5 text-center text-sm text-muted">Nothing left to do.</p>;
 }
 
 /** A skeleton in the card's shape while the status loads, as Claude's guidelines prefer to a spinner. */
 function Skeleton() {
   return (
-    <div className="flex flex-col gap-3 p-3 sm:p-4" aria-busy="true" aria-label="Loading what is done and left">
-      <div className="h-5 w-32 rounded bg-sunk" />
-      <div className="h-24 rounded-md border border-line" />
+    <div className="flex flex-col gap-3 p-3 sm:p-4" aria-busy="true" aria-label="Loading what is left to do">
+      <div className="h-5 w-24 rounded bg-sunk" />
+      <div className="h-40 rounded-lg bg-sunk" />
     </div>
   );
 }

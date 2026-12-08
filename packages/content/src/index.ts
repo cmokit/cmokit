@@ -449,7 +449,7 @@ const CARD_LIST = [
   { card: 'setup', title: 'Setup', description: 'Each of the brand\'s connections, ready or missing, to connect or disconnect.' },
   { card: 'boost', title: 'Boost', description: 'A boost of one of the brand\'s posts to approve, then its results.' },
   { card: 'make', title: 'Make and post', description: 'The steps to make and post an approved piece, one at a time, with each value to paste.' },
-  { card: 'status', title: 'Done and left', description: 'What is done and what is left on the brand\'s work in flight, with a button that starts each thing left.' },
+  { card: 'status', title: 'To do', description: 'What is left to do on the brand\'s work in flight, the next thing first, with a button that starts each one.' },
   { card: 'brief', title: 'Brief', description: 'A piece\'s brief, to approve or ask to change.' },
   { card: 'brand', title: 'Brand context change', description: 'A change to the brand context, before and after, to approve or ask to change.' },
   { card: 'plan', title: 'Plan', description: 'A week\'s plan, or one experiment, with its design and read, to approve and start or ask to change.' },

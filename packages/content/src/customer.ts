@@ -1913,7 +1913,7 @@ export class Customer {
         setup = { error: error.message };
       }
     }
-    return workStatus({ experiments, pieces, boosts, setup, today: now.slice(0, 10), now, named });
+    return workStatus({ experiments, pieces, boosts, setup, today: now.slice(0, 10), now, named, stepsOf: (p) => this.#making(p).steps });
   }
 
   /**
