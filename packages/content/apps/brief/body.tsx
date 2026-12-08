@@ -106,9 +106,10 @@ type Tile = { beat: number; play: string | null; open: string | null };
 function Clips({ shown, label, open }: { shown: BriefShown; label: string; open(url: string): void }) {
   const plays = useContext(PlaysContext);
   const tiles: Tile[] = shown.beats.flatMap((beat): Tile[] => {
-    const link = mediaLink(beatMedia(beat));
+    const media = beatMedia(beat);
+    if (media && plays[media]) return [{ beat: beat.beat, play: media, open: null }];
+    const link = mediaLink(media);
     if (!link) return [{ beat: beat.beat, play: null, open: null }];
-    if (plays[link]) return [{ beat: beat.beat, play: link, open: null }];
     // A kept clip not yet signed would ask the person to sign in, so it waits for its signed link.
     return /\/media\//.test(new URL(link).pathname) ? [] : [{ beat: beat.beat, play: null, open: link }];
   });

@@ -10,7 +10,7 @@ import '../theme.css';
 import { keepBrand, withBrand } from '../ui/brand.ts';
 import { PlaysContext, keepPlays, usePlays } from '../ui/player.tsx';
 import { BriefCard, type Outcome } from './card.tsx';
-import { beatMedia, briefOf, mediaLink, type BriefShown } from './view.ts';
+import { beatMedia, briefOf, type BriefShown } from './view.ts';
 
 type Result = { structuredContent?: unknown; content?: { type: string; text?: string }[]; isError?: boolean };
 
@@ -34,7 +34,7 @@ function Root() {
   useHostStyles(app, app?.getHostContext());
 
   // Each beat's clip CMOKit keeps, played on the card (ADR-0061).
-  const plays = usePlays(app, (shown?.beats ?? []).map((beat) => mediaLink(beatMedia(beat))));
+  const plays = usePlays(app, (shown?.beats ?? []).map(beatMedia));
 
   if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
 
