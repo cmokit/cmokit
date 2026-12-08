@@ -1,7 +1,8 @@
 // A piece's brief (ADR-0049, CNT-34), short enough to read on a phone: the hook, the script as it reads
-// on screen and the caption, with everything else (its facts, each beat's shot and media, the values to
-// paste and its notes) folded under Details. A beat's clip CMOKit keeps plays there (ADR-0061). The brief card shows it to approve one piece, and the plan
-// card shows it under each piece so Approve the week approves every brief as the person saw it.
+// on screen, the beats' clips CMOKit keeps, each playing in place (ADR-0061), and the caption, with
+// everything else (its facts, each beat's shot and media, the values to paste and its notes) folded
+// under Details. The brief card shows it to approve one piece, and the plan card shows it under each
+// piece so Approve the week approves every brief as the person saw it.
 import { useContext, useState, type ReactNode } from 'react';
 import { Button } from '../ui/button.tsx';
 import { MarkdownText } from '../ui/markdown.tsx';
@@ -40,6 +41,7 @@ export function BriefBody({ shown, open, told, name }: {
           </ol>
         </Part>
       )}
+      <Clips shown={shown} label={named('Clips')} open={async (url) => told(await open(url))} />
       {handoff?.caption && (
         <Part title="Caption" label={named('Caption')}>
           <Clamped text={handoff.caption} />
@@ -72,9 +74,6 @@ export function BriefBody({ shown, open, told, name }: {
                     {beat.text && <p className="m-0"><span className="text-muted">On screen: </span>{beat.text}</p>}
                     {beat.line && <p className="m-0"><span className="text-muted">Said: </span>{beat.line}</p>}
                     {media && !link && <p className="m-0 [overflow-wrap:anywhere]"><span className="text-muted">Use: </span>{media}</p>}
-                    {link && plays[link] && (
-                      <Player link={link} label={`Beat ${beat.beat}'s clip`} open={async (url) => told(await open(url))} />
-                    )}
                     {link && (
                       <p className="m-0 flex items-center gap-2"><span className="text-muted">Use: the clip</span>
                         <Button variant="outline" size="sm" onClick={async () => told(await open(link))}>{plays[link] ? 'Save video' : 'Open'}</Button></p>
@@ -93,6 +92,37 @@ export function BriefBody({ shown, open, told, name }: {
         </div>
       </details>
     </>
+  );
+}
+
+/**
+ * The beats' clips CMOKit keeps, in a row under the script, each a tile that plays in place; a beat
+ * with no clip yet shows an empty tile. Nothing until at least one clip can play.
+ */
+function Clips({ shown, label, open }: { shown: BriefShown; label: string; open(url: string): void }) {
+  const plays = useContext(PlaysContext);
+  const tiles = shown.beats.flatMap((beat) => {
+    const link = mediaLink(beatMedia(beat));
+    if (link && plays[link]) return [{ beat: beat.beat, link }];
+    return link ? [] : [{ beat: beat.beat, link: null }];
+  });
+  if (!tiles.some((t) => t.link)) return null;
+  return (
+    <section aria-label={label} className="flex flex-col gap-2 rounded-md border border-accent px-3 py-2 text-sm">
+      <h3 className="m-0 text-xs font-semibold text-accent-strong">Clips · tap one to watch</h3>
+      <ul className="m-0 flex list-none gap-2.5 overflow-x-auto p-0">
+        {tiles.map((t) => (
+          <li key={t.beat} aria-label={`Beat ${t.beat}`} className="shrink-0">
+            {t.link ? <Player link={t.link} label={`Beat ${t.beat}`} small open={open} /> : (
+              <figure className="m-0 flex flex-col gap-1.5">
+                <div className="flex aspect-[9/16] w-[90px] items-center justify-center rounded-md border border-dashed border-line p-2 text-center text-xs text-muted">No clip yet</div>
+                <figcaption className="text-xs text-muted">Beat {t.beat}</figcaption>
+              </figure>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

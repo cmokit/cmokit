@@ -55,7 +55,10 @@ private to the brand, and needs nothing but the key CMOKit already has.
 > script that plays the file at once, and a Save video link; once expired it says to open the card in
 > Claude again. Each card's resource policy lets it load media from the account page's origin. On the
 > card each video is a 9:16 tile with a play button; a tap plays it inline, with the phone's own
-> controls, and its length is shown under it. A clip that has a player keeps its button, now Save video,
+> controls, and its length is shown under it. On a brief, on the brief and plan cards, the beats' clips
+> sit in a row of smaller tiles right under the script, above Details, so the person sees them before they
+> approve; a beat with no clip yet shows an empty tile, and the row shows only once one clip can play.
+> A clip that has a player keeps its button, now Save video,
 > and the Reel keeps Save video, so either still saves to the phone. A video the card can't play shows
 > Watch it, which opens the watch page.
 
@@ -83,7 +86,8 @@ or to a file since deleted, the watch page with and without a live link, that `m
 cards alone and signs only its brand's videos, that a brief's answer carries the signed links of the
 kept clips its beats use and tells the model to give the watch link, an answer with none carries none, and that the make, brief and plan cards' resource policy
 lets them load media from the account page. `e2e/render.spec.ts` taps a clip's and the Reel's play
-button on the make card and waits until each is playing.
+button on the make card and waits until each is playing. `e2e/brief.spec.ts` plays a beat's clip from the
+row under the script on the brief card.
 
 ## Pros and Cons of the Options
 
