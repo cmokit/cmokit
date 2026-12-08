@@ -62,7 +62,7 @@ for (const beat of record.beats) {
     if (problem) problems.push(`Beat ${beat.beat}: ${problem}.`);
     else if (CHATS.includes(name) && !beat.chat) problems.push(`Beat ${beat.beat}: ${name} replays the beat's chat, and the beat keeps none.`);
     else if (CUT.includes(name) && !stockLinks(beat.options).length) problems.push(`Beat ${beat.beat}: ${name} cuts the beat's stock clips, and it has no stock option that links to a video file.`);
-    else asked.push({ beat: beat.beat, moment, file: clipFile(beat.beat, moment).replace(/\.mp4$/, ''), ...(CHATS.includes(name) ? { chat: beat.chat } : {}) });
+    else asked.push({ beat: beat.beat, moment, file: clipFile(beat.beat, moment).replace(/\.mp4$/, ''), ...(CHATS.includes(name) ? { chat: beat.chat } : {}), ...(name === 'plan' ? { week: record.week } : {}) });
   }
 }
 
