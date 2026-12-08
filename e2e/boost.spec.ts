@@ -22,7 +22,7 @@ test('a creator approves a boost and it runs', async ({ page, request }) => {
   await test.step('Approve and run', async () => {
     await card.getByRole('button', { name: 'Approve and run' }).click();
     await expect(card.getByText('Running', { exact: true })).toBeVisible();
-    expect((await seen(page)).calls.map((c) => c.name)).toEqual(['boost_approve']);
+    expect((await seen(page)).calls, 'the tap went to CMOKit itself, not through the host').toEqual([]);
     await settle(page);
   });
 });

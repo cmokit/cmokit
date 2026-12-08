@@ -81,6 +81,8 @@ const handle = createContentServer({
   media,
   apps,
   portal,
+  // Seals each card's tap address (ADR-0049).
+  tapSecret: KEY,
 });
 
 const COVER = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 160"><rect width="90" height="160" fill="#c9805a"/><circle cx="45" cy="92" r="26" fill="#f3e3d3"/><text x="45" y="40" font-family="sans-serif" font-size="11" text-anchor="middle" fill="#fff">Stand-in</text></svg>`;

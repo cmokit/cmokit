@@ -9,6 +9,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { keepBrand, withBrand } from '../ui/brand.ts';
+import { callTool, keepTap } from '../ui/call.ts';
 import { WaitlistCard, type Change, type Outcome } from './card.tsx';
 import type { Person } from './list.ts';
 
@@ -27,6 +28,7 @@ function Root() {
     onAppCreated: (created: App) => {
       created.ontoolresult = (result) => {
         keepBrand(result);
+        keepTap(result);
         const listed = peopleOf(result as Result);
         if (listed) setPeople(listed);
       };
@@ -54,7 +56,7 @@ function Root() {
     if (!app) return { tone: 'error', text: 'The card is not connected to Claude yet. Try again in a moment.' };
     const name = c.restore ? 'restored' : c.tool === 'waitlist_activate' ? 'activated' : 'declined';
     try {
-      const result = await app.callServerTool(withBrand({ name: c.tool, arguments: c.restore ? { email: c.email, restore: true } : { email: c.email } })) as Result;
+      const result = await callTool(app, withBrand({ name: c.tool, arguments: c.restore ? { email: c.email, restore: true } : { email: c.email } })) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       const listed = peopleOf(result);
       if (listed) setPeople(listed);

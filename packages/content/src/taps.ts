@@ -1,0 +1,62 @@
+// A card's taps reach CMOKit without the host (ADR-0049, CNT-34). A host may refuse, or answer without
+// making, the tool calls a card asks it to make, so every answer a card shows carries, beside what the
+// model reads, the address a tap on that card goes to. The address holds a token sealed with AES-GCM
+// that names the brand, the person and the card, and lapses on its own: a tap there runs one of that
+// card's own tools as that person, as if the host had made the call. Only the card holds it, so only
+// the person's tap uses it.
+
+/** How long a card's tap address lasts once its answer is shown. */
+export const TAP_SECONDS = 12 * 3600;
+/** Where a card's tap goes, with its token. */
+export const TAP = /^\/tap\/([A-Za-z0-9_-]{40,600})$/;
+/** The key in an answer's _meta that carries the address, which hosts hand the card and not the model. */
+export const TAP_META = 'cmokit/tap';
+
+/** Who a tap acts as, on which brand, from which card, until when (seconds since 1970). */
+export interface Tap {
+  brand: string;
+  person: string;
+  card: string;
+  expires: number;
+}
+
+const keys = new Map<string, Promise<CryptoKey>>();
+
+/** The key that seals tap tokens, derived from a 32-byte secret in base64, so it is never the secret itself. */
+function tapKey(secret: string): Promise<CryptoKey> {
+  let key = keys.get(secret);
+  if (!key) {
+    const raw = Uint8Array.from(atob(secret), (c) => c.charCodeAt(0));
+    if (raw.byteLength !== 32) throw new Error('The taps\' secret must be 32 bytes, in base64.');
+    key = crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']).then((base) => crypto.subtle.deriveKey(
+      { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new TextEncoder().encode('cmokit card taps') },
+      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'],
+    ));
+    keys.set(secret, key);
+  }
+  return key;
+}
+
+const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unbase64url = (text: string) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+/** The token for a card's taps as a person on a brand, lasting TAP_SECONDS from now. */
+export async function tapToken(tap: Omit<Tap, 'expires'>, secret: string, now = Date.now()): Promise<string> {
+  const plain: Tap = { ...tap, expires: Math.floor(now / 1000) + TAP_SECONDS };
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await tapKey(secret), new TextEncoder().encode(JSON.stringify(plain))));
+  return base64url(new Uint8Array([...iv, ...sealed]));
+}
+
+/** Who a token's taps act as, when it was sealed here and has not lapsed; undefined otherwise. */
+export async function tapOf(token: string, secret: string, now = Date.now()): Promise<Tap | undefined> {
+  try {
+    const bytes = unbase64url(token);
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, await tapKey(secret), bytes.slice(12));
+    const tap = JSON.parse(new TextDecoder().decode(plain)) as Tap;
+    if (typeof tap.brand !== 'string' || typeof tap.person !== 'string' || typeof tap.card !== 'string') return undefined;
+    return Number.isSafeInteger(tap.expires) && tap.expires * 1000 >= now ? tap : undefined;
+  } catch {
+    return undefined;
+  }
+}

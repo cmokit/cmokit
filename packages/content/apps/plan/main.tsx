@@ -10,6 +10,7 @@ import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { openLink } from '../ui/open.ts';
 import { keepBrand, withBrand } from '../ui/brand.ts';
+import { callTool, keepTap } from '../ui/call.ts';
 import { PlaysContext, keepPlays, usePlays } from '../ui/player.tsx';
 import { beatMedia } from '../brief/view.ts';
 import { PlanCard, type Outcome } from './card.tsx';
@@ -28,6 +29,7 @@ function Root() {
     onAppCreated: (created: App) => {
       created.ontoolresult = (result) => {
         keepBrand(result);
+        keepTap(result);
         keepPlays(result);
         const read = planOf((result as Result).structuredContent);
         if (read) setShown(read);
@@ -44,7 +46,7 @@ function Root() {
   const start = async (plan: Plan): Promise<Outcome | null> => {
     if (!app) return NOT_YET;
     try {
-      const result = await app.callServerTool(withBrand(plan.week
+      const result = await callTool(app, withBrand(plan.week
         ? { name: 'plan_approve', arguments: approveArguments(plan) }
         : { name: 'experiments_start', arguments: startArguments(plan) })) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };

@@ -80,6 +80,15 @@ difference, and the host can load a card before the tool is called.
 > draft and propose; none of them records an approval. Change on
 > the brief, brand and plan cards sends Claude the person's words by `ui/message`, and Claude saves a new
 > draft or proposal, which the card shows again.
+> A tap reaches CMOKit itself, not by asking the host to call the tool: some hosts answer a card's
+> `tools/call` without making it. Each answer a card shows carries, in `_meta["cmokit/tap"]`, which a
+> host hands the card and not the model, an address on CMOKit's own origin, `/tap/<token>`, where the
+> token is sealed with a key derived from the deployment's credential key and names the brand, the
+> person and the card, for twelve hours. The card posts the tool's name and arguments there, and CMOKit
+> runs it exactly as an MCP call from that person (the same sign-in, terms and lapse checks), but only a
+> tool that card calls. Each card's content security policy lets it connect to that origin alone. The
+> card asks the host instead only when it has no such address or cannot reach it, and an answer with no
+> record in it is never taken for a save.
 > A card follows Claude's design guidelines for MCP Apps: inline it fits its content with no scrolling
 > of its own, at most a handful of items, at most two buttons and visible controls in place of menus,
 > and a list longer than that opens full screen from the card's own button, by `requestDisplayMode`.
@@ -112,7 +121,10 @@ steps, its progress and Done. `packages/content/test/brief-card.test.ts`: the br
 its state and the messages Change and Make it send. `packages/content/test/brand-card.test.ts`: the
 brand card's word-by-word changes, offers and targeting. `packages/content/test/plan-card.test.ts`:
 the plan card's week, experiments, design lines, briefs, what Approve the week approves and what it
-and Start send. `server.test.ts` also asserts that `piece_approve`, `brand_approve`, `experiments_start`
+and Start send. `packages/content/test/taps.test.ts`: the tap address is in the answer's `_meta` and
+nowhere the model reads, a tap approves a brief as that person, and a tap is refused for a tool another
+card calls, a forged or lapsed address, or someone who is not a user. `e2e/brief.spec.ts`: Approve saves
+in a host that answers the card's calls without making them. `server.test.ts` also asserts that `piece_approve`, `brand_approve`, `experiments_start`
 and `plan_approve` are marked for the app alone. `packages/content/test/status.test.ts`: the status card's sections,
 what each piece, boost and experiment has done and left, the message or page each button starts,
 and the thing to do next. `npm run check:hosted` bundles the cards into the

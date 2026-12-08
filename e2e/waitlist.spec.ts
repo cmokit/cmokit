@@ -15,14 +15,16 @@ test('a creator activates the most engaged people on the waitlist', async ({ pag
   });
 
   await test.step('Activate them, and confirm', async () => {
+    const activatedBefore = (await call<{ people: { activated: string | null }[] }>(request, brand, 'waitlist_list')).people.filter((p) => p.activated).length;
     await card.getByRole('button', { name: /^Activate (these \d+|this 1)$/ }).click();
     await settle(page);
     await card.getByRole('button', { name: /^Confirm: activate \d+$/ }).click();
-    await expect(card.getByText(/^Activated \d+ (person|people)\./)).toBeVisible();
-    const activated = (await seen(page)).calls.filter((c) => c.name === 'waitlist_activate');
-    expect(activated.length).toBeGreaterThan(0);
+    const said = card.getByText(/^Activated \d+ (person|people)\./);
+    await expect(said).toBeVisible();
+    const count = Number((await said.textContent())!.match(/\d+/)![0]);
+    expect((await seen(page)).calls, 'the taps went to CMOKit itself, not through the host').toEqual([]);
     const list = await call<{ people: { email: string; activated: string | null }[] }>(request, brand, 'waitlist_list');
-    for (const { arguments: { email } } of activated) expect(list.people.find((p) => p.email === email)?.activated).toBeTruthy();
+    expect(list.people.filter((p) => p.activated).length).toBe(activatedBefore + count);
     await settle(page);
   });
 

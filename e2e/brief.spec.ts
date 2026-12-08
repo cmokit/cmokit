@@ -137,3 +137,23 @@ test('a tap on Approve that saves nothing says why beside the button, and tells 
     await settle(page);
   });
 });
+
+test('a tap on Approve saves even when the host answers the card without asking CMOKit', async ({ page, request }) => {
+  const brand = await seed(request, 'brief-unmade');
+  const id = brand.seeded.drafted;
+  const card = await test.step('Claude shows the brief, in a host that answers card calls itself', async () => {
+    const card = await showCard(page, brand, 'piece_show', { args: { id }, say: 'Show me the brief for the calm one.', unmade: true });
+    await expect(card.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
+    await settle(page);
+    return card;
+  });
+
+  await test.step('Approve: the tap goes to CMOKit itself, and the brief is approved', async () => {
+    await card.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(card.getByRole('button', { name: 'Make it' })).toBeVisible();
+    expect((await seen(page)).calls, 'the tap went to CMOKit itself, not through the host').toEqual([]);
+    const shown = await call<{ piece: { status: string } }>(request, brand, 'piece_show', { id });
+    expect(shown.piece.status).toBe('approved');
+    await settle(page);
+  });
+});

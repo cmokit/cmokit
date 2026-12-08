@@ -27,6 +27,9 @@ const tool = query.get('tool') ?? '';
 const args = JSON.parse(query.get('args') ?? '{}') as Record<string, unknown>;
 const mobile = window.matchMedia('(max-width: 600px)').matches;
 const bare = query.get('bare') === '1';
+// A host that answers a card's tool call without making it, as some hosts do (ADR-0049): the card
+// has to reach CMOKit itself for a tap to save.
+const unmade = query.get('calls') === 'unmade';
 
 let id = 0;
 async function rpc<T>(method: string, params: object): Promise<T> {
@@ -106,6 +109,7 @@ const bridge = new AppBridge(null, { name: 'cmokit-stand-in-host', version: '1.0
 });
 bridge.oncalltool = async (params) => {
   seen.calls.push({ name: params.name, arguments: params.arguments ?? {} });
+  if (unmade) return { content: [] };
   return rpc('tools/call', params);
 };
 bridge.onmessage = async (params) => {

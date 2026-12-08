@@ -15,6 +15,7 @@ import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { openLink } from '../ui/open.ts';
 import { keepBrand, withBrand } from '../ui/brand.ts';
+import { callTool, keepTap } from '../ui/call.ts';
 import { PlaysContext, keepPlays, usePlays } from '../ui/player.tsx';
 import { MakeCard, type Outcome } from './card.tsx';
 import { makingOf, rendering, type MakeStep, type Making } from './view.ts';
@@ -34,6 +35,7 @@ function Root() {
     onAppCreated: (created: App) => {
       created.ontoolresult = (result) => {
         keepBrand(result);
+        keepTap(result);
         keepPlays(result);
         const read = makingOf((result as Result).structuredContent);
         if (read) setMaking(read);
@@ -47,8 +49,8 @@ function Root() {
   useEffect(() => {
     if (!app || !making || !waiting) return;
     const timer = setTimeout(() => {
-      app.callServerTool(withBrand({ name: 'piece_make', arguments: { id: making.piece.id } }))
-        .then((result) => { keepPlays(result); const fresh = makingOf((result as Result).structuredContent); if (fresh) setMaking(fresh); })
+      callTool(app, withBrand({ name: 'piece_make', arguments: { id: making.piece.id } }))
+        .then((result) => { keepPlays(result); const fresh = makingOf((result as Result).structuredContent); setMaking(fresh ?? { ...making }); })
         .catch(() => setMaking({ ...making }));
     }, POLL_MS);
     return () => clearTimeout(timer);
@@ -65,7 +67,7 @@ function Root() {
     if (!app || !making) return NOT_YET;
     try {
       const args = { id: making.piece.id, step: step.step, ...(beat ? { beat } : {}) };
-      const result = await app.callServerTool(withBrand({ name: 'piece_step', arguments: args })) as Result;
+      const result = await callTool(app, withBrand({ name: 'piece_step', arguments: args })) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       keepPlays(result);
       const fresh = makingOf(result.structuredContent);
@@ -82,7 +84,7 @@ function Root() {
       const call = 'maker' in action
         ? { name: 'piece_maker', arguments: { id: making.piece.id, maker: action.maker } }
         : { name: 'piece_render', arguments: { id: making.piece.id } };
-      const result = await app.callServerTool(withBrand(call)) as Result;
+      const result = await callTool(app, withBrand(call)) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       keepPlays(result);
       const fresh = makingOf(result.structuredContent);

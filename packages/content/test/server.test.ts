@@ -371,9 +371,9 @@ test('with the cards built, the waitlist and setup tools name theirs, and a card
   const [content] = (await rpc('resources/read', { uri: 'ui://cmokit/waitlist.html' })).result.contents;
   assert.equal(content.mimeType, 'text/html;profile=mcp-app');
   assert.match(content.text, new RegExp(`url\\(${ORIGIN}/fonts/display.woff2\\)[^<]*</style></head>`));
-  assert.deepEqual(content._meta.ui.csp, { resourceDomains: [ORIGIN, 'https://assets.claude.ai'] });
+  assert.deepEqual(content._meta.ui.csp, { resourceDomains: [ORIGIN, 'https://assets.claude.ai'], connectDomains: [ORIGIN] }, 'every card sends its taps to this server');
   const [make] = (await rpc('resources/read', { uri: 'ui://cmokit/make.html' })).result.contents;
-  assert.deepEqual(make._meta.ui.csp, { resourceDomains: [ORIGIN, 'https://assets.claude.ai', 'https://*.cdninstagram.com', 'https://*.fbcdn.net'] }, 'the make card shows a found post\'s cover');
+  assert.deepEqual(make._meta.ui.csp, { resourceDomains: [ORIGIN, 'https://assets.claude.ai', 'https://*.cdninstagram.com', 'https://*.fbcdn.net'], connectDomains: [ORIGIN] }, 'the make card shows a found post\'s cover');
   assert.equal((await rpc('resources/read', { uri: 'ui://cmokit/other.html' })).error.code, -32002);
 });
 
@@ -489,7 +489,7 @@ test("the first time a user's Claude connects is noted, and nothing else is", as
   assert.equal(JSON.parse((await acme.customer.exportAll()).json).claude.length, 1);
 });
 
-test('the upload probe counts what a card sends and keeps nothing, and only its card may connect to this server', async () => {
+test('the upload probe counts what a card sends and keeps nothing', async () => {
   const acme = await readyCustomer();
   const page = '<!doctype html><html><head><title>card</title></head><body>card</body></html>';
   const handle = createContentServer({
@@ -503,7 +503,6 @@ test('the upload probe counts what a card sends and keeps nothing, and only its 
   assert.deepEqual(called.structuredContent, { brand: { slug: 'acme', name: 'acme' }, probe: `${ORIGIN}/probe/upload` });
   const read = async (uri: string) => (await rpc('resources/read', { uri })).contents[0]._meta.ui.csp;
   assert.deepEqual((await read('ui://cmokit/probe.html')).connectDomains, [ORIGIN]);
-  assert.equal((await read('ui://cmokit/status.html')).connectDomains, undefined, 'no other card connects');
 
   const preflight = await handle(new Request(`${ORIGIN}/probe/upload`, { method: 'OPTIONS' }));
   assert.equal(preflight.status, 204);

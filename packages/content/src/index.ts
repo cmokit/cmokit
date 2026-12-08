@@ -18,6 +18,7 @@
 
 import { connectPath, handleAccount, isAccountPath, type AccountOptions } from './account.ts';
 import { MAX_CLIP, playKey, playLinks, type MediaStore, type Play } from './media.ts';
+import { TAP, TAP_META, tapOf, tapToken } from './taps.ts';
 import type { Uploads } from './make.ts';
 import { Refusal, type InstagramAccount, type InstagramStart, type MetaAds, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
 import type { InstagramApp } from './instagram.ts';
@@ -168,6 +169,11 @@ export interface ContentServerOptions {
   portal?: Portal;
   /** Where brands' marketing clips are kept, which the account page serves to their users (ADR-0058). */
   media?: MediaStore;
+  /**
+   * A 32-byte secret, in base64, the key that seals a card's tap address is derived from; absent, a
+   * card's taps go only through the host (ADR-0049).
+   */
+  tapSecret?: string;
 }
 
 /** Each card as one self-contained HTML page, as the build makes it. */
@@ -263,71 +269,10 @@ export function createContentServer(options: ContentServerOptions) {
     const { account } = options;
     const instagram = account ? options.instagram : undefined;
     const meta = instagram ? options.meta : undefined;
-    if (instagram && url.origin === account!.origin && url.pathname === INSTAGRAM_CALLBACK && request.method === 'GET') {
-      return instagramCallback(url, instagram, meta, options.customer, account!.origin);
-    }
-    if (account && url.origin === account.origin && isAccountPath(url.pathname)) {
-      try {
-        return await handleAccount(request, url, account, {
-          issuer: options.issuer, audience: options.audience, tokens: options.tokens, billing: options.billing, terms: options.terms,
-          customer: options.customer,
-          ...(options.portal ? { portal: options.portal } : {}),
-          ...(options.media ? { media: options.media } : {}),
-          ...(instagram ? { instagram: { app: instagram, state: instagramState } } : {}),
-          ...(meta ? { meta } : {}),
-          served: async (checked) => {
-            const slug = await served(checked);
-            if (slug !== undefined && !ONE_SLUG.test(slug)) throw new Ambiguous();
-            return slug;
-          },
-        });
-      } catch (error) {
-        // A sign-in made before the person had several brands names none of them: signing in again
-        // asks which brand to show.
-        if (error instanceof Ambiguous) return new Response(null, { status: 303, headers: { location: '/signin' } });
-        throw error;
-      }
-    }
 
-    if ((match = url.pathname.match(METADATA))) return metadata(request, `${url.origin}/customers/${match[1]}/mcp`, options.issuer);
-    if (url.pathname === HOSTED_METADATA) return metadata(request, `${url.origin}${HOSTED}`, options.issuer);
-
-    if (url.pathname === PROBE_PATH) return probe(request);
-    if ((match = url.pathname.match(CONNECT))) return connectPage(request, url, options.customer(match[1]));
-    if ((match = url.pathname.match(TERMS_PAGE))) {
-      return options.terms ? acceptPage(request, url, options.customer(match[1]), options.terms) : new Response('Not found', { status: 404 });
-    }
-    if (url.pathname === SUBSCRIPTION && request.method === 'GET') return subscriptionPage(url.searchParams.get('s') ?? '');
-    if ((match = url.pathname.match(JOIN))) {
-      const slug = match[1];
-      const customer = options.customer(slug);
-      // The form's Instagram step names the brand's account, so it shows only while an app is set up.
-      return handleJoin(request, instagram ? customer : {
-        waitlistSites: () => customer.waitlistSites(), waitlistJoin: (email, details) => customer.waitlistJoin(email, details),
-        funnelVisit: (page, source) => customer.funnelVisit(page, source),
-      }, options.join);
-    }
-
-    const slug = url.pathname.match(MCP)?.[1];
-    if (slug !== undefined || url.pathname === HOSTED) {
-      if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
-      const challenge = () => new Response(null, {
-        status: 401,
-        headers: { 'www-authenticate': `Bearer resource_metadata="${url.origin}/.well-known/oauth-protected-resource${url.pathname}"` },
-      });
-      const token = request.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];
-      if (!token) return challenge();
-      const checked = await options.tokens.check(token);
-      if (!checked || checked.audience !== options.audience) return challenge();
-      let message: Message;
-      try {
-        message = await request.json() as Message;
-      } catch {
-        return Response.json(failure(null, -32700, 'Parse error'), { status: 400 });
-      }
-      if (Array.isArray(message) || typeof message !== 'object' || message === null) {
-        return Response.json(failure(null, -32600, 'Send one JSON-RPC message per request'), { status: 400 });
-      }
+    // A user's call, by a token the issuer issued them or by a tap on a card (ADR-0049): the brand
+    // it acts on, checked as theirs, and the answer.
+    const serve = async (checked: { person: string; customer?: string; terms?: string }, slug: string | undefined, message: Message, tapping?: string): Promise<Response> => {
       // Each call names the brand it acts on, so one connection serves all of a person's brands at
       // once, each Claude conversation keeping its own (HST-21): an address that names a brand serves
       // it alone, and at the hosted address the brand is the one the call names, or the person's only
@@ -386,8 +331,82 @@ export function createContentServer(options: ContentServerOptions) {
       const play = account?.playSecret ? { play: async (link: string) => playLinks(link, chosen, account.origin, await playKey(account.playSecret!)) } : {};
       const upload = account && options.media ? { upload: `${account.origin}/upload?b=${chosen}`, media: { brand: chosen, origin: account.origin, ...play } } : {};
       const who = options.account ? { who: (person: string) => options.account!.email(person) } : {};
-      const answer = await respond(message, { person: checked.person, base, customer, brand: brand!, brands, ...connect, ...upload, ...who }, manage, unaccepted, options.apps);
+      // Each answer a card shows carries where that card's taps go, so a tap reaches CMOKit even where
+      // the host makes no call for the card (ADR-0049); a tap's own answer, the same card's again.
+      const { tapSecret } = options;
+      const tap = tapSecret ? async (card: string) => `${url.origin}/tap/${await tapToken({ brand: chosen, person: checked.person, card: tapping ?? card }, tapSecret)}` : undefined;
+      const answer = await respond(message, { person: checked.person, base, customer, brand: brand!, brands, ...connect, ...upload, ...who }, manage, unaccepted, options.apps, tap);
       return Response.json(answer);
+    };
+
+    if (instagram && url.origin === account!.origin && url.pathname === INSTAGRAM_CALLBACK && request.method === 'GET') {
+      return instagramCallback(url, instagram, meta, options.customer, account!.origin);
+    }
+    if (account && url.origin === account.origin && isAccountPath(url.pathname)) {
+      try {
+        return await handleAccount(request, url, account, {
+          issuer: options.issuer, audience: options.audience, tokens: options.tokens, billing: options.billing, terms: options.terms,
+          customer: options.customer,
+          ...(options.portal ? { portal: options.portal } : {}),
+          ...(options.media ? { media: options.media } : {}),
+          ...(instagram ? { instagram: { app: instagram, state: instagramState } } : {}),
+          ...(meta ? { meta } : {}),
+          served: async (checked) => {
+            const slug = await served(checked);
+            if (slug !== undefined && !ONE_SLUG.test(slug)) throw new Ambiguous();
+            return slug;
+          },
+        });
+      } catch (error) {
+        // A sign-in made before the person had several brands names none of them: signing in again
+        // asks which brand to show.
+        if (error instanceof Ambiguous) return new Response(null, { status: 303, headers: { location: '/signin' } });
+        throw error;
+      }
+    }
+
+    if ((match = url.pathname.match(METADATA))) return metadata(request, `${url.origin}/customers/${match[1]}/mcp`, options.issuer);
+    if (url.pathname === HOSTED_METADATA) return metadata(request, `${url.origin}${HOSTED}`, options.issuer);
+
+    if (url.pathname === PROBE_PATH) return probe(request);
+    if ((match = url.pathname.match(CONNECT))) return connectPage(request, url, options.customer(match[1]));
+    if ((match = url.pathname.match(TERMS_PAGE))) {
+      return options.terms ? acceptPage(request, url, options.customer(match[1]), options.terms) : new Response('Not found', { status: 404 });
+    }
+    if (url.pathname === SUBSCRIPTION && request.method === 'GET') return subscriptionPage(url.searchParams.get('s') ?? '');
+    if ((match = url.pathname.match(JOIN))) {
+      const slug = match[1];
+      const customer = options.customer(slug);
+      // The form's Instagram step names the brand's account, so it shows only while an app is set up.
+      return handleJoin(request, instagram ? customer : {
+        waitlistSites: () => customer.waitlistSites(), waitlistJoin: (email, details) => customer.waitlistJoin(email, details),
+        funnelVisit: (page, source) => customer.funnelVisit(page, source),
+      }, options.join);
+    }
+
+    if ((match = url.pathname.match(TAP))) return tapped(request, match[1]!, options.tapSecret, serve);
+
+    const slug = url.pathname.match(MCP)?.[1];
+    if (slug !== undefined || url.pathname === HOSTED) {
+      if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
+      const challenge = () => new Response(null, {
+        status: 401,
+        headers: { 'www-authenticate': `Bearer resource_metadata="${url.origin}/.well-known/oauth-protected-resource${url.pathname}"` },
+      });
+      const token = request.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];
+      if (!token) return challenge();
+      const checked = await options.tokens.check(token);
+      if (!checked || checked.audience !== options.audience) return challenge();
+      let message: Message;
+      try {
+        message = await request.json() as Message;
+      } catch {
+        return Response.json(failure(null, -32700, 'Parse error'), { status: 400 });
+      }
+      if (Array.isArray(message) || typeof message !== 'object' || message === null) {
+        return Response.json(failure(null, -32600, 'Send one JSON-RPC message per request'), { status: 400 });
+      }
+      return serve(checked, slug, message);
     }
 
     return new Response('Not found', { status: 404 });
@@ -480,15 +499,16 @@ function cards(id: string | number | null, method: string, params: Record<string
   if (method === 'resources/list') return success(id, { resources: all });
   const card = apps && CARD_LIST.find((c) => CARDS[c.card] === params.uri && apps[c.card])?.card;
   if (card) {
-    // The probe's card sends a picked file to this server, so it alone may connect to it.
-    // The cards that play a brand's kept videos load them from the account page's origin (ADR-0061).
+    // Every card sends its taps to this server (ADR-0049), and the probe's card a picked file, so each
+    // may connect to it. The cards that play a brand's kept videos load them from the account page's
+    // origin (ADR-0061).
     const plays = media && PLAYING.includes(card) ? [media] : [];
-    const csp = { resourceDomains: [origin, HOST_FONTS, ...plays, ...(card === 'make' ? INSTAGRAM_IMAGES : [])], ...(card === 'probe' ? { connectDomains: [origin] } : {}) };
+    const csp = { resourceDomains: [origin, HOST_FONTS, ...plays, ...(card === 'make' ? INSTAGRAM_IMAGES : [])], connectDomains: [origin] };
     return success(id, { contents: [{ uri: CARDS[card], mimeType: CARD_TYPE, text: cardPage(apps[card]!, origin), _meta: { ui: { prefersBorder: false, csp } } }] });
   }
   return failure(id, -32002, `Resource not found: ${params.uri}`);
 }
-const result = (id: string | number | null, data: unknown, brand?: Brand, lead?: string, plays?: Record<string, Play>) => {
+const result = (id: string | number | null, data: unknown, brand?: Brand, lead?: string, plays?: Record<string, Play>, meta?: Record<string, string>) => {
   const answered = Array.isArray(data) ? { items: data } : data as Record<string, unknown>;
   // Every answer names the brand it is about, so a reply can say it (HST-22).
   const named = brand && answered && typeof answered === 'object' && !('brand' in answered) ? { brand, ...answered } : answered;
@@ -496,7 +516,8 @@ const result = (id: string | number | null, data: unknown, brand?: Brand, lead?:
   const structured = plays && Object.keys(plays).length > 0 ? { ...named, plays } : named;
   const leads = [lead, structured !== named ? PLAYS_LEAD : undefined].filter(Boolean).join('\n');
   const text = JSON.stringify(structured, null, 1);
-  return success(id, { content: [{ type: 'text', text: leads ? `${leads}\n${text}` : text }], structuredContent: structured });
+  // Where the card's taps go rides in _meta, which hosts hand the card and not the model (ADR-0049).
+  return success(id, { content: [{ type: 'text', text: leads ? `${leads}\n${text}` : text }], structuredContent: structured, ...(meta ? { _meta: meta } : {}) });
 };
 
 /**
@@ -549,6 +570,7 @@ async function respond(
   manage?: () => Promise<string | undefined>,
   unaccepted?: () => Promise<Record<string, unknown>>,
   apps?: Apps,
+  tap?: (card: string) => Promise<string>,
 ) {
   const { id = null, method, params = {} } = message;
   if (method === 'initialize') return initialized(id, params, apps);
@@ -574,7 +596,9 @@ async function respond(
         if (link) return result(id, { ...data as Record<string, unknown>, subscription: { manage: link } }, context.brand);
       }
       const plays = context.media && tool.name !== 'media_play' ? await playsIn(data, context.media) : undefined;
-      return result(id, data, tool.name === BRANDS_LIST ? undefined : context.brand, tool.card && apps?.[tool.card] ? tool.lead : undefined, plays);
+      const shown = tool.card && apps?.[tool.card] ? tool.card : undefined;
+      const meta = shown && tap ? { [TAP_META]: await tap(shown) } : undefined;
+      return result(id, data, tool.name === BRANDS_LIST ? undefined : context.brand, shown ? tool.lead : undefined, plays, meta);
     } catch (error) {
       if (error instanceof Refusal || (error as Error).name === 'Refusal') {
         return success(id, { content: [{ type: 'text', text: (error as Error).message }], isError: true });
@@ -648,6 +672,40 @@ async function acceptPage(request: Request, url: URL, customer: CustomerPages, t
     return token && await customer.acceptTerms(token, terms.version) ? acceptedPage() : gonePage();
   }
   return new Response(null, { status: 405, headers: { allow: 'GET, POST' } });
+}
+
+/**
+ * A tap on a card, by the address its answer carried (ADR-0049, CNT-34): one of that card's own tools,
+ * run as the person the address names, on its brand, exactly as the call the host would have made,
+ * and answered as that tool's result. Open to any origin, as a card's frame has none of its own: the
+ * sealed token alone says who taps. Every card plays the brand's videos, so media_play is every card's.
+ */
+async function tapped(
+  request: Request,
+  token: string,
+  secret: string | undefined,
+  serve: (checked: { person: string; customer: string }, slug: string, message: Message, card: string) => Promise<Response>,
+): Promise<Response> {
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type' };
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (request.method !== 'POST') return new Response(null, { status: 405, headers: { ...cors, allow: 'POST, OPTIONS' } });
+  const no = (text: string, status = 200) => Response.json({ content: [{ type: 'text', text }], isError: true }, { status, headers: cors });
+  const tap = secret ? await tapOf(token, secret) : undefined;
+  if (!tap) return no('This card has been open too long for CMOKit to take its tap. Ask Claude to show it again.');
+  let call: { name?: unknown; arguments?: unknown };
+  try {
+    call = JSON.parse(await request.text()) as typeof call;
+  } catch {
+    return no('Send the tool and its arguments as JSON.', 400);
+  }
+  const tool = TOOLS.find((t) => t.name === call?.name);
+  if (!tool || (tool.card !== tap.card && tool.name !== 'media_play')) return no(`That is not a tool this card calls.`, 403);
+  const args = call.arguments && typeof call.arguments === 'object' && !Array.isArray(call.arguments) ? call.arguments : {};
+  const response = await serve({ person: tap.person, customer: tap.brand }, tap.brand,
+    { jsonrpc: '2.0', id: 0, method: 'tools/call', params: { name: tool.name, arguments: { ...args, brand: tap.brand } } }, tap.card);
+  if (!response.headers.get('content-type')?.includes('json')) return no(`CMOKit did not take the tap: ${(await response.text()) || response.status}`);
+  const body = await response.json() as { result?: object; error?: { message?: string } };
+  return body.result ? Response.json(body.result, { headers: cors }) : no(`CMOKit did not take the tap: ${body.error?.message ?? 'no answer'}`);
 }
 
 /**
