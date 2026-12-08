@@ -74,6 +74,8 @@ const handle = createContentServer({
     // Only the stand-in person has an address: a copied brand's own people are not here (ADR-0058).
     email: async (person) => (personOf(person) ? EMAIL : null),
     brands: async (person) => { const slug = personOf(person); return slug ? [{ slug, name: BRAND }] : []; },
+    // Invites are on, as hosted, so the account page offers one; no flow joins a brand by one.
+    joinBrand: async () => {},
   },
   instagram: instagramStandIn(),
   meta: metaStandIn(),
