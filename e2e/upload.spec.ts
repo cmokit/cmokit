@@ -1,5 +1,5 @@
 // A piece's upload page (ADR-0059): opened from the make card's clips step, it shows one card for each
-// beat and one for the voiceover, stepped through with Next and Back or a tap on the progress bar, and
+// beat and one for the voiceover (read whole or practiced on its teleprompter), stepped through with Next and Back or a tap on the progress bar, and
 // kept in the page's link. It takes each beat's clip from the phone and the Reel's voiceover, and the
 // make card then shows those beats uploaded and ready. Edit the text changes a beat's on-screen text
 // or the script, approved by that save. Ask Claude keeps the person's question on the piece, with a
@@ -81,6 +81,22 @@ test('a creator uploads a Reel\'s clips and voiceover from their phone', async (
     await steps.getByRole('button', { name: 'Voiceover' }).click();
     await expect(page).toHaveURL(/[?&]step=voice(&|$)/);
     await expect(card('Voiceover').getByText('Your first bowl will wobble. That is the point.')).toBeVisible();
+    await settle(page);
+  });
+
+  await test.step('Practice the script on the teleprompter, which records nothing', async () => {
+    await card('Voiceover').getByRole('switch', { name: 'Teleprompter' }).click();
+    await expect(card('Voiceover').getByText('Practice, not recording')).toBeVisible();
+    await card('Voiceover').getByRole('button', { name: 'Fast' }).click();
+    await card('Voiceover').getByRole('button', { name: 'Play' }).click();
+    await expect(card('Voiceover').getByRole('heading', { name: 'Practice done' })).toBeVisible({ timeout: 15_000 });
+    await expect(card('Voiceover').getByRole('button', { name: 'Practice again' })).toBeVisible();
+    await settle(page);
+    await card('Voiceover').getByRole('switch', { name: 'Teleprompter' }).click();
+    await expect(card('Voiceover').getByRole('heading', { name: 'Read it through' })).toBeVisible();
+  });
+
+  await test.step('Choose a recording for the voiceover', async () => {
     await card('Voiceover').locator('input[type=file]').setInputFiles(file('voice.m4a', 'audio/mp4'));
     await expect(card('Voiceover').getByRole('link', { name: 'Download your recording' })).toBeVisible();
     await expect(page.getByText('All set. Go back to Claude to make the Reel.')).toBeVisible();

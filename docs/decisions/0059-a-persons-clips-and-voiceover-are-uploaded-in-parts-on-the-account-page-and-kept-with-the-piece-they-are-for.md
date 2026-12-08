@@ -51,9 +51,13 @@ request's size limit.
 > one instruction for getting its clip (the beat's recording steps, `shot`, written by the skill with
 > the brief, or else a line for how its clip is got), one upload button, a preview of the clip just
 > sent, and for a screen recording how to make one on an iPhone; the first card says to turn on Do Not
-> Disturb when any beat is a screen recording. The voiceover's card has the script with a recorder
-> (`MediaRecorder`, a phone's own `audio/mp4` first) and a file chooser for a recording made
-> elsewhere. The card shown is kept in the page's link, so a reload comes back to it; a link with no
+> Disturb when any beat is a screen recording. The voiceover's card opens on the whole script to read through,
+> with a file chooser for a recording made elsewhere. Its Teleprompter switch shows the script a few
+> lines at a time, scrolling through a reading band at a steady pace in words a minute (Slow 120,
+> Normal 150, Fast 180, with pause), so its last line reaches the band as its last word is read.
+> Practice records nothing; when it ends, Record the voiceover asks for the microphone, counts down
+> 3, 2, 1, and records (`MediaRecorder`, a phone's own `audio/mp4` first) while the teleprompter
+> scrolls at the speed practiced, and the take is listened back before it is saved. The card shown is kept in the page's link, so a reload comes back to it; a link with no
 > card opens on the first beat still without a clip. When every card is ready the page says to go back
 > to Claude. Edit the text, on every beat's card, changes its on-screen text, and Edit the script, on
 > the voiceover's, changes the script (`POST /upload/text`), on an approved piece only. Saving it is the
@@ -100,7 +104,9 @@ clip becomes its beat's pick and keeps the piece's approval, that a new upload r
 deletes its file, that a Reel alone takes a voiceover, that the page and its calls answer only the
 brand's users from the page's origin, that a clip goes up in parts and comes back with its type, and
 that an unfinished upload is dropped. `packages/content/test/migrations.test.ts` checks that pieces
-kept before have no voiceover and no question waiting.
+kept before have no voiceover and no question waiting. `packages/content/test/teleprompter.test.ts`
+checks that the teleprompter's pace follows its words a minute and stops at the script's end, and
+`e2e/upload.spec.ts` practices a script on it.
 
 ## Pros and Cons of the Options
 
