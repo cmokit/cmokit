@@ -22,7 +22,7 @@ test('a creator approves a change to the brand context', async ({ page, request 
   await test.step('Approve it, and it is saved as a new version', async () => {
     await card.getByRole('button', { name: 'Approve' }).click();
     await expect(card.getByText(`Saved as version ${brand.seeded.version + 1}.`, { exact: false })).toBeVisible();
-    expect((await seen(page)).calls.map((c) => c.name)).toEqual(['brand_approve']);
+    expect((await seen(page)).calls, 'the tap went to CMOKit itself, not through the host').toEqual([]);
     const read = await call<{ version: number; context: { sections: { voice: string } } }>(request, brand, 'brand_read');
     expect(read.version).toBe(brand.seeded.version + 1);
     expect(read.context.sections.voice).toBe(VOICE);

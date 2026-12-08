@@ -8,6 +8,7 @@ import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { keepBrand, withBrand } from '../ui/brand.ts';
+import { callTool, keepTap } from '../ui/call.ts';
 import { BrandCard, type Outcome } from './card.tsx';
 import { proposedOf, type BrandProposed } from './view.ts';
 
@@ -24,6 +25,7 @@ function Root() {
     onAppCreated: (created: App) => {
       created.ontoolresult = (result) => {
         keepBrand(result);
+        keepTap(result);
         const read = proposedOf((result as Result).structuredContent);
         if (read) setProposed(read);
       };
@@ -36,7 +38,7 @@ function Root() {
   const approve = async (change: BrandProposed): Promise<Outcome | null> => {
     if (!app) return NOT_YET;
     try {
-      const result = await app.callServerTool(withBrand({ name: 'brand_approve', arguments: { id: change.proposal.id } })) as Result;
+      const result = await callTool(app, withBrand({ name: 'brand_approve', arguments: { id: change.proposal.id } })) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       const fresh = proposedOf(result.structuredContent);
       if (fresh) setProposed(fresh);

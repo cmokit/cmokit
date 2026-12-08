@@ -604,6 +604,8 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
         apps: options.apps,
         ...(options.portal ? { portal: options.portal } : {}),
         ...(env.MEDIA ? { media: env.MEDIA } : {}),
+        // A card's tap address is sealed with a key derived from the vault's secret too (ADR-0049).
+        ...(env.CREDENTIAL_KEY ? { tapSecret: env.CREDENTIAL_KEY } : {}),
       });
       return handle(request);
     },

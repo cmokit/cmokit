@@ -7,6 +7,7 @@
 import { type App } from '@modelcontextprotocol/ext-apps';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { withBrand } from './brand.ts';
+import { callTool } from './call.ts';
 import { Button } from './button.tsx';
 
 /** A kept video's signed links: one the card plays, one that opens it on a page of its own. */
@@ -41,7 +42,7 @@ export function usePlays(app: App | null | undefined, links: (string | null | un
   useEffect(() => {
     if (!app || missing.length === 0) return;
     let current = true;
-    app.callServerTool(withBrand({ name: 'media_play', arguments: { links: missing } }))
+    callTool(app, withBrand({ name: 'media_play', arguments: { links: missing } }))
       .then((result) => {
         const got = (result as Result).structuredContent?.plays;
         if (current && !(result as Result).isError && got && typeof got === 'object') setAsked(got as Plays);

@@ -42,11 +42,13 @@ export async function call<T = Record<string, unknown>>(request: APIRequestConte
 
 /**
  * Shows the card a tool's result names in the stand-in host, after the person's words that led to
- * it, and gives the card's frame once the card has its result. `bare` shows the card alone.
+ * it, and gives the card's frame once the card has its result. `bare` shows the card alone; `unmade`
+ * stands in for a host that answers the card's tool calls without making them.
  */
-export async function showCard(page: Page, brand: Brand, tool: string, options: { args?: object; say?: string; bare?: boolean } = {}): Promise<FrameLocator> {
+export async function showCard(page: Page, brand: Brand, tool: string, options: { args?: object; say?: string; bare?: boolean; unmade?: boolean } = {}): Promise<FrameLocator> {
   const query = new URLSearchParams({
     tool, token: brand.token, args: JSON.stringify(options.args ?? {}), ...(options.say ? { say: options.say } : {}), ...(options.bare ? { bare: '1' } : {}),
+    ...(options.unmade ? { calls: 'unmade' } : {}),
   });
   await page.goto(`${MCP_ORIGIN}/host?${query}`);
   await page.waitForFunction(() => (window as unknown as { host?: { ready: boolean } }).host?.ready === true);

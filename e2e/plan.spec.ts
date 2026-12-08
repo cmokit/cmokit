@@ -24,7 +24,7 @@ test('a creator approves next week\'s plan, its experiment and its briefs, in on
   await test.step('Approve the week, and the experiment starts and the briefs are approved', async () => {
     await card.getByRole('button', { name: 'Approve the week' }).click();
     await expect(card.getByText(/^Approved by /)).toBeVisible();
-    expect((await seen(page)).calls.map((c) => c.name)).toEqual(['plan_approve']);
+    expect((await seen(page)).calls, 'the tap went to CMOKit itself, not through the host').toEqual([]);
     const plan = await call<{ waiting: { experiments: string[]; briefs: string[] }; experiments: { id: string; status: string }[]; pieces: { status: string }[] }>(request, brand, 'plan_show');
     expect(plan.waiting).toEqual({ experiments: [], briefs: [] });
     expect(plan.experiments.find((e) => e.id === 'EXP-001')?.status).toBe('running');
