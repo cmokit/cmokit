@@ -9,6 +9,7 @@ import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
+import { openLink } from '../ui/open.ts';
 import { keepBrand, withBrand } from '../ui/brand.ts';
 import { SetupCard, type Outcome } from './card.tsx';
 import { linkFor, type Row, type Status } from './rows.ts';
@@ -62,8 +63,7 @@ function Root() {
       const url = row.what && linkFor(statusOf(result) ?? {}, row.what);
       if (!url) return { tone: 'info', text: `${row.label} is connected now.` };
       opened.current = true;
-      const { isError } = await app.openLink({ url });
-      if (isError) {
+      if (!await openLink(app, url)) {
         opened.current = false;
         return { tone: 'error', text: `Claude did not open the link. Ask Claude for the ${row.label} link instead.` };
       }
@@ -77,8 +77,7 @@ function Root() {
     if (!app) return { tone: 'error', text: 'The card is not connected to Claude yet. Try again in a moment.' };
     if (!row.page) return { tone: 'info', text: `Ask Claude where to disconnect ${row.label}.` };
     opened.current = true;
-    const { isError } = await app.openLink({ url: row.page }).catch(() => ({ isError: true }));
-    if (isError) {
+    if (!await openLink(app, row.page)) {
       opened.current = false;
       return { tone: 'error', text: `Claude did not open the link. Ask Claude for ${row.label}'s page instead.` };
     }
