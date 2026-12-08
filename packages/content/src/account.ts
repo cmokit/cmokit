@@ -364,7 +364,9 @@ async function serveAccount(request: Request, url: URL, account: AccountOptions,
     if (!customer || slug === undefined || !account.joinBrand) return new Response('Not found', { status: 404 });
     const name = mine?.find((b) => b.slug === slug)?.name ?? null;
     const token = await customer.inviteCreate(checked.person, name);
-    return invitePage({ kind: 'link', name, link: `${account.origin}/invite?b=${slug}&t=${token}` });
+    if (!context.portal) return new Response('This deployment has no account page built.', { status: 503 });
+    const view: AccountView = { email: await account.email(checked.person), invite: { name, link: `${account.origin}/invite?b=${slug}&t=${token}` } };
+    return portalPage(context.portal, view, 'invite');
   }
 
   // Any user of a brand cancels an invite to it, or removes another user from it (HST-21).

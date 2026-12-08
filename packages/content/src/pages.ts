@@ -82,6 +82,8 @@ export interface AccountView {
   addWay?: boolean;
   /** A piece's upload page (ADR-0059), when that is the page shown. */
   upload?: UploadView;
+  /** A brand's new invite link (HST-21), when that is the page shown: the brand's name, if it has one, and the link to send. */
+  invite?: { name: string | null; link: string };
   customer?: {
     /** The brand's slug, the name it goes by when signing in and in settings. */
     slug: string;
@@ -145,9 +147,9 @@ export interface UploadView extends Uploads {
 
 /**
  * The account page's three tabs, each at a path of its own, with the bottom tab bar between them, and
- * a piece's upload page, which has no tab bar.
+ * two pages with no tab bar: a piece's upload page and a brand's new invite link.
  */
-export type AccountTab = 'home' | 'waitlist' | 'account' | 'upload';
+export type AccountTab = 'home' | 'waitlist' | 'account' | 'upload' | 'invite';
 
 /**
  * The account page as the content package's build makes it (ADR-0051): React that renders a view to
@@ -197,20 +199,14 @@ export function portalPage(portal: Portal, view: AccountView, tab: AccountTab): 
 }
 
 /**
- * Inviting someone to a brand (HST-21): the link a user sends, once made; the question an invitee
- * answers, signed in to their own account; or the word that an invite is used or expired.
+ * Inviting someone to a brand (HST-21): the question an invitee answers, signed in to their own
+ * account, or the word that an invite is used or expired. The link a user sends, once made, is the
+ * account page's (`invite`), so it can be copied with a button.
  */
-export function invitePage(page: { kind: 'link'; name: string | null; link: string } | { kind: 'ask'; name: string | null } | { kind: 'gone' }, setCookie?: string): Response {
+export function invitePage(page: { kind: 'ask'; name: string | null } | { kind: 'gone' }, setCookie?: string): Response {
   const brand = (name: string | null) => (name ? escape(name) : 'this brand');
   let response: Response;
-  if (page.kind === 'link') {
-    response = html(`<h1>Invite someone to ${brand(page.name)}</h1>
-<p>Send this link to the person you are inviting. CMOKit sends no email yet, so send it yourself. It works once, for a week.</p>
-<label for="invite-link">Invite link</label>
-<input id="invite-link" type="text" readonly value="${escape(page.link)}">
-<p>They sign in with their own CMOKit account, or make one, and then become a user of this brand, as you are. Anyone with the link can accept it, so send it only to them.</p>
-<p><a href="/account">Back to your account</a></p>`, 200);
-  } else if (page.kind === 'ask') {
+  if (page.kind === 'ask') {
     response = html(`<h1>Join ${brand(page.name)} on CMOKit?</h1>
 <p>A user of this brand invited you. Joining makes you a user of it too, with your own account: you see and change its brand context, content and waitlist, as its other users do.</p>
 <form method="post" action="/invite">

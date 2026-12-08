@@ -444,7 +444,11 @@ test('a brand\'s user invites someone by a one-time link, and the invitee joins 
   assert.equal(made.status, 200);
   const shown = await made.text();
   assert.match(shown, /CMOKit sends no email yet/);
-  const link = new URL(shown.match(/value="(https:\/\/app\.example\/invite\?[^"]+)"/)![1].replace(/&#38;/g, '&'));
+  // The link shows whole in a block with a button that copies it, and the page has no tab bar.
+  assert.match(shown, /<code[^>]*>https:\/\/app\.example\/invite\?/);
+  assert.match(shown, />Copy link</);
+  assert.doesNotMatch(shown, /aria-label="Account"/);
+  const link = new URL(shown.match(/<code[^>]*>(https:\/\/app\.example\/invite\?[^<]+)<\/code>/)![1].replace(/&amp;/g, '&'));
   assert.equal(link.searchParams.get('b'), 'acme');
   assert.equal((await post('/brands/invite', {}, session('ada-token'), 'https://evil.example')).status, 403);
 

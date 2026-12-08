@@ -57,6 +57,10 @@ export function Portal({ view, tab }: { view: AccountView; tab: AccountTab }) {
   if (tab === 'upload') {
     return <Shell>{shownNotice}{view.upload ? <UploadPage view={view.upload} /> : <Note><Link href="/">Your account</Link></Note>}</Shell>;
   }
+  // A brand's new invite link stands alone too, in a block with a button that copies it.
+  if (tab === 'invite') {
+    return <Shell>{shownNotice}{view.invite ? <InviteLink invite={view.invite} /> : <Note><Link href="/account">Your account</Link></Note>}</Shell>;
+  }
   const c = view.customer;
   if (!c) {
     return <Shell>{shownNotice}{view.join !== undefined ? <NotActivated view={view} /> : <NoCustomer view={view} />}</Shell>;
@@ -457,6 +461,22 @@ function Instagram({ account }: { account: Waitlist['instagram'] }) {
       <Post action="/instagram/count"><Wide primary>Count comments on your Reels</Wide></Post>
       <Post action="/instagram/disconnect"><Wide>Disconnect Instagram</Wide></Post>
     </>
+  );
+}
+
+/** The link a brand's user sends to invite someone to it (HST-21), made once and shown once. */
+function InviteLink({ invite }: { invite: NonNullable<AccountView['invite']> }) {
+  return (
+    <div className="space-y-4">
+      <H1>Invite someone to {invite.name ?? 'this brand'}</H1>
+      <p>Send this link to the person you are inviting. CMOKit sends no email yet, so send it yourself. It works once, for a week.</p>
+      <div className="space-y-2">
+        <p className="text-sm font-semibold">Invite link</p>
+        <CopyBlock text={invite.link} label="Copy link" />
+      </div>
+      <p>They sign in with their own CMOKit account, or make one, and then become a user of this brand, as you are. Anyone with the link can accept it, so send it only to them.</p>
+      <p><Link href="/account">Back to your account</Link></p>
+    </div>
   );
 }
 
