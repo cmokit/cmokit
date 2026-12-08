@@ -71,7 +71,8 @@ const handle = createContentServer({
       const code = form.get('code') ?? '';
       return (await tokens.check(code)) ? { access_token: code, expires_in: 3600 } : undefined;
     },
-    email: async () => EMAIL,
+    // Only the stand-in person has an address: a copied brand's own people are not here (ADR-0058).
+    email: async (person) => (personOf(person) ? EMAIL : null),
     brands: async (person) => { const slug = personOf(person); return slug ? [{ slug, name: BRAND }] : []; },
   },
   instagram: instagramStandIn(),

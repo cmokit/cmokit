@@ -41,6 +41,8 @@ export function state(experiment: ExperimentShown): { text: string; variant: 'ac
   }
 }
 
+const capital = (text: string): string => `${text[0]!.toUpperCase()}${text.slice(1)}`;
+
 const LABELS = { finding: 'Finding', lean: 'Lean', too_early: 'Too early' } as const;
 
 export interface Fact { label: string; value: string }
@@ -76,7 +78,8 @@ export function readOf(experiment: ExperimentShown): { label: string; why: strin
   if (!read) return null;
   return {
     label: LABELS[read.label],
-    why: read.why,
+    // The card shows the label ahead of why, so a why that opens with it does not say it twice.
+    why: read.why.startsWith(`${LABELS[read.label]}: `) ? capital(read.why.slice(LABELS[read.label].length + 2)) : read.why,
     pieces: read.pieces.map((p) => `${p.name}${p.id === read.leader ? ' (leads)' : ''}: ${p.value === null ? 'not in yet' : String(p.value)}`),
   };
 }

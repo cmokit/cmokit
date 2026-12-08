@@ -174,7 +174,12 @@ export function judge(design: Design, pieces: Piece[], counted: Counted): Read |
   const missing = main.flatMap((m) => (m.missing ? [m.missing] : []));
   const read = (fields: Omit<Read, 'pieces' | 'missing'>): Read => ({ pieces: rows, missing, ...fields });
   const words = metricWords(metric, counted.goal);
-  if (missing.length) return read({ leader: null, met: false, by: null, label: 'too_early', why: `Too early: ${list(missing)} ${missing.length === 1 ? 'is' : 'are'} not in yet.` });
+  if (missing.length) {
+    // When every piece lacks the same number, say it once rather than piece by piece.
+    const lacking = main.map((m, i) => m.missing?.slice(`${named(pieces[i]!)}'s `.length));
+    const same = lacking.every((what) => what && what === lacking[0]);
+    return read({ leader: null, met: false, by: null, label: 'too_early', why: same ? `Too early: no piece's ${lacking[0]} is in yet.` : `Too early: ${list(missing)} ${missing.length === 1 ? 'is' : 'are'} not in yet.` });
+  }
 
   const values = main.map((m) => m.value!);
   const top = ahead(values, bar.times);
