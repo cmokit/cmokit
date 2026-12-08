@@ -44,13 +44,20 @@ test('a creator reads a brief, asks for a change, approves it and starts making 
 
 test('a creator watches a beat\'s clip right under the brief\'s script', async ({ page, request }) => {
   const brand = await seed(request, 'brief-clips', { render: true });
-  const card = await showCard(page, brand, 'piece_show', { args: { id: brand.seeded.approved }, say: 'Show me the brief with its clips.' });
-  const clips = card.getByRole('region', { name: 'Clips' });
-  await expect(clips.getByRole('listitem')).toHaveCount(2);
-  await clips.getByRole('button', { name: 'Play Beat 1' }).click();
-  const video = clips.locator('video[aria-label="Beat 1"]');
-  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 10_000 }).toBeGreaterThan(0.3);
-  // The clip plays above Details, which stays folded.
-  await expect(card.getByRole('group', { name: 'Details' })).not.toHaveAttribute('open', '');
-  await settle(page);
+  const clips = await test.step('Claude shows the brief, its clips under the script', async () => {
+    const card = await showCard(page, brand, 'piece_show', { args: { id: brand.seeded.approved }, say: 'Show me the brief with its clips.' });
+    const clips = card.getByRole('region', { name: 'Clips' });
+    await expect(clips.getByRole('listitem')).toHaveCount(2);
+    // The clips sit above Details, which stays folded.
+    await expect(card.getByRole('group', { name: 'Details' })).not.toHaveAttribute('open', '');
+    await settle(page);
+    return clips;
+  });
+
+  await test.step('Tap a clip and watch it right there', async () => {
+    await clips.getByRole('button', { name: 'Play Beat 1' }).click();
+    const video = clips.locator('video[aria-label="Beat 1"]');
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 10_000 }).toBeGreaterThan(0.3);
+    await settle(page);
+  });
 });
