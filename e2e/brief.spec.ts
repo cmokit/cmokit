@@ -78,14 +78,14 @@ test('a creator approves only what changed since they last approved the brief, a
       id, signal: 'edited',
       brief: {
         title: 'Clay under the nails', emotion: 'calm', seconds: 15,
-        beats: [{ beat: 1, text: 'Ten minutes in', need: 'the wheel starting' }, { beat: 2, text: 'Nobody checked their phone all night long', need: 'a table of four, laughing' }],
+        beats: [{ beat: 1, text: 'Ten minutes in', need: 'the wheel starting' }, { beat: 2, text: 'Nobody checked their phone with hands busy in clay', need: 'a table of four, laughing' }],
       },
-      handoff: { hooks: [{ text: 'Ten minutes in, nobody checked their phone' }], caption: 'Thursday wheel night. Phones in the basket all night long. Link in bio.' },
+      handoff: { hooks: [{ text: 'Ten minutes in, nobody checked their phone' }], caption: 'Thursday wheel night. Phones in the basket, hands busy in clay. Link in bio.' },
     });
     await showCard(page, brand, 'piece_show', { args: { id }, say: 'What changed?' });
     const changes = card.getByRole('region', { name: 'Changes' });
     await expect(changes.getByRole('heading', { name: '1 change since you approved' })).toBeVisible();
-    await expect(card.getByRole('region', { name: 'Storyboard' }).locator('ins')).toHaveText('all night long');
+    await expect(card.getByRole('region', { name: 'Storyboard' }).locator('ins')).toHaveText('with hands busy in clay');
     await expect(card.getByRole('region', { name: 'Caption' }).getByText('Part of change 1')).toBeVisible();
     await settle(page);
   });
