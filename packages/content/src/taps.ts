@@ -48,14 +48,17 @@ export async function tapToken(tap: Omit<Tap, 'expires'>, secret: string, now = 
   return base64url(new Uint8Array([...iv, ...sealed]));
 }
 
-/** Who a token's taps act as, when it was sealed here and has not lapsed; undefined otherwise. */
-export async function tapOf(token: string, secret: string, now = Date.now()): Promise<Tap | undefined> {
+/**
+ * Who a token's taps act as, when it was sealed here and has not lapsed; undefined otherwise. With
+ * lapsed, a sealed token that has lapsed is still read, for the card trace alone, which acts on nothing.
+ */
+export async function tapOf(token: string, secret: string, now = Date.now(), { lapsed = false } = {}): Promise<Tap | undefined> {
   try {
     const bytes = unbase64url(token);
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, await tapKey(secret), bytes.slice(12));
     const tap = JSON.parse(new TextDecoder().decode(plain)) as Tap;
     if (typeof tap.brand !== 'string' || typeof tap.person !== 'string' || typeof tap.card !== 'string') return undefined;
-    return Number.isSafeInteger(tap.expires) && tap.expires * 1000 >= now ? tap : undefined;
+    return Number.isSafeInteger(tap.expires) && (lapsed || tap.expires * 1000 >= now) ? tap : undefined;
   } catch {
     return undefined;
   }

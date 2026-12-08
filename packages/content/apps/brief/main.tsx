@@ -5,12 +5,13 @@
 // and Make it send Claude a message in the person's words.
 import { type App } from '@modelcontextprotocol/ext-apps';
 import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
-import { StrictMode, useState } from 'react';
+import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { openLink } from '../ui/open.ts';
 import { keepBrand, withBrand } from '../ui/brand.ts';
 import { callTool, keepTap } from '../ui/call.ts';
+import { trace, traceHost } from '../ui/trace.ts';
 import { PlaysContext, keepPlays, usePlays } from '../ui/player.tsx';
 import { BriefCard, type Outcome } from './card.tsx';
 import { beatMedia, briefOf, type BriefShown } from './view.ts';
@@ -43,6 +44,12 @@ function Root() {
     },
   });
   useHostStyles(app, app?.getHostContext());
+  // The trace notes the host once the card is connected to it (ADR-0049).
+  useEffect(() => {
+    if (!app) return;
+    traceHost(app);
+    trace('connected');
+  }, [app]);
 
   // Each beat's clip CMOKit keeps, played on the card (ADR-0061).
   const plays = usePlays(app, (shown?.beats ?? []).map(beatMedia));
@@ -50,6 +57,7 @@ function Root() {
   if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
 
   const approve = async (brief: BriefShown, accept?: string[]): Promise<Outcome | null> => {
+    trace('click', { button: accept ? 'approve-changes' : 'approve', connected: Boolean(app) });
     if (!app) return NOT_YET;
     let failed: Outcome;
     try {
@@ -75,8 +83,10 @@ function Root() {
     if (!app) return NOT_YET;
     try {
       const { isError } = await app.sendMessage({ role: 'user', content: [{ type: 'text', text }] });
+      trace('message', { outcome: isError ? 'refused' : 'sent' });
       return isError ? { tone: 'error', text: 'Claude did not take the message. Ask in the chat instead.' } : null;
     } catch (failed) {
+      trace('message', { outcome: 'failed', detail: (failed as Error).message });
       return { tone: 'error', text: `That did not work: ${(failed as Error).message}` };
     }
   };

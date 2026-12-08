@@ -21,6 +21,7 @@ import { workStatus, type SetupRead, type WorkStatus } from './status.ts';
 import { migrate, schemaVersion, type Migration } from './migrations.ts';
 import type { Row, Sql } from './sql.ts';
 import { recordVisits, sourceKey, type VisitStore } from './visits.ts';
+import { TRACE_ROWS, type TraceRow, type TraceSource } from './trace.ts';
 import { hash, randomToken, type Vault } from './vault.ts';
 
 /** The brand context's sections, as `CNT-01` lists them; what the brand sells is its offers. */
@@ -732,6 +733,14 @@ export const MIGRATIONS: readonly Migration[] = [
       }
     },
   },
+  {
+    version: 13,
+    name: 'a brand keeps a trace of what CMOKit saw of its cards, hop by hop',
+    up(sql) {
+      sql.all(`CREATE TABLE IF NOT EXISTS card_trace (id INTEGER PRIMARY KEY, at INTEGER NOT NULL,
+        source TEXT NOT NULL, event TEXT NOT NULL, fields TEXT NOT NULL)`);
+    },
+  },
 ];
 /** A store's records as the nightly backup keeps them: each table's rows, and the schema version they are at. */
 export interface StoreBackup {
@@ -748,7 +757,7 @@ const COPIED_SETTINGS = ['access', 'waitlist_sites', 'instagram_counted'];
 export interface BrandCopy extends StoreBackup {
   connected: { vendor: string; name: string }[];
 }
-const TABLES = ['users', 'settings', 'connections', 'links', 'brand', 'pieces', 'signals', 'terms', 'waitlist', 'instagram_starts', 'claude', 'visits', 'invites', 'boosts', 'experiments', 'brand_proposals'];
+const TABLES = ['users', 'settings', 'connections', 'links', 'brand', 'pieces', 'signals', 'terms', 'waitlist', 'instagram_starts', 'claude', 'visits', 'invites', 'boosts', 'experiments', 'brand_proposals', 'card_trace'];
 /** The most site addresses a brand's waitlist accepts joins from. */
 const MAX_SITES = 10;
 
@@ -3217,6 +3226,24 @@ export class Customer {
     if (option.media === link) return piece;
     const options = found.options.map((o) => (o === option ? { ...o, media: link, watched: false } : o));
     return this.pieceSave(by, { id, signal: 'media', beats: [{ beat, options }] });
+  }
+
+  // The card trace (ADR-0049): what CMOKit saw of the brand's cards, hop by hop, to find where a tap stops.
+
+  /** Keeps one row of the card trace, and only the latest TRACE_ROWS. */
+  async traceAdd(row: Omit<TraceRow, 'at'>): Promise<void> {
+    this.#sql.all('INSERT INTO card_trace (at, source, event, fields) VALUES (?, ?, ?, ?)', this.#now(), row.source, row.event, JSON.stringify(row.fields));
+    this.#sql.all('DELETE FROM card_trace WHERE id <= (SELECT MAX(id) FROM card_trace) - ?', TRACE_ROWS);
+  }
+
+  /** The card trace's latest rows, oldest first, from a time on when given. */
+  async traceRead(filter: { since?: string; limit?: number } = {}): Promise<TraceRow[]> {
+    const since = filter.since ? Date.parse(filter.since) : 0;
+    if (Number.isNaN(since)) throw new Refusal('Give the time to read from as an ISO date and time, such as 2026-01-01T09:00:00Z.');
+    const limit = Math.min(Math.max(Math.floor(filter.limit ?? 100), 1), TRACE_ROWS);
+    return this.#sql.all('SELECT at, source, event, fields FROM card_trace WHERE at >= ? ORDER BY id DESC LIMIT ?', since, limit)
+      .reverse()
+      .map((r) => ({ at: iso(r.at as number), source: r.source as TraceSource, event: r.event as string, fields: JSON.parse(r.fields as string) as TraceRow['fields'] }));
   }
 
   /** Deletes everything the customer's object holds. */

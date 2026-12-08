@@ -168,6 +168,21 @@ the card's top, which on a long card is off screen while the person is at the bu
 that saves nothing also tells Claude, in the person's chat, what the card said and which host it runs
 in, so the chat knows it did not go through and why without the person reading it off the card.
 
+**The card trace.** Each brand keeps a trace of its cards, hop by hop, so a tap that stops can be
+followed to where it stopped rather than guessed at. CMOKit records each card page a host fetches,
+with a short id of the build it served; each tool call, made by the host or by a tap, with the card it
+came from, whether it saved and whether its answer carried the card's tap address; and each tap it
+refuses, with why. Each card page is served with that build id and an address, `/trace/<token>`, sealed
+like a tap's for the brand and person whose host fetched it, where the card reports that it loaded,
+the host it runs in and whether that host offers to make tool calls for cards, each answer it got and
+whether that carried its tap address, each tap and the way it went, each message it sent Claude, and
+what came of each. A report goes by fetch, and by an image's address when the fetch fails, so a card
+whose connections are blocked still shows up, with why. A report sealed for a card that has lapsed is
+still taken, marked so, since a host may keep a card from an earlier fetch; the address lets a card add
+to its brand's trace and nothing else. The trace keeps no one's name or email, only the latest 300
+rows, and each row is also written to the Worker's logs. `card_trace` reads it.
+`packages/content/test/trace.test.ts` follows a tap through every hop.
+
 **Reversal cost.** Moderate: a card is one page behind one address, so replacing a framework
 replaces the cards' source and nothing in the server.
 

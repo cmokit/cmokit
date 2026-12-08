@@ -224,7 +224,7 @@ const CALLS = ['status', 'connection', 'eventsLink', 'eventsDisconnect', 'brandR
   'access', 'billing', 'linkFor', 'connect', 'termsAccepted', 'termsRecord', 'termsLink', 'termsFor', 'acceptTerms', 'provision', 'setAccess', 'addUser', 'exportAll',
   'claudeSeen', 'claudeConnected', 'inviteCreate', 'inviteFor', 'inviteAccept', 'users', 'userRemove', 'invites', 'inviteCancel',
   'waitlistSites', 'waitlistSetSites', 'waitlistJoin', 'waitlistList', 'waitlistActivate', 'waitlistDecline', 'waitlistActivated', 'waitlistActivatedInstagram',
-  'funnelVisit', 'funnelRead',
+  'funnelVisit', 'funnelRead', 'traceAdd', 'traceRead',
   'instagramStart', 'instagramTake', 'instagramSave', 'instagramAccount', 'instagramCount', 'instagramDisconnect',
   'metaSave', 'metaAds', 'metaDisconnect', 'setupCheck', 'boostPropose', 'boostApprove', 'boostChange', 'boostResults', 'postsFind',
   'leave', 'waitlistForget', 'backup', 'restore', 'forgetAgain', 'erase', 'snapshot', 'pieceClip', 'pieceUploads', 'pieceUpload', 'pieceVoice', 'pieceLeave', 'pieceText'] as const;
