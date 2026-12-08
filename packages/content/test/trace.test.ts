@@ -60,6 +60,7 @@ test('the trace shows each hop of a tap: the card fetched and its build, the car
   assert.equal(rows[3].fields.host, 'Claude 1.0');
   assert.equal(rows[3].fields.person, undefined, 'a card reports only the fields the trace keeps');
   assert.equal(rows[3].fields.via, 'fetch');
+  assert.equal(rows[4].fields.button, 'approve', 'the click names the button');
   assert.equal(rows[5].fields.via, 'image');
   assert.deepEqual(rows[6].fields, { tool: 'piece_approve', by: 'tap', card: 'brief', outcome: 'done', tap_address: true });
   assert.equal((await mcp('tools/call', { name: 'card_trace', arguments: {} })).structuredContent.rows.length, rows.length, 'reading the trace adds nothing to it');

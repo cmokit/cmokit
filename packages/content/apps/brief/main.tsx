@@ -57,11 +57,13 @@ function Root() {
   if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
 
   const approve = async (brief: BriefShown, accept?: string[]): Promise<Outcome | null> => {
-    trace('click', { button: accept ? 'approve-changes' : 'approve', connected: Boolean(app) });
+    // Changes go one at a time only while some wait; a brief never approved is approved whole.
+    const partial = accept && brief.changes?.length ? accept : undefined;
+    trace('click', { button: partial ? 'approve-changes' : 'approve', connected: Boolean(app) });
     if (!app) return NOT_YET;
     let failed: Outcome;
     try {
-      const args = { id: brief.piece.id, seen: brief.piece.updated_at, ...(accept ? { accept } : {}) };
+      const args = { id: brief.piece.id, seen: brief.piece.updated_at, ...(partial ? { accept: partial } : {}) };
       const result = await callTool(app, withBrand({ name: 'piece_approve', arguments: args })) as Result;
       if (!result.isError) {
         keepPlays(result);

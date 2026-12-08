@@ -612,7 +612,10 @@ async function respond(
       return result(id, data, tool.name === BRANDS_LIST ? undefined : context.brand, shown ? tool.lead : undefined, plays, meta);
     } catch (error) {
       if (error instanceof Refusal || (error as Error).name === 'Refusal') {
-        return success(id, { content: [{ type: 'text', text: (error as Error).message }], isError: true });
+        // A refusal keeps the card's tap address too, so the card's next tap still reaches CMOKit itself.
+        const shown = tool.card && apps?.[tool.card] ? tool.card : undefined;
+        const meta = shown && tap ? { _meta: { [TAP_META]: await tap(shown) } } : {};
+        return success(id, { content: [{ type: 'text', text: (error as Error).message }], isError: true, ...meta });
       }
       throw error;
     }

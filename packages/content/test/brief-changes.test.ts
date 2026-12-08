@@ -53,6 +53,16 @@ async function approvedOnce() {
   return { customer, save };
 }
 
+test('a brief never approved is approved whole, even when the tap names changes', async () => {
+  const { customer } = await readyCustomer();
+  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://supper.example/' });
+  await customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: { title: 'The quiet table', beats: [{ beat: 1, text: 'Sit with us' }] }, handoff: { hooks: [{ text: 'Sit with us' }], caption: 'Join us.' } });
+  const shown = await customer.pieceShow('p1');
+  const approved = await customer.pieceApprove('ada', 'p1', shown.piece.updated_at, ['beat-1']);
+  assert.equal(approved.piece.status, 'approved');
+  assert.equal(approved.approved?.by, 'ada');
+});
+
 test('a save that changes only timing or notes keeps the approval', async () => {
   const { customer, save } = await approvedOnce();
   await save([{ beat: 1, from: 0, to: 3, text: 'Founders, breathe' }, { beat: 2, from: 3, to: 9, text: 'Sit with us' }], 'Join us Thursday.', 'Crop the cup');

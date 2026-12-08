@@ -1552,8 +1552,8 @@ export class Customer {
    * Only the card calls it. seen is when the brief the card showed was saved: one saved since is refused,
    * so the person approves only what they saw. accept, when given, is the changes since the last approval
    * the person has approved one at a time (BriefShown.changes), by id: once it holds them all, the brief is
-   * approved; until then they are kept and nothing else is. A second tap records nothing and answers the
-   * piece as approved.
+   * approved; until then they are kept and nothing else is. A brief never approved, or with no change waiting,
+   * is approved whole whatever accept holds. A second tap records nothing and answers the piece as approved.
    */
   async pieceApprove(person: string, id: string, seen: string, accept?: string[]): Promise<BriefShown> {
     const piece = this.#piece(id);
@@ -1563,9 +1563,10 @@ export class Customer {
     if (piece.status === 'rejected') throw new Refusal(`Piece ${piece.id} was rejected. Ask Claude to redraft it, then approve the new brief.`);
     if (piece.status === 'posted') throw new Refusal(`Piece ${piece.id} is already posted.`);
     if (seen !== piece.updated_at) throw new Refusal('The brief changed after this card showed it. Ask Claude to show it again, and approve what you see.');
-    if (accept !== undefined) {
-      const ids = (this.#changes(piece) ?? []).map((c) => c.id);
-      if (!ids.length) throw new Refusal(`Piece ${piece.id} has never been approved, so it is approved whole.`);
+    // A brief never approved, or with nothing changed since, has no changes to approve one at a time: any
+    // Approve the person taps on it approves it whole.
+    const ids = accept === undefined ? [] : (this.#changes(piece) ?? []).map((c) => c.id);
+    if (accept !== undefined && ids.length) {
       const unknown = accept.filter((a) => !ids.includes(a));
       if (unknown.length) throw new Refusal(`No change ${unknown.join(', ')} is waiting on this brief; the changes are ${ids.join(', ')}.`);
       if (!ids.every((i) => accept.includes(i))) {
