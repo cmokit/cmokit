@@ -151,6 +151,11 @@ server: a card that fails to draw or to do what its buttons say fails the `recor
 in its own pull request and record. The dismissable notice and the copy block are shared from
 `apps/ui/`.
 
+**What a tap that fails says.** A card shows what came of a tap beside the button tapped, never only at
+the card's top, which on a long card is off screen while the person is at the button. A tap on Approve
+that saves nothing also tells Claude, in the person's chat, what the card said and which host it runs
+in, so the chat knows it did not go through and why without the person reading it off the card.
+
 **Reversal cost.** Moderate: a card is one page behind one address, so replacing a framework
 replaces the cards' source and nothing in the server.
 

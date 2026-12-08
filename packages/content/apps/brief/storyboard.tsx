@@ -18,8 +18,13 @@ export type View = { kind: 'board' } | { kind: 'flip'; at: number } | { kind: 'b
 /** What the card does for the storyboard's taps. */
 export interface Acts {
   busy: boolean;
-  /** Approves the changes with these ids, or every change when none are given. */
-  accept(ids?: string[]): void;
+  /**
+   * Approves the changes with these ids, or every change when none are given. at names the spot on the
+   * card the tap came from, so what came of it shows beside that button.
+   */
+  accept(ids: string[] | undefined, at: string): void;
+  /** What came of the last tap, shown beside the button it came from: nothing when it came from elsewhere. */
+  said(at: string): ReactNode;
   /** Opens the box to tell Claude what to change, started with these words. */
   change(start: string): void;
   /** Shows another part of the card. */
@@ -71,13 +76,21 @@ function Quiet({ children, onClick, disabled }: { children: ReactNode; onClick()
 function OneApproval({ shown, change, acts }: { shown: BriefShown; change: Change; acts: Acts }) {
   if (accepted(shown, change)) {
     return (
-      <p className="m-0 flex items-center gap-1.5 text-[13px] font-semibold text-accent-strong">
-        <Tick />Approved
-        <span className="ml-auto font-normal"><Quiet disabled={acts.busy} onClick={() => acts.accept(shown.accepted.filter((a) => a !== change.id))}>Undo</Quiet></span>
-      </p>
+      <>
+        <p className="m-0 flex items-center gap-1.5 text-[13px] font-semibold text-accent-strong">
+          <Tick />Approved
+          <span className="ml-auto font-normal"><Quiet disabled={acts.busy} onClick={() => acts.accept(shown.accepted.filter((a) => a !== change.id), change.id)}>Undo</Quiet></span>
+        </p>
+        {acts.said(change.id)}
+      </>
     );
   }
-  return <p className="m-0 flex justify-end"><Quiet disabled={acts.busy} onClick={() => acts.accept([...shown.accepted, change.id])}>Approve just this</Quiet></p>;
+  return (
+    <>
+      <p className="m-0 flex justify-end"><Quiet disabled={acts.busy} onClick={() => acts.accept([...shown.accepted, change.id], change.id)}>Approve just this</Quiet></p>
+      {acts.said(change.id)}
+    </>
+  );
 }
 
 function Tick() {
@@ -128,8 +141,9 @@ export function ChangesPanel({ shown, acts }: { shown: BriefShown; acts: Acts })
       <p className="m-0 text-xs text-muted">Not asking you about timing or checks: timing follows the lines, and {shown.brief.flags.length ? 'the checks are in the summary above' : 'the checks passed'}.</p>
       <div className="flex gap-2">
         <Button variant="outline" size="md" onClick={() => acts.go({ kind: 'flip', at: 0 })}>Flip through</Button>
-        <Button variant="primary" size="md" className="flex-1" disabled={acts.busy} onClick={() => acts.accept()}>{acts.busy ? 'Approving…' : 'Approve all'}</Button>
+        <Button variant="primary" size="md" className="flex-1" disabled={acts.busy} onClick={() => acts.accept(undefined, 'changes')}>{acts.busy ? 'Approving…' : 'Approve all'}</Button>
       </div>
+      {acts.said('changes')}
     </section>
   );
 }
@@ -267,11 +281,12 @@ export function Flip({ shown, at, acts }: { shown: BriefShown; at: number; acts:
         </section>
       )}
       <div className="flex flex-col gap-1.5 border-t border-line pt-3">
-        <Button variant="primary" size="md" disabled={acts.busy} onClick={() => acts.accept()}>{acts.busy ? 'Approving…' : 'Approve all'}</Button>
+        <Button variant="primary" size="md" disabled={acts.busy} onClick={() => acts.accept(undefined, 'flip')}>{acts.busy ? 'Approving…' : 'Approve all'}</Button>
         <div className="flex justify-between">
           <Quiet onClick={() => acts.change(`${change.label}: `)}>Change this</Quiet>
-          <Quiet disabled={acts.busy} onClick={() => acts.accept([...shown.accepted, change.id])}>Approve just this</Quiet>
+          <Quiet disabled={acts.busy} onClick={() => acts.accept([...shown.accepted, change.id], 'flip')}>Approve just this</Quiet>
         </div>
+        {acts.said('flip')}
       </div>
     </section>
   );

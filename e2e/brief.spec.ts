@@ -105,3 +105,35 @@ test('a creator approves only what changed since they last approved the brief, a
     await settle(page);
   });
 });
+
+test('a tap on Approve that saves nothing says why beside the button, and tells Claude', async ({ page, request }) => {
+  const brand = await seed(request, 'brief');
+  const id = brand.seeded.drafted;
+  const card = await test.step('Claude shows the brief, then saves a new one the card has not shown', async () => {
+    const card = await showCard(page, brand, 'piece_show', { args: { id }, say: 'Show me the brief for the calm one.' });
+    await expect(card.getByRole('heading', { name: 'Clay under the nails' })).toBeVisible();
+    await call(request, brand, 'piece_save', {
+      id, signal: 'edited',
+      brief: {
+        title: 'Clay under the nails', emotion: 'calm', seconds: 15,
+        beats: [{ beat: 1, text: 'Ten minutes in', need: 'the wheel starting' }, { beat: 2, text: 'Nobody checked their phone', need: 'a table of four, laughing' }],
+      },
+    });
+    await settle(page);
+    return card;
+  });
+
+  await test.step('Approve on the old card: the reason shows right above the button', async () => {
+    const approve = card.getByRole('button', { name: 'Approve', exact: true });
+    await approve.click();
+    const why = card.getByText('The brief changed after this card showed it.', { exact: false });
+    await expect(why).toBeVisible();
+    const [said, button] = [await why.boundingBox(), await approve.boundingBox()];
+    expect(said && button && button.y - said.y).toBeGreaterThan(0);
+    expect(said && button && button.y - said.y).toBeLessThan(200);
+    await expect(page.locator('.user').last()).toContainText('I tapped Approve on "Clay under the nails", and it did not save. The card says: The brief changed');
+    const shown = await call<{ piece: { status: string } }>(request, brand, 'piece_show', { id });
+    expect(shown.piece.status).toBe('drafted');
+    await settle(page);
+  });
+});

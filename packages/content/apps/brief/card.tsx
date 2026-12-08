@@ -30,7 +30,9 @@ export function BriefCard({ shown, approve, ask, open }: {
   open(url: string): Promise<Outcome | null>;
 }) {
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<Outcome | null>(null);
+  // What came of the last tap, and the spot on the card it came from, so it shows beside that button
+  // and not off screen at the top of a long card.
+  const [notice, setNotice] = useState<(Outcome & { at: string }) | null>(null);
   const [changing, setChanging] = useState(false);
   const [change, setChange] = useState('');
   const [view, setView] = useState<View>({ kind: 'board' });
@@ -40,22 +42,28 @@ export function BriefCard({ shown, approve, ask, open }: {
   const { brief } = shown;
   const badge = state(shown);
 
-  const run = async (act: () => Promise<Outcome | null>, sent?: Outcome) => {
+  const run = async (at: string, act: () => Promise<Outcome | null>, sent?: Outcome) => {
     setBusy(true);
+    setNotice(null);
     const outcome = await act();
     setBusy(false);
-    setNotice(outcome ?? sent ?? null);
+    const shown = outcome ?? sent;
+    setNotice(shown ? { ...shown, at } : null);
     return outcome;
   };
+  const told = (at: string) => (outcome: Outcome | null) => setNotice(outcome ? { ...outcome, at } : null);
+  const said = (at: string) => notice?.at === at
+    ? <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.text}</Notice>
+    : null;
 
   const make = async () => {
-    const failed = await run(() => ask(makeMessage(shown)), { tone: 'info', text: SENT_TEXT });
+    const failed = await run('actions', () => ask(makeMessage(shown)), { tone: 'info', text: SENT_TEXT });
     if (!failed) sent.mark('make');
   };
 
   const send = async () => {
     if (!change.trim()) return;
-    const failed = await run(() => ask(changeMessage(shown, change)), { tone: 'info', text: 'Sent to Claude. The new brief will come up to approve.' });
+    const failed = await run('actions', () => ask(changeMessage(shown, change)), { tone: 'info', text: 'Sent to Claude. The new brief will come up to approve.' });
     if (!failed) {
       setChange('');
       setChanging(false);
@@ -64,12 +72,13 @@ export function BriefCard({ shown, approve, ask, open }: {
 
   const acts: Acts = {
     busy,
-    accept: (ids) => {
-      void run(() => approve(shown, ids)).then((failed) => { if (!failed && !ids) setView({ kind: 'board' }); });
+    accept: (ids, at) => {
+      void run(at, () => approve(shown, ids)).then((failed) => { if (!failed && !ids) setView({ kind: 'board' }); });
     },
+    said,
     change: (start) => { setChange(start); setChanging(true); },
     go: setView,
-    open: (url) => { void open(url).then(setNotice); },
+    open: (url) => { void open(url).then(told('top')); },
   };
   const left = waiting(shown);
   const shows: View = view.kind === 'flip' && left.length === 0 ? { kind: 'board' } : view;
@@ -83,7 +92,7 @@ export function BriefCard({ shown, approve, ask, open }: {
         </div>
         <Badge variant={badge.variant}>{badge.text}</Badge>
       </header>
-      {notice && <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.text}</Notice>}
+      {said('top')}
       {shows.kind === 'flip' && <Flip shown={shown} at={shows.at} acts={acts} />}
       {shows.kind === 'beat' && <BeatView shown={shown} beat={shows.beat} acts={acts} />}
       {shows.kind === 'board' && (
@@ -93,10 +102,12 @@ export function BriefCard({ shown, approve, ask, open }: {
           {making(shown) && <Making />}
           <Storyboard shown={shown} acts={acts} />
           <Caption shown={shown} />
-          <Details shown={shown} open={open} told={setNotice} summary="The test, shots, values to paste and notes" />
+          <Details shown={shown} open={open} told={told('details')} summary="The test, shots, values to paste and notes" />
+          {said('details')}
         </>
       )}
       {approval(shown) && <p className="m-0 text-xs text-muted">{approval(shown)}</p>}
+      {said('actions')}
       {changing && (
         <div className="flex flex-col gap-2">
           <Label htmlFor="change">What should change?</Label>
@@ -113,7 +124,7 @@ export function BriefCard({ shown, approve, ask, open }: {
       {!changing && shows.kind === 'board' && approvable(shown) && left.length === 0 && (
         <div className="flex gap-2">
           <Button variant="outline" size="md" disabled={busy} onClick={() => setChanging(true)}>Change</Button>
-          <Button variant="primary" size="md" className="flex-1" disabled={busy} onClick={() => run(() => approve(shown))}>
+          <Button variant="primary" size="md" className="flex-1" disabled={busy} onClick={() => run('actions', () => approve(shown))}>
             {busy ? 'Approving…' : 'Approve'}
           </Button>
         </div>
