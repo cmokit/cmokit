@@ -307,7 +307,7 @@ export const TOOLS: Tool[] = [
     description: 'Proposes a change to the brand context, with its reason and the signals behind it, and saves nothing. '
       + 'Where Claude shows cards, the person sees the context before and after on the brand card, and only their tap on '
       + 'Approve there saves it as a new version; otherwise it cannot be saved. Propose it once the person has seen what you '
-      + 'drafted and asked for nothing more; when they ask for a change on the card, propose again. A new proposal replaces '
+      + 'drafted and asked for nothing more; when they ask for a change to it in the chat, propose again. A new proposal replaces '
       + 'any still waiting. A section given as an '
       + 'empty string is cleared; offers, when given, replace the whole list; an audience\'s targeting, when given, replaces its own. Or restore an earlier version, '
       + 'which saves it again as a new one once approved.',
@@ -481,8 +481,8 @@ export const TOOLS: Tool[] = [
     description: 'Shows a drafted piece\'s brief, by its id, as the person approves it: its fields, hooks, beat sheet with the '
       + 'media picked, caption and every other value to paste, with the experiment and offer it is for. Call it each time you save '
       + 'a brief, and whenever the person asks to see one. Where Claude shows cards, the person sees the brief card, with Approve, '
-      + 'which only their tap records, and Change, which sends you what they want changed; redraft it, save it with edited and show '
-      + 'it again. The card is the brief: never repeat or summarize it in your reply; say one line about what to look at or do '
+      + 'which only their tap records, and a line telling them to ask you in the chat for a change; when they do, redraft it, '
+      + 'save it with edited and show it again. The card is the brief: never repeat or summarize it in your reply; say one line about what to look at or do '
       + 'next. Only where Claude shows no cards, give its hook, script and caption as text: it cannot be approved without the card. '
       + 'It changes nothing.',
     inputSchema: object({ id: string('The piece.') }, ['id']),
@@ -746,7 +746,7 @@ export const TOOLS: Tool[] = [
       + 'piece\'s brief, and each experiment they test with its hypothesis, metric, win bar, tiebreakers and when it is read. Call it '
       + 'once the week\'s pieces are planned, their briefs drafted and their experiments designed, and whenever the person asks to see '
       + 'the plan. Where Claude shows cards, the person sees the plan card, with Approve the week, which only their tap records and '
-      + 'which starts the experiments and approves the drafted briefs it shows, and Change, which sends you what they want changed. '
+      + 'which starts the experiments and approves the drafted briefs it shows, and a line telling them to ask you in the chat for a change. '
       + 'Otherwise show it as text: experiments start and briefs are approved only from a card. It changes nothing.',
     inputSchema: object({ week }),
     annotations: readOnly('Show the week\'s plan'),
@@ -759,7 +759,7 @@ export const TOOLS: Tool[] = [
     description: 'Shows one experiment, by its id, with its pieces: its hypothesis, design in words, when it is read and, once it '
       + 'runs, the read of its win bar and the label that follows. Call it when the person asks to see one or to start one. Where '
       + 'Claude shows cards, the person sees the plan card for it, with Start on a designed, proposed experiment, which only their '
-      + 'tap records, and Change. It changes nothing.',
+      + 'tap records, and a line telling them to ask you in the chat for a change. It changes nothing.',
     inputSchema: object({ id: string('The experiment, such as EXP-002.') }, ['id']),
     annotations: readOnly('Show an experiment'),
     card: 'plan',
