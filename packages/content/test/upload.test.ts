@@ -121,7 +121,7 @@ test('a question left on the upload page waits on the piece for Claude, with a l
   assert.equal(piece.status, 'approved', 'asking changes nothing else');
   assert.deepEqual(pieceLines(piece, [], false).left[0], {
     what: 'Answer your question on Show the mess', detail: 'Should I show the whole plan or just the top?',
-    action: { label: 'Talk it over', ask: 'Answer the question I left on the upload page for "Show the mess" (piece p1).' },
+    chat: 'answer your question on "Show the mess"',
   }, 'the status card puts it first');
   assert.equal((await customer.pieceLeave('ada', 'p1', 'voice', 'Too long?')).left!.step, 'voice', 'a later question replaces it');
   await customer.pieceSave('ada', { id: 'p1', signal: 'answered' } as never);

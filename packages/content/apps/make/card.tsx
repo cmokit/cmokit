@@ -3,24 +3,25 @@
 // step lists each beat with how its clip is got and whether it is ready, and Got it on each beat still
 // to get. Done and Got it are the person's taps: only this card calls the tool that marks them, and
 // Done on the post step finds the post on the brand's Instagram and records it. The post found shows
-// with its cover, a link to it and a button that asks Claude to propose its boost. A Reel CMOKit makes
-// (CNT-39) has who makes it at the top, switched in one tap, its clips uploaded, and a render step: Make
-// it, each hook's video to save once it is ready, Redo with a note, and the steps to finish it in Edits.
+// with its cover and a link to it, and says to ask Claude in the chat to propose its boost. A Reel CMOKit
+// makes (CNT-39) has who makes it at the top, switched in one tap, its clips uploaded, and a render step:
+// Make it, each hook's video to save once it is ready, and the steps to finish it in Edits. A change to
+// the video, like a boost, needs Claude's thinking, so the card says to ask in the chat: some hosts
+// refuse a card's message, and a button that may do nothing is worse than none.
 // A clip or video CMOKit keeps plays right on the card (ADR-0061), so the person sees it before they
 // approve or post it.
 import { useContext, useEffect, useState } from 'react';
+import { AskInChat } from '../ui/ask-in-chat.tsx';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
 import { CopyBlock } from '../ui/copy-block.tsx';
-import { Textarea } from '../ui/input.tsx';
 import { Notice } from '../ui/notice.tsx';
 import { Player, PlaysContext } from '../ui/player.tsx';
-import { SENT_LABEL, SENT_TEXT, useSent } from '../ui/sent.ts';
 import { about, firstShown, makerLine, markOf, progress, readyOf, startLine, type MakeBeat, type MakeItem, type MakeRender, type MakeStep, type Making } from './view.ts';
 
 export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
 
-export function MakeCard({ making, done, act, open, ask }: {
+export function MakeCard({ making, done, act, open }: {
   making: Making | null;
   /** Marks the step done on the piece, or on the clips step one beat's clip got, and answers what to tell the person if it did not work. */
   done(step: MakeStep, beat?: number): Promise<Outcome | null>;
@@ -28,13 +29,10 @@ export function MakeCard({ making, done, act, open, ask }: {
   act(action: { maker: 'cmokit' | 'edits' } | { render: true }): Promise<Outcome | null>;
   /** Opens a page outside Claude, which Claude confirms with the person. */
   open(url: string): Promise<Outcome | null>;
-  /** Sends Claude a message in the person's words, as if they had typed it. */
-  ask(text: string): Promise<Outcome | null>;
 }) {
   const [shown, setShown] = useState(0);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Outcome | null>(null);
-  const sent = useSent();
   const id = making?.piece.id;
   // A new piece starts at its first step not done.
   useEffect(() => {
@@ -71,18 +69,6 @@ export function MakeCard({ making, done, act, open, ask }: {
     setBusy(true);
     setNotice(await act(action));
     setBusy(false);
-  };
-
-  const redo = async (note: string) => {
-    const outcome = await ask(`Redo the video for ${making.piece.id}: ${note}`);
-    if (!outcome) sent.mark('redo');
-    setNotice(outcome ?? { tone: 'info', text: SENT_TEXT });
-  };
-
-  const proposeBoost = async () => {
-    const outcome = await ask(`Propose the boost for ${making.piece.id}.`);
-    if (!outcome) sent.mark('boost');
-    setNotice(outcome ?? { tone: 'info', text: SENT_TEXT });
   };
 
   return (
@@ -130,13 +116,12 @@ export function MakeCard({ making, done, act, open, ask }: {
           </ul>
         )}
         {step.render && (
-          <Render render={step.render} busy={busy} make={() => run({ render: true })} open={async (url) => setNotice(await open(url))}
-            redo={redo} sent={sent.has('redo')} />
+          <Render render={step.render} busy={busy} make={() => run({ render: true })} open={async (url) => setNotice(await open(url))} />
         )}
       </section>
       {step.step === 'post' && step.done && making.piece.post && (
         <Posted post={making.piece.post} at={making.piece.posted} boost={making.piece.kind !== 'story'}
-          open={async (url) => setNotice(await open(url))} ask={proposeBoost} sent={sent.has('boost')} />
+          open={async (url) => setNotice(await open(url))} />
       )}
       {step.step === 'post' && step.done && !making.piece.post && making.piece.posted && (
         <p className="m-0 text-xs text-muted">Recorded as posted on {day(making.piece.posted)}.</p>
@@ -159,8 +144,8 @@ export function MakeCard({ making, done, act, open, ask }: {
 const day = (at: string) => new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric' });
 
 /** The post CMOKit found on the brand's Instagram: its cover, when it went up, a link to it, and the boost. */
-function Posted({ post, at, boost, open, ask, sent }: {
-  post: { link: string; cover: string | null }; at: string | null; boost: boolean; open(url: string): void; ask(): void; sent: boolean;
+function Posted({ post, at, boost, open }: {
+  post: { link: string; cover: string | null }; at: string | null; boost: boolean; open(url: string): void;
 }) {
   // Instagram stops serving a cover's address after a while, and the card shows none then.
   const [cover, setCover] = useState(post.cover);
@@ -171,8 +156,8 @@ function Posted({ post, at, boost, open, ask, sent }: {
         <p className="m-0 text-sm">Found on your Instagram{at ? `, posted ${day(at)}` : ''}.</p>
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => open(post.link)}>Open</Button>
-          {boost && <Button disabled={sent} onClick={ask}>{sent ? SENT_LABEL : 'Propose a boost'}</Button>}
         </div>
+        {boost && <AskInChat to="propose a boost for this post" className="text-xs" />}
       </div>
     </section>
   );
@@ -215,12 +200,11 @@ function Clip({ beat, busy, got, open, upload }: { beat: MakeBeat; busy: boolean
 
 /**
  * The render step: Make it while there is no video, or a new one is needed; that it is being made; or
- * each hook's video to save, Redo with a note, which goes to Claude, and the steps to finish it in Edits.
+ * each hook's video to save, what to ask Claude to change it, and the steps to finish it in Edits.
  */
-function Render({ render, busy, make, open, redo, sent }: {
-  render: MakeRender; busy: boolean; make(): void; open(url: string): void; redo(note: string): void; sent: boolean;
+function Render({ render, busy, make, open }: {
+  render: MakeRender; busy: boolean; make(): void; open(url: string): void;
 }) {
-  const [note, setNote] = useState('');
   const [edits, setEdits] = useState(false);
   const plays = useContext(PlaysContext);
   if (render.status === 'queued' || render.status === 'rendering') {
@@ -248,11 +232,7 @@ function Render({ render, busy, make, open, redo, sent }: {
           );
         })}
       </ul>
-      <form className="flex flex-col gap-2" onSubmit={(event) => { event.preventDefault(); if (note.trim()) redo(note.trim()); }}>
-        <Textarea aria-label="What to change" rows={2} value={note} onChange={(event) => setNote(event.target.value)}
-          placeholder="What to change, such as: hold beat 2 longer" />
-        <Button type="submit" disabled={sent || !note.trim()}>{sent ? SENT_LABEL : 'Redo with this note'}</Button>
-      </form>
+      <AskInChat to="change this video" />
       <Button variant="outline" aria-expanded={edits} onClick={() => setEdits(!edits)}>Finish in Edits</Button>
       {edits && (
         <ol aria-label="Finish in Edits" className="m-0 flex flex-col gap-1 pl-5 text-sm">

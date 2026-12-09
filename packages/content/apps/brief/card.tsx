@@ -3,20 +3,21 @@
 // approves the brief as the card shows it. Once a brief has been approved, only what changed since waits
 // again: Approve all approves it at once, or the person approves one change at a time. Approving a Reel
 // CMOKit makes starts its video when everything it needs is in; otherwise Make it sends Claude the
-// person's ask for the make card. Change sends Claude the person's words, and Claude saves a new brief,
-// which the card shows again.
+// person's ask for the make card. A change needs Claude's thinking, so the card says to ask Claude in
+// the chat, and Claude saves a new brief, which the card shows again: some hosts refuse a card's
+// message, and a button that may do nothing is worse than none.
 import { useState } from 'react';
+import { AskInChat } from '../ui/ask-in-chat.tsx';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
-import { Label, Textarea } from '../ui/input.tsx';
 import { Notice } from '../ui/notice.tsx';
 import { Details, type Outcome } from './body.tsx';
 import { BeatView, Caption, ChangesPanel, Flip, Making, StatusGrid, Storyboard, type Acts, type View } from './storyboard.tsx';
-import { about, approvable, approval, changeMessage, making, state, waiting, type BriefShown } from './view.ts';
+import { about, approvable, approval, changeChat, making, state, waiting, type BriefShown } from './view.ts';
 
 export type { Outcome } from './body.tsx';
 
-export function BriefCard({ shown, approve, make: makeIt, ask, open }: {
+export function BriefCard({ shown, approve, make: makeIt, open }: {
   shown: BriefShown | null;
   /**
    * Records the person's approval of the brief as shown, or of the changes with these ids since they last
@@ -25,8 +26,6 @@ export function BriefCard({ shown, approve, make: makeIt, ask, open }: {
   approve(shown: BriefShown, accept?: string[]): Promise<Outcome | null>;
   /** Opens the make card for an approved piece, and answers what to tell the person if it did not open. */
   make(shown: BriefShown): Promise<Outcome | null>;
-  /** Sends Claude a message in the person's words, as if they had typed it. */
-  ask(text: string): Promise<Outcome | null>;
   /** Opens a link, as a beat's clip, and answers what to tell the person if it did not open. */
   open(url: string): Promise<Outcome | null>;
 }) {
@@ -34,21 +33,18 @@ export function BriefCard({ shown, approve, make: makeIt, ask, open }: {
   // What came of the last tap, and the spot on the card it came from, so it shows beside that button
   // and not off screen at the top of a long card.
   const [notice, setNotice] = useState<(Outcome & { at: string }) | null>(null);
-  const [changing, setChanging] = useState(false);
-  const [change, setChange] = useState('');
   const [view, setView] = useState<View>({ kind: 'board' });
 
   if (shown === null) return <Skeleton />;
   const { brief } = shown;
   const badge = state(shown);
 
-  const run = async (at: string, act: () => Promise<Outcome | null>, sent?: Outcome) => {
+  const run = async (at: string, act: () => Promise<Outcome | null>) => {
     setBusy(true);
     setNotice(null);
     const outcome = await act();
     setBusy(false);
-    const shown = outcome ?? sent;
-    setNotice(shown ? { ...shown, at } : null);
+    setNotice(outcome ? { ...outcome, at } : null);
     return outcome;
   };
   const told = (at: string) => (outcome: Outcome | null) => setNotice(outcome ? { ...outcome, at } : null);
@@ -60,22 +56,12 @@ export function BriefCard({ shown, approve, make: makeIt, ask, open }: {
     await run('actions', () => makeIt(shown));
   };
 
-  const send = async () => {
-    if (!change.trim()) return;
-    const failed = await run('actions', () => ask(changeMessage(shown, change)), { tone: 'info', text: 'Sent to Claude. The new brief will come up to approve.' });
-    if (!failed) {
-      setChange('');
-      setChanging(false);
-    }
-  };
-
   const acts: Acts = {
     busy,
     accept: (ids, at) => {
       void run(at, () => approve(shown, ids)).then((failed) => { if (!failed && !ids) setView({ kind: 'board' }); });
     },
     said,
-    change: (start) => { setChange(start); setChanging(true); },
     go: setView,
     open: (url) => { void open(url).then(told('top')); },
   };
@@ -107,38 +93,17 @@ export function BriefCard({ shown, approve, make: makeIt, ask, open }: {
       )}
       {approval(shown) && <p className="m-0 text-xs text-muted">{approval(shown)}</p>}
       {said('actions')}
-      {changing && (
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="change">What should change?</Label>
-          <Textarea id="change" rows={3} value={change} onChange={(e) => setChange(e.target.value)} placeholder="A slower first beat, and no music" />
-          <div className="flex gap-2">
-            <Button variant="outline" size="md" disabled={busy} onClick={() => setChanging(false)}>Cancel</Button>
-            <Button variant="primary" size="md" className="flex-1" disabled={busy || !change.trim()} onClick={send}>{busy ? 'Sending…' : 'Send to Claude'}</Button>
-          </div>
-        </div>
+      {shows.kind === 'board' && approvable(shown) && left.length === 0 && (
+        <Button variant="primary" size="md" disabled={busy} onClick={() => run('actions', () => approve(shown))}>
+          {busy ? 'Approving…' : 'Approve'}
+        </Button>
       )}
-      {!changing && shows.kind === 'board' && approvable(shown) && left.length > 0 && (
-        <Button variant="outline" size="md" disabled={busy} onClick={() => setChanging(true)}>Change something else</Button>
+      {shows.kind === 'board' && shown.piece.status === 'approved' && !making(shown) && (
+        <Button variant="primary" size="md" disabled={busy} onClick={make}>
+          {busy ? 'Opening…' : 'Make it'}
+        </Button>
       )}
-      {!changing && shows.kind === 'board' && approvable(shown) && left.length === 0 && (
-        <div className="flex gap-2">
-          <Button variant="outline" size="md" disabled={busy} onClick={() => setChanging(true)}>Change</Button>
-          <Button variant="primary" size="md" className="flex-1" disabled={busy} onClick={() => run('actions', () => approve(shown))}>
-            {busy ? 'Approving…' : 'Approve'}
-          </Button>
-        </div>
-      )}
-      {!changing && shows.kind === 'board' && shown.piece.status === 'approved' && making(shown) && (
-        <Button variant="outline" size="md" disabled={busy} onClick={() => setChanging(true)}>Change</Button>
-      )}
-      {!changing && shows.kind === 'board' && shown.piece.status === 'approved' && !making(shown) && (
-        <div className="flex gap-2">
-          <Button variant="outline" size="md" disabled={busy} onClick={() => setChanging(true)}>Change</Button>
-          <Button variant="primary" size="md" className="flex-1" disabled={busy} onClick={make}>
-            {busy ? 'Opening…' : 'Make it'}
-          </Button>
-        </div>
-      )}
+      {(approvable(shown) || shown.piece.status === 'approved') && <AskInChat to={changeChat(shown)} />}
     </div>
   );
 }

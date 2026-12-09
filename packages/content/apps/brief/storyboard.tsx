@@ -25,8 +25,6 @@ export interface Acts {
   accept(ids: string[] | undefined, at: string): void;
   /** What came of the last tap, shown beside the button it came from: nothing when it came from elsewhere. */
   said(at: string): ReactNode;
-  /** Opens the box to tell Claude what to change, started with these words. */
-  change(start: string): void;
   /** Shows another part of the card. */
   go(view: View): void;
   /** Opens a link, as a beat's clip kept elsewhere. */
@@ -282,8 +280,7 @@ export function Flip({ shown, at, acts }: { shown: BriefShown; at: number; acts:
       )}
       <div className="flex flex-col gap-1.5 border-t border-line pt-3">
         <Button variant="primary" size="md" disabled={acts.busy} onClick={() => acts.accept(undefined, 'flip')}>{acts.busy ? 'Approving…' : 'Approve all'}</Button>
-        <div className="flex justify-between">
-          <Quiet onClick={() => acts.change(`${change.label}: `)}>Change this</Quiet>
+        <div className="flex justify-end">
           <Quiet disabled={acts.busy} onClick={() => acts.accept([...shown.accepted, change.id], 'flip')}>Approve just this</Quiet>
         </div>
         {acts.said('flip')}
@@ -325,7 +322,6 @@ export function BeatView({ shown, beat: number, acts }: { shown: BriefShown; bea
       {change && !accepted(shown, change) && comesWith(change) && <p className="m-0 text-xs text-muted">{comesWith(change)}</p>}
       {change && (
         <div className="flex items-center justify-between gap-2">
-          {!accepted(shown, change) && <Quiet onClick={() => acts.change(`Beat ${beat.beat}: `)}>Change this</Quiet>}
           <span className="flex-1"><OneApproval shown={shown} change={change} acts={acts} /></span>
         </div>
       )}

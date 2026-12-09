@@ -1,7 +1,7 @@
 // The brand card's connection to Claude, through the MCP Apps SDK (ADR-0049, CNT-34). The host hands the
 // card brand_change's result. Approve calls the server's card-only tool, which saves the change as a new
-// version of the brand context, and answers the change as saved; the model never calls it. Change sends
-// Claude a message in the person's words.
+// version of the brand context, and answers the change as saved; the model never calls it. A different
+// change is asked of Claude in the chat, as the card says.
 import { type App } from '@modelcontextprotocol/ext-apps';
 import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { StrictMode, useState } from 'react';
@@ -48,17 +48,7 @@ function Root() {
     }
   };
 
-  const ask = async (text: string): Promise<Outcome | null> => {
-    if (!app) return NOT_YET;
-    try {
-      const { isError } = await app.sendMessage({ role: 'user', content: [{ type: 'text', text }] });
-      return isError ? { tone: 'error', text: 'Claude did not take the message. Ask in the chat instead.' } : null;
-    } catch (failed) {
-      return { tone: 'error', text: `That did not work: ${(failed as Error).message}` };
-    }
-  };
-
-  return <BrandCard proposed={proposed} approve={approve} ask={ask} />;
+  return <BrandCard proposed={proposed} approve={approve} />;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);

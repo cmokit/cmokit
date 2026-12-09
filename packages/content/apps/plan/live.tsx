@@ -2,12 +2,12 @@
 // card plan_show's or experiment_show's result. Approve the week calls the server's card-only
 // plan_approve, which starts the experiments and approves the briefs the card showed; Start calls
 // experiments_start, which starts the one experiment shown. Each answers the plan as it now stands; the
-// model never calls them. Change and Read send Claude a message in the person's words.
+// model never calls them. A change or a read is asked of Claude in the chat, as the card says.
 import { type App } from '@modelcontextprotocol/ext-apps';
 import { useEffect, useState } from 'react';
 import { withBrand } from '../ui/brand.ts';
 import { callTool } from '../ui/call.ts';
-import { askHost, openHost, NOT_YET, textOf, type Result } from '../ui/host.ts';
+import { openHost, NOT_YET, textOf, type Result } from '../ui/host.ts';
 import { PlaysContext, keepPlays, usePlays } from '../ui/player.tsx';
 import { beatMedia } from '../brief/view.ts';
 import { PlanCard, type Outcome } from './card.tsx';
@@ -37,8 +37,7 @@ export function PlanLive({ app, initial }: { app: App | null | undefined; initia
     }
   };
 
-  const ask = (text: string) => askHost(app, text);
   const open = (url: string) => openHost(app, url);
 
-  return <PlaysContext.Provider value={plays}><PlanCard shown={shown} start={start} ask={ask} open={open} /></PlaysContext.Provider>;
+  return <PlaysContext.Provider value={plays}><PlanCard shown={shown} start={start} open={open} /></PlaysContext.Provider>;
 }

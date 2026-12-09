@@ -69,11 +69,11 @@ test('a creator makes and posts an approved Reel, step by step', async ({ page, 
     await settle(page);
   });
 
-  await test.step('Propose a boost for it', async () => {
-    await card.getByRole('region', { name: 'Your post' }).getByRole('button', { name: 'Propose a boost' }).click();
-    await expect(page.locator('.user').last()).toHaveText(`Propose the boost for ${id}.`);
-    expect((await seen(page)).messages).toEqual([`Propose the boost for ${id}.`]);
-    await expect(card.getByRole('region', { name: 'Your post' }).getByRole('button', { name: 'Sent' })).toBeDisabled();
+  await test.step('A boost is asked of Claude in the chat', async () => {
+    const post = card.getByRole('region', { name: 'Your post' });
+    await expect(post.getByText('Ask Claude in the chat to propose a boost for this post.')).toBeVisible();
+    await expect(post.getByRole('button', { name: 'Propose a boost' })).toHaveCount(0);
+    expect((await seen(page)).messages, 'no message to Claude from the card').toEqual([]);
     await settle(page);
   });
 });

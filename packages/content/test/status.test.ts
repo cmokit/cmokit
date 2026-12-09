@@ -35,8 +35,8 @@ test('each piece says what is done and what is left, with the button that starts
   const planned = await lines(ids.planned);
   assert.deepEqual(planned.done, []);
   assert.equal(planned.left[0]!.what, 'Write the brief');
-  assert.equal(planned.left[0]!.action!.label, 'Write it');
-  assert.match(planned.left[0]!.action!.ask!, new RegExp(`Write the brief for .*piece ${ids.planned}`));
+  assert.equal(planned.left[0]!.action, undefined, 'writing a brief needs Claude, so no button');
+  assert.match(planned.left[0]!.chat!, /^write the brief for ".+"$/);
 
   const drafted = await lines(ids.drafted);
   assert.equal(drafted.left[0]!.what, 'Approve the brief');
@@ -45,7 +45,7 @@ test('each piece says what is done and what is left, with the button that starts
 
   const bare = await lines(ids.bare);
   assert.deepEqual(bare.done.map((l) => l.what), ['No values: approved']);
-  assert.deepEqual(bare.left.map((l) => [l.what, l.detail, l.action!.label]), [['Finish the video plan', 'No values', 'Finish']], 'no make card without its values');
+  assert.deepEqual(bare.left.map((l) => [l.what, l.detail, l.chat]), [['Finish the video plan', 'No values', 'finish the video plan for "No values"']], 'no make card without its values');
 
   const ready = await lines(ids.ready);
   const make = ready.left[0]!;
@@ -74,8 +74,8 @@ test('a promoted piece is boosted once posted, and a boost waiting, running or f
     piece: piece.id, status, budget: { amount: 10, per: 'day' }, ad_account: { currency: 'USD' }, end: '2026-12-10T00:00:00Z', ...extra,
   }) as Boost;
 
-  assert.deepEqual(pieceLines(piece, [], true).left.map((l) => l.action?.label), ['Open', 'Propose']);
-  assert.ok(!pieceLines(piece, [], false).left.some((l) => l.action?.label === 'Propose'), 'not promoted, no boost asked for');
+  assert.deepEqual(pieceLines(piece, [], true).left.map((l) => l.action?.label ?? l.chat), ['Open', 'propose a boost for "Show the mess"']);
+  assert.ok(!pieceLines(piece, [], false).left.some((l) => l.what.startsWith('Boost')), 'not promoted, no boost asked for');
 
   const waiting = pieceLines(piece, [boost('proposed')], true).left.at(-1)!;
   assert.equal(waiting.action!.label, 'Open boost');
@@ -83,7 +83,7 @@ test('a promoted piece is boosted once posted, and a boost waiting, running or f
   assert.ok(pieceLines(piece, [boost('running')], true).done.some((l) => l.what.endsWith('boost running') && l.detail === '10 USD a day, until Dec 10'));
   const failed = pieceLines(piece, [boost('failed', { failure: 'Meta refused the ad' })], true).left.at(-1)!;
   assert.equal(failed.detail, 'Meta refused the ad');
-  assert.match(failed.action!.ask!, /^Why did the boost/);
+  assert.deepEqual(failed.action, { label: 'Look', show: { name: 'boost_results', arguments: { piece: piece.id } } }, 'Look opens the boost card, which says why');
 });
 
 test('an experiment is started when proposed and read when its read is due', () => {
@@ -100,13 +100,13 @@ test('an experiment is started when proposed and read when its read is due', () 
 
   const due = experimentSection(experiment('running', '2026-12-01', true), [], [], '2026-12-04');
   assert.equal(due.about, 'Read due since Dec 1');
-  assert.deepEqual(due.left.map((l) => l.action!.ask), ['Read EXP-001\'s results.']);
+  assert.deepEqual(due.left.map((l) => [l.action, l.chat]), [[undefined, 'read EXP-001\'s results']]);
 });
 
 test('the Meta setup a boost needs is done or left, and the spend limit waits for the first boost', () => {
   assert.equal(setupSection(null), null, 'no boost in view, no setup section');
   const failed = setupSection({ error: 'Meta is not connected.' })!;
-  assert.deepEqual(failed.left.map((l) => [l.detail, l.action!.ask]), [['Meta is not connected.', 'Check my Meta setup for boosts.']]);
+  assert.deepEqual(failed.left.map((l) => [l.detail, l.action]), [['Meta is not connected.', { label: 'Check again', refresh: true }]]);
 
   const section = setupSection({ pieces: [
     { piece: 'ad account', ready: true, detail: 'CMOKit ads, in USD.' },
@@ -115,10 +115,10 @@ test('the Meta setup a boost needs is done or left, and the spend limit waits fo
     { piece: 'spend limit', ready: false, detail: 'The ad account has no spend limit.' },
   ] })!;
   assert.deepEqual(section.done.map((l) => l.what), ['Ad account']);
-  assert.deepEqual(section.left.map((l) => l.action), [
-    { label: 'Set up', open: 'https://app.cmokit.example/connect/meta' },
-    { label: 'Fix it', ask: 'Help me fix the Meta page.' },
-    undefined,
+  assert.deepEqual(section.left.map((l) => [l.action, l.chat]), [
+    [{ label: 'Set up', open: 'https://app.cmokit.example/connect/meta' }, undefined],
+    [undefined, 'help you fix the Meta page'],
+    [undefined, undefined],
   ], 'the spend limit is set on the boost card, so it has no button of its own');
 });
 
@@ -130,13 +130,14 @@ test('the status puts each experiment first, then the other pieces in flight', a
   const status = await customer.workStatus();
   assert.deepEqual(status.sections.map((s) => s.title), ['EXP-001: Tension hook', 'Other pieces in progress']);
   const [experiment, others] = status.sections;
-  assert.deepEqual(experiment!.left.map((l) => l.action!.label), ['Open plan', 'Write it']);
-  assert.ok(experiment!.left[1]!.action!.ask!.includes(`piece ${tested.id}`));
+  assert.deepEqual(experiment!.left.map((l) => l.action?.label ?? l.chat), ['Open plan', `write the brief for "${pieceTitle(tested)}"`]);
+  assert.equal(status.experiment, undefined, 'none named, none kept');
   assert.equal(others!.left.length, 4, 'the four pieces outside it');
   assert.ok(!status.sections.some((s) => s.title === 'Meta setup for boosts'), 'nothing promoted, Meta is not read');
 
   const named = await customer.workStatus({ experiment: 'EXP-001' });
   assert.deepEqual(named.sections.map((s) => s.title), ['EXP-001: Tension hook'], 'one experiment named, only it');
+  assert.equal(named.experiment, 'EXP-001', 'Check again reads the same experiment');
   assert.equal(pieceTitle(await byId(customer, ids.ready)), 'Show the mess');
 
   const read = statusOf(JSON.parse(JSON.stringify(status)))!;

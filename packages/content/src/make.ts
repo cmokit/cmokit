@@ -205,7 +205,7 @@ function renderDoes(view: MakeRender, versions: number): string {
   switch (view.status) {
     case 'queued':
     case 'rendering': return 'CMOKit is making it now. This card shows it when it is ready.';
-    case 'ready': return `${view.videos.length > 1 ? 'Watch each video here, then save the one to post' : 'Watch it here, then save it to post'}. Redo it with a note, or finish it in Edits.`;
+    case 'ready': return `${view.videos.length > 1 ? 'Watch each video here, then save the one to post' : 'Watch it here, then save it to post'}. Finish it in Edits if you like.`;
     case 'stale': return 'Your clips, text or voice changed since it was made. Make it again.';
     case 'failed': return `It did not render. ${view.error ?? 'Something went wrong while making it.'} Make it again, or tell Claude.`;
     default:

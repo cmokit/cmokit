@@ -1,6 +1,6 @@
-// What every card asks of its host besides tool calls (ADR-0049): a message to Claude in the person's
-// words, and a page opened outside Claude. Some hosts refuse a card's message, as Claude on iPhone
-// does, so a button that only shows the next card opens it in place instead (ui/opened.tsx).
+// What every card asks of its host besides tool calls (ADR-0049): a page opened outside Claude, and the
+// next card opened in place. No card sends Claude a message: some hosts refuse one with no word to the
+// person, so a step that needs Claude says to ask in the chat instead (ui/ask-in-chat.tsx).
 import { type App } from '@modelcontextprotocol/ext-apps';
 import { withBrand } from './brand.ts';
 import { callTool } from './call.ts';
@@ -13,19 +13,6 @@ export type Result = { structuredContent?: unknown; content?: { type: string; te
 
 export const NOT_YET: Outcome = { tone: 'error', text: 'The card is not connected to Claude yet. Try again in a moment.' };
 export const textOf = (result: Result): string => result.content?.find((c) => c.type === 'text')?.text ?? 'That did not work.';
-
-/** Sends Claude a message in the person's words; null once the host took it. */
-export async function askHost(app: App | null | undefined, text: string): Promise<Outcome | null> {
-  if (!app) return NOT_YET;
-  try {
-    const { isError } = await app.sendMessage({ role: 'user', content: [{ type: 'text', text }] });
-    trace('message', { outcome: isError ? 'refused' : 'sent' });
-    return isError ? { tone: 'error', text: 'Claude did not take the message. Ask in the chat instead.' } : null;
-  } catch (failed) {
-    trace('message', { outcome: 'failed', detail: (failed as Error).message });
-    return { tone: 'error', text: `That did not work: ${(failed as Error).message}` };
-  }
-}
 
 /** Opens a page outside Claude by the host's open-link; null once it opened. */
 export async function openHost(app: App | null | undefined, url: string): Promise<Outcome | null> {

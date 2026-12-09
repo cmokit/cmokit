@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { about, action, approveArguments, approveLine, changeMessage, facts, heading, pieceLine, plainPieces, planOf, readLine, readOf, startArguments, started, state } from '../apps/plan/view.ts';
+import { about, action, approveArguments, approveLine, changeChat, facts, heading, pieceLine, plainPieces, planOf, readLine, readOf, startArguments, started, state } from '../apps/plan/view.ts';
 import { brandSave, readyCustomer } from './fixtures.ts';
 
 const DESIGN = {
@@ -57,7 +57,7 @@ test('a piece is planned for next week unless a week is given, and the week\'s p
     { label: 'Can detect', value: 'a large difference' },
     { label: 'Certainty', value: 'Directional: a win is a lean' },
   ]);
-  assert.equal(changeMessage(plan, ' one Reel only '), 'Change the plan for week 2026-W47: one Reel only');
+  assert.equal(changeChat(plan), 'change the plan for week 2026-W47');
 
   const thisWeek = planOf(await customer.planShow('this'))!;
   assert.deepEqual([thisWeek.experiments.length, plainPieces(thisWeek).map((p) => p.id), action(thisWeek)], [0, ['p3'], null], 'nothing to start');
@@ -78,7 +78,7 @@ test('Start starts the one experiment its plan card showed, as the person who ta
   assert.deepEqual(action(one), { label: 'Start', busy: 'Starting…' });
   assert.equal(approveLine(one), null);
   assert.equal(one.pieces[0]!.brief, null, 'one experiment\'s card shows no briefs');
-  assert.equal(changeMessage(one, 'x'), 'Change experiment EXP-001: x');
+  assert.equal(changeChat(one), 'change experiment EXP-001');
 
   const after = planOf(await customer.experimentsStart('bob', startArguments(one)))!;
   assert.deepEqual(state(after.experiments[0]!), { text: 'Running', variant: 'accent' });

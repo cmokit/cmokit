@@ -65,5 +65,3 @@ export function targetingChanges(proposed: BrandProposed): { label: string; befo
     .map((a) => ({ label: AUDIENCES[a]!, before: describe(was[a as keyof typeof was]), after: describe(now[a as keyof typeof now]) }));
 }
 
-/** The message Change sends Claude, in the person's words. */
-export const changeMessage = (text: string): string => `Change the proposed brand context change: ${text.trim()}`;
