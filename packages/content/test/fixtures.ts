@@ -5,6 +5,7 @@ import { Customer, aesGcmVault, tally, type EventSummary, type CustomerDeps, typ
 import { renderPortal } from '../apps/portal/render.tsx';
 import type { MediaStore, MultipartUpload } from '../src/media.ts';
 import type { DurableObjectState } from '../src/worker.ts';
+import { decodeCall, encodeCall, encodeResult } from '../src/wire.ts';
 
 export const KEY = btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i)));
 export const CALENDAR_KEY = 'secret-calendar-key-123';
@@ -66,8 +67,25 @@ export function newCustomer(guests: Record<string, GuestFacts[]> = {}, more: Par
   let n = 0;
   const { events, calls } = eventsStandIn(guests);
   const sql = sqlite();
-  const customer = new Customer(sql, { vault: aesGcmVault(KEY), events, now: () => now, newId: () => `p${++n}`, ...more });
-  return { customer, calls, sql, later: (ms: number) => { now += ms; } };
+  const direct = new Customer(sql, { vault: aesGcmVault(KEY), events, now: () => now, newId: () => `p${++n}`, ...more });
+  return { customer: overTheWire(direct), direct, calls, sql, later: (ms: number) => { now += ms; } };
+}
+
+/**
+ * A customer whose calls cross JSON as the worker's calls to a brand's object do,
+ * so a test sees the arguments and answers production sees.
+ */
+export function overTheWire(direct: Customer): Customer {
+  return new Proxy(direct, {
+    get(target, key) {
+      const value = Reflect.get(target, key, target);
+      if (typeof value !== 'function' || typeof key !== 'string' || key === 'constructor') return value;
+      return async (...args: unknown[]) => {
+        const result = await value.apply(target, decodeCall(JSON.parse(encodeCall(args))));
+        return (JSON.parse(JSON.stringify(encodeResult(result))) as { result?: unknown }).result;
+      };
+    },
+  });
 }
 
 /** A customer with a user, a connected calendar and a first brand context with one offer. */
