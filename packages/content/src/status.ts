@@ -81,7 +81,7 @@ export function pieceLines(piece: Piece, boosts: Boost[], promoted: boolean, ste
     return { done, left };
   }
   if (piece.status === 'drafted') {
-    left.push({ what: 'Approve the brief', detail: title, action: { label: 'Review', ask: `Show me the brief for ${named} to approve.` } });
+    left.push({ what: 'Approve the brief', detail: title, action: { label: 'Open brief', ask: `Show me the brief for ${named} to approve.` } });
     return { done, left };
   }
   done.push({ what: `${title}: approved` });
@@ -115,7 +115,7 @@ export function pieceLines(piece: Piece, boosts: Boost[], promoted: boolean, ste
   const boost = boosts.find((b) => b.piece === piece.id);
   if (boost) {
     if (boost.status === 'proposed') {
-      left.push({ what: `Approve the boost for ${title}`, detail: money(boost), action: { label: 'Review', ask: `Show me the boost for ${named} to approve.` } });
+      left.push({ what: `Approve the boost for ${title}`, detail: money(boost), action: { label: 'Open boost', ask: `Show me the boost for ${named} to approve.` } });
     } else if (boost.status === 'running') {
       done.push({ what: `${title}: boost running`, detail: `${money(boost)}, until ${day(boost.end)}` });
     } else if (boost.status === 'failed') {
@@ -136,7 +136,7 @@ export function experimentSection(experiment: ExperimentShown, pieces: Piece[], 
   const readOn = experiment.read_on;
   if (experiment.status === 'proposed') {
     section.about = 'Proposed, not started';
-    section.left.push({ what: `Start ${experiment.id}`, action: { label: 'Review', ask: `Show me ${experiment.id} to start it.` } });
+    section.left.push({ what: `Start ${experiment.id}`, action: { label: 'Open plan', ask: `Show me ${experiment.id} to start it.` } });
   } else if (experiment.status === 'running') {
     const due = experiment.due;
     section.about = readOn ? (due ? `Read due since ${day(readOn)}` : `Read on ${day(readOn)}`) : experiment.words ? `Running, read ${experiment.words.reads}` : 'Running';

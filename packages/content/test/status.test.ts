@@ -78,7 +78,7 @@ test('a promoted piece is boosted once posted, and a boost waiting, running or f
   assert.ok(!pieceLines(piece, [], false).left.some((l) => l.action?.label === 'Propose'), 'not promoted, no boost asked for');
 
   const waiting = pieceLines(piece, [boost('proposed')], true).left.at(-1)!;
-  assert.equal(waiting.action!.label, 'Review');
+  assert.equal(waiting.action!.label, 'Open boost');
   assert.equal(waiting.detail, '10 USD a day');
   assert.ok(pieceLines(piece, [boost('running')], true).done.some((l) => l.what.endsWith('boost running') && l.detail === '10 USD a day, until Dec 10'));
   const failed = pieceLines(piece, [boost('failed', { failure: 'Meta refused the ad' })], true).left.at(-1)!;
@@ -130,7 +130,7 @@ test('the status puts each experiment first, then the other pieces in flight', a
   const status = await customer.workStatus();
   assert.deepEqual(status.sections.map((s) => s.title), ['EXP-001: Tension hook', 'Other pieces in progress']);
   const [experiment, others] = status.sections;
-  assert.deepEqual(experiment!.left.map((l) => l.action!.label), ['Review', 'Write it']);
+  assert.deepEqual(experiment!.left.map((l) => l.action!.label), ['Open plan', 'Write it']);
   assert.ok(experiment!.left[1]!.action!.ask!.includes(`piece ${tested.id}`));
   assert.equal(others!.left.length, 4, 'the four pieces outside it');
   assert.ok(!status.sections.some((s) => s.title === 'Meta setup for boosts'), 'nothing promoted, Meta is not read');
