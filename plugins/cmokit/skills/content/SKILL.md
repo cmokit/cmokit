@@ -315,7 +315,9 @@ their words.
 In the weekly run, show the week's briefs on the plan card (step 1, item 11) instead: each piece
 opens to its brief there, and Approve the week approves them all. Otherwise call `piece_show` with its
 id. Where Claude shows cards, that shows the brief card: the brief as fields, with Approve, Change
-and, once approved, Make it. Only their tap on Approve, or on Approve the week, approves the piece, as
+and, once approved, Make it. Change lets the person edit a beat's on-screen text, its spoken line or the
+caption on the card themselves; their edit waits for their Approve like any other, so read the piece
+again before quoting its words. Only their tap on Approve, or on Approve the week, approves the piece, as
 the card showed it; a save after that needs their Approve again, on its brief card. Don't repeat the brief
 in your reply; say one line about what to look at.
 
@@ -339,7 +341,9 @@ script on the page: that save is their approval, so the piece stays approved and
 again; read the piece again before quoting its text. Any other change to the brief's wording is a
 brief edit, which needs their Approve on the brief card again. The track
 step is optional and has a Skip. Done on the post step finds the post on the brand's Instagram by its
-caption and records it, then shows it with a line to ask you in the chat to propose its boost. Don't repeat the steps or
+caption and records it, then shows it with Propose a boost: the person fills the budget, end and audience
+on the card and taps Propose, and the boost card opens, where only Approve spends. When the brand's
+audience or the Meta setup comes first, the card says what to ask you in the chat instead. Don't repeat the steps or
 values in your reply; say one line about what comes first. When beats still need the person's clips,
 that line says how many, such as "Reel 2 needs two clips from you.", with the upload page's link
 from `piece_make`.

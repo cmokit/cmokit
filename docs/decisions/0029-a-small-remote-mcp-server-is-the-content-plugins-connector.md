@@ -105,6 +105,7 @@ several brands at once without the model guessing which, and leaves sign-in to t
 > | `offers_list` | What is being sold: offers in the brand context and upcoming events read from the event platform (ADR-0032) |
 > | `piece_save` | Records a piece as it is planned, drafted, rejected, edited or posted, its brief as fields, the media considered for each beat and the pick, its link to an experiment, and the numbers the person reports for it, and returns its tracked links (ADR-0031) |
 > | `piece_show` | Shows a piece's brief on the brief card, where only the person's tap on Approve approves it (`piece_approve`, ADR-0049), or, once it has been approved, Approve all or one change at a time |
+> | `piece_edit` | Saves the person's own edit of a brief's words from Change on the brief card, which only that card calls; it waits for their Approve like any change (ADR-0049) |
 > | `pieces_list` | Pieces by week, status, format, audience or experiment, with their beats and media |
 > | `experiment_save` | Saves a step of an experiment's decision record, judged by the goal of the offer it is for (ADR-0056) |
 > | `experiments_list` | The brand's experiments and their decision records, read before a new one is proposed (ADR-0056) |

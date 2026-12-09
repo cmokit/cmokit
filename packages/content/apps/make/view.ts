@@ -1,6 +1,9 @@
 // The make card's view of a piece's steps (ADR-0049, CNT-17), kept apart from the card so a test reads
 // it: which step to show first, where the person is, and how far along they are.
+import type { BoostOptions } from '../../src/customer.ts';
 import type { Making, MakeBeat, MakeStep } from '../../src/make.ts';
+
+export type { BoostOptions } from '../../src/customer.ts';
 
 export type { Making, MakeBeat, MakeItem, MakeRender, MakeStep } from '../../src/make.ts';
 
@@ -56,4 +59,58 @@ export function makerLine(maker: 'cmokit' | 'edits'): string {
 /** Whether the card should look again soon: while CMOKit is making a video. */
 export function rendering(making: Making): boolean {
   return making.steps.some((s) => s.render?.status === 'queued' || s.render?.status === 'rendering');
+}
+
+
+/** What boost_options answers, or undefined for anything else. */
+export const boostOptionsOf = (data: unknown): BoostOptions | undefined => {
+  const value = data as Partial<BoostOptions> | undefined;
+  return value?.piece && typeof value.ready === 'boolean' ? value as BoostOptions : undefined;
+};
+
+/** The boost form's fields as the person fills them in. */
+export interface BoostForm {
+  budget: string; per: 'day' | 'total'; end: string; audience: string; spendLimit: string;
+  /** The special ad category the post is about, or '' for none. */
+  category: '' | 'HOUSING' | 'EMPLOYMENT' | 'FINANCIAL_PRODUCTS_SERVICES' | 'ISSUES_ELECTIONS_POLITICS';
+}
+
+export const CATEGORIES = [
+  { value: 'HOUSING', label: 'Housing' }, { value: 'EMPLOYMENT', label: 'Jobs' },
+  { value: 'FINANCIAL_PRODUCTS_SERVICES', label: 'Credit or financial products' }, { value: 'ISSUES_ELECTIONS_POLITICS', label: 'Politics, elections or social issues' },
+] as const;
+
+export const AUDIENCE_NAMES: Record<string, string> = { primary: 'Main audience', secondary: 'Second audience' };
+
+/** The form's starting values: no budget yet, a day's, ending a week out, at the first audience. */
+export const boostFormOf = (options: Extract<BoostOptions, { ready: true }>): BoostForm =>
+  ({ budget: '', per: 'day', end: options.end, audience: options.audiences[0] ?? 'primary', spendLimit: '', category: '' });
+
+/** The earliest end the form takes, as YYYY-MM-DD: a daily budget runs more than a day, so two days out; else tomorrow. */
+export function earliestEnd(per: BoostForm['per'], today: Date = new Date()): string {
+  const at = new Date(today.getTime() + (per === 'day' ? 2 : 1) * 86_400_000);
+  return at.toISOString().slice(0, 10);
+}
+
+/**
+ * What boost_propose is sent from the form, or why the form can't propose yet, in a few words for the
+ * card: every value boostPropose would otherwise refuse is checked here first.
+ */
+export function boostArgs(options: Extract<BoostOptions, { ready: true }>, form: BoostForm, today: Date = new Date()): { args: Record<string, unknown> } | { missing: string } {
+  const budget = Number(form.budget);
+  if (!form.budget.trim() || !(budget > 0)) return { missing: 'Give a budget.' };
+  if (!form.end || form.end < earliestEnd(form.per, today)) {
+    return { missing: form.per === 'day' ? 'A daily budget needs an end at least two days out.' : 'Give an end from tomorrow on.' };
+  }
+  const limit = Number(form.spendLimit);
+  if (options.spend_limit === null && (!form.spendLimit.trim() || !(limit > 0))) return { missing: 'Give the ad account a spend limit.' };
+  return {
+    args: {
+      platform: 'meta', piece: options.piece, post: options.post, goal: options.goal,
+      ...(options.experiment ? { experiment: options.experiment } : {}),
+      budget, per: form.per, end: form.end, audience: form.audience,
+      special_ad_categories: form.category ? [form.category] : [],
+      ...(options.spend_limit === null ? { spend_limit: limit } : {}),
+    },
+  };
 }

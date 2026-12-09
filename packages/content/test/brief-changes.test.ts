@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { beatChange, changeTitle, changesHeading, diff, partChange, partEdit, status, waiting } from '../apps/brief/view.ts';
+import { beatChange, changeTitle, changesHeading, diff, draftOf, editable, editOf, partChange, partEdit, status, waiting } from '../apps/brief/view.ts';
 import { changes } from '../src/changes.ts';
 import type { Beat, Handoff } from '../src/customer.ts';
 import { readyCustomer } from './fixtures.ts';
@@ -40,7 +40,7 @@ test('nothing the audience sees or hears changed means no change', () => {
 });
 
 async function approvedOnce() {
-  const { customer } = await readyCustomer();
+  const { customer, later } = await readyCustomer();
   await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://supper.example/' });
   const save = (beats: { beat: number; from?: number; to?: number; text: string }[], caption: string, notes?: string) => customer.pieceSave('ada', {
     id: 'p1', signal: 'edited', brief: { title: 'The quiet table', notes, beats },
@@ -50,7 +50,7 @@ async function approvedOnce() {
   const first = await customer.pieceShow('p1');
   assert.equal(first.changes, null, 'a brief never approved is approved whole');
   await customer.pieceApprove('ada', 'p1', first.piece.updated_at);
-  return { customer, save };
+  return { customer, save, later };
 }
 
 test('a brief never approved is approved whole, even when the tap names changes', async () => {
@@ -122,4 +122,51 @@ test('the brief card strikes the old words and marks the new, and sums up what i
   assert.equal(partChange(shown, 'Caption'), change);
   assert.equal(partEdit(change, 'Caption')?.after, 'Join us Thursday at the quiet table.');
   assert.deepEqual(status(shown).map((l) => `${l.name} ${l.value}`), ['Hook approved', 'Script 1 to approve', 'Caption in change 1', 'Clips 0 of 2 in', 'Checks passed']);
+});
+
+test('an edit on the card waits for Approve as changes, and approving it keeps it', async () => {
+  const { customer, later } = await approvedOnce();
+  later(1000);
+  let shown = await customer.pieceShow('p1');
+  assert.equal(editable(shown), true);
+  const draft = draftOf(shown);
+  assert.equal(editOf(shown, draft), null, 'nothing typed is nothing to save');
+  draft.beats[1]!.text = 'Sit with us, Thursday ';
+  draft.caption = 'Join us Thursday night.';
+  const edit = editOf(shown, draft)!;
+  assert.deepEqual(edit, { beats: [{ beat: 2, text: 'Sit with us, Thursday ' }], caption: 'Join us Thursday night.' }, 'only the words changed are sent');
+
+  const seen = shown.piece.updated_at;
+  shown = await customer.pieceEdit('ada', 'p1', seen, edit);
+  assert.equal(shown.piece.status, 'drafted', 'an edit waits for Approve');
+  assert.equal(shown.beats[1]!.text, 'Sit with us, Thursday', 'trimmed');
+  assert.equal(shown.handoff!.caption, 'Join us Thursday night.');
+  assert.deepEqual(waiting(shown).map((c) => c.id), ['beat-2', 'caption']);
+  await assert.rejects(customer.pieceEdit('ada', 'p1', seen, { caption: 'Older' }), /changed after this card showed it/, 'an edit never overwrites one it did not see');
+
+  shown = await customer.pieceApprove('ada', 'p1', shown.piece.updated_at);
+  assert.equal(shown.piece.status, 'approved');
+  assert.equal(shown.handoff!.caption, 'Join us Thursday night.');
+});
+
+test('an edit back to the approved words keeps the approval, and an edit is refused where it does not fit', async () => {
+  const { customer, later } = await approvedOnce();
+  later(1000);
+  let shown = await customer.pieceShow('p1');
+  shown = await customer.pieceEdit('ada', 'p1', shown.piece.updated_at, { beats: [{ beat: 2, text: 'Sit with us now' }] });
+  assert.equal(shown.piece.status, 'drafted');
+  later(1000);
+  shown = await customer.pieceEdit('ada', 'p1', shown.piece.updated_at, { beats: [{ beat: 2, text: 'Sit with us' }] });
+  assert.equal(shown.piece.status, 'approved', 'back to what was approved');
+  later(1000);
+  const same = await customer.pieceEdit('ada', 'p1', shown.piece.updated_at, { beats: [{ beat: 2, text: 'Sit with us' }] });
+  assert.equal(same.piece.updated_at, shown.piece.updated_at, 'the same words save nothing');
+
+  await assert.rejects(customer.pieceEdit('ada', 'p1', shown.piece.updated_at, { beats: [{ beat: 9, text: 'x' }] }), /no beat 9/);
+  await assert.rejects(customer.pieceEdit('ada', 'p1', shown.piece.updated_at, { beats: [{ beat: 1, text: 'x'.repeat(301) }] }), /under 300/);
+  await assert.rejects(customer.pieceEdit('ada', 'p1', shown.piece.updated_at, { caption: 'x'.repeat(2201) }), /under 2200/);
+  await customer.pieceSave('ada', { id: 'p1', signal: 'posted', url: 'https://www.instagram.com/reel/abc/' });
+  const posted = await customer.pieceShow('p1');
+  assert.equal(editable(posted), false);
+  await assert.rejects(customer.pieceEdit('ada', 'p1', posted.piece.updated_at, { caption: 'Late' }), /before it is posted/);
 });

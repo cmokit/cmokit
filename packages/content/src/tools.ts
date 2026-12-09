@@ -14,7 +14,7 @@ import type { Play } from './media.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
-  [K in 'status' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'pieceMaker' | 'pieceRender' | 'pieceRenderDue' | 'brandMaker' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'planApprove' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'traceAdd' | 'traceRead' | 'isUser' | 'access' | 'billing']: Customer[K];
+  [K in 'status' | 'setupCheck' | 'boostPropose' | 'boostOptions' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'pieceEdit' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'pieceMaker' | 'pieceRender' | 'pieceRenderDue' | 'brandMaker' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'planApprove' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'traceAdd' | 'traceRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
 /** One of a person's brands: its slug, and the name they gave it, or its slug when they gave none. */
@@ -229,6 +229,21 @@ export const TOOLS: Tool[] = [
     annotations: { title: 'Propose a boost', readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     card: 'boost',
     call: (args, { customer, person, meta }) => customer.boostPropose(person, args as BoostInput, meta),
+  },
+  {
+    name: 'boost_options',
+    title: 'What a boost can be',
+    description: 'What the boost form on the make card offers for a posted piece, by its id: the audiences with their targeting '
+      + 'saved, the goal, the ad account\'s currency and spend limit, and an end a week out; or, when something must be settled '
+      + 'first, what to ask you in the chat. Only the make card calls it, when the person taps Propose a boost there. It changes nothing.',
+    inputSchema: object({ piece: string('The posted piece.') }, ['piece']),
+    annotations: readOnly('What a boost can be'),
+    card: 'make',
+    cardOnly: true,
+    call: (args, { customer, meta }) => {
+      if (typeof args.piece !== 'string' || !args.piece) throw new Refusal('Give the piece\'s id.');
+      return customer.boostOptions(args.piece, meta);
+    },
   },
   {
     name: 'boost_approve',
@@ -481,8 +496,9 @@ export const TOOLS: Tool[] = [
     description: 'Shows a drafted piece\'s brief, by its id, as the person approves it: its fields, hooks, beat sheet with the '
       + 'media picked, caption and every other value to paste, with the experiment and offer it is for. Call it each time you save '
       + 'a brief, and whenever the person asks to see one. Where Claude shows cards, the person sees the brief card, with Approve, '
-      + 'which only their tap records, and a line telling them to ask you in the chat for a change; when they do, redraft it, '
-      + 'save it with edited and show it again. The card is the brief: never repeat or summarize it in your reply; say one line about what to look at or do '
+      + 'which only their tap records, Change, where they edit a beat\'s words or the caption on the card themselves, and a line '
+      + 'telling them to ask you in the chat for a bigger change; when they do, redraft it, save it with edited and show it again. '
+      + 'Their own edits on the card show as changes to approve; read the piece again before quoting its words. The card is the brief: never repeat or summarize it in your reply; say one line about what to look at or do '
       + 'next. Only where Claude shows no cards, give its hook, script and caption as text: it cannot be approved without the card. '
       + 'It changes nothing.',
     inputSchema: object({ id: string('The piece.') }, ['id']),
@@ -522,6 +538,38 @@ export const TOOLS: Tool[] = [
       if (shown.piece.status === 'approved' && media && await customer.pieceRenderDue(person, args.id, media, uploadPage(upload, args.id))) {
         return briefNamed(await customer.pieceShow(args.id), namer(context));
       }
+      return briefNamed(shown, namer(context));
+    },
+  },
+  {
+    name: 'piece_edit',
+    title: 'Edit a brief on its card',
+    description: 'Saves the person\'s own edit of a brief\'s on-screen text, spoken lines or caption, by the piece\'s id and when the brief shown was saved. '
+      + 'The edit shows on the brief card as changes waiting for their Approve, and approving them starts the new video where CMOKit makes it. '
+      + 'Only the brief card calls it, when the person taps Save there.',
+    inputSchema: object({
+      id: string('The piece.'),
+      seen: string('When the brief the card showed was saved, as piece_show gave it.'),
+      beats: { type: 'array', items: object({ beat: { type: 'integer', description: 'The beat\'s number.' }, text: string('Its on-screen text; empty takes it away.'), line: string('What is said over it; empty takes it away.') }, ['beat']), description: 'The beats whose on-screen text or spoken line the person edited.' },
+      caption: string('The caption as the person edited it.'),
+    }, ['id', 'seen']),
+    annotations: { title: 'Edit a brief on its card', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    card: 'brief',
+    cardOnly: true,
+    call: async (args, context) => {
+      const { customer, person } = context;
+      if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the piece\'s id.');
+      if (typeof args.seen !== 'string' || !args.seen) throw new Refusal('Give when the brief shown was saved, as piece_show gave it.');
+      const isBeat = (b: unknown): boolean => {
+        const given = b as { beat?: unknown; text?: unknown; line?: unknown } | null;
+        return Boolean(given) && typeof given === 'object' && Number.isInteger(given!.beat)
+          && (given!.text === undefined || typeof given!.text === 'string') && (given!.line === undefined || typeof given!.line === 'string');
+      };
+      if (args.beats !== undefined && (!Array.isArray(args.beats) || !args.beats.every(isBeat))) {
+        throw new Refusal('beats is a list of each edited beat\'s number, with its on-screen text or spoken line as text.');
+      }
+      if (args.caption !== undefined && typeof args.caption !== 'string') throw new Refusal('The caption is text.');
+      const shown = await customer.pieceEdit(person, args.id, args.seen, { beats: args.beats as { beat: number; text?: string; line?: string }[] | undefined, caption: args.caption as string | undefined });
       return briefNamed(shown, namer(context));
     },
   },

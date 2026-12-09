@@ -360,6 +360,8 @@ test('with the cards built, the waitlist and setup tools name theirs, and a card
   assert.deepEqual(tools.find((t) => t.name === 'work_status')!._meta.ui, { resourceUri: 'ui://cmokit/status.html' });
   assert.deepEqual(tools.find((t) => t.name === 'piece_show')!._meta.ui, { resourceUri: 'ui://cmokit/brief.html' });
   assert.deepEqual(tools.find((t) => t.name === 'piece_approve')!._meta.ui, { resourceUri: 'ui://cmokit/brief.html', visibility: ['app'] }, 'only the card approves a piece');
+  assert.deepEqual(tools.find((t) => t.name === 'piece_edit')!._meta.ui, { resourceUri: 'ui://cmokit/brief.html', visibility: ['app'] }, 'only the card saves the person\'s own edit');
+  assert.deepEqual(tools.find((t) => t.name === 'boost_options')!._meta.ui, { resourceUri: 'ui://cmokit/make.html', visibility: ['app'] }, 'only the make card reads what a boost can be proposed with');
   assert.deepEqual(tools.find((t) => t.name === 'brand_change')!._meta.ui, { resourceUri: 'ui://cmokit/brand.html' });
   assert.deepEqual(tools.find((t) => t.name === 'brand_approve')!._meta.ui, { resourceUri: 'ui://cmokit/brand.html', visibility: ['app'] }, 'only the card saves the brand context');
   assert.deepEqual(tools.find((t) => t.name === 'plan_show')!._meta.ui, { resourceUri: 'ui://cmokit/plan.html' });

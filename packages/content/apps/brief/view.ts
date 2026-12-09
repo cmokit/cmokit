@@ -109,7 +109,7 @@ export function values(shown: BriefShown): Fact[] {
 }
 
 /** What to ask Claude in the chat to change the brief, naming the piece. */
-export const changeChat = (shown: BriefShown): string => `change the brief for "${shown.brief.title}"`;
+export const changeChat = (shown: BriefShown): string => `rework the brief for "${shown.brief.title}"`;
 
 // The storyboard brief card (CNT-34): what changed since the person last approved the brief, each change
 // shown in place with its old words struck, and the brief's state in a few short lines.
@@ -190,3 +190,32 @@ export function status(shown: BriefShown): Status[] {
 
 /** True while CMOKit is making the video, as approving starts it once everything it needs is in. */
 export const making = (shown: BriefShown): boolean => shown.render === 'queued' || shown.render === 'rendering';
+
+/** True while the person can edit the brief on the card: drafted or approved, before it is posted, and not while its video is being made. */
+export const editable = (shown: BriefShown): boolean =>
+  (shown.piece.status === 'drafted' || shown.piece.status === 'approved') && !making(shown);
+
+/** The brief's words as the edit form holds them: each beat's on-screen text and spoken line, and the caption. */
+export interface Draft { beats: { beat: number; text: string; line: string | null }[]; caption: string | null }
+
+/** The form's starting words, from the brief as shown. A beat's spoken line is offered only where it has one. */
+export const draftOf = (shown: BriefShown): Draft => ({
+  beats: shown.beats.map((b) => ({ beat: b.beat, text: b.text ?? '', line: b.line })),
+  caption: shown.handoff?.caption ?? (shown.handoff ? '' : null),
+});
+
+/** What piece_edit is sent: only the words the person changed, or null when they changed none. */
+export function editOf(shown: BriefShown, draft: Draft): { beats?: { beat: number; text?: string; line?: string }[]; caption?: string } | null {
+  const beats: { beat: number; text?: string; line?: string }[] = [];
+  for (const given of draft.beats) {
+    const was = shown.beats.find((b) => b.beat === given.beat);
+    if (!was) continue;
+    const edit: { beat: number; text?: string; line?: string } = { beat: given.beat };
+    if (given.text.trim() !== (was.text ?? '').trim()) edit.text = given.text;
+    if (given.line !== null && given.line.trim() !== (was.line ?? '').trim()) edit.line = given.line;
+    if ('text' in edit || 'line' in edit) beats.push(edit);
+  }
+  const caption = draft.caption !== null && draft.caption.trim() !== (shown.handoff?.caption ?? '').trim() ? draft.caption : undefined;
+  if (!beats.length && caption === undefined) return null;
+  return { ...(beats.length ? { beats } : {}), ...(caption !== undefined ? { caption } : {}) };
+}

@@ -708,6 +708,7 @@ async function acceptPage(request: Request, url: URL, customer: CustomerPages, t
  */
 export const OPENS: Record<string, { card: string; tool: string }[]> = {
   brief: [{ card: 'make', tool: 'piece_make' }],
+  make: [{ card: 'boost', tool: 'boost_propose' }],
   status: [
     { card: 'brief', tool: 'piece_show' }, { card: 'make', tool: 'piece_make' },
     { card: 'boost', tool: 'boost_results' }, { card: 'plan', tool: 'experiment_show' },

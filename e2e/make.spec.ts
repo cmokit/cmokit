@@ -1,7 +1,7 @@
 // The make card (ADR-0049): an approved piece's steps listed in order, the clips step first with Got it
 // on each beat, then each step one at a time with Done, or Skip on the optional track, and Done on the
-// post step, which finds the post on the brand's Instagram and records it; then a boost for it, whose
-// button then reads Sent. The voiceover step shows its script whole.
+// post step, which finds the post on the brand's Instagram and records it; then Propose a boost, whose
+// form opens the boost card in place, where only Approve spends. The voiceover step shows its script whole.
 
 import { expect, test } from '@playwright/test';
 import { CAPTIONS } from './names.ts';
@@ -69,11 +69,24 @@ test('a creator makes and posts an approved Reel, step by step', async ({ page, 
     await settle(page);
   });
 
-  await test.step('A boost is asked of Claude in the chat', async () => {
-    const post = card.getByRole('region', { name: 'Your post' });
-    await expect(post.getByText('Ask Claude in the chat to propose a boost for this post.')).toBeVisible();
-    await expect(post.getByRole('button', { name: 'Propose a boost' })).toHaveCount(0);
-    expect((await seen(page)).messages, 'no message to Claude from the card').toEqual([]);
+  await test.step('Propose a boost, and the form asks only for what it needs', async () => {
+    await card.getByRole('region', { name: 'Your post' }).getByRole('button', { name: 'Propose a boost' }).click();
+    const form = card.getByRole('form', { name: 'Boost this post' });
+    await expect(form).toBeVisible();
+    await expect(form.getByRole('button', { name: 'Propose' })).toBeDisabled();
+    await form.getByLabel(/^Budget/).fill('10');
+    await form.getByLabel(/^Spend limit/).fill('50');
+    await expect(form.getByRole('button', { name: 'Propose' })).toBeEnabled();
+    await settle(page);
+  });
+
+  await test.step('Propose, and the boost card opens in place, where only Approve spends', async () => {
+    await card.getByRole('button', { name: 'Propose' }).click();
+    await expect(card.getByRole('heading', { name: 'Boost' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Approve and run' })).toBeVisible();
+    const { messages, calls } = await seen(page);
+    expect(messages, 'no message to Claude from the card').toEqual([]);
+    expect(calls, 'the taps went to CMOKit itself, not through the host').toEqual([]);
     await settle(page);
   });
 });

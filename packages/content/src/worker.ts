@@ -221,13 +221,13 @@ export interface CustomerClass {
 }
 
 /** The calls the Worker may make on a customer's object. */
-const CALLS = ['status', 'connection', 'eventsLink', 'eventsDisconnect', 'brandRead', 'brandHistory', 'brandChange', 'brandApprove', 'offersList', 'pieceSave', 'pieceShow', 'pieceApprove', 'piecesList', 'pieceMake', 'pieceStep', 'pieceMaker', 'pieceRender', 'pieceRenderDue', 'brandMaker', 'workStatus', 'experimentSave', 'experimentsList', 'experimentShow', 'planShow', 'planApprove', 'experimentsStart', 'resultsRead', 'isUser',
+const CALLS = ['status', 'connection', 'eventsLink', 'eventsDisconnect', 'brandRead', 'brandHistory', 'brandChange', 'brandApprove', 'offersList', 'pieceSave', 'pieceShow', 'pieceApprove', 'pieceEdit', 'piecesList', 'pieceMake', 'pieceStep', 'pieceMaker', 'pieceRender', 'pieceRenderDue', 'brandMaker', 'workStatus', 'experimentSave', 'experimentsList', 'experimentShow', 'planShow', 'planApprove', 'experimentsStart', 'resultsRead', 'isUser',
   'access', 'billing', 'linkFor', 'connect', 'termsAccepted', 'termsRecord', 'termsLink', 'termsFor', 'acceptTerms', 'provision', 'setAccess', 'addUser', 'exportAll',
   'claudeSeen', 'claudeConnected', 'inviteCreate', 'inviteFor', 'inviteAccept', 'users', 'userRemove', 'invites', 'inviteCancel',
   'waitlistSites', 'waitlistSetSites', 'waitlistJoin', 'waitlistList', 'waitlistActivate', 'waitlistDecline', 'waitlistActivated', 'waitlistActivatedInstagram',
   'funnelVisit', 'funnelRead', 'traceAdd', 'traceRead',
   'instagramStart', 'instagramTake', 'instagramSave', 'instagramAccount', 'instagramCount', 'instagramDisconnect',
-  'metaSave', 'metaAds', 'metaDisconnect', 'setupCheck', 'boostPropose', 'boostApprove', 'boostChange', 'boostResults', 'postsFind',
+  'metaSave', 'metaAds', 'metaDisconnect', 'setupCheck', 'boostPropose', 'boostOptions', 'boostApprove', 'boostChange', 'boostResults', 'postsFind',
   'leave', 'waitlistForget', 'backup', 'restore', 'forgetAgain', 'erase', 'snapshot', 'pieceClip', 'pieceUploads', 'pieceUpload', 'pieceVoice', 'pieceLeave', 'pieceText'] as const;
 type Call = (typeof CALLS)[number];
 

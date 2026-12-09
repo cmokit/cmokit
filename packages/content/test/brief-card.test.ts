@@ -45,7 +45,7 @@ test('the brief card shows the brief as fields, and waits for Approve until it i
     { label: 'Alt text, 1', value: 'A table' },
     { label: 'Music', value: 'Search for calm piano' },
   ]);
-  assert.equal(changeChat(shown), 'change the brief for "The quiet table"');
+  assert.equal(changeChat(shown), 'rework the brief for "The quiet table"');
 
   const approved = briefOf(await customer.pieceApprove('ada', 'p1', shown.piece.updated_at))!;
   assert.deepEqual(state(approved), { text: 'Approved', variant: 'accent' });

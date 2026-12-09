@@ -2,28 +2,35 @@
 // to change. Approve is the person's tap: only this card calls the tool that records the approval, and it
 // approves the brief as the card shows it. Once a brief has been approved, only what changed since waits
 // again: Approve all approves it at once, or the person approves one change at a time. Approving a Reel
-// CMOKit makes starts its video when everything it needs is in; otherwise Make it sends Claude the
-// person's ask for the make card. A change needs Claude's thinking, so the card says to ask Claude in
-// the chat, and Claude saves a new brief, which the card shows again: some hosts refuse a card's
-// message, and a button that may do nothing is worse than none.
+// CMOKit makes starts its video when everything it needs is in; otherwise Make it opens the make card.
+// Change edits the brief's words in place (edit.tsx), saved as changes that wait for Approve. A change
+// that needs Claude's thinking, the card says to ask Claude in the chat, and Claude saves a new brief,
+// which the card shows again: some hosts refuse a card's message, and a button that may do nothing is
+// worse than none.
 import { useState } from 'react';
 import { AskInChat } from '../ui/ask-in-chat.tsx';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
 import { Notice } from '../ui/notice.tsx';
 import { Details, type Outcome } from './body.tsx';
+import { EditForm } from './edit.tsx';
 import { BeatView, Caption, ChangesPanel, Flip, Making, StatusGrid, Storyboard, type Acts, type View } from './storyboard.tsx';
-import { about, approvable, approval, changeChat, making, state, waiting, type BriefShown } from './view.ts';
+import { about, approvable, approval, changeChat, editable, making, state, waiting, type BriefShown, type editOf } from './view.ts';
 
 export type { Outcome } from './body.tsx';
 
-export function BriefCard({ shown, approve, make: makeIt, open }: {
+export function BriefCard({ shown, approve, edit, make: makeIt, open }: {
   shown: BriefShown | null;
   /**
    * Records the person's approval of the brief as shown, or of the changes with these ids since they last
    * approved it, and answers what to tell them if it did not work.
    */
   approve(shown: BriefShown, accept?: string[]): Promise<Outcome | null>;
+  /**
+   * Saves the person's own edit of the brief's words, which then wait for their Approve as changes, and
+   * answers what to tell them if it was not saved.
+   */
+  edit(shown: BriefShown, change: NonNullable<ReturnType<typeof editOf>>): Promise<Outcome | null>;
   /** Opens the make card for an approved piece, and answers what to tell the person if it did not open. */
   make(shown: BriefShown): Promise<Outcome | null>;
   /** Opens a link, as a beat's clip, and answers what to tell the person if it did not open. */
@@ -34,10 +41,11 @@ export function BriefCard({ shown, approve, make: makeIt, open }: {
   // and not off screen at the top of a long card.
   const [notice, setNotice] = useState<(Outcome & { at: string }) | null>(null);
   const [view, setView] = useState<View>({ kind: 'board' });
+  const [editing, setEditing] = useState(false);
 
   if (shown === null) return <Skeleton />;
   const { brief } = shown;
-  const badge = state(shown);
+  const badge = editing ? { text: 'Editing', variant: 'quiet' as const } : state(shown);
 
   const run = async (at: string, act: () => Promise<Outcome | null>) => {
     setBusy(true);
@@ -78,9 +86,13 @@ export function BriefCard({ shown, approve, make: makeIt, open }: {
         <Badge variant={badge.variant}>{badge.text}</Badge>
       </header>
       {said('top')}
-      {shows.kind === 'flip' && <Flip shown={shown} at={shows.at} acts={acts} />}
-      {shows.kind === 'beat' && <BeatView shown={shown} beat={shows.beat} acts={acts} />}
-      {shows.kind === 'board' && (
+      {editing && (
+        <EditForm shown={shown} busy={busy} said={said('edit')} cancel={() => { setNotice(null); setEditing(false); }}
+          save={(change) => { void run('edit', () => edit(shown, change)).then((failed) => { if (!failed) { setEditing(false); setView({ kind: 'board' }); } }); }} />
+      )}
+      {!editing && shows.kind === 'flip' && <Flip shown={shown} at={shows.at} acts={acts} />}
+      {!editing && shows.kind === 'beat' && <BeatView shown={shown} beat={shows.beat} acts={acts} />}
+      {!editing && shows.kind === 'board' && (
         <>
           <StatusGrid shown={shown} />
           {approvable(shown) && left.length > 0 && <ChangesPanel shown={shown} acts={acts} />}
@@ -91,17 +103,20 @@ export function BriefCard({ shown, approve, make: makeIt, open }: {
           {said('details')}
         </>
       )}
-      {approval(shown) && <p className="m-0 text-xs text-muted">{approval(shown)}</p>}
+      {!editing && approval(shown) && <p className="m-0 text-xs text-muted">{approval(shown)}</p>}
       {said('actions')}
-      {shows.kind === 'board' && approvable(shown) && left.length === 0 && (
+      {!editing && shows.kind === 'board' && approvable(shown) && left.length === 0 && (
         <Button variant="primary" size="md" disabled={busy} onClick={() => run('actions', () => approve(shown))}>
           {busy ? 'Approving…' : 'Approve'}
         </Button>
       )}
-      {shows.kind === 'board' && shown.piece.status === 'approved' && !making(shown) && (
+      {!editing && shows.kind === 'board' && shown.piece.status === 'approved' && !making(shown) && (
         <Button variant="primary" size="md" disabled={busy} onClick={make}>
           {busy ? 'Opening…' : 'Make it'}
         </Button>
+      )}
+      {!editing && shows.kind === 'board' && editable(shown) && (
+        <Button variant="outline" size="md" disabled={busy} onClick={() => { setNotice(null); setEditing(true); }}>Change</Button>
       )}
       {(approvable(shown) || shown.piece.status === 'approved') && <AskInChat to={changeChat(shown)} />}
     </div>
