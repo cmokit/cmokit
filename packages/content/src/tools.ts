@@ -658,8 +658,8 @@ export const TOOLS: Tool[] = [
       + 'named every proposed or running one, with each piece\'s brief, its make card values, its make steps done, its post and its '
       + 'boost; the other pieces in progress; and, when a boost is in view, the Meta setup it needs, read again from Meta. Call it '
       + 'when the person asks where things stand or what is left, and after finishing a step for them. Where Claude shows cards, '
-      + 'the person sees the status card, with a button on each thing left; a button opens that thing\'s own card in place, or sends '
-      + 'you a message in the person\'s words, such as to propose a boost, so do what it asks as you would if they typed it. It changes nothing.',
+      + 'the person sees the status card, with a button on each thing left that a card does, which opens that thing\'s own card in '
+      + 'place; a thing that needs you, such as writing a brief, tells them to ask you in the chat. It changes nothing.',
     inputSchema: object({ experiment: string('The experiment, such as EXP-002. Every proposed or running one when absent.') }),
     annotations: { ...readOnly('Show what is done and what is left'), openWorldHint: true },
     card: 'status',

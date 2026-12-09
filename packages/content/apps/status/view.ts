@@ -15,10 +15,10 @@ export function counts(status: WorkStatus): { done: number; left: number } {
   return status.sections.reduce((sum, s) => ({ done: sum.done + s.done.length, left: sum.left + s.left.length }), { done: 0, left: 0 });
 }
 
-/** The thing to do next: the first thing left that has a button, else the first thing left. */
+/** The thing to do next: the first thing left that has a button or a thing to ask Claude, else the first thing left. */
 export function next(status: WorkStatus): { section: StatusSection; line: StatusLine } | undefined {
   const all = status.sections.flatMap((section) => section.left.map((line) => ({ section, line })));
-  return all.find((n) => n.line.action) ?? all[0];
+  return all.find((n) => n.line.action || n.line.chat) ?? all[0];
 }
 
 /** Everything left but the next thing, in order: the list under it on the card. */

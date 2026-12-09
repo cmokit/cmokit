@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { about, approvable, approval, beatHeading, beatMedia, briefOf, changeMessage, facts, hook, length, script, state, values } from '../apps/brief/view.ts';
+import { about, approvable, approval, beatHeading, beatMedia, briefOf, changeChat, facts, hook, length, script, state, values } from '../apps/brief/view.ts';
 import { TOOLS } from '../src/tools.ts';
 import { readyCustomer } from './fixtures.ts';
 
@@ -45,7 +45,7 @@ test('the brief card shows the brief as fields, and waits for Approve until it i
     { label: 'Alt text, 1', value: 'A table' },
     { label: 'Music', value: 'Search for calm piano' },
   ]);
-  assert.equal(changeMessage(shown, ' slower start '), 'Change the brief for The quiet table (piece p1): slower start');
+  assert.equal(changeChat(shown), 'change the brief for "The quiet table"');
 
   const approved = briefOf(await customer.pieceApprove('ada', 'p1', shown.piece.updated_at))!;
   assert.deepEqual(state(approved), { text: 'Approved', variant: 'accent' });

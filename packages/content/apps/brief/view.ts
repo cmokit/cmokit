@@ -108,11 +108,8 @@ export function values(shown: BriefShown): Fact[] {
   return lines.filter((l): l is Fact => l !== null);
 }
 
-/** The message Change sends Claude, in the person's words, naming the piece. */
-export const changeMessage = (shown: BriefShown, text: string): string =>
-  `Change the brief for ${shown.brief.title} (piece ${shown.piece.id}): ${text.trim()}`;
-
-/** The message Make it sends Claude once the brief is approved. */
+/** What to ask Claude in the chat to change the brief, naming the piece. */
+export const changeChat = (shown: BriefShown): string => `change the brief for "${shown.brief.title}"`;
 
 // The storyboard brief card (CNT-34): what changed since the person last approved the brief, each change
 // shown in place with its old words struck, and the brief's state in a few short lines.

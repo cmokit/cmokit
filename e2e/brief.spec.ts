@@ -1,11 +1,11 @@
-// The brief card (ADR-0049): a drafted piece's brief as a storyboard, Change, which sends Claude the
-// person's words, and Approve, which only the person's tap records; then Make it, which opens the make
-// card in place. Each beat's clip CMOKit keeps plays beside its words (ADR-0061).
+// The brief card (ADR-0049): a drafted piece's brief as a storyboard, a line that says to ask Claude in
+// the chat for a change, and Approve, which only the person's tap records; then Make it, which opens the
+// make card in place. Each beat's clip CMOKit keeps plays beside its words (ADR-0061).
 
 import { expect, test } from '@playwright/test';
-import { call, seed, seen, settle, showCard, type } from './flow.ts';
+import { call, seed, seen, settle, showCard } from './flow.ts';
 
-test('a creator reads a brief, asks for a change, approves it and starts making it', async ({ page, request }) => {
+test('a creator reads a brief, sees where to ask for a change, approves it and starts making it', async ({ page, request }) => {
   const brand = await seed(request, 'brief');
   const id = brand.seeded.drafted;
   const card = await test.step('Claude shows the brief', async () => {
@@ -15,11 +15,10 @@ test('a creator reads a brief, asks for a change, approves it and starts making 
     return card;
   });
 
-  await test.step('Ask for a change in your own words', async () => {
-    await card.getByRole('button', { name: 'Change' }).click();
-    await type(card.getByRole('textbox'), 'Open on the wheel, not the table.');
-    await card.getByRole('button', { name: 'Send to Claude' }).click();
-    await expect(page.locator('.user').last()).toContainText('Open on the wheel, not the table.');
+  await test.step('A change is asked of Claude in the chat, not by a button that may do nothing', async () => {
+    await expect(card.getByText('Ask Claude in the chat to change the brief for "Clay under the nails".')).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Change' })).toHaveCount(0);
+    expect((await seen(page)).messages, 'no message to Claude from the card').toEqual([]);
     await settle(page);
   });
 

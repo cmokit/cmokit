@@ -1,14 +1,14 @@
 // The status card (ADR-0049, CNT-17): a to-do list of the brand's work in flight. Inline it fits its
 // content, as Claude's guidelines ask: the count left, the one thing to do next with its steps and its
 // button, and the next two things left. "Show more" opens the rest in place, below them, with a count of
-// what is done; "Show less" folds it back. A button opens that step's own card in place, sends Claude a
-// message in the person's words, or opens a page outside Claude. A button whose message was sent
-// reads Sent and stays off, since the card it brings up can take a moment to show. Nothing on this card
-// posts, spends or approves: those steps ask on their own cards.
+// what is done; "Show less" folds it back. A button opens that step's own card in place, reads the
+// status again, or opens a page outside Claude. A step that needs Claude's thinking has no button: it
+// says what to ask Claude in the chat. Nothing on this card posts, spends or approves: those steps ask
+// on their own cards.
 import { useState } from 'react';
+import { AskInChat } from '../ui/ask-in-chat.tsx';
 import { Button } from '../ui/button.tsx';
 import { Notice } from '../ui/notice.tsx';
-import { SENT_LABEL, SENT_TEXT, useSent } from '../ui/sent.ts';
 import { counts, next, rest, type StatusAction, type StatusLine, type WorkStatus } from './view.ts';
 
 export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
@@ -18,13 +18,12 @@ export const SHOWN = 2;
 
 export function StatusCard({ status, act }: {
   status: WorkStatus | null;
-  /** Does what a button says: opens its card, sends its message to Claude or opens its page. Answers what to tell the person. */
+  /** Does what a button says: opens its card, reads the status again or opens its page. Answers what to tell the person. */
   act(action: StatusAction): Promise<Outcome | null>;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<Outcome | null>(null);
   const [open, setOpen] = useState(false);
-  const sent = useSent();
 
   if (status === null) return <Skeleton />;
 
@@ -32,12 +31,8 @@ export function StatusCard({ status, act }: {
     setBusy(key);
     const outcome = await act(action);
     setBusy(null);
-    if (!outcome && action.ask) {
-      sent.mark(action.ask);
-      setNotice({ tone: 'info', text: SENT_TEXT });
-    } else setNotice(outcome);
+    setNotice(outcome);
   };
-  const wasSent = (action: StatusAction) => action.ask !== undefined && sent.has(action.ask);
   const total = counts(status);
   const first = next(status);
   const others = first ? rest(status, first.line) : [];
@@ -51,12 +46,12 @@ export function StatusCard({ status, act }: {
         <p className="m-0 text-xs text-muted">{total.left ? `${total.left} left` : 'All done'}</p>
       </header>
       {notice && <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.text}</Notice>}
-      {first ? <Next line={first.line} busy={busy} press={press} wasSent={wasSent} /> : <Empty />}
+      {first ? <Next line={first.line} busy={busy} press={press} /> : <Empty />}
       {shown.length > 0 && (
         <ul aria-label="Also to do" className="m-0 flex list-none flex-col p-0">
           {shown.map((line, i) => (
             <li key={`${line.what}-${i}`} className="border-b border-line py-2.5 last:border-b-0">
-              <Line line={line} id={`${i}`} busy={busy} press={press} wasSent={wasSent} />
+              <Line line={line} id={`${i}`} busy={busy} press={press} />
             </li>
           ))}
         </ul>
@@ -73,11 +68,12 @@ export function StatusCard({ status, act }: {
 }
 
 type Press = (key: string, action: StatusAction) => void;
-type WasSent = (action: StatusAction) => boolean;
 
-/** The thing to do next, set apart: what it is, its piece, its steps, and its button across the card. */
-function Next({ line, busy, press, wasSent }: { line: StatusLine; busy: string | null; press: Press; wasSent: WasSent }) {
-  const done = line.action ? wasSent(line.action) : false;
+/** What a button reads while it works. */
+const working = (action: StatusAction) => (action.refresh ? 'Checking…' : 'Opening…');
+
+/** The thing to do next, set apart: what it is, its piece, its steps, and its button across the card, or what to ask Claude. */
+function Next({ line, busy, press }: { line: StatusLine; busy: string | null; press: Press }) {
   return (
     <section aria-label="Next" className="flex flex-col gap-3 rounded-lg bg-sunk p-3.5">
       <div className="flex flex-col gap-0.5">
@@ -87,10 +83,11 @@ function Next({ line, busy, press, wasSent }: { line: StatusLine; busy: string |
       </div>
       {line.steps && line.steps.length > 1 && <Steps steps={line.steps} />}
       {line.action && (
-        <Button variant="primary" size="md" disabled={busy !== null || done} onClick={() => press('next', line.action!)}>
-          {busy === 'next' ? (line.action.show ? 'Opening…' : 'Sending…') : done ? SENT_LABEL : line.action.label}
+        <Button variant="primary" size="md" disabled={busy !== null} onClick={() => press('next', line.action!)}>
+          {busy === 'next' ? working(line.action) : line.action.label}
         </Button>
       )}
+      {!line.action && line.chat && <AskInChat to={line.chat} />}
     </section>
   );
 }
@@ -110,21 +107,23 @@ function Steps({ steps }: { steps: { label: string; done: boolean }[] }) {
   );
 }
 
-function Line({ line, id, busy, press, wasSent }: {
-  line: StatusLine; id: string; busy: string | null; press: Press; wasSent: WasSent;
+function Line({ line, id, busy, press }: {
+  line: StatusLine; id: string; busy: string | null; press: Press;
 }) {
-  const done = line.action ? wasSent(line.action) : false;
   return (
-    <div className="flex items-center gap-2">
-      <div className="min-w-0 flex-1">
-        <p className="m-0 text-sm font-medium [overflow-wrap:anywhere]">{line.what}</p>
-        {line.detail && <p className="m-0 text-xs text-muted [overflow-wrap:anywhere]">{line.detail}</p>}
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="m-0 text-sm font-medium [overflow-wrap:anywhere]">{line.what}</p>
+          {line.detail && <p className="m-0 text-xs text-muted [overflow-wrap:anywhere]">{line.detail}</p>}
+        </div>
+        {line.action && (
+          <Button variant="outline" disabled={busy !== null} onClick={() => press(id, line.action!)}>
+            {busy === id ? working(line.action) : line.action.label}
+          </Button>
+        )}
       </div>
-      {line.action && (
-        <Button variant="outline" disabled={busy !== null || done} onClick={() => press(id, line.action!)}>
-          {busy === id ? (line.action.show ? 'Opening…' : 'Sending…') : done ? SENT_LABEL : line.action.label}
-        </Button>
-      )}
+      {!line.action && line.chat && <AskInChat to={line.chat} className="text-xs" />}
     </div>
   );
 }

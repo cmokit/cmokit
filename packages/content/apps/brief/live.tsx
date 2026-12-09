@@ -3,27 +3,19 @@
 // address or else through the host (ui/call.ts), which records the approval of the brief as the card
 // showed it, or of the changes since the last approval the person approved one at a time, and answers
 // the brief as it now stands; the model never calls it. Make it opens the make card in this frame, by
-// piece_make, as some hosts refuse a card's message to Claude. Change sends Claude a message in the
-// person's words.
+// piece_make, as some hosts refuse a card's message to Claude. A change is asked of Claude in the chat,
+// as the card says. A tap that saved nothing says why on the card, and the trace keeps it.
 import { type App } from '@modelcontextprotocol/ext-apps';
 import { useEffect, useState } from 'react';
 import { withBrand } from '../ui/brand.ts';
 import { callTool } from '../ui/call.ts';
-import { askHost, openCard, openHost, NOT_YET, textOf, type Result } from '../ui/host.ts';
+import { openCard, openHost, NOT_YET, textOf, type Result } from '../ui/host.ts';
 import { trace } from '../ui/trace.ts';
 import { PlaysContext, keepPlays, usePlays } from '../ui/player.tsx';
 import { MakeLive } from '../make/live.tsx';
 import { makingOf, type Making } from '../make/view.ts';
 import { BriefCard, type Outcome } from './card.tsx';
 import { beatMedia, briefOf, type BriefShown } from './view.ts';
-
-/** The message a tap on Approve that saved nothing sends Claude: what failed, and in which host. */
-function notSaved(brief: BriefShown, why: string, app: Pick<App, 'getHostVersion' | 'getHostCapabilities'>): string {
-  const host = app.getHostVersion();
-  const tools = app.getHostCapabilities()?.serverTools ? 'offers' : 'does not offer';
-  return `I tapped Approve on "${brief.brief.title}", and it did not save. The card says: ${why} `
-    + `(host ${host ? `${host.name} ${host.version}` : 'unknown'}, which ${tools} server tools to cards)`;
-}
 
 export function BriefLive({ app, initial }: { app: App | null | undefined; initial: BriefShown | null }) {
   const [shown, setShown] = useState<BriefShown | null>(initial);
@@ -38,7 +30,6 @@ export function BriefLive({ app, initial }: { app: App | null | undefined; initi
     const partial = accept && brief.changes?.length ? accept : undefined;
     trace('click', { button: partial ? 'approve-changes' : 'approve', connected: Boolean(app) });
     if (!app) return NOT_YET;
-    let failed: Outcome;
     try {
       const args = { id: brief.piece.id, seen: brief.piece.updated_at, ...(partial ? { accept: partial } : {}) };
       const result = await callTool(app, withBrand({ name: 'piece_approve', arguments: args })) as Result;
@@ -48,17 +39,12 @@ export function BriefLive({ app, initial }: { app: App | null | undefined; initi
         if (fresh) setShown(fresh);
         return null;
       }
-      failed = { tone: 'error', text: textOf(result) };
+      return { tone: 'error', text: textOf(result) };
     } catch (error) {
-      failed = { tone: 'error', text: `Could not reach CMOKit: ${(error as Error).message}` };
+      return { tone: 'error', text: `Could not reach CMOKit: ${(error as Error).message}` };
     }
-    // A tap that saved nothing is told to Claude too, in the host's own words, so the chat knows the
-    // approval did not go through and why, without the person reading it off the card.
-    void ask(notSaved(brief, failed.text, app));
-    return failed;
   };
 
-  const ask = (text: string) => askHost(app, text);
   const open = (url: string) => openHost(app, url);
   const make = async (brief: BriefShown): Promise<Outcome | null> => {
     const answer = await openCard(app, { name: 'piece_make', arguments: { id: brief.piece.id } });
@@ -70,5 +56,5 @@ export function BriefLive({ app, initial }: { app: App | null | undefined; initi
   };
 
   if (making) return <MakeLive app={app} initial={making} />;
-  return <PlaysContext.Provider value={plays}><BriefCard shown={shown} approve={approve} make={make} ask={ask} open={open} /></PlaysContext.Provider>;
+  return <PlaysContext.Provider value={plays}><BriefCard shown={shown} approve={approve} make={make} open={open} /></PlaysContext.Provider>;
 }

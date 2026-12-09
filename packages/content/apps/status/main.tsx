@@ -1,8 +1,8 @@
 // The status card's connection to Claude, through the MCP Apps SDK (ADR-0049). The host hands the card
 // work_status's result. A button that opens a step's card opens it in this frame, by the tool that shows
-// it, as some hosts refuse a card's message to Claude; a button that asks sends Claude a message in the
-// person's words; a button that opens a page opens it outside Claude by the host's open-link, which
-// Claude confirms. The card stays inline and shows the rest of its list in place.
+// it; Check again reads the status again by work_status, on CMOKit itself; a button that opens a page
+// opens it outside Claude by the host's open-link, which Claude confirms. No button sends Claude a
+// message, as some hosts refuse one. The card stays inline and shows the rest of its list in place.
 import { type App } from '@modelcontextprotocol/ext-apps';
 import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { StrictMode, useState, type ReactNode } from 'react';
@@ -10,7 +10,7 @@ import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { keepBrand } from '../ui/brand.ts';
 import { keepTap } from '../ui/call.ts';
-import { askHost, openCard, openHost, NOT_YET, textOf, type Result } from '../ui/host.ts';
+import { openCard, openHost, NOT_YET, textOf, type Result } from '../ui/host.ts';
 import { BoostLive } from '../boost/live.tsx';
 import { shownOf } from '../boost/view.ts';
 import { BriefLive } from '../brief/live.tsx';
@@ -62,9 +62,16 @@ function Root() {
       setOpened(card);
       return null;
     }
+    if (action.refresh) {
+      const answer = await openCard(app, { name: 'work_status', arguments: status?.experiment ? { experiment: status.experiment } : {} });
+      if ('failed' in answer) return answer.failed;
+      const read = statusOf(answer.opened.structuredContent);
+      if (!read) return { tone: 'error', text: textOf(answer.opened) };
+      setStatus(read);
+      return null;
+    }
     if (action.open) return openHost(app, action.open);
-    if (!action.ask) return null;
-    return askHost(app, action.ask);
+    return null;
   };
 
   return <StatusCard status={status} act={act} />;

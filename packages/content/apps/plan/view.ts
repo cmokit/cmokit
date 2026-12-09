@@ -139,9 +139,9 @@ export function started(plan: Plan): string | null {
   return `${plan.week ? 'Approved' : 'Started'}${last.by ? ` by ${last.by}` : ''} on ${day(last.at)}.`;
 }
 
-/** The message Change sends Claude, in the person's words, naming the plan or the experiment. */
-export const changeMessage = (plan: Plan, text: string): string =>
-  `Change ${plan.week ? `the plan for week ${plan.week.id}` : `experiment ${plan.experiments[0]?.id ?? ''}`}: ${text.trim()}`;
+/** What to ask Claude in the chat to change the plan, naming the week or the experiment. */
+export const changeChat = (plan: Plan): string =>
+  `change ${plan.week ? `the plan for week ${plan.week.id}` : `experiment ${plan.experiments[0]?.id ?? ''}`}`;
 
-/** The message Read sends Claude for an experiment whose read is due. */
-export const readMessage = (experiment: ExperimentShown): string => `Read ${experiment.id}'s results.`;
+/** What to ask Claude in the chat for an experiment whose read is due. */
+export const readChat = (experiment: ExperimentShown): string => `read ${experiment.id}'s results`;

@@ -70,11 +70,13 @@ difference, and the host can load a card before the tool is called.
 > `piece_make`, and the status card's Open brief, Make it, Open boost and Open plan open the brief,
 > make, boost and plan cards by `piece_show`, `piece_make`, `boost_results` and `experiment_show`. The
 > answer to such a tap carries the opened card's own tap address, so its buttons work in place; a
-> refused one keeps the tapping card's, as that card stays. Claude on iPhone refuses a card's message,
-> so a step a card can open by a tool never waits on one. A step that needs Claude to think, such as
-> Change or Propose, the card starts by the host's `ui/message`, which sends Claude a message in the
-> person's words as if they had typed it; the step's own card then asks for whatever it posts, spends or
-> approves.
+> refused one keeps the tapping card's, as that card stays. The status card's Look opens the boost card
+> the same way, and its Check again reads the status again by `work_status`, which reads Meta's setup
+> again. No card sends Claude a message: some hosts refuse a card's `ui/message` with no word to the
+> person, and a button that may do nothing is worse than none. A step that needs Claude to think, such
+> as writing a brief, changing one, proposing a boost or reading an experiment's results, has no button:
+> the card says "Ask Claude in the chat to …", and the step's own card then asks for whatever it posts,
+> spends or approves.
 > A decision is recorded only by the person's tap on a card, through a tool only that card calls
 > (`CNT-34`): Approve on the boost card runs a boost (`boost_approve`), Approve on the brief card
 > approves a piece's brief as the card showed it (`piece_approve`, refused if the brief was saved again
@@ -84,9 +86,9 @@ difference, and the host can load a card before the tool is called.
 > (`experiments_start`, ADR-0056), and Approve the week on the week's plan card, which shows each
 > drafted piece's brief, starts the experiments and approves the briefs it showed, together
 > (`plan_approve`); each is refused if what the card showed changed since. The model's own tools
-> draft and propose; none of them records an approval. Change on
-> the brief, brand and plan cards sends Claude the person's words by `ui/message`, and Claude saves a new
-> draft or proposal, which the card shows again.
+> draft and propose; none of them records an approval. A change to a brief, a brand context proposal or
+> a plan is asked of Claude in the chat, as each card says, and Claude saves a new draft or proposal,
+> which the card shows again.
 > A tap reaches CMOKit itself, not by asking the host to call the tool: some hosts answer a card's
 > `tools/call` without making it. Each answer a card shows carries, in `_meta["cmokit/tap"]`, which a
 > host hands the card and not the model, an address on CMOKit's own origin, `/tap/<token>`, where the

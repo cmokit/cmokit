@@ -1,28 +1,26 @@
 // The brand card (ADR-0023, ADR-0049, CNT-34): a proposed change to the brand context, shown as what it
 // takes out and puts in, for the person to approve or ask to change. Approve is the person's tap: only
-// this card calls the tool that saves the change as a new version.
+// this card calls the tool that saves the change as a new version. Asking for a different change needs
+// Claude's thinking, so the card says to ask Claude in the chat: some hosts refuse a card's message, and
+// a button that may do nothing is worse than none.
 import { useState } from 'react';
+import { AskInChat } from '../ui/ask-in-chat.tsx';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
-import { Label, Textarea } from '../ui/input.tsx';
 import { Notice } from '../ui/notice.tsx';
-import { changeMessage, offerChanges, sectionChanges, targetingChanges, type BrandProposed } from './view.ts';
+import { offerChanges, sectionChanges, targetingChanges, type BrandProposed } from './view.ts';
 
 export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
 
 const OFFER_CHANGE = { added: 'Added', removed: 'Removed', changed: 'Changed' } as const;
 
-export function BrandCard({ proposed, approve, ask }: {
+export function BrandCard({ proposed, approve }: {
   proposed: BrandProposed | null;
   /** Saves the proposed change, and answers what to tell the person if it did not work. */
   approve(proposed: BrandProposed): Promise<Outcome | null>;
-  /** Sends Claude a message in the person's words, as if they had typed it. */
-  ask(text: string): Promise<Outcome | null>;
 }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Outcome | null>(null);
-  const [changing, setChanging] = useState(false);
-  const [change, setChange] = useState('');
 
   if (proposed === null) return <Skeleton />;
   const { proposal } = proposed;
@@ -30,21 +28,11 @@ export function BrandCard({ proposed, approve, ask }: {
   const offers = offerChanges(proposed);
   const targeting = targetingChanges(proposed);
 
-  const run = async (act: () => Promise<Outcome | null>, sent?: Outcome) => {
+  const run = async (act: () => Promise<Outcome | null>) => {
     setBusy(true);
     const outcome = await act();
     setBusy(false);
-    setNotice(outcome ?? sent ?? null);
-    return outcome;
-  };
-
-  const send = async () => {
-    if (!change.trim()) return;
-    const failed = await run(() => ask(changeMessage(change)), { tone: 'info', text: 'Sent to Claude. The new change will come up to approve.' });
-    if (!failed) {
-      setChange('');
-      setChanging(false);
-    }
+    setNotice(outcome);
   };
 
   return (
@@ -89,23 +77,13 @@ export function BrandCard({ proposed, approve, ask }: {
         </section>
       )}
       {proposal.saved !== null && <p className="m-0 text-xs text-muted">Saved as version {proposal.saved}. Claude writes from it from now on.</p>}
-      {proposal.saved === null && changing && (
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="change">What should change?</Label>
-          <Textarea id="change" rows={3} value={change} onChange={(e) => setChange(e.target.value)} placeholder="Keep the old voice line" />
-          <div className="flex gap-2">
-            <Button variant="outline" size="md" disabled={busy} onClick={() => setChanging(false)}>Cancel</Button>
-            <Button variant="primary" size="md" className="flex-1" disabled={busy || !change.trim()} onClick={send}>{busy ? 'Sending…' : 'Send to Claude'}</Button>
-          </div>
-        </div>
-      )}
-      {proposal.saved === null && !changing && (
-        <div className="flex gap-2">
-          <Button variant="outline" size="md" disabled={busy} onClick={() => setChanging(true)}>Change</Button>
-          <Button variant="primary" size="md" className="flex-1" disabled={busy} onClick={() => run(() => approve(proposed))}>
+      {proposal.saved === null && (
+        <>
+          <Button variant="primary" size="md" disabled={busy} onClick={() => run(() => approve(proposed))}>
             {busy ? 'Saving…' : 'Approve'}
           </Button>
-        </div>
+          <AskInChat to="change this proposal" />
+        </>
       )}
     </div>
   );

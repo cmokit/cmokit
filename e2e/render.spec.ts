@@ -70,10 +70,10 @@ test('CMOKit makes a Reel from its uploaded clips', async ({ page, request }) =>
     await settle(page);
   });
 
-  await test.step('Ask for a redo with a note', async () => {
-    await card.getByRole('textbox', { name: 'What to change' }).fill('Hold beat 2 longer');
-    await card.getByRole('button', { name: 'Redo with this note' }).click();
-    await expect.poll(async () => (await seen(page)).messages).toEqual([`Redo the video for ${id}: Hold beat 2 longer`]);
+  await test.step('A change to the video is asked of Claude in the chat', async () => {
+    await expect(card.getByText('Ask Claude in the chat to change this video.')).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Redo with this note' })).toHaveCount(0);
+    expect((await seen(page)).messages, 'no message to Claude from the card').toEqual([]);
     await settle(page);
   });
 });
