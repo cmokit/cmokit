@@ -339,7 +339,17 @@ export function createContentServer(options: ContentServerOptions) {
       // unless it was refused, as the tapping card then stays where it is.
       const opens = tapping !== undefined && (OPENS[tapping] ?? []).some((o) => o.tool === message.params?.name);
       const tap = tapSecret ? async (card: string, refused = false) => `${url.origin}/tap/${await tapToken({ brand: chosen, person: checked.person, card: opens && !refused ? card : tapping ?? card }, tapSecret)}` : undefined;
-      const answer = await respond(message, { person: checked.person, base, customer, brand: brand!, brands, ...connect, ...upload, ...who }, manage, unaccepted, options.apps, tap);
+      let answer: unknown;
+      try {
+        answer = await respond(message, { person: checked.person, base, customer, brand: brand!, brands, ...connect, ...upload, ...who }, manage, unaccepted, options.apps, tap);
+      } catch (error) {
+        // A call that breaks is answered and traced like any other, so a card says what happened
+        // and the trace shows where, never a bare server error a card's frame cannot read.
+        const why = error instanceof Error ? error.message : String(error);
+        console.log(JSON.stringify({ call: 'broke', brand: chosen, method: message.method, tool: message.params?.name, why }));
+        await traceServed(customer, chosen, message, failure(message.id ?? null, -32603, why), tapping);
+        return Response.json(failure(message.id ?? null, -32603, 'CMOKit hit a problem and saved nothing. It is logged for a fix.'));
+      }
       await traceServed(customer, chosen, message, answer, tapping);
       return Response.json(answer);
     };
@@ -743,8 +753,14 @@ async function tapped(
   const tool = TOOLS.find((t) => t.name === call?.name);
   if (!tool || !tappable(tap.card, tool)) return refuse(`tool ${String(call?.name).slice(0, 40)} is not this card's`, `That is not a tool this card calls.`, 403);
   const args = call.arguments && typeof call.arguments === 'object' && !Array.isArray(call.arguments) ? call.arguments : {};
-  const response = await serve({ person: tap.person, customer: tap.brand }, tap.brand,
-    { jsonrpc: '2.0', id: 0, method: 'tools/call', params: { name: tool.name, arguments: { ...args, brand: tap.brand } } }, tap.card);
+  let response: Response;
+  try {
+    response = await serve({ person: tap.person, customer: tap.brand }, tap.brand,
+      { jsonrpc: '2.0', id: 0, method: 'tools/call', params: { name: tool.name, arguments: { ...args, brand: tap.brand } } }, tap.card);
+  } catch (error) {
+    // Whatever breaks, the card gets an answer it can read, and the trace says why.
+    return refuse(`broke: ${(error instanceof Error ? error.message : String(error)).slice(0, 200)}`, 'CMOKit hit a problem and saved nothing. It is logged for a fix.', 500);
+  }
   if (!response.headers.get('content-type')?.includes('json')) return no(`CMOKit did not take the tap: ${(await response.text()) || response.status}`);
   const body = await response.json() as { result?: object; error?: { message?: string } };
   return body.result ? Response.json(body.result, { headers: cors }) : no(`CMOKit did not take the tap: ${body.error?.message ?? 'no answer'}`);

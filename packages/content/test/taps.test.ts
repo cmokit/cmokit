@@ -151,3 +151,42 @@ test('a card opens the next card in place by a tap, and the opened card\'s answe
   assert.equal((await tapOf(opened._meta['cmokit/tap'].split('/tap/')[1]!, KEY))?.card, 'brief', 'the status card opens the brief card');
   assert.equal((await (await tap(listed, { name: 'brand_approve', arguments: { id: 'x' } })).json() as any).isError, true, 'nor anything it does not open');
 });
+
+test('Approve all by tap, with a change waiting, approves the brief', async () => {
+  const { customer, rpc, tap } = await drafted();
+  let shown = await rpc('piece_show', { id: 'p1' });
+  await tap(shown._meta['cmokit/tap'], { name: 'piece_approve', arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at } });
+  await customer.pieceSave('ada', { id: 'p1', signal: 'edited', brief: { title: 'The quiet table', beats: [{ beat: 1, text: 'Sit with us, Thursday' }] }, handoff: { hooks: [{ text: 'Sit with us' }], caption: 'Join us Thursday.' } });
+  shown = await rpc('piece_show', { id: 'p1' });
+  assert.deepEqual(shown.structuredContent.changes.map((c: { id: string }) => c.id), ['beat-1']);
+  const response = await tap(shown._meta['cmokit/tap'], { name: 'piece_approve', arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at } });
+  assert.equal(response.status, 200);
+  const answer = await response.json() as any;
+  assert.equal(answer.isError, undefined, answer.content?.[0]?.text);
+  assert.equal(answer.structuredContent.piece.status, 'approved');
+});
+
+test('a tap whose call breaks gets an answer the card can read, and the trace says why', async () => {
+  const { customer } = await drafted();
+  const broken = new Proxy(customer, {
+    get(target, key) {
+      if (key === 'pieceApprove') return async () => { throw new TypeError('boom'); };
+      const value = Reflect.get(target, key, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  const handle = createContentServer({ issuer: 'https://auth.example', audience: ORIGIN, tokens, apps, tapSecret: KEY, customer: () => broken });
+  const shown = (await (await handle(new Request(`${ORIGIN}/customers/acme/mcp`, {
+    method: 'POST', headers: { authorization: 'Bearer ada-token', 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'piece_show', arguments: { id: 'p1' } } }),
+  }))).json() as any).result;
+  const response = await handle(new Request(shown._meta['cmokit/tap'], { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ name: 'piece_approve', arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at } }) }));
+  assert.equal(response.headers.get('access-control-allow-origin'), '*', 'the card\'s frame can read it');
+  const answer = await response.json() as any;
+  assert.equal(answer.isError, true);
+  assert.match(answer.content[0].text, /saved nothing/);
+  assert.doesNotMatch(answer.content[0].text, /boom/, 'the person is not shown the internals');
+  const last = (await customer.traceRead()).at(-1)!;
+  assert.equal(last.event, 'tap');
+  assert.deepEqual([last.fields.tool, last.fields.outcome, last.fields.detail], ['piece_approve', 'failed', 'boom']);
+});

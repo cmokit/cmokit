@@ -35,6 +35,7 @@ import { luma } from './luma.ts';
 import type { Row, Sql } from './sql.ts';
 import type { CustomerCalls } from './tools.ts';
 import { aesGcmVault } from './vault.ts';
+import { decodeCall, encodeCall, encodeResult } from './wire.ts';
 import { httpRenderer, type Renderer } from './render.ts';
 
 export interface ContentEnv {
@@ -312,10 +313,10 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
         return Response.json({ result: null });
       }
       if (!CALLS.includes(call)) return new Response(null, { status: 404 });
-      const args = await request.json() as unknown[];
+      const args = decodeCall(await request.json());
       try {
         const result = await (this.#logic[call] as (...a: unknown[]) => Promise<unknown>)(...args);
-        return Response.json({ result: result ?? null });
+        return Response.json(encodeResult(result));
       } catch (error) {
         if (error instanceof Refusal) return Response.json({ refusal: error.message }, { status: 422 });
         throw error;
@@ -346,7 +347,7 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
   const customerFor = (env: ContentEnv, slug: string): CustomerCalls & CustomerPages & CustomerAdmin => {
     const stub = env.CUSTOMERS.get(env.CUSTOMERS.idFromName(slug));
     const call = async (name: Call, ...args: unknown[]) => {
-      const response = await stub.fetch(`https://customer/${name}`, { method: 'POST', body: JSON.stringify(args) });
+      const response = await stub.fetch(`https://customer/${name}`, { method: 'POST', body: encodeCall(args) });
       const body = await response.json() as { result?: unknown; refusal?: string };
       if (body.refusal !== undefined) throw new Refusal(body.refusal);
       return body.result;
