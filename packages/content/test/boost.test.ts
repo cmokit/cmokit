@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Customer, MIGRATIONS, MetaError, Refusal, aesGcmVault, migrate, metaAdsApp, type InstagramApp, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaBoostChange, type MetaBoostPlan } from '../src/index.ts';
 import { changes, numbers, terms } from '../apps/boost/view.ts';
+import { boostArgs, boostFormOf } from '../apps/make/view.ts';
 import { brandSave, eventsStandIn, KEY, sqlite, T0 } from './fixtures.ts';
 
 const POST = 'https://www.instagram.com/reel/ABC123/';
@@ -558,4 +559,42 @@ test('a boost approved twice at once is made once at Meta, and a pause during a 
   assert.equal(after!.status, 'paused', 'the results read do not undo the pause');
   assert.equal(after!.results?.spend, 4.2);
   assert.deepEqual(asked.changes.map((c) => c.status), ['PAUSED']);
+});
+
+test('the make card\'s boost form offers only what can be proposed, and its Propose is a proposal that runs as shown', async () => {
+  const { customer } = await setup({ assets: { pages: [{ id: 'page-1', name: 'Acme', instagram: { id: 'ig-1', username: 'acmebrand' } }], adAccounts: [account({ spendCap: '0' })] } });
+  await brandSave(customer, 'ada', { base_version: 0, reason: 'The supper is promoted', offers: [{ id: 'supper', name: 'Supper', pattern: 'series', goal: { result: 'joins' } }] } as never);
+  const piece = await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://supper.example/join' } as never);
+  await customer.pieceSave('ada', { id: piece.id, signal: 'drafted', brief: { title: 'Supper', beats: [{ beat: 1, text: 'Sit with us' }] } } as never);
+  await customer.pieceApprove('ada', piece.id, (await customer.pieceShow(piece.id)).piece.updated_at);
+  await customer.pieceSave('ada', { id: piece.id, signal: 'posted', url: POST } as never);
+
+  assert.deepEqual(await customer.boostOptions(piece.id), { piece: piece.id, ready: false, chat: 'save who your audience is for boosts' }, 'no audience saved: ask Claude');
+  await brandSave(customer, 'ada', { base_version: 1, reason: 'Ads aim at our people', targeting: { primary: { countries: ['US'] }, secondary: { countries: ['FR'] } } } as never);
+  const options = await customer.boostOptions(piece.id);
+  assert.ok(options.ready);
+  assert.deepEqual(options, {
+    piece: piece.id, ready: true, post: POST, goal: 'visits', experiment: null, currency: 'USD', account: 'Acme ads',
+    spend_limit: null, audiences: ['primary'], end: later(7).slice(0, 10),
+  }, 'an audience aimed at the EU waits for who pays, and a goal of joins boosts for visits');
+
+  const today = new Date(T0);
+  const form = boostFormOf(options);
+  assert.deepEqual(boostArgs(options, form, today), { missing: 'Give a budget.' });
+  form.budget = '10';
+  assert.deepEqual(boostArgs(options, form, today), { missing: 'Give the ad account a spend limit.' });
+  form.spendLimit = '50';
+  form.end = later(1).slice(0, 10);
+  assert.deepEqual(boostArgs(options, form, today), { missing: 'A daily budget needs an end at least two days out.' });
+  form.end = options.end;
+  const checked = boostArgs(options, form, today);
+  assert.ok('args' in checked);
+  const { boost } = await customer.boostPropose('ada', checked.args as never);
+  assert.equal(boost.status, 'proposed');
+  assert.deepEqual([boost.goal, boost.budget, boost.spend_limit.amount, boost.audience.name, boost.piece], ['visits', { amount: 10, per: 'day' }, 50, 'primary', piece.id]);
+
+  const { customer: unset } = await setup({ assets: { pages: [], adAccounts: [account()] } });
+  await brandSave(unset, 'ada', { base_version: 0, reason: 'The supper is promoted', offers: [{ id: 'supper', name: 'Supper', pattern: 'series' }] } as never);
+  const other = await unset.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://supper.example/' } as never);
+  assert.deepEqual(await unset.boostOptions(other.id), { piece: other.id, ready: false, chat: 'record this post on Instagram' });
 });

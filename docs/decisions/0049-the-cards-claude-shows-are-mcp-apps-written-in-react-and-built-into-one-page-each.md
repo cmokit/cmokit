@@ -68,13 +68,13 @@ difference, and the host can load a card before the tool is called.
 > A card opens the next step's own card in its own frame, by a tap on the tool that shows that card
 > (`OPENS` in `packages/content/src/index.ts`): Make it on the brief card opens the make card by
 > `piece_make`, and the status card's Open brief, Make it, Open boost and Open plan open the brief,
-> make, boost and plan cards by `piece_show`, `piece_make`, `boost_results` and `experiment_show`. The
+> make, boost and plan cards by `piece_show`, `piece_make`, `boost_results` and `experiment_show`. The make card's Propose a boost, on a posted piece, opens a form for the budget, the end, the audience, a special ad category and, when the ad account has none, a spend limit, filled from what `boost_options` reads can be proposed; its Propose opens the boost card by `boost_propose`, where only Approve spends. When something comes first, such as the brand's audience or the Meta setup, the make card says what to ask Claude in the chat instead. The status card's Boost line opens the make card, where the form is. The
 > answer to such a tap carries the opened card's own tap address, so its buttons work in place; a
 > refused one keeps the tapping card's, as that card stays. The status card's Look opens the boost card
 > the same way, and its Check again reads the status again by `work_status`, which reads Meta's setup
 > again. No card sends Claude a message: some hosts refuse a card's `ui/message` with no word to the
 > person, and a button that may do nothing is worse than none. A step that needs Claude to think, such
-> as writing a brief, changing one, proposing a boost or reading an experiment's results, has no button:
+> as writing a brief, reworking one or reading an experiment's results, has no button:
 > the card says "Ask Claude in the chat to …", and the step's own card then asks for whatever it posts,
 > spends or approves.
 > A decision is recorded only by the person's tap on a card, through a tool only that card calls
@@ -141,7 +141,7 @@ address, and a tap on a brief never approved approves it whole; the brief card o
 a tap, whose answer carries the make card's address, and the status card opens the brief card. `e2e/brief.spec.ts`: Approve saves
 in a host that answers the card's calls without making them, and Change saves an edit that waits as a
 change until Approve all. `brief-changes.test.ts`: an edit on the card waits for Approve, an edit back to
-the approved words keeps the approval, and a stale or posted brief refuses it. `server.test.ts` also asserts that `piece_approve`, `piece_edit`, `brand_approve`, `experiments_start`
+the approved words keeps the approval, and a stale or posted brief refuses it. `server.test.ts` also asserts that `piece_approve`, `piece_edit`, `boost_options`, `brand_approve`, `experiments_start`
 and `plan_approve` are marked for the app alone. `packages/content/test/status.test.ts`: the status card's sections,
 what each piece, boost and experiment has done and left, the card, message or page each button opens or starts,
 and the thing to do next. `npm run check:hosted` bundles the cards into the

@@ -341,7 +341,9 @@ script on the page: that save is their approval, so the piece stays approved and
 again; read the piece again before quoting its text. Any other change to the brief's wording is a
 brief edit, which needs their Approve on the brief card again. The track
 step is optional and has a Skip. Done on the post step finds the post on the brand's Instagram by its
-caption and records it, then shows it with a line to ask you in the chat to propose its boost. Don't repeat the steps or
+caption and records it, then shows it with Propose a boost: the person fills the budget, end and audience
+on the card and taps Propose, and the boost card opens, where only Approve spends. When the brand's
+audience or the Meta setup comes first, the card says what to ask you in the chat instead. Don't repeat the steps or
 values in your reply; say one line about what comes first. When beats still need the person's clips,
 that line says how many, such as "Reel 2 needs two clips from you.", with the upload page's link
 from `piece_make`.

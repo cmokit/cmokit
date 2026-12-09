@@ -852,6 +852,27 @@ export const SPECIAL_AD_CATEGORIES = ['HOUSING', 'EMPLOYMENT', 'FINANCIAL_PRODUC
 /** How long a proposed boost waits for the person's approval before it must be proposed again. */
 const PROPOSAL_MS = 60 * 60_000;
 
+/**
+ * What the make card's boost form offers for a posted piece: everything it needs to propose, or what to
+ * ask Claude in the chat when something must be settled first.
+ */
+export type BoostOptions = { piece: string } & ({
+  ready: true;
+  /** The post's Instagram link. */
+  post: string;
+  goal: BoostGoal;
+  experiment: string | null;
+  currency: string;
+  /** The ad account's name, as Meta shows it. */
+  account: string;
+  /** The ad account's spend limit in its currency, or null when it has none, which the form then asks for. */
+  spend_limit: number | null;
+  /** The brand's audiences with their targeting saved. */
+  audiences: (typeof AUDIENCES)[number][];
+  /** The end the form starts with, a week out, as YYYY-MM-DD. */
+  end: string;
+} | { ready: false; chat: string });
+
 /** What the person asks to boost: the post, the budget, the dates, the audience and the spend limit. */
 export interface BoostInput {
   /** The ad platform it runs on, one of PAID_PLATFORMS. */
@@ -2786,6 +2807,45 @@ export class Customer {
     };
     this.#boostSave(boost);
     return { boost };
+  }
+
+  /**
+   * What the boost form on the make card offers for a posted piece (ADR-0049, ADR-0054), worked out the
+   * way boostPropose checks it, so the form asks only for what can be proposed: the audiences with their
+   * targeting saved, the goal its offer is judged by, the ad account's currency and spend limit, and an
+   * end a week out. When the setup, the audience or the experiment isn't ready, it says what to ask
+   * Claude in the chat instead, and the card shows that in place of the form. It changes nothing.
+   */
+  async boostOptions(id: string, link?: string): Promise<BoostOptions> {
+    const piece = this.#piece(id);
+    const post = piece.posts.find((p) => p.platform === 'instagram' && p.url)?.url ?? null;
+    if (!post) return { piece: piece.id, ready: false, chat: 'record this post on Instagram' };
+    const tested = piece.experiment ? this.#experiment(piece.experiment) : null;
+    if (tested && (tested.status === 'concluded' || tested.status === 'abandoned' || !tested.design)) {
+      return { piece: piece.id, ready: false, chat: `decide which experiment this boost tests, as ${tested.id} can't take it` };
+    }
+    const { context } = await this.brandRead();
+    const { pieces, ready } = await this.#paidSetup(link);
+    const missing = pieces.find((p) => !p.ready && p.piece !== 'spend limit');
+    if (missing || !ready) return { piece: piece.id, ready: false, chat: 'help you finish the Meta setup for boosts' };
+    const { account } = ready;
+    // An audience aimed at the EU needs who pays and who benefits; the form offers it only where the ad
+    // account already says both.
+    const inEu = (t: Targeting) => (t.countries ?? []).some((c) => (EU as readonly string[]).includes(c))
+      || (t.place ? (EU as readonly string[]).includes(t.place.country) : false);
+    const audiences = AUDIENCES.filter((name) => {
+      const saved = context.targeting?.[name];
+      return saved && (!inEu(saved) || account.dsa);
+    });
+    if (!audiences.length) return { piece: piece.id, ready: false, chat: 'save who your audience is for boosts' };
+    const offer = context.offers.find((o) => o.id === piece.offer);
+    const visits = offer?.goal && offer.goal.result !== 'follows' && piece.links.instagram;
+    const limit = account.spendCap === '0' ? null : major(Number(account.spendCap), account.currency);
+    return {
+      piece: piece.id, ready: true, post, goal: visits ? 'visits' : 'engagement', experiment: tested?.id ?? null,
+      currency: account.currency, account: account.name, spend_limit: limit, audiences,
+      end: iso(this.#now() + 7 * DAY).slice(0, 10),
+    };
   }
 
   /**

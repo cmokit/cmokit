@@ -74,7 +74,7 @@ test('a promoted piece is boosted once posted, and a boost waiting, running or f
     piece: piece.id, status, budget: { amount: 10, per: 'day' }, ad_account: { currency: 'USD' }, end: '2026-12-10T00:00:00Z', ...extra,
   }) as Boost;
 
-  assert.deepEqual(pieceLines(piece, [], true).left.map((l) => l.action?.label ?? l.chat), ['Open', 'propose a boost for "Show the mess"']);
+  assert.deepEqual(pieceLines(piece, [], true).left.map((l) => l.action?.label ?? l.chat), ['Open', 'Boost']);
   assert.ok(!pieceLines(piece, [], false).left.some((l) => l.what.startsWith('Boost')), 'not promoted, no boost asked for');
 
   const waiting = pieceLines(piece, [boost('proposed')], true).left.at(-1)!;

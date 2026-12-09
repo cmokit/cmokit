@@ -136,7 +136,7 @@ export function pieceLines(piece: Piece, boosts: Boost[], promoted: boolean, ste
       done.push({ what: `${title}: boost ${boost.status}` });
     }
   } else if (promoted && post) {
-    left.push({ what: `Boost ${title}`, chat: `propose a boost for ${quoted}` });
+    left.push({ what: `Boost ${title}`, action: { label: 'Boost', show: { name: 'piece_make', arguments: { id: piece.id } } } });
   }
   return { done, left };
 }

@@ -14,7 +14,7 @@ import type { Play } from './media.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
-  [K in 'status' | 'setupCheck' | 'boostPropose' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'pieceEdit' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'pieceMaker' | 'pieceRender' | 'pieceRenderDue' | 'brandMaker' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'planApprove' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'traceAdd' | 'traceRead' | 'isUser' | 'access' | 'billing']: Customer[K];
+  [K in 'status' | 'setupCheck' | 'boostPropose' | 'boostOptions' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'pieceEdit' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'pieceMaker' | 'pieceRender' | 'pieceRenderDue' | 'brandMaker' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'planApprove' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'traceAdd' | 'traceRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
 /** One of a person's brands: its slug, and the name they gave it, or its slug when they gave none. */
@@ -229,6 +229,21 @@ export const TOOLS: Tool[] = [
     annotations: { title: 'Propose a boost', readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     card: 'boost',
     call: (args, { customer, person, meta }) => customer.boostPropose(person, args as BoostInput, meta),
+  },
+  {
+    name: 'boost_options',
+    title: 'What a boost can be',
+    description: 'What the boost form on the make card offers for a posted piece, by its id: the audiences with their targeting '
+      + 'saved, the goal, the ad account\'s currency and spend limit, and an end a week out; or, when something must be settled '
+      + 'first, what to ask you in the chat. Only the make card calls it, when the person taps Propose a boost there. It changes nothing.',
+    inputSchema: object({ piece: string('The posted piece.') }, ['piece']),
+    annotations: readOnly('What a boost can be'),
+    card: 'make',
+    cardOnly: true,
+    call: (args, { customer, meta }) => {
+      if (typeof args.piece !== 'string' || !args.piece) throw new Refusal('Give the piece\'s id.');
+      return customer.boostOptions(args.piece, meta);
+    },
   },
   {
     name: 'boost_approve',
