@@ -2,15 +2,19 @@
 // experiment that is proposed or running, with its pieces, their card values, their make steps, their
 // posts and boosts, and the Meta setup the boosts need. Worked out from CMOKit's records alone, the
 // same every time, so it never comes from a conversation's memory. Each thing left carries what the
-// card's button does: a message the person sends Claude, which brings up that step's own card, or a
+// card's button does: the step's own card, opened in place; a message the person sends Claude; or a
 // page to open. Nothing here posts, spends or approves.
 
 import type { Boost, ExperimentShown, Piece, SetupPiece } from './customer.ts';
 import { makeSteps, type MakeStep } from './make.ts';
 
-/** What a button does: send Claude a message in the person's words, or open a page outside Claude. */
+/**
+ * What a button does: open the next step's card in the status card's own frame, by the tool that shows
+ * it; send Claude a message in the person's words; or open a page outside Claude.
+ */
 export interface StatusAction {
   label: string;
+  show?: { name: 'piece_show' | 'piece_make' | 'boost_results' | 'experiment_show'; arguments: Record<string, string> };
   ask?: string;
   open?: string;
 }
@@ -81,7 +85,7 @@ export function pieceLines(piece: Piece, boosts: Boost[], promoted: boolean, ste
     return { done, left };
   }
   if (piece.status === 'drafted') {
-    left.push({ what: 'Approve the brief', detail: title, action: { label: 'Open brief', ask: `Show me the brief for ${named} to approve.` } });
+    left.push({ what: 'Approve the brief', detail: title, action: { label: 'Open brief', show: { name: 'piece_show', arguments: { id: piece.id } } } });
     return { done, left };
   }
   done.push({ what: `${title}: approved` });
@@ -100,12 +104,12 @@ export function pieceLines(piece: Piece, boosts: Boost[], promoted: boolean, ste
       const now = shown.find((s) => !s.done) ?? steps.find((s) => !s.done);
       left.push({
         what: now?.title ?? `Post ${title}`, detail: title,
-        action: { label: made ? 'Carry on' : 'Make it', ask: `Open the make card for ${named}.` },
+        action: { label: made ? 'Carry on' : 'Make it', show: { name: 'piece_make', arguments: { id: piece.id } } },
         steps: shown.map((s) => ({ label: STEP_LABELS[s.step], done: s.done !== null })),
       });
     } else if (made < steps.length) {
       const story = steps.find((s) => s.step === 'story' && !s.done);
-      if (story) left.push({ what: `Share ${title} to your Story`, action: { label: 'Open', ask: `Open the make card for ${named}.` } });
+      if (story) left.push({ what: `Share ${title} to your Story`, action: { label: 'Open', show: { name: 'piece_make', arguments: { id: piece.id } } } });
     }
   }
 
@@ -115,7 +119,7 @@ export function pieceLines(piece: Piece, boosts: Boost[], promoted: boolean, ste
   const boost = boosts.find((b) => b.piece === piece.id);
   if (boost) {
     if (boost.status === 'proposed') {
-      left.push({ what: `Approve the boost for ${title}`, detail: money(boost), action: { label: 'Open boost', ask: `Show me the boost for ${named} to approve.` } });
+      left.push({ what: `Approve the boost for ${title}`, detail: money(boost), action: { label: 'Open boost', show: { name: 'boost_results', arguments: { piece: piece.id } } } });
     } else if (boost.status === 'running') {
       done.push({ what: `${title}: boost running`, detail: `${money(boost)}, until ${day(boost.end)}` });
     } else if (boost.status === 'failed') {
@@ -136,7 +140,7 @@ export function experimentSection(experiment: ExperimentShown, pieces: Piece[], 
   const readOn = experiment.read_on;
   if (experiment.status === 'proposed') {
     section.about = 'Proposed, not started';
-    section.left.push({ what: `Start ${experiment.id}`, action: { label: 'Open plan', ask: `Show me ${experiment.id} to start it.` } });
+    section.left.push({ what: `Start ${experiment.id}`, action: { label: 'Open plan', show: { name: 'experiment_show', arguments: { id: experiment.id } } } });
   } else if (experiment.status === 'running') {
     const due = experiment.due;
     section.about = readOn ? (due ? `Read due since ${day(readOn)}` : `Read on ${day(readOn)}`) : experiment.words ? `Running, read ${experiment.words.reads}` : 'Running';

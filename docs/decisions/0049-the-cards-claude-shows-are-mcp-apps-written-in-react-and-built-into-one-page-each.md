@@ -65,9 +65,16 @@ difference, and the host can load a card before the tool is called.
 > the person sees one Open link dialog.
 > The setup card changes nothing itself: Connect and Disconnect each open that connection's page on
 > the account page (ADR-0019), where the person connects or disconnects it.
-> A card starts a step that has its own card or needs Claude, such as the status card's buttons, only
-> by the host's `ui/message`, which sends Claude a message in the person's words as if they had typed
-> it; the step's own card then asks for whatever it posts, spends or approves.
+> A card opens the next step's own card in its own frame, by a tap on the tool that shows that card
+> (`OPENS` in `packages/content/src/index.ts`): Make it on the brief card opens the make card by
+> `piece_make`, and the status card's Open brief, Make it, Open boost and Open plan open the brief,
+> make, boost and plan cards by `piece_show`, `piece_make`, `boost_results` and `experiment_show`. The
+> answer to such a tap carries the opened card's own tap address, so its buttons work in place; a
+> refused one keeps the tapping card's, as that card stays. Claude on iPhone refuses a card's message,
+> so a step a card can open by a tool never waits on one. A step that needs Claude to think, such as
+> Change or Propose, the card starts by the host's `ui/message`, which sends Claude a message in the
+> person's words as if they had typed it; the step's own card then asks for whatever it posts, spends or
+> approves.
 > A decision is recorded only by the person's tap on a card, through a tool only that card calls
 > (`CNT-34`): Approve on the boost card runs a boost (`boost_approve`), Approve on the brief card
 > approves a piece's brief as the card showed it (`piece_approve`, refused if the brief was saved again
@@ -86,7 +93,7 @@ difference, and the host can load a card before the tool is called.
 > token is sealed with a key derived from the deployment's credential key and names the brand, the
 > person and the card, for twelve hours. The card posts the tool's name and arguments there, and CMOKit
 > runs it exactly as an MCP call from that person (the same sign-in, terms and lapse checks), but only a
-> tool that card calls. Each card's content security policy lets it connect to that origin alone. The
+> tool that card calls or one that shows a card it opens. Each card's content security policy lets it connect to that origin alone. The
 > card asks the host instead only when it has no such address or cannot reach it, and an answer with no
 > record in it is never taken for a save.
 > A card follows Claude's design guidelines for MCP Apps: inline it fits its content with no scrolling
@@ -119,16 +126,17 @@ is marked for the app, and without the cards nothing changes and the card-only t
 matching the look's tokens in light and dark. `packages/content/test/setup-card.test.ts`: the setup
 card's rows and the fresh link Connect opens. `packages/content/test/make.test.ts`: the make card's
 steps, its progress and Done. `packages/content/test/brief-card.test.ts`: the brief card's fields,
-its state and the messages Change and Make it send. `packages/content/test/brand-card.test.ts`: the
+its state and the message Change sends. `packages/content/test/brand-card.test.ts`: the
 brand card's word-by-word changes, offers and targeting. `packages/content/test/plan-card.test.ts`:
 the plan card's week, experiments, design lines, briefs, what Approve the week approves and what it
 and Start send. `packages/content/test/taps.test.ts`: the tap address is in the answer's `_meta` and
 nowhere the model reads, a tap approves a brief as that person, and a tap is refused for a tool another
 card calls, a forged or lapsed address, or someone who is not a user; a refused tap still carries the
-address, and a tap on a brief never approved approves it whole. `e2e/brief.spec.ts`: Approve saves
+address, and a tap on a brief never approved approves it whole; the brief card opens the make card by
+a tap, whose answer carries the make card's address, and the status card opens the brief card. `e2e/brief.spec.ts`: Approve saves
 in a host that answers the card's calls without making them. `server.test.ts` also asserts that `piece_approve`, `brand_approve`, `experiments_start`
 and `plan_approve` are marked for the app alone. `packages/content/test/status.test.ts`: the status card's sections,
-what each piece, boost and experiment has done and left, the message or page each button starts,
+what each piece, boost and experiment has done and left, the card, message or page each button opens or starts,
 and the thing to do next. `npm run check:hosted` bundles the cards into the
 hosted Worker. The recorded flows in `e2e/` (ADR-0057) draw each card in a browser, in a host that
 speaks the MCP Apps protocol through the SDK's own host side, and tap through it against the content

@@ -113,7 +113,6 @@ export const changeMessage = (shown: BriefShown, text: string): string =>
   `Change the brief for ${shown.brief.title} (piece ${shown.piece.id}): ${text.trim()}`;
 
 /** The message Make it sends Claude once the brief is approved. */
-export const makeMessage = (shown: BriefShown): string => `Open the make card for ${shown.brief.title} (piece ${shown.piece.id}).`;
 
 // The storyboard brief card (CNT-34): what changed since the person last approved the brief, each change
 // shown in place with its old words struck, and the brief's state in a few short lines.

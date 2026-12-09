@@ -124,3 +124,30 @@ test('a tap that names changes on a brief never approved approves it whole', asy
   assert.equal(answer.structuredContent.piece.status, 'approved');
   assert.equal((await customer.pieceShow('p1')).approved?.by, 'ada');
 });
+
+test('a card opens the next card in place by a tap, and the opened card\'s answer carries its own address', async () => {
+  const { rpc, tap } = await drafted();
+  const shown = await rpc('piece_show', { id: 'p1' });
+  const brief: string = shown._meta['cmokit/tap'];
+  const step = { name: 'piece_step', arguments: { id: 'p1', step: 'clips' } };
+  assert.equal((await (await tap(brief, step)).json() as any).isError, true, 'the brief card does not mark make steps');
+
+  const early = await (await tap(brief, { name: 'piece_make', arguments: { id: 'p1' } })).json() as any;
+  assert.equal(early.isError, true, 'a brief not yet approved is not made');
+  assert.equal((await tapOf(early._meta['cmokit/tap'].split('/tap/')[1]!, KEY))?.card, 'brief', 'a refused open keeps the brief card\'s address');
+  const approved = await (await tap(brief, { name: 'piece_approve', arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at } })).json() as any;
+  assert.equal(approved.structuredContent.piece.status, 'approved');
+
+  const made = await (await tap(brief, { name: 'piece_make', arguments: { id: 'p1' } })).json() as any;
+  assert.equal(made.isError, undefined, made.content?.[0]?.text);
+  const make: string = made._meta['cmokit/tap'];
+  assert.equal((await tapOf(make.split('/tap/')[1]!, KEY))?.card, 'make', 'the make card opened in place taps as the make card');
+  assert.notEqual((await (await tap(make, step)).json() as any).content?.[0]?.text, 'That is not a tool this card calls.');
+
+  const status = await rpc('work_status', {});
+  const listed: string = status._meta['cmokit/tap'];
+  const opened = await (await tap(listed, { name: 'piece_show', arguments: { id: 'p1' } })).json() as any;
+  assert.equal(opened.isError, undefined, opened.content?.[0]?.text);
+  assert.equal((await tapOf(opened._meta['cmokit/tap'].split('/tap/')[1]!, KEY))?.card, 'brief', 'the status card opens the brief card');
+  assert.equal((await (await tap(listed, { name: 'brand_approve', arguments: { id: 'x' } })).json() as any).isError, true, 'nor anything it does not open');
+});

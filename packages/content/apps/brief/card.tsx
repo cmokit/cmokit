@@ -10,20 +10,21 @@ import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
 import { Label, Textarea } from '../ui/input.tsx';
 import { Notice } from '../ui/notice.tsx';
-import { SENT_LABEL, SENT_TEXT, useSent } from '../ui/sent.ts';
 import { Details, type Outcome } from './body.tsx';
 import { BeatView, Caption, ChangesPanel, Flip, Making, StatusGrid, Storyboard, type Acts, type View } from './storyboard.tsx';
-import { about, approvable, approval, changeMessage, makeMessage, making, state, waiting, type BriefShown } from './view.ts';
+import { about, approvable, approval, changeMessage, making, state, waiting, type BriefShown } from './view.ts';
 
 export type { Outcome } from './body.tsx';
 
-export function BriefCard({ shown, approve, ask, open }: {
+export function BriefCard({ shown, approve, make: makeIt, ask, open }: {
   shown: BriefShown | null;
   /**
    * Records the person's approval of the brief as shown, or of the changes with these ids since they last
    * approved it, and answers what to tell them if it did not work.
    */
   approve(shown: BriefShown, accept?: string[]): Promise<Outcome | null>;
+  /** Opens the make card for an approved piece, and answers what to tell the person if it did not open. */
+  make(shown: BriefShown): Promise<Outcome | null>;
   /** Sends Claude a message in the person's words, as if they had typed it. */
   ask(text: string): Promise<Outcome | null>;
   /** Opens a link, as a beat's clip, and answers what to tell the person if it did not open. */
@@ -36,7 +37,6 @@ export function BriefCard({ shown, approve, ask, open }: {
   const [changing, setChanging] = useState(false);
   const [change, setChange] = useState('');
   const [view, setView] = useState<View>({ kind: 'board' });
-  const sent = useSent();
 
   if (shown === null) return <Skeleton />;
   const { brief } = shown;
@@ -57,8 +57,7 @@ export function BriefCard({ shown, approve, ask, open }: {
     : null;
 
   const make = async () => {
-    const failed = await run('actions', () => ask(makeMessage(shown)), { tone: 'info', text: SENT_TEXT });
-    if (!failed) sent.mark('make');
+    await run('actions', () => makeIt(shown));
   };
 
   const send = async () => {
@@ -135,8 +134,8 @@ export function BriefCard({ shown, approve, ask, open }: {
       {!changing && shows.kind === 'board' && shown.piece.status === 'approved' && !making(shown) && (
         <div className="flex gap-2">
           <Button variant="outline" size="md" disabled={busy} onClick={() => setChanging(true)}>Change</Button>
-          <Button variant="primary" size="md" className="flex-1" disabled={busy || sent.has('make')} onClick={make}>
-            {sent.has('make') ? SENT_LABEL : 'Make it'}
+          <Button variant="primary" size="md" className="flex-1" disabled={busy} onClick={make}>
+            {busy ? 'Opening…' : 'Make it'}
           </Button>
         </div>
       )}
