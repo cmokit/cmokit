@@ -166,25 +166,29 @@ export function appRedirects(env: IssuerEnv): string[] {
   return env.APP_URL ? [`${new URL(env.APP_URL).origin}/callback`] : [];
 }
 
-/** One issuer per deployment's settings and database, made on first use. */
-const issuers = new WeakMap<object, Promise<IssuerLogic>>();
-function issuerFor(env: IssuerEnv): Promise<IssuerLogic> {
-  let made = issuers.get(env.DB as object);
-  if (!made) {
-    made = (async () => createIssuer({
-      issuer: env.ISSUER_URL,
-      audience: env.AUDIENCE,
-      secret: await derivedKey(env.CREDENTIAL_KEY, 'cmokit better auth'),
-      database: env.DB,
-      providers: providersFor(env),
-      ...(env.SENDGRID_API_KEY && env.MAIL_FROM ? { mail: sendgridCodes({ key: env.SENDGRID_API_KEY, from: env.MAIL_FROM }) } : {}),
-      redirects: appRedirects(env),
-      terms: () => publishedTerms(env.TERMS_URL),
-      ...(env.APP_URL ? { appUrl: env.APP_URL } : {}),
-    }))();
-    made.catch(() => issuers.delete(env.DB as object));
-    issuers.set(env.DB as object, made);
-  }
+/**
+ * One issuer per deployment's settings and database, made on first use. Only an issuer already made
+ * is remembered, never one still being made, because a Worker drops a promise that settles after the
+ * request that made it has ended, and every request waiting on it would then fail.
+ */
+const issuers = new WeakMap<object, IssuerLogic>();
+async function issuerFor(env: IssuerEnv): Promise<IssuerLogic> {
+  const known = issuers.get(env.DB as object);
+  if (known) return known;
+  const made = createIssuer({
+    issuer: env.ISSUER_URL,
+    audience: env.AUDIENCE,
+    secret: await derivedKey(env.CREDENTIAL_KEY, 'cmokit better auth'),
+    database: env.DB,
+    providers: providersFor(env),
+    ...(env.SENDGRID_API_KEY && env.MAIL_FROM ? { mail: sendgridCodes({ key: env.SENDGRID_API_KEY, from: env.MAIL_FROM }) } : {}),
+    redirects: appRedirects(env),
+    terms: () => publishedTerms(env.TERMS_URL),
+    ...(env.APP_URL ? { appUrl: env.APP_URL } : {}),
+  });
+  const first = issuers.get(env.DB as object);
+  if (first) return first;
+  issuers.set(env.DB as object, made);
   return made;
 }
 

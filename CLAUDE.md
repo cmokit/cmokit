@@ -60,6 +60,9 @@ a package exists. (ADR-0002)
   under Wrangler. An edge handler never imports lifecycle code. (ADR-0003)
 - **Everything runs on Cloudflare.** Edge and lifecycle work are Workers, and their only store is
   Durable Objects. CMOKit runs nowhere else. Edge work keeps no state. (ADR-0003, ADR-0006)
+- **No request waits on another request's promise.** A Worker drops a promise that settles after the
+  request that made it has ended, so anything kept between requests is a finished value, never work
+  still under way.
 - **Everything scales to zero.** No part of CMOKit is an always-on server or database. (ADR-0003)
 - **Credits are CMOKit's ledger; money is the payment processor's.** Each customer's credit grants,
   usage and balance, in the product's units, are kept in a Durable Object of its own, written against

@@ -266,21 +266,22 @@ export const PLAY_SECONDS = 6 * 3600;
 /** Where a signed link plays a file, and where it opens on a page of its own, with Save video. */
 const PLAY = /^\/(play|watch)\/([a-z0-9][a-z0-9-]{0,62})\/([a-z0-9]{1,40})\/([^/]+)$/;
 const VIDEO = /\.(mp4|mov|webm)$/;
-const keys = new Map<string, Promise<CryptoKey>>();
+/** Keys already derived. Only a key already made is kept: a Worker drops a promise that settles after the request that made it has ended. */
+const keys = new Map<string, CryptoKey>();
 
 /** The key that signs play links, derived from a 32-byte secret in base64, so it is never the secret itself. */
 export function playKey(secret: string): Promise<CryptoKey> {
-  let key = keys.get(secret);
-  if (!key) {
-    const raw = Uint8Array.from(atob(secret), (c) => c.charCodeAt(0));
-    if (raw.byteLength !== 32) throw new Error('The play links\' secret must be 32 bytes, in base64.');
-    key = crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']).then((base) => crypto.subtle.deriveKey(
-      { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new TextEncoder().encode('cmokit play links') },
-      base, { name: 'HMAC', hash: 'SHA-256', length: 256 }, false, ['sign', 'verify'],
-    ));
+  const known = keys.get(secret);
+  if (known) return Promise.resolve(known);
+  const raw = Uint8Array.from(atob(secret), (c) => c.charCodeAt(0));
+  if (raw.byteLength !== 32) throw new Error('The play links\' secret must be 32 bytes, in base64.');
+  return crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']).then((base) => crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new TextEncoder().encode('cmokit play links') },
+    base, { name: 'HMAC', hash: 'SHA-256', length: 256 }, false, ['sign', 'verify'],
+  )).then((key) => {
     keys.set(secret, key);
-  }
-  return key;
+    return key;
+  });
 }
 
 const signed = (key: string, expires: number) => new TextEncoder().encode(`${key}\n${expires}`);

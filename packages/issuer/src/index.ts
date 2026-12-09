@@ -126,20 +126,20 @@ function keep(from: Response, into: Headers): Headers {
   return into;
 }
 
-/** Makes Better Auth's tables and CMOKit's, once per database: D1 in a batch, Node's SQLite one by one. */
-const made = new WeakMap<object, Promise<void>>();
-function ensureSchema(database: unknown): Promise<void> {
+/**
+ * Makes Better Auth's tables and CMOKit's, once per database: D1 in a batch, Node's SQLite one by one.
+ * Only a database already made is remembered. Work still under way is never shared with another
+ * request, because a Worker drops a promise that settles after the request that made it has ended,
+ * and every request waiting on it would then fail. Two requests that both find it unmade both make
+ * it, which is safe: every statement creates only what is missing.
+ */
+const made = new WeakSet<object>();
+export async function ensureSchema(database: unknown): Promise<void> {
   const db = database as { batch?(s: unknown[]): Promise<unknown>; prepare(q: string): unknown; exec(q: string): unknown };
-  let ready = made.get(db);
-  if (!ready) {
-    ready = (async () => {
-      if (typeof db.batch === 'function') await db.batch(SCHEMA.map((statement) => db.prepare(statement)));
-      else for (const statement of SCHEMA) db.exec(statement);
-    })();
-    ready.catch(() => made.delete(db));
-    made.set(db, ready);
-  }
-  return ready;
+  if (made.has(db)) return;
+  if (typeof db.batch === 'function') await db.batch(SCHEMA.map((statement) => db.prepare(statement)));
+  else for (const statement of SCHEMA) db.exec(statement);
+  made.add(db);
 }
 
 interface UserRow { id: string; email: string; emailVerified: boolean; name: string; terms?: string | null; createdAt: Date | string }
@@ -156,15 +156,15 @@ export function createIssuer(options: IssuerOptions) {
   const redirects = options.redirects ?? [];
   const terms = options.terms ?? (async () => undefined);
   const ways = WAYS.filter((w) => options.providers[w.name]);
-  const ready = ensureSchema(options.database);
+  const ready = () => ensureSchema(options.database);
   const adapter = async () => {
-    await ready;
+    await ready();
     return (await auth.$context).adapter as unknown as Adapter;
   };
 
   /** Calls one of Better Auth's endpoints as the browser that sent `from`, with its cookies and network. */
   async function call(path: string, body: Record<string, unknown>, from: Request): Promise<Response> {
-    await ready;
+    await ready();
     const headers = new Headers({ 'content-type': 'application/json', accept: 'application/json', origin: issuer });
     for (const name of ['cookie', 'cf-connecting-ip', 'user-agent']) {
       const value = from.headers.get(name);
@@ -174,7 +174,7 @@ export function createIssuer(options: IssuerOptions) {
   }
 
   async function session(request: Request): Promise<{ session: SessionRow; user: UserRow } | null> {
-    await ready;
+    await ready();
     return (await auth.api.getSession({ headers: request.headers })) as { session: SessionRow; user: UserRow } | null;
   }
 
@@ -315,7 +315,7 @@ export function createIssuer(options: IssuerOptions) {
   async function returned(request: Request): Promise<Response> {
     const way = readCookie(request, WAY_COOKIE) as Way | undefined;
     if (!way || !ways.some((w) => w.name === way)) return problemPage('This page expired.');
-    await ready;
+    await ready();
     const url = new URL(request.url);
     const response = await auth.handler(new Request(`${issuer}/callback/${way}${url.search}`, { headers: request.headers }));
     const headers = new Headers(response.headers);
@@ -538,7 +538,7 @@ export function createIssuer(options: IssuerOptions) {
       if (!allowedRedirect(url.searchParams.get('redirect_uri') ?? '', redirects)) return problemPage('This app sends sign-ins somewhere CMOKit does not allow, so it cannot connect.');
       // Every connection may refresh its token, as a client that asks for no scope expects.
       if (!url.searchParams.get('scope')) url.searchParams.set('scope', 'offline_access');
-      await ready;
+      await ready();
       return auth.handler(new Request(url, request));
     },
     'POST /oauth2/register': async (request) => {
@@ -547,7 +547,7 @@ export function createIssuer(options: IssuerOptions) {
       if (!Array.isArray(uris) || uris.length === 0 || !uris.every((uri) => typeof uri === 'string' && allowedRedirect(uri, redirects))) {
         return Response.json({ error: 'invalid_redirect_uri', error_description: "Redirects are allowed only to Claude's callback or a loopback address" }, { status: 400 });
       }
-      await ready;
+      await ready();
       // A client that comes back to a loopback address is an app on the person's own computer, such as
       // a coding agent, which is a native client (RFC 8252); Better Auth otherwise takes it for a web one.
       if (body.application_type === undefined && uris.every((uri) => uri.startsWith('http:'))) {
@@ -557,9 +557,9 @@ export function createIssuer(options: IssuerOptions) {
       }
       return auth.handler(request);
     },
-    'POST /oauth2/token': async (request) => (await ready, auth.handler(request)),
-    'POST /oauth2/revoke': async (request) => (await ready, auth.handler(request)),
-    'GET /.well-known/oauth-authorization-server': async (request) => (await ready, metadata(request)),
+    'POST /oauth2/token': async (request) => (await ready(), auth.handler(request)),
+    'POST /oauth2/revoke': async (request) => (await ready(), auth.handler(request)),
+    'GET /.well-known/oauth-authorization-server': async (request) => (await ready(), metadata(request)),
   };
 
   return {

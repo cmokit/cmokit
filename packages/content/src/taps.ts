@@ -20,21 +20,22 @@ export interface Tap {
   expires: number;
 }
 
-const keys = new Map<string, Promise<CryptoKey>>();
+/** Keys already derived. Only a key already made is kept: a Worker drops a promise that settles after the request that made it has ended. */
+const keys = new Map<string, CryptoKey>();
 
 /** The key that seals tap tokens, derived from a 32-byte secret in base64, so it is never the secret itself. */
 function tapKey(secret: string): Promise<CryptoKey> {
-  let key = keys.get(secret);
-  if (!key) {
-    const raw = Uint8Array.from(atob(secret), (c) => c.charCodeAt(0));
-    if (raw.byteLength !== 32) throw new Error('The taps\' secret must be 32 bytes, in base64.');
-    key = crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']).then((base) => crypto.subtle.deriveKey(
-      { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new TextEncoder().encode('cmokit card taps') },
-      base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'],
-    ));
+  const known = keys.get(secret);
+  if (known) return Promise.resolve(known);
+  const raw = Uint8Array.from(atob(secret), (c) => c.charCodeAt(0));
+  if (raw.byteLength !== 32) throw new Error('The taps\' secret must be 32 bytes, in base64.');
+  return crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']).then((base) => crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new TextEncoder().encode('cmokit card taps') },
+    base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'],
+  )).then((key) => {
     keys.set(secret, key);
-  }
-  return key;
+    return key;
+  });
 }
 
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
