@@ -123,6 +123,19 @@ test('a brand\'s Reels are CMOKit\'s to make where the server renders, and each 
   assert.deepEqual(await customer.brandMaker('edits'), { maker: 'edits', chosen: true, renders: true });
   assert.equal((await customer.pieceMake('p1')).maker, 'cmokit', 'a piece switched keeps its own');
   await assert.rejects(customer.brandMaker('someone'), /maker must be one of cmokit, edits/);
+  const tool = TOOLS.find((t) => t.name === 'brand_maker')!;
+  for (const left of [null, '']) assert.equal((await tool.call({ maker: left }, { customer } as never) as { maker: string }).maker, 'edits', 'a maker sent empty reads it');
+});
+
+test('a Reel switched to CMOKit stays CMOKit\'s, through a saved brief and a change to the brand\'s default', async () => {
+  const { customer } = await reel();
+  assert.equal((await customer.pieceMaker('ada', 'p1', 'cmokit')).maker, 'cmokit', 'already the brand\'s default');
+  const shown = await customer.pieceShow('p1');
+  await customer.pieceSave('ada', { id: 'p1', signal: 'edited', brief: { title: 'A new title', seconds: shown.brief!.seconds ?? 12 } });
+  assert.equal((await customer.piecesList({})).find((p) => p.id === 'p1')!.maker, 'cmokit', 'a saved brief keeps who makes it');
+  await customer.brandMaker('edits');
+  await approvePiece(customer, 'ada', 'p1');
+  assert.equal((await customer.pieceMake('p1')).maker, 'cmokit', 'the person\'s choice outlasts the default');
 });
 
 test('a server that does not render makes every Reel in Edits, with no switch', async () => {
