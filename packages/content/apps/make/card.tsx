@@ -268,7 +268,7 @@ function Item({ item, open }: { item: MakeItem; open(url: string): void }) {
     return (
       <div className="flex flex-col gap-1">
         <p className="m-0 text-xs font-medium text-muted">{item.label}{item.text ? ` · ${item.text}` : ''}</p>
-        <CopyBlock text={item.copy} />
+        <CopyBlock text={item.copy} whole />
       </div>
     );
   }
