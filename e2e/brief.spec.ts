@@ -105,7 +105,7 @@ test('a creator approves only what changed since they last approved the brief, a
   });
 });
 
-test('a tap on Approve that saves nothing says why beside the button, and tells Claude', async ({ page, request }) => {
+test('a tap on Approve that saves nothing says why beside the button', async ({ page, request }) => {
   const brand = await seed(request, 'brief');
   const id = brand.seeded.drafted;
   const card = await test.step('Claude shows the brief, then saves a new one the card has not shown', async () => {
@@ -130,7 +130,7 @@ test('a tap on Approve that saves nothing says why beside the button, and tells 
     const [said, button] = [await why.boundingBox(), await approve.boundingBox()];
     expect(said && button && button.y - said.y).toBeGreaterThan(0);
     expect(said && button && button.y - said.y).toBeLessThan(200);
-    await expect(page.locator('.user').last()).toContainText('I tapped Approve on "Clay under the nails", and it did not save. The card says: The brief changed');
+    expect((await seen(page)).messages, 'no message to Claude, which some hosts refuse').toEqual([]);
     const shown = await call<{ piece: { status: string } }>(request, brand, 'piece_show', { id });
     expect(shown.piece.status).toBe('drafted');
     await settle(page);
