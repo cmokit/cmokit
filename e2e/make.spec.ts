@@ -1,7 +1,7 @@
 // The make card (ADR-0049): an approved piece's steps listed in order, the clips step first with Got it
 // on each beat, then each step one at a time with Done, or Skip on the optional track, and Done on the
 // post step, which finds the post on the brand's Instagram and records it; then a boost for it, whose
-// button then reads Sent.
+// button then reads Sent. The voiceover step shows its script whole.
 
 import { expect, test } from '@playwright/test';
 import { CAPTIONS } from './names.ts';
@@ -39,6 +39,13 @@ test('a creator makes and posts an approved Reel, step by step', async ({ page, 
     for (let i = 0; i < 12; i++) {
       const posting = card.getByRole('button', { name: 'Done, it\'s posted' });
       if (await posting.isVisible()) break;
+      if (await card.getByRole('heading', { name: 'Record the voiceover' }).isVisible()) {
+        // The script shows whole, to read before recording: a box that scrolls inside the card
+        // doesn't scroll on every phone.
+        const script = card.locator('pre', { hasText: 'Your first bowl will wobble.' });
+        await expect(script).toBeVisible();
+        expect(await script.evaluate((el) => getComputedStyle(el).maxHeight)).toBe('none');
+      }
       const skip = card.getByRole('button', { name: 'Skip' });
       const done = card.getByRole('button', { name: 'Done', exact: true });
       if (await skip.isVisible()) await skip.click();
