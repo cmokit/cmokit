@@ -1,5 +1,5 @@
 // The status card (ADR-0049): what is left to do, the next thing first, the rest opened in place from
-// Show more, and a step's button, which sends Claude the step's own words.
+// Show more, and a step's button, which opens the step's own card in place.
 
 import { expect, test } from '@playwright/test';
 import { seed, seen, settle, showCard } from './flow.ts';
@@ -27,12 +27,13 @@ test('a creator sees what is left to do, and starts the next step', async ({ pag
     }
   });
 
-  await test.step('Tap the next step, and Claude gets its words', async () => {
-    await card.getByRole('region', { name: 'Next' }).getByRole('button').click();
-    // The message goes to Claude after the click, so wait for it to land.
-    await expect.poll(async () => (await seen(page)).messages.length).toBe(1);
-    const { messages } = await seen(page);
-    await expect(page.locator('.user').last()).toHaveText(messages[0]);
+  await test.step('Tap the next step, and its card opens in place', async () => {
+    await card.getByRole('region', { name: 'Next' }).getByRole('button', { name: 'Open plan' }).click();
+    await expect(card.getByRole('region', { name: 'EXP-001', exact: true })).toBeVisible();
+    await expect(card.getByRole('heading', { name: 'To do' })).toHaveCount(0);
+    const { messages, calls } = await seen(page);
+    expect(messages, 'no message to Claude, which some hosts refuse').toEqual([]);
+    expect(calls, 'the tap went to CMOKit itself, not through the host').toEqual([]);
     await settle(page);
   });
 });

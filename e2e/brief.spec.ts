@@ -1,6 +1,6 @@
 // The brief card (ADR-0049): a drafted piece's brief as a storyboard, Change, which sends Claude the
-// person's words, and Approve, which only the person's tap records; then Make it, which asks for the make
-// card. Each beat's clip CMOKit keeps plays beside its words (ADR-0061).
+// person's words, and Approve, which only the person's tap records; then Make it, which opens the make
+// card in place. Each beat's clip CMOKit keeps plays beside its words (ADR-0061).
 
 import { expect, test } from '@playwright/test';
 import { call, seed, seen, settle, showCard, type } from './flow.ts';
@@ -32,12 +32,12 @@ test('a creator reads a brief, asks for a change, approves it and starts making 
     await settle(page);
   });
 
-  await test.step('Make it', async () => {
+  await test.step('Make it, and the make card opens in place', async () => {
     await card.getByRole('button', { name: 'Make it' }).click();
-    await expect(page.locator('.user').last()).toHaveText(`Open the make card for Clay under the nails (piece ${id}).`);
-    expect((await seen(page)).messages).toEqual([`Open the make card for Clay under the nails (piece ${id}).`]);
-    await expect(card.getByRole('button', { name: 'Sent' })).toBeDisabled();
-    await expect(card.getByText('Sent to Claude. It answers in the chat.')).toBeVisible();
+    await expect(card.getByRole('heading', { name: 'Make and post' })).toBeVisible();
+    const { messages, calls } = await seen(page);
+    expect(messages, 'no message to Claude, which some hosts refuse').toEqual([]);
+    expect(calls, 'the tap went to CMOKit itself, not through the host').toEqual([]);
     await settle(page);
   });
 });

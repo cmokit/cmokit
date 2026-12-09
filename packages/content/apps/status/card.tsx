@@ -1,8 +1,8 @@
 // The status card (ADR-0049, CNT-17): a to-do list of the brand's work in flight. Inline it fits its
 // content, as Claude's guidelines ask: the count left, the one thing to do next with its steps and its
 // button, and the next two things left. "Show more" opens the rest in place, below them, with a count of
-// what is done; "Show less" folds it back. A button either sends Claude a message in the person's words,
-// which brings up that step's own card, or opens a page outside Claude. A button whose message was sent
+// what is done; "Show less" folds it back. A button opens that step's own card in place, sends Claude a
+// message in the person's words, or opens a page outside Claude. A button whose message was sent
 // reads Sent and stays off, since the card it brings up can take a moment to show. Nothing on this card
 // posts, spends or approves: those steps ask on their own cards.
 import { useState } from 'react';
@@ -18,7 +18,7 @@ export const SHOWN = 2;
 
 export function StatusCard({ status, act }: {
   status: WorkStatus | null;
-  /** Does what a button says: sends its message to Claude or opens its page. Answers what to tell the person. */
+  /** Does what a button says: opens its card, sends its message to Claude or opens its page. Answers what to tell the person. */
   act(action: StatusAction): Promise<Outcome | null>;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -88,7 +88,7 @@ function Next({ line, busy, press, wasSent }: { line: StatusLine; busy: string |
       {line.steps && line.steps.length > 1 && <Steps steps={line.steps} />}
       {line.action && (
         <Button variant="primary" size="md" disabled={busy !== null || done} onClick={() => press('next', line.action!)}>
-          {busy === 'next' ? 'Sending…' : done ? SENT_LABEL : line.action.label}
+          {busy === 'next' ? (line.action.show ? 'Opening…' : 'Sending…') : done ? SENT_LABEL : line.action.label}
         </Button>
       )}
     </section>
@@ -122,7 +122,7 @@ function Line({ line, id, busy, press, wasSent }: {
       </div>
       {line.action && (
         <Button variant="outline" disabled={busy !== null || done} onClick={() => press(id, line.action!)}>
-          {busy === id ? 'Sending…' : done ? SENT_LABEL : line.action.label}
+          {busy === id ? (line.action.show ? 'Opening…' : 'Sending…') : done ? SENT_LABEL : line.action.label}
         </Button>
       )}
     </div>

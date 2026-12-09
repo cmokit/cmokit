@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { about, approvable, approval, beatHeading, beatMedia, briefOf, changeMessage, facts, hook, length, makeMessage, script, state, values } from '../apps/brief/view.ts';
+import { about, approvable, approval, beatHeading, beatMedia, briefOf, changeMessage, facts, hook, length, script, state, values } from '../apps/brief/view.ts';
 import { TOOLS } from '../src/tools.ts';
 import { readyCustomer } from './fixtures.ts';
 
@@ -51,7 +51,6 @@ test('the brief card shows the brief as fields, and waits for Approve until it i
   assert.deepEqual(state(approved), { text: 'Approved', variant: 'accent' });
   assert.equal(approvable(approved), false);
   assert.equal(approval(approved), 'Approved by ada on Nov 9, 2026.');
-  assert.equal(makeMessage(approved), 'Open the make card for The quiet table (piece p1).');
 });
 
 test('a brief with no length of its own takes it from where its last beat ends', async () => {

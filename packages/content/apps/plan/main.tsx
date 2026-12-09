@@ -8,18 +8,12 @@ import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
-import { openLink } from '../ui/open.ts';
-import { keepBrand, withBrand } from '../ui/brand.ts';
-import { callTool, keepTap } from '../ui/call.ts';
-import { PlaysContext, keepPlays, usePlays } from '../ui/player.tsx';
-import { beatMedia } from '../brief/view.ts';
-import { PlanCard, type Outcome } from './card.tsx';
-import { approveArguments, planOf, startArguments, type Plan } from './view.ts';
-
-type Result = { structuredContent?: unknown; content?: { type: string; text?: string }[]; isError?: boolean };
-
-const textOf = (result: Result): string => result.content?.find((c) => c.type === 'text')?.text ?? 'That did not work.';
-const NOT_YET: Outcome = { tone: 'error', text: 'The card is not connected to Claude yet. Try again in a moment.' };
+import { keepBrand } from '../ui/brand.ts';
+import { keepTap } from '../ui/call.ts';
+import { keepPlays } from '../ui/player.tsx';
+import { type Result } from '../ui/host.ts';
+import { PlanLive } from './live.tsx';
+import { planOf, type Plan } from './view.ts';
 
 function Root() {
   const [shown, setShown] = useState<Plan | null>(null);
@@ -38,43 +32,8 @@ function Root() {
   });
   useHostStyles(app, app?.getHostContext());
 
-  // Each beat's clip CMOKit keeps, played on the card (ADR-0061).
-  const plays = usePlays(app, (shown?.pieces ?? []).flatMap((p) => (p.brief?.beats ?? []).map(beatMedia)));
-
   if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
-
-  const start = async (plan: Plan): Promise<Outcome | null> => {
-    if (!app) return NOT_YET;
-    try {
-      const result = await callTool(app, withBrand(plan.week
-        ? { name: 'plan_approve', arguments: approveArguments(plan) }
-        : { name: 'experiments_start', arguments: startArguments(plan) })) as Result;
-      if (result.isError) return { tone: 'error', text: textOf(result) };
-      keepPlays(result);
-      const fresh = planOf(result.structuredContent);
-      if (fresh) setShown(fresh);
-      return null;
-    } catch (failed) {
-      return { tone: 'error', text: `Could not reach CMOKit: ${(failed as Error).message}` };
-    }
-  };
-
-  const ask = async (text: string): Promise<Outcome | null> => {
-    if (!app) return NOT_YET;
-    try {
-      const { isError } = await app.sendMessage({ role: 'user', content: [{ type: 'text', text }] });
-      return isError ? { tone: 'error', text: 'Claude did not take the message. Ask in the chat instead.' } : null;
-    } catch (failed) {
-      return { tone: 'error', text: `That did not work: ${(failed as Error).message}` };
-    }
-  };
-
-  const open = async (url: string): Promise<Outcome | null> => {
-    if (!app) return NOT_YET;
-    return await openLink(app, url) ? null : { tone: 'error', text: 'Claude did not open the link.' };
-  };
-
-  return <PlaysContext.Provider value={plays}><PlanCard shown={shown} start={start} ask={ask} open={open} /></PlaysContext.Provider>;
+  return <PlanLive app={app} initial={shown} />;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);

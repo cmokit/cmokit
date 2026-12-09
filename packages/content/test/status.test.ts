@@ -41,7 +41,7 @@ test('each piece says what is done and what is left, with the button that starts
   const drafted = await lines(ids.drafted);
   assert.equal(drafted.left[0]!.what, 'Approve the brief');
   assert.equal(drafted.left[0]!.detail, 'Drafted one', 'a piece is named by its brief\'s title');
-  assert.match(drafted.left[0]!.action!.ask!, /to approve\.$/);
+  assert.deepEqual(drafted.left[0]!.action!.show, { name: 'piece_show', arguments: { id: ids.drafted } }, 'Open brief opens the brief card in place');
 
   const bare = await lines(ids.bare);
   assert.deepEqual(bare.done.map((l) => l.what), ['No values: approved']);
@@ -53,7 +53,7 @@ test('each piece says what is done and what is left, with the button that starts
   assert.equal(make.detail, 'Show the mess');
   assert.ok(make.steps!.length > 1 && make.steps!.every((s) => !s.done), 'each make step in a row, none done');
   assert.equal(make.what, 'Post it', 'the line names the step to do now: this piece has no clips to get');
-  assert.match(make.action!.ask!, /^Open the make card for "Show the mess"/);
+  assert.deepEqual(make.action!.show, { name: 'piece_make', arguments: { id: ids.ready } }, 'Make it opens the make card in place');
 
   await customer.pieceStep('ada', ids.ready, 'music');
   const begun = await lines(ids.ready);
@@ -92,7 +92,7 @@ test('an experiment is started when proposed and read when its read is due', () 
 
   const proposed = experimentSection(experiment('proposed'), [], [], '2026-12-04');
   assert.equal(proposed.title, 'EXP-001: Tension hook');
-  assert.deepEqual(proposed.left.map((l) => l.action!.ask), ['Show me EXP-001 to start it.']);
+  assert.deepEqual(proposed.left.map((l) => l.action!.show), [{ name: 'experiment_show', arguments: { id: 'EXP-001' } }]);
 
   const early = experimentSection(experiment('running', '2026-12-10'), [], [], '2026-12-04');
   assert.equal(early.about, 'Read on Dec 10');

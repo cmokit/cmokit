@@ -335,7 +335,10 @@ export function createContentServer(options: ContentServerOptions) {
       // Each answer a card shows carries where that card's taps go, so a tap reaches CMOKit even where
       // the host makes no call for the card (ADR-0049); a tap's own answer, the same card's again.
       const { tapSecret } = options;
-      const tap = tapSecret ? async (card: string) => `${url.origin}/tap/${await tapToken({ brand: chosen, person: checked.person, card: tapping ?? card }, tapSecret)}` : undefined;
+      // A tap's answer carries its own card's address, but a tap that opens another card carries that card's,
+      // unless it was refused, as the tapping card then stays where it is.
+      const opens = tapping !== undefined && (OPENS[tapping] ?? []).some((o) => o.tool === message.params?.name);
+      const tap = tapSecret ? async (card: string, refused = false) => `${url.origin}/tap/${await tapToken({ brand: chosen, person: checked.person, card: opens && !refused ? card : tapping ?? card }, tapSecret)}` : undefined;
       const answer = await respond(message, { person: checked.person, base, customer, brand: brand!, brands, ...connect, ...upload, ...who }, manage, unaccepted, options.apps, tap);
       await traceServed(customer, chosen, message, answer, tapping);
       return Response.json(answer);
@@ -577,7 +580,7 @@ async function respond(
   manage?: () => Promise<string | undefined>,
   unaccepted?: () => Promise<Record<string, unknown>>,
   apps?: Apps,
-  tap?: (card: string) => Promise<string>,
+  tap?: (card: string, refused?: boolean) => Promise<string>,
 ) {
   const { id = null, method, params = {} } = message;
   if (method === 'initialize') return initialized(id, params, apps);
@@ -614,7 +617,7 @@ async function respond(
       if (error instanceof Refusal || (error as Error).name === 'Refusal') {
         // A refusal keeps the card's tap address too, so the card's next tap still reaches CMOKit itself.
         const shown = tool.card && apps?.[tool.card] ? tool.card : undefined;
-        const meta = shown && tap ? { _meta: { [TAP_META]: await tap(shown) } } : {};
+        const meta = shown && tap ? { _meta: { [TAP_META]: await tap(shown, true) } } : {};
         return success(id, { content: [{ type: 'text', text: (error as Error).message }], isError: true, ...meta });
       }
       throw error;
@@ -689,8 +692,25 @@ async function acceptPage(request: Request, url: URL, customer: CustomerPages, t
 }
 
 /**
- * A tap on a card, by the address its answer carried (ADR-0049, CNT-34): one of that card's own tools,
- * run as the person the address names, on its brand, exactly as the call the host would have made,
+ * The cards a card opens in its own frame, each by a tool that shows it (ADR-0049): a button that opens
+ * the next step's card calls that tool on the tap and shows its answer in place, as no host has to take
+ * a card's message to Claude. Its answer carries the opened card's own tap address.
+ */
+export const OPENS: Record<string, { card: string; tool: string }[]> = {
+  brief: [{ card: 'make', tool: 'piece_make' }],
+  status: [
+    { card: 'brief', tool: 'piece_show' }, { card: 'make', tool: 'piece_make' },
+    { card: 'boost', tool: 'boost_results' }, { card: 'plan', tool: 'experiment_show' },
+  ],
+};
+
+/** Whether a card's tap may call a tool: one of its own, media_play, or the tool that opens a card it opens. */
+const tappable = (card: string, tool: { name: string; card?: string }): boolean =>
+  tool.card === card || tool.name === 'media_play' || (OPENS[card] ?? []).some((o) => o.tool === tool.name);
+
+/**
+ * A tap on a card, by the address its answer carried (ADR-0049, CNT-34): one of that card's own tools, or
+ * the tool that shows a card it opens in place (OPENS), run as the person the address names, on its brand, exactly as the call the host would have made,
  * and answered as that tool's result. Open to any origin, as a card's frame has none of its own: the
  * sealed token alone says who taps. Every card plays the brand's videos, so media_play is every card's.
  */
@@ -721,7 +741,7 @@ async function tapped(
     return refuse('not JSON', 'Send the tool and its arguments as JSON.', 400);
   }
   const tool = TOOLS.find((t) => t.name === call?.name);
-  if (!tool || (tool.card !== tap.card && tool.name !== 'media_play')) return refuse(`tool ${String(call?.name).slice(0, 40)} is not this card's`, `That is not a tool this card calls.`, 403);
+  if (!tool || !tappable(tap.card, tool)) return refuse(`tool ${String(call?.name).slice(0, 40)} is not this card's`, `That is not a tool this card calls.`, 403);
   const args = call.arguments && typeof call.arguments === 'object' && !Array.isArray(call.arguments) ? call.arguments : {};
   const response = await serve({ person: tap.person, customer: tap.brand }, tap.brand,
     { jsonrpc: '2.0', id: 0, method: 'tools/call', params: { name: tool.name, arguments: { ...args, brand: tap.brand } } }, tap.card);
