@@ -1671,7 +1671,9 @@ export class Customer {
     if (piece.status !== 'approved') throw new Refusal(`Piece ${piece.id} is ${piece.status}; only an approved piece still to post is switched.`);
     if (piece.kind !== 'reel') throw new Refusal(`Piece ${piece.id} is a ${piece.kind}; CMOKit makes Reels, so it is made on the phone.`);
     if (chosen === 'cmokit' && !this.#rendering()) throw new Refusal('This server does not render Reels, so they are made in Edits.');
-    if (this.#makerOf(piece) !== chosen) {
+    // The person's choice is kept on the piece even when it matches the brand's default, so it stands
+    // if that default changes, and every later save of the piece keeps it.
+    if (piece.maker !== chosen) {
       const now = this.#now();
       piece.maker = chosen;
       this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);

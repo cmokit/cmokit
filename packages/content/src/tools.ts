@@ -298,7 +298,8 @@ export const TOOLS: Tool[] = [
       + 'confirm in one line. Unchosen, CMOKit makes them where the server renders Reels.',
     inputSchema: object({ maker: choice(MAKERS, 'Who makes the brand\'s Reels from now on: cmokit or edits. Leave out to read it.') }),
     annotations: { title: 'Who makes the brand\'s Reels', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    call: (args, { customer }) => customer.brandMaker(args.maker === undefined ? undefined : String(args.maker)),
+    // A client may send an argument it leaves out as null or empty: that reads, as leaving it out does.
+    call: (args, { customer }) => customer.brandMaker(args.maker === undefined || args.maker === null || args.maker === '' ? undefined : String(args.maker)),
   },
   {
     name: 'brand_change',
