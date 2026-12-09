@@ -166,6 +166,21 @@ test('Approve all by tap, with a change waiting, approves the brief', async () =
   assert.equal(answer.structuredContent.piece.status, 'approved');
 });
 
+test('Change by tap saves the person\'s edit as changes, and Approve all by tap approves them', async () => {
+  const { rpc, tap } = await drafted();
+  let shown = await rpc('piece_show', { id: 'p1' });
+  await tap(shown._meta['cmokit/tap'], { name: 'piece_approve', arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at } });
+  shown = await rpc('piece_show', { id: 'p1' });
+  const response = await tap(shown._meta['cmokit/tap'], { name: 'piece_edit', arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at, beats: [{ beat: 1, text: 'Sit with us, Thursday' }] } });
+  assert.equal(response.status, 200);
+  const edited = await response.json() as any;
+  assert.equal(edited.isError, undefined, edited.content?.[0]?.text);
+  assert.equal(edited.structuredContent.piece.status, 'drafted');
+  assert.deepEqual(edited.structuredContent.changes.map((c: { id: string }) => c.id), ['beat-1']);
+  const approved = await (await tap(edited._meta['cmokit/tap'], { name: 'piece_approve', arguments: { id: 'p1', seen: edited.structuredContent.piece.updated_at } })).json() as any;
+  assert.equal(approved.structuredContent.piece.status, 'approved');
+});
+
 test('a tap whose call breaks gets an answer the card can read, and the trace says why', async () => {
   const { customer } = await drafted();
   const broken = new Proxy(customer, {

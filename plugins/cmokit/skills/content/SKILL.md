@@ -315,7 +315,9 @@ their words.
 In the weekly run, show the week's briefs on the plan card (step 1, item 11) instead: each piece
 opens to its brief there, and Approve the week approves them all. Otherwise call `piece_show` with its
 id. Where Claude shows cards, that shows the brief card: the brief as fields, with Approve, Change
-and, once approved, Make it. Only their tap on Approve, or on Approve the week, approves the piece, as
+and, once approved, Make it. Change lets the person edit a beat's on-screen text, its spoken line or the
+caption on the card themselves; their edit waits for their Approve like any other, so read the piece
+again before quoting its words. Only their tap on Approve, or on Approve the week, approves the piece, as
 the card showed it; a save after that needs their Approve again, on its brief card. Don't repeat the brief
 in your reply; say one line about what to look at.
 

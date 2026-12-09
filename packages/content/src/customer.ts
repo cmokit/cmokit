@@ -46,6 +46,8 @@ export const MAX_LEFT = 1000;
 /** The longest on-screen text a beat takes, and the longest voiceover script, edited on the upload page. */
 export const MAX_TEXT = 300;
 export const MAX_SCRIPT = 3000;
+/** Instagram's own limit on a caption. */
+export const MAX_CAPTION = 2200;
 /** How a piece's images, video and voice were made, as the content skill's AI content rules define each level. */
 export const AI_LEVELS = ['L0', 'L1', 'L2', 'L3', 'L4', 'L5', 'L6'] as const;
 /**
@@ -1438,12 +1440,7 @@ export class Customer {
           piece.beats = mergeSheet(piece.beats, sheet, true);
           if (input.handoff !== undefined) withHandoff(piece, input.handoff);
           piece.brand_version = (await this.brandRead()).version || null;
-          const last = this.#lastApproval(piece.id);
-          const stands = last !== null && changes(last.approved, piece).length === 0 && (piece.status === 'drafted' || piece.status === 'approved');
-          piece.status = stands ? 'approved' : 'drafted';
-          piece.approved = stands ? last.by : null;
-          piece.accepted = [];
-          piece.rejection = null;
+          this.#redrafted(piece);
           break;
         }
         case 'shown':
@@ -1523,6 +1520,65 @@ export class Customer {
     const { id: _id, signal, ...data } = input;
     this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, signal, person, JSON.stringify(data));
     return piece;
+  }
+
+  /**
+   * A brief saved again waits for the person's Approve on the brief card, unless nothing the audience sees
+   * or hears changed since they last approved it (changes.ts): then that approval stands.
+   */
+  #redrafted(piece: Piece): void {
+    const last = this.#lastApproval(piece.id);
+    const stands = last !== null && changes(last.approved, piece).length === 0 && (piece.status === 'drafted' || piece.status === 'approved');
+    piece.status = stands ? 'approved' : 'drafted';
+    piece.approved = stands ? last.by : null;
+    piece.accepted = [];
+    piece.rejection = null;
+  }
+
+  /**
+   * The person's own edit of a brief on the brief card (ADR-0049, CNT-34): a beat's on-screen text or
+   * what is said over it, or the caption, saved as an edited brief, which waits for their Approve again like any edit. Refused if the
+   * brief was saved after the card showed it, so an edit never overwrites one it did not see.
+   */
+  async pieceEdit(person: string, id: string, seen: string, edit: { beats?: { beat: number; text?: string; line?: string }[]; caption?: string }): Promise<BriefShown> {
+    const piece = this.#piece(id);
+    if (!piece.brief || (piece.status !== 'drafted' && piece.status !== 'approved')) {
+      throw new Refusal(`Piece ${piece.id}'s brief can be edited only while it is drafted or approved, before it is posted.`);
+    }
+    if (seen !== piece.updated_at) throw new Refusal('The brief changed after this card showed it. Ask Claude to show it again, and edit what you see.');
+    const said: { beats?: { beat: number; text?: string | null; line?: string | null }[]; caption?: string | null } = {};
+    for (const given of edit.beats ?? []) {
+      const beat = piece.beats.find((b) => b.beat === given.beat);
+      if (!beat) throw new Refusal(`Piece ${piece.id} has no beat ${given.beat}.`);
+      const done: { beat: number; text?: string | null; line?: string | null } = { beat: beat.beat };
+      if (given.text !== undefined) {
+        const text = given.text.trim() || null;
+        if (text && text.length > MAX_TEXT) throw new Refusal(`Keep beat ${beat.beat}'s text under ${MAX_TEXT} characters.`);
+        if (text !== beat.text) done.text = beat.text = text;
+      }
+      if (given.line !== undefined) {
+        const line = given.line.trim() || null;
+        if (line && line.length > MAX_TEXT) throw new Refusal(`Keep what is said over beat ${beat.beat} under ${MAX_TEXT} characters.`);
+        if (line !== beat.line) done.line = beat.line = line;
+      }
+      if ('text' in done || 'line' in done) (said.beats ??= []).push(done);
+    }
+    if (edit.caption !== undefined) {
+      if (!piece.handoff) throw new Refusal(`Piece ${piece.id} has no caption yet to edit.`);
+      const caption = edit.caption.trim() || null;
+      if (caption && caption.length > MAX_CAPTION) throw new Refusal(`Keep the caption under ${MAX_CAPTION} characters, Instagram's limit.`);
+      if (caption !== piece.handoff.caption) {
+        piece.handoff.caption = caption;
+        said.caption = caption;
+      }
+    }
+    if (!said.beats && said.caption === undefined) return this.pieceShow(id);
+    const now = this.#now();
+    this.#redrafted(piece);
+    piece.updated_at = iso(now);
+    this.#sql.all('INSERT INTO pieces (id, record) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET record = excluded.record', piece.id, JSON.stringify(piece));
+    this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'edited', person, JSON.stringify({ on: 'card', ...said }));
+    return this.pieceShow(id);
   }
 
   /** A drafted or approved piece's brief and everything it says, for the brief card (CNT-34). It changes nothing. */

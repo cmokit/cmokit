@@ -86,9 +86,12 @@ difference, and the host can load a card before the tool is called.
 > (`experiments_start`, ADR-0056), and Approve the week on the week's plan card, which shows each
 > drafted piece's brief, starts the experiments and approves the briefs it showed, together
 > (`plan_approve`); each is refused if what the card showed changed since. The model's own tools
-> draft and propose; none of them records an approval. A change to a brief, a brand context proposal or
-> a plan is asked of Claude in the chat, as each card says, and Claude saves a new draft or proposal,
-> which the card shows again.
+> draft and propose; none of them records an approval. Change on the brief card edits a beat's
+> on-screen text, its spoken line or the caption in place (`piece_edit`, refused if the brief was saved
+> again since the card showed it), and the edit waits for the person's Approve like any change to a
+> brief. A change that needs Claude's thinking, to a brief, a brand context proposal or a plan, is asked
+> of Claude in the chat, as each card says, and Claude saves a new draft or proposal, which the card
+> shows again.
 > A tap reaches CMOKit itself, not by asking the host to call the tool: some hosts answer a card's
 > `tools/call` without making it. Each answer a card shows carries, in `_meta["cmokit/tap"]`, which a
 > host hands the card and not the model, an address on CMOKit's own origin, `/tap/<token>`, where the
@@ -136,7 +139,9 @@ nowhere the model reads, a tap approves a brief as that person, and a tap is ref
 card calls, a forged or lapsed address, or someone who is not a user; a refused tap still carries the
 address, and a tap on a brief never approved approves it whole; the brief card opens the make card by
 a tap, whose answer carries the make card's address, and the status card opens the brief card. `e2e/brief.spec.ts`: Approve saves
-in a host that answers the card's calls without making them. `server.test.ts` also asserts that `piece_approve`, `brand_approve`, `experiments_start`
+in a host that answers the card's calls without making them, and Change saves an edit that waits as a
+change until Approve all. `brief-changes.test.ts`: an edit on the card waits for Approve, an edit back to
+the approved words keeps the approval, and a stale or posted brief refuses it. `server.test.ts` also asserts that `piece_approve`, `piece_edit`, `brand_approve`, `experiments_start`
 and `plan_approve` are marked for the app alone. `packages/content/test/status.test.ts`: the status card's sections,
 what each piece, boost and experiment has done and left, the card, message or page each button opens or starts,
 and the thing to do next. `npm run check:hosted` bundles the cards into the

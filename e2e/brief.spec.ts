@@ -1,6 +1,7 @@
-// The brief card (ADR-0049): a drafted piece's brief as a storyboard, a line that says to ask Claude in
-// the chat for a change, and Approve, which only the person's tap records; then Make it, which opens the
-// make card in place. Each beat's clip CMOKit keeps plays beside its words (ADR-0061).
+// The brief card (ADR-0049): a drafted piece's brief as a storyboard, Change to edit its words on the
+// card, a line that says to ask Claude in the chat for a bigger change, and Approve, which only the
+// person's tap records; then Make it, which opens the make card in place. Each beat's clip CMOKit keeps
+// plays beside its words (ADR-0061).
 
 import { expect, test } from '@playwright/test';
 import { call, seed, seen, settle, showCard } from './flow.ts';
@@ -15,9 +16,9 @@ test('a creator reads a brief, sees where to ask for a change, approves it and s
     return card;
   });
 
-  await test.step('A change is asked of Claude in the chat, not by a button that may do nothing', async () => {
-    await expect(card.getByText('Ask Claude in the chat to change the brief for "Clay under the nails".')).toBeVisible();
-    await expect(card.getByRole('button', { name: 'Change' })).toHaveCount(0);
+  await test.step('Words are changed on the card, and a bigger change is asked of Claude in the chat', async () => {
+    await expect(card.getByRole('button', { name: 'Change' })).toBeVisible();
+    await expect(card.getByText('Ask Claude in the chat to rework the brief for "Clay under the nails".')).toBeVisible();
     expect((await seen(page)).messages, 'no message to Claude from the card').toEqual([]);
     await settle(page);
   });
@@ -101,6 +102,43 @@ test('a creator approves only what changed since they last approved the brief, a
     await expect(card.getByRole('button', { name: 'Make it' })).toBeVisible();
     const shown = await call<{ piece: { status: string } }>(request, brand, 'piece_show', { id });
     expect(shown.piece.status).toBe('approved');
+    await settle(page);
+  });
+});
+
+test('a creator edits the brief\'s words on the card, and approves the change', async ({ page, request }) => {
+  const brand = await seed(request, 'brief-edit');
+  const id = brand.seeded.drafted;
+  const card = await test.step('Approve the brief', async () => {
+    const card = await showCard(page, brand, 'piece_show', { args: { id }, say: 'Show me the brief for the calm one.' });
+    await card.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(card.getByRole('button', { name: 'Make it' })).toBeVisible();
+    await settle(page);
+    return card;
+  });
+
+  await test.step('Change, and the brief\'s words open for editing', async () => {
+    await card.getByRole('button', { name: 'Change' }).click();
+    await expect(card.getByText('Editing')).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await card.getByLabel(/^Beat 2/).fill('Nobody checked their phone all night');
+    await settle(page);
+  });
+
+  await test.step('Save, and the edit waits as a change to approve', async () => {
+    await card.getByRole('button', { name: 'Save' }).click();
+    await expect(card.getByRole('region', { name: 'Changes' }).getByRole('heading', { name: '1 change since you approved' })).toBeVisible();
+    await expect(card.getByRole('region', { name: 'Storyboard' }).locator('ins')).toHaveText('all night');
+    expect((await seen(page)).messages, 'no message to Claude from the card').toEqual([]);
+    await settle(page);
+  });
+
+  await test.step('Approve all', async () => {
+    await card.getByRole('button', { name: 'Approve all' }).click();
+    await expect(card.getByRole('button', { name: 'Make it' })).toBeVisible();
+    const shown = await call<{ piece: { status: string }; beats: { text: string }[] }>(request, brand, 'piece_show', { id });
+    expect(shown.piece.status).toBe('approved');
+    expect(shown.beats[1]!.text).toBe('Nobody checked their phone all night');
     await settle(page);
   });
 });
