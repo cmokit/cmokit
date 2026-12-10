@@ -13,7 +13,7 @@ const tokens: Tokens = {
   },
 };
 const page = '<html><head><title>card</title></head><body></body></html>';
-const apps = { waitlist: page, setup: page, boost: page, make: page, status: page, brief: page, brand: page, plan: page };
+const apps = { waitlist: page, setup: page, boost: page, make: page, status: page, brief: page, brand: page, plan: page, messages: page };
 
 async function drafted() {
   const acme = await readyCustomer();

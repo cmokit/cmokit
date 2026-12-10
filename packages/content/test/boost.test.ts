@@ -29,8 +29,8 @@ async function setup(meta: { assets?: MetaAssets; eligible?: boolean; refuse?: '
   const asked = { caps: [] as number[], plans: [] as MetaBoostPlan[], results: [] as string[], changes: [] as (MetaBoostChange & { made: object })[], lookups: [] as string[] };
   const assets = meta.assets ?? { pages: [{ id: 'page-1', name: 'Acme', instagram: { id: 'ig-1', username: 'acmebrand' } }], adAccounts: [account()] };
   const app: InstagramApp = {
-    loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '' }), reelComments: async () => ({ reels: 0, comments: [] }),
-    recent: async () => [],
+    loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '', page: null }), reelComments: async () => ({ reels: 0, comments: [] }),
+    recent: async () => [], threads: async () => [], thread: async () => { throw new Error('No conversations'); }, reply: async () => '',
     post: async (token, ig, post) => (token === 'portfolio-token' && ig === 'ig-1' && (post === POST || post === 'm-1')
       ? { id: 'm-1', link: POST, caption: 'Supper night is back', kind: 'Reel' } : null),
   };

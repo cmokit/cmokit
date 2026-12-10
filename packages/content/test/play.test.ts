@@ -127,7 +127,7 @@ test('a card gets play links only for its brand\'s kept videos, in each answer t
     issuer: 'https://auth.example', audience: 'https://content.example', tokens, customer: () => acme.customer,
     account: { origin: APP, playSecret: KEY, exchange: async () => undefined, email: async () => null },
     media: mediaStore().store,
-    apps: { waitlist: page, setup: page, boost: page, make: page, status: page, brief: page, brand: page, plan: page },
+    apps: { waitlist: page, setup: page, boost: page, make: page, status: page, brief: page, brand: page, plan: page, messages: page },
   });
   const rpc = async (method: string, params: object) => (await (await handle(new Request('https://content.example/customers/acme/mcp', {
     method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ada-token' },

@@ -86,7 +86,22 @@ function Root() {
     return null;
   };
 
-  return <SetupCard status={status} connect={connect} disconnect={disconnect} />;
+  // Instagram messages are on only once the brand also allows them in Instagram, which CMOKit can't see happen.
+  const check = async (row: Row): Promise<Outcome | null> => {
+    if (!app) return { tone: 'error', text: 'The card is not connected to Claude yet. Try again in a moment.' };
+    try {
+      const result = await read();
+      if (result.isError) return { tone: 'error', text: textOf(result) };
+      const still = statusOf(result)?.missing?.some((m) => m.what === row.what);
+      return still
+        ? { tone: 'warning', text: `${row.label} is not on yet. Do both steps, then check again.` }
+        : { tone: 'info', text: `${row.label} is on.` };
+    } catch (failed) {
+      return { tone: 'error', text: `Could not reach CMOKit: ${(failed as Error).message}` };
+    }
+  };
+
+  return <SetupCard status={status} connect={connect} disconnect={disconnect} check={check} />;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);

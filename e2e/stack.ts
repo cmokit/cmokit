@@ -20,7 +20,7 @@ import { APP_ORIGIN, MCP_ORIGIN, type Seeded } from './names.ts';
 import { copiedBrand } from './recorder/copied.ts';
 
 const root = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
-const CARDS = ['waitlist', 'setup', 'boost', 'make', 'status', 'brief', 'brand', 'plan', 'probe'] as const;
+const CARDS = ['waitlist', 'setup', 'boost', 'make', 'status', 'brief', 'brand', 'plan', 'messages', 'probe'] as const;
 const BRAND = 'Brightwater Studio';
 const EMAIL = 'sam@brightwater.example';
 

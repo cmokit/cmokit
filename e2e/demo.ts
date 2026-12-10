@@ -5,6 +5,7 @@
 
 import { readFile } from 'node:fs/promises';
 import { Customer, aesGcmVault, tally, type AdAccount, type EventSummary, type Events, type InstagramApp, type InstagramMedia, type MetaAdAccount, type MetaAdsApp } from '../packages/content/src/index.ts';
+import type { DirectMessage, DirectThread, InstagramPage } from '../packages/content/src/instagram.ts';
 import { KEY, approvePiece, brandSave, sqlite } from '../packages/content/test/fixtures.ts';
 import type { MediaStore } from '../packages/content/src/media.ts';
 import type { Renderer } from '../packages/content/src/render.ts';
@@ -18,6 +19,33 @@ export const PORTFOLIO_TOKEN = 'stand-in-portfolio-token';
 export const SYSTEM_TOKEN = 'stand-in-system-token';
 const HANDLE = 'brightwater.studio';
 export const INSTAGRAM_ID = 'ig-brightwater';
+/** The Facebook Page the brand's Instagram account is linked to, through which its messages are read and sent (ADR-0062). */
+export const PAGE: InstagramPage = { id: 'page-brightwater', name: 'Brightwater Studio', token: 'stand-in-page-token' };
+
+/**
+ * The people who wrote to the brand on Instagram, newest first: two waiting for an answer, one the brand
+ * answered, and one past Instagram's 24 hours to reply.
+ */
+const CONVERSATIONS = (now: number): DirectThread[] => {
+  const at = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
+  const said = (id: string, from: string, text: string, hours: number): DirectMessage => ({ id, from, text, at: at(hours) });
+  return [
+    { id: 'c-ada', with: { id: 'igsid-ada', username: 'ada.moves' }, messages: [
+      said('m-ada-2', 'igsid-ada', 'Is there parking near the studio?', 3),
+      said('m-ada-1', 'igsid-ada', 'Hi! Do you still have spots for wheel night?', 3.1),
+    ] },
+    { id: 'c-bob', with: { id: 'igsid-bob', username: 'bob_k' }, messages: [
+      said('m-bob-1', 'igsid-bob', 'Can I bring a friend who has never thrown before?', 5),
+    ] },
+    { id: 'c-cara', with: { id: 'igsid-cara', username: 'cara.lin' }, messages: [
+      said('m-cara-2', INSTAGRAM_ID, 'Yes, aprons are on us.', 20),
+      said('m-cara-1', 'igsid-cara', 'Do I need to bring an apron?', 21),
+    ] },
+    { id: 'c-dev', with: { id: 'igsid-dev', username: 'dev.r' }, messages: [
+      said('m-dev-1', 'igsid-dev', 'Do you sell gift cards?', 50),
+    ] },
+  ];
+};
 
 /**
  * The posts the stand-in Instagram has on the brand's account, newest first: the two the demo's pieces
@@ -54,13 +82,34 @@ export function eventsStandIn(now: number, copied?: { calendar: string }): Event
  */
 export function instagramStandIn(copied?: { handle: string; posts(): InstagramMedia[] }): InstagramApp {
   const posts = copied ? copied.posts : () => POSTS(Date.now());
+  const start = Date.now();
+  const sent = new Map<string, DirectMessage[]>();
   return {
     loginUrl: (state) => `${APP_ORIGIN}/stand-in/login?state=${encodeURIComponent(state)}&for=instagram`,
-    connect: async () => ({ token: PORTFOLIO_TOKEN, id: INSTAGRAM_ID, username: copied?.handle ?? HANDLE }),
+    connect: async () => ({ token: PORTFOLIO_TOKEN, id: INSTAGRAM_ID, username: copied?.handle ?? HANDLE, page: copied ? null : PAGE }),
     reelComments: async () => ({ reels: 2, comments: [] }),
     recent: async () => posts(),
     post: async (_token, _account, post) => posts().find((p) => p.link === post || p.id === post) ?? null,
+    threads: async (page, _account, limit = 25) => conversations(page).slice(0, limit),
+    async thread(page, _account, id) {
+      const found = conversations(page).find((t) => t.id === id);
+      if (!found) throw Object.assign(new Error('Unsupported get request'), { name: 'MetaError' });
+      return found;
+    },
+    async reply(page, to, text) {
+      const found = conversations(page).find((t) => t.with.id === to);
+      if (!found) throw Object.assign(new Error('No matching user found'), { name: 'MetaError' });
+      const id = `m-sent-${(sent.get(found.id)?.length ?? 0) + 1}`;
+      sent.set(found.id, [{ id, from: INSTAGRAM_ID, text, at: new Date().toISOString() }, ...sent.get(found.id) ?? []]);
+      return id;
+    },
   };
+
+  /** The brand's conversations, with the replies sent here since, newest first; none for a copied brand. */
+  function conversations(page: InstagramPage): DirectThread[] {
+    if (copied || page.token !== PAGE.token) return [];
+    return CONVERSATIONS(start).map((t) => ({ ...t, messages: [...sent.get(t.id) ?? [], ...t.messages] }));
+  }
 }
 
 const AD_ACCOUNT: MetaAdAccount = {
@@ -118,7 +167,7 @@ export async function demoBrand(person: string, options: { meta?: boolean; rende
   const { missing } = await customer.status(person, `${MCP_ORIGIN}/customers/demo`);
   const token = new URL(missing.find((m) => m.what === 'event platform')!.link).searchParams.get('t')!;
   await customer.connect(token, CALENDAR_KEY);
-  await customer.instagramSave(person, INSTAGRAM_ID, HANDLE, PORTFOLIO_TOKEN);
+  await customer.instagramSave(person, INSTAGRAM_ID, HANDLE, PORTFOLIO_TOKEN, PAGE);
   if (options.meta !== false) await customer.metaSave(person, 'su-brightwater', SYSTEM_TOKEN, [SHARED]);
 
   const { version } = await brandSave(customer, person, {

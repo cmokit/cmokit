@@ -35,3 +35,11 @@ test('a ready connection with no page on an account page has no Disconnect', () 
   const [ready] = rows({ connections: [{ vendor: 'luma', calendar: 'Supper calendar', connected_at: '2026-11-09T12:00:00.000Z' }] });
   assert.equal(ready.page, undefined);
 });
+
+test('Instagram messages show their two steps, the first done by the row\'s button', () => {
+  const steps = ['Let CMOKit read messages.', 'In Instagram, turn on Allow access to messages.'];
+  const [messages] = rows({ missing: [{ what: 'instagram messages', vendor: 'instagram_messages', label: 'Instagram messages', optional: true, link: 'https://app.example/messages', steps }] });
+  assert.deepEqual(messages.steps, steps);
+  assert.equal(connectLabel(messages), 'Turn on messages');
+  assert.equal(rows(status)[1]!.steps, undefined, 'a connection with only its link lists no steps');
+});

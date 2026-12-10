@@ -6,7 +6,7 @@
 // interface, so it runs on the Durable Object's storage and on Node's SQLite alike.
 
 import type { EventSummary, Events, Tally } from './events.ts';
-import { shortcode, type InstagramApp } from './instagram.ts';
+import { shortcode, type DirectThread, type InstagramApp, type InstagramPage } from './instagram.ts';
 import { MetaError, type AdAccount, type BoostNumbers, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaPage } from './meta.ts';
 import { PLATFORMS, destinationProblem, trackedLink, type Platform } from './links.ts';
 import { MAKERS, MAKE_STEPS, making, uploads, type Maker, type MakeStepId, type Making, type Uploads } from './make.ts';
@@ -521,14 +521,28 @@ const INSTAGRAM_START_MS = 60 * 60_000;
 const INSTAGRAM = 'instagram';
 /** The vendor a brand's Meta ad accounts are kept under, for paid promotion (ADR-0054). */
 const META = 'meta';
-const LABELS: Record<string, string> = { [INSTAGRAM]: 'Instagram', [META]: 'Meta ads' };
+/**
+ * The vendor the Facebook Page linked to the brand's Instagram account is kept under, with the Page's
+ * token sealed, for reading and answering the account's direct messages (ADR-0062).
+ */
+const MESSAGES = 'instagram_messages';
+const LABELS: Record<string, string> = { [INSTAGRAM]: 'Instagram', [META]: 'Meta ads', [MESSAGES]: 'Instagram messages' };
+/** How long after a person's last message Instagram lets the brand answer it (ADR-0062). */
+export const REPLY_WINDOW_MS = 24 * 60 * 60_000;
+/** The longest direct message Instagram takes, in characters. */
+export const MESSAGE_MAX = 1000;
+/** What the brand does to let CMOKit read its Instagram messages, as the setup card lists it. */
+export const MESSAGE_STEPS = [
+  'Let CMOKit read messages.',
+  'In Instagram: Settings, Messages and story replies, Message controls, Connected tools. Turn on Allow access to messages.',
+];
 /** How long a render may run before it is taken to have stopped and is made again. */
 const RENDER_STUCK_MS = 20 * 60_000;
 /** The brand's default for who makes its Reels, in its settings (CNT-39). */
 const MAKER = 'maker';
 
 /** Each connection's page on the account page, by what it connects (ADR-0019). */
-export type ConnectionPages = { instagram?: string; meta?: string; events?: string };
+export type ConnectionPages = { instagram?: string; messages?: string; meta?: string; events?: string };
 
 /**
  * The brand's records, as numbered migrations, oldest first (NFR-08). A shipped migration is never
@@ -743,6 +757,14 @@ export const MIGRATIONS: readonly Migration[] = [
         source TEXT NOT NULL, event TEXT NOT NULL, fields TEXT NOT NULL)`);
     },
   },
+  {
+    version: 14,
+    name: 'a brand keeps the replies drafted to its Instagram messages until each is sent',
+    up(sql) {
+      sql.all(`CREATE TABLE IF NOT EXISTS message_drafts (conversation TEXT PRIMARY KEY, answers TEXT NOT NULL,
+        text TEXT NOT NULL, saved_by TEXT NOT NULL, saved_at INTEGER NOT NULL)`);
+    },
+  },
 ];
 /** A store's records as the nightly backup keeps them: each table's rows, and the schema version they are at. */
 export interface StoreBackup {
@@ -759,7 +781,7 @@ const COPIED_SETTINGS = ['access', 'waitlist_sites', 'instagram_counted'];
 export interface BrandCopy extends StoreBackup {
   connected: { vendor: string; name: string }[];
 }
-const TABLES = ['users', 'settings', 'connections', 'links', 'brand', 'pieces', 'signals', 'terms', 'waitlist', 'instagram_starts', 'claude', 'visits', 'invites', 'boosts', 'experiments', 'brand_proposals', 'card_trace'];
+const TABLES = ['users', 'settings', 'connections', 'links', 'brand', 'pieces', 'signals', 'terms', 'waitlist', 'instagram_starts', 'claude', 'visits', 'invites', 'boosts', 'experiments', 'brand_proposals', 'card_trace', 'message_drafts'];
 /** The most site addresses a brand's waitlist accepts joins from. */
 const MAX_SITES = 10;
 
@@ -992,6 +1014,36 @@ export interface Boost {
   changed?: { by: string; at: string };
 }
 
+/** One message in a conversation on the messages card, oldest first. */
+export interface InboxMessage {
+  from: 'them' | 'brand';
+  /** Empty for a photo, a sticker or anything else with no text. */
+  text: string;
+  at: string;
+}
+/** One of the brand's Instagram conversations as the messages card shows it (ADR-0062). */
+export interface InboxThread {
+  id: string;
+  /** The other person's Instagram username. */
+  with: string;
+  /** New: their last message waits for an answer, within the reply window. Replied: the brand wrote last. Closed: the window passed. */
+  state: 'new' | 'replied' | 'closed';
+  /** When Instagram's 24 hours after their last message end, or ended. */
+  closes: string | null;
+  /** The ID of their newest message, which a reply sent now answers. */
+  answers: string | null;
+  messages: InboxMessage[];
+  /** The reply drafted for it, stale when they wrote again or the brand answered since. */
+  draft: { text: string; saved: string; stale: boolean } | null;
+  /** The conversation in Instagram. */
+  link: string;
+}
+export interface Inbox {
+  /** The brand's Instagram handle. */
+  account: string;
+  threads: InboxThread[];
+}
+
 /** The brand's own Instagram account, and its last count of comments, as its users see them. */
 export interface InstagramAccount {
   username: string;
@@ -1151,14 +1203,15 @@ export class Customer {
     const access = await this.access();
     const { events } = this.#deps;
     const pageOf = (vendor: string) => pages[vendor === INSTAGRAM ? 'instagram' : vendor === META ? 'meta' : 'events'];
-    const connections = this.#sql.all('SELECT vendor, name, connected_at FROM connections').map((row) => {
+    // The Page kept for the brand's messages is not a connection of its own: it comes with Instagram's.
+    const connections = this.#sql.all('SELECT vendor, name, connected_at FROM connections WHERE vendor != ?', MESSAGES).map((row) => {
       const page = pageOf(row.vendor as string);
       return {
         vendor: row.vendor as string, label: LABELS[row.vendor as string] ?? events.label,
         calendar: row.name as string, connected_at: iso(row.connected_at as number), ...(page ? { page } : {}),
       };
     });
-    const missing: { what: string; vendor: string; label: string; optional: true; link: string; expires?: string }[] = [];
+    const missing: { what: string; vendor: string; label: string; optional: true; link: string; expires?: string; steps?: string[] }[] = [];
     if (!connections.some((c) => c.vendor === events.vendor)) {
       missing.push(pages.events
         ? { what: 'event platform', vendor: events.vendor, label: events.label, optional: true, link: pages.events }
@@ -1174,12 +1227,24 @@ export class Customer {
     if (pages.meta && !connections.some((c) => c.vendor === META)) {
       missing.push({ what: 'meta ads', vendor: META, label: 'Meta ads', optional: true, link: pages.meta });
     }
+    // Instagram messages are on when the Page came with the connection and Instagram lets CMOKit read them.
+    const instagram = connections.find((c) => c.vendor === INSTAGRAM);
+    if (pages.messages && instagram) {
+      const on = await this.#messagesOn();
+      if (on) connections.push({ vendor: MESSAGES, label: LABELS[MESSAGES]!, calendar: instagram.calendar, connected_at: on });
+      else missing.push({ what: 'instagram messages', vendor: MESSAGES, label: LABELS[MESSAGES]!, optional: true, link: pages.messages, steps: MESSAGE_STEPS });
+    }
     return { access, connections, missing };
   }
 
   /** One connection as its page on the account page shows it: its name, and what it is connected as, if it is. */
-  async connection(which: 'instagram' | 'meta' | 'events'): Promise<{ label: string; name: string | null }> {
+  async connection(which: 'instagram' | 'messages' | 'meta' | 'events'): Promise<{ label: string; name: string | null }> {
     const { events } = this.#deps;
+    if (which === 'messages') {
+      // Messages are on as the account they come with, while Instagram lets CMOKit read them.
+      const row = this.#sql.all('SELECT name FROM connections WHERE vendor = ?', INSTAGRAM)[0];
+      return { label: LABELS[MESSAGES]!, name: row && await this.#messagesOn() ? row.name as string : null };
+    }
     const vendor = which === 'instagram' ? INSTAGRAM : which === 'meta' ? META : events.vendor;
     const row = this.#sql.all('SELECT name FROM connections WHERE vendor = ?', vendor)[0];
     return { label: LABELS[vendor] ?? events.label, name: row ? row.name as string : null };
@@ -2551,19 +2616,24 @@ export class Customer {
     return row ? { person: row.subject as string, kind: row.kind as InstagramStart['kind'] } : undefined;
   }
 
-  /** Keeps the brand's own Instagram account, by its ID, with the portfolio's token sealed. */
-  async instagramSave(person: string, id: string, username: string, token: string): Promise<void> {
-    this.#sql.all(
-      `INSERT INTO connections (vendor, identifier, name, sealed, connected_by, connected_at) VALUES (?, ?, ?, ?, ?, ?)
+  /**
+   * Keeps the brand's own Instagram account, by its ID, with the portfolio's token sealed, and the Page
+   * it is linked to with that Page's token sealed, for its messages (ADR-0062). Without a Page, any kept
+   * before is forgotten, as this sign-in did not share it.
+   */
+  async instagramSave(person: string, id: string, username: string, token: string, page: InstagramPage | null = null): Promise<void> {
+    const keep = `INSERT INTO connections (vendor, identifier, name, sealed, connected_by, connected_at) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (vendor) DO UPDATE SET identifier = excluded.identifier, name = excluded.name, sealed = excluded.sealed,
-         connected_by = excluded.connected_by, connected_at = excluded.connected_at`,
-      INSTAGRAM, id, `@${username}`, await this.#deps.vault.seal(token), person, this.#now(),
-    );
+         connected_by = excluded.connected_by, connected_at = excluded.connected_at`;
+    this.#sql.all(keep, INSTAGRAM, id, `@${username}`, await this.#deps.vault.seal(token), person, this.#now());
+    if (page) this.#sql.all(keep, MESSAGES, page.id, page.name, await this.#deps.vault.seal(page.token), person, this.#now());
+    else this.#sql.all('DELETE FROM connections WHERE vendor = ?', MESSAGES);
   }
 
-  /** Forgets the brand's Instagram account and its token. Handles people already proved stay theirs. */
+  /** Forgets the brand's Instagram account, its Page and their tokens, and any replies drafted. Handles people already proved stay theirs. */
   async instagramDisconnect(): Promise<void> {
-    this.#sql.all('DELETE FROM connections WHERE vendor = ?', INSTAGRAM);
+    this.#sql.all('DELETE FROM connections WHERE vendor IN (?, ?)', INSTAGRAM, MESSAGES);
+    this.#sql.all('DELETE FROM message_drafts');
     this.#sql.all('DELETE FROM settings WHERE name = ?', 'instagram_counted');
   }
 
@@ -3129,6 +3199,118 @@ export class Customer {
   async metaDisconnect(): Promise<void> {
     this.#sql.all('DELETE FROM connections WHERE vendor = ?', META);
     this.#sql.all('DELETE FROM settings WHERE name = ?', 'meta_ad_accounts');
+  }
+
+  // The brand's Instagram messages (ADR-0062), read live from Meta through the Page its account is linked
+  // to. CMOKit keeps none of their messages: only the replies drafted for them, until each is sent. A
+  // reply goes out only when a person taps Send on it on the messages card, within Instagram's 24 hours
+  // of their last message, and never automatically.
+
+  /** The brand's recent Instagram conversations, newest first, each with its latest messages and any reply drafted. */
+  async messagesRead(): Promise<Inbox> {
+    const { instagram, page, account, handle } = await this.#messaging();
+    return this.#inbox(handle, account, await instagram.threads(page, account).catch(messagesRefused));
+  }
+
+  /**
+   * Keeps the replies drafted for some of the brand's conversations, each by its conversation's ID, and
+   * answers the inbox with them. Each answers the newest message from them as it stands now, so a draft
+   * goes stale when they write again. Nothing is sent.
+   */
+  async messagesShow(person: string, drafts: { conversation?: unknown; text?: unknown }[] = []): Promise<Inbox> {
+    const { instagram, page, account, handle } = await this.#messaging();
+    const threads = await instagram.threads(page, account).catch(messagesRefused);
+    for (const draft of drafts) {
+      const conversation = typeof draft.conversation === 'string' ? draft.conversation : '';
+      const thread = threads.find((t) => t.id === conversation);
+      if (!thread) throw new Refusal(`There is no conversation ${conversation || '(no id given)'} among the brand's recent Instagram messages.`);
+      const theirs = thread.messages.find((m) => m.from !== account);
+      if (!theirs) throw new Refusal(`@${thread.with.username} has not written to the brand, so there is nothing to answer.`);
+      const text = replyText(draft.text);
+      this.#sql.all(
+        `INSERT INTO message_drafts (conversation, answers, text, saved_by, saved_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (conversation) DO UPDATE SET answers = excluded.answers, text = excluded.text, saved_by = excluded.saved_by, saved_at = excluded.saved_at`,
+        thread.id, theirs.id, text, person, this.#now(),
+      );
+    }
+    return this.#inbox(handle, account, threads);
+  }
+
+  /**
+   * Sends a reply in one of the brand's conversations, as the person tapped Send on it on the messages
+   * card. It answers the message `answers` names: when they wrote again since, when the brand already
+   * answered, or when Instagram's 24 hours have passed, nothing is sent.
+   */
+  async messageSend(person: string, input: { conversation?: unknown; text?: unknown; answers?: unknown }): Promise<{ sent: { to: string }; inbox: Inbox }> {
+    const { instagram, page, account, handle } = await this.#messaging();
+    const conversation = typeof input.conversation === 'string' ? input.conversation : '';
+    if (!conversation) throw new Refusal('Name the conversation to answer.');
+    const text = replyText(input.text);
+    const thread = await instagram.thread(page, account, conversation).catch(messagesRefused);
+    const who = `@${thread.with.username}`;
+    const theirs = thread.messages.find((m) => m.from !== account);
+    if (!theirs || !thread.with.id) throw new Refusal(`${who} has not written to the brand, so there is nothing to answer. Nothing was sent.`);
+    if (thread.messages[0]?.from === account) throw new Refusal(`The brand already answered ${who}'s last message. Nothing was sent.`);
+    if (theirs.id !== input.answers) throw new Refusal(`${who} wrote again since this reply was drafted. Read it first: nothing was sent.`);
+    if (this.#now() >= Date.parse(theirs.at) + REPLY_WINDOW_MS) {
+      throw new Refusal(`The reply window closed: Instagram lets CMOKit reply only within 24 hours of ${who}'s last message. Nothing was sent.`);
+    }
+    const id = await instagram.reply(page, thread.with.id, text).catch(messagesRefused);
+    this.#sql.all('DELETE FROM message_drafts WHERE conversation = ?', conversation);
+    // Meta may list the conversation before it shows the reply, so the answer shows it already.
+    const threads = await instagram.threads(page, account).catch(messagesRefused);
+    const listed = threads.find((t) => t.id === conversation);
+    if (listed && listed.messages[0]?.from !== account) listed.messages.unshift({ id, from: account, text, at: iso(this.#now()) });
+    return { sent: { to: thread.with.username }, inbox: this.#inbox(handle, account, threads) };
+  }
+
+  /** What reading the brand's messages needs: Meta's app, the brand's Page with its token, and its account's ID and handle. */
+  async #messaging(): Promise<{ instagram: InstagramApp; page: InstagramPage; account: string; handle: string }> {
+    const instagram = this.#deps.instagram;
+    const row = this.#sql.all('SELECT identifier, name FROM connections WHERE vendor = ?', INSTAGRAM)[0];
+    if (!instagram || !row) throw new Refusal('Connect the brand\'s Instagram account first, so CMOKit can read its messages.');
+    const kept = this.#sql.all('SELECT identifier, name, sealed FROM connections WHERE vendor = ?', MESSAGES)[0];
+    if (!kept) throw new Refusal('Turn on Instagram messages on the setup card first, so CMOKit can read the brand\'s messages.');
+    const page = { id: kept.identifier as string, name: kept.name as string, token: await this.#deps.vault.open(kept.sealed as string) };
+    return { instagram, page, account: row.identifier as string, handle: (row.name as string).replace(/^@/, '') };
+  }
+
+  /** When Instagram messages were turned on, while Instagram lets CMOKit read them; null when it does not. */
+  async #messagesOn(): Promise<string | null> {
+    const kept = this.#sql.all('SELECT connected_at FROM connections WHERE vendor = ?', MESSAGES)[0];
+    if (!kept) return null;
+    try {
+      const { instagram, page, account } = await this.#messaging();
+      await instagram.threads(page, account, 1);
+      return iso(kept.connected_at as number);
+    } catch {
+      return null;
+    }
+  }
+
+  /** The inbox as the messages card shows it, from Meta's conversations and the drafts kept. */
+  #inbox(handle: string, account: string, threads: DirectThread[]): Inbox {
+    const drafts = new Map(this.#sql.all('SELECT conversation, answers, text, saved_at FROM message_drafts').map((row) => [row.conversation as string, row]));
+    const now = this.#now();
+    return {
+      account: handle,
+      threads: threads.filter((t) => t.with.id && t.messages.length).map((t) => {
+        const theirs = t.messages.find((m) => m.from !== account);
+        const closes = theirs ? Date.parse(theirs.at) + REPLY_WINDOW_MS : NaN;
+        const state: InboxThread['state'] = t.messages[0]!.from === account || !theirs ? 'replied' : now < closes ? 'new' : 'closed';
+        const kept = drafts.get(t.id);
+        return {
+          id: t.id,
+          with: t.with.username,
+          state,
+          closes: Number.isNaN(closes) ? null : iso(closes),
+          answers: theirs?.id ?? null,
+          messages: t.messages.slice().reverse().map((m) => ({ from: m.from === account ? 'brand' as const : 'them' as const, text: m.text, at: m.at })),
+          draft: kept ? { text: kept.text as string, saved: iso(kept.saved_at as number), stale: state === 'replied' || kept.answers !== theirs?.id } : null,
+          link: `https://ig.me/m/${encodeURIComponent(t.with.username)}`,
+        };
+      }),
+    };
   }
 
   /** The brand's own Instagram account, if it connected one. */
@@ -3742,6 +3924,23 @@ function iso(at: number): string {
 /** A caption's first 80 characters, in lower case with its spacing evened out, which a post found by it must contain. */
 function captionKey(caption: string): string {
   return caption.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 80);
+}
+
+/** A Meta refusal to read or answer the brand's messages, as what to do about it. */
+function messagesRefused(error: unknown): never {
+  if (error instanceof MetaError) {
+    throw new Refusal(`Instagram refused: ${error.message}. If messages were never turned on, turn them on on the setup card. `
+      + 'In Instagram: Settings, Messages and story replies, Message controls, Connected tools. Turn on Allow access to messages.');
+  }
+  throw error;
+}
+
+/** A reply's text, trimmed, as Instagram takes it. */
+function replyText(value: unknown): string {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text) throw new Refusal('Write the reply first: it is empty.');
+  if ([...text].length > MESSAGE_MAX) throw new Refusal(`The reply is ${[...text].length} characters, and Instagram takes at most ${MESSAGE_MAX.toLocaleString('en')}.`);
+  return text;
 }
 
 /** A Meta refusal, as the person's to hear. */

@@ -13,8 +13,8 @@ const media = (id: string, caption: string, extra: Partial<InstagramMedia> = {})
 /** A brand whose Instagram account lists `posts`, newest first, and its approved Reel p1 with CAPTION. */
 async function brand(posts: InstagramMedia[] = [], connected = true) {
   const app: InstagramApp = {
-    loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '' }), reelComments: async () => ({ reels: 0, comments: [] }),
-    post: async () => null,
+    loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '', page: null }), reelComments: async () => ({ reels: 0, comments: [] }),
+    post: async () => null, threads: async () => [], thread: async () => { throw new Error('No conversations'); }, reply: async () => '',
     recent: async (token, account) => { assert.deepEqual([token, account], ['portfolio-token', 'ig-1']); return posts; },
   };
   const made = await readyCustomer({}, { instagram: app });
