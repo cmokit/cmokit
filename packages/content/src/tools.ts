@@ -41,8 +41,6 @@ export interface Context {
   customer: CustomerCalls;
   /** Instagram's page on the account page, where it is connected and disconnected, when this server offers it (ADR-0045). */
   instagram?: string;
-  /** The account page's page where the brand turns on its Instagram messages, when this server offers Instagram (ADR-0062). */
-  messages?: string;
   /** The Meta ad accounts' page on the account page, when this server offers it (ADR-0054). */
   meta?: string;
   /** The event platform's page on the account page, when this server has an account page (ADR-0019). */
@@ -96,8 +94,8 @@ export const PROBE_PATH = '/probe/upload';
 const uploadPage = (upload: string | undefined, id: string) => (upload ? `${upload}&p=${encodeURIComponent(id)}` : undefined);
 
 /** The account page's addresses for what is connected there, as status takes them. */
-function connectAt({ instagram, messages, meta, events }: Pick<Context, 'instagram' | 'messages' | 'meta' | 'events'>): ConnectionPages {
-  return { ...(instagram ? { instagram } : {}), ...(messages ? { messages } : {}), ...(meta ? { meta } : {}), ...(events ? { events } : {}) };
+function connectAt({ instagram, meta, events }: Pick<Context, 'instagram' | 'meta' | 'events'>): ConnectionPages {
+  return { ...(instagram ? { instagram } : {}), ...(meta ? { meta } : {}), ...(events ? { events } : {}) };
 }
 
 export interface Tool {

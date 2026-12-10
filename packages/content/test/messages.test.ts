@@ -121,36 +121,40 @@ test('nothing is sent once the brand answered, or once Instagram\'s 24 hours hav
   assert.deepEqual(sent, []);
 });
 
-test('without the Page, messages ask to be turned on; Meta\'s refusal says how to allow access', async () => {
+test('without the Page, messages ask to reconnect Instagram; Meta\'s refusal says how to allow access', async () => {
   const off = await brand({ page: null });
-  await assert.rejects(off.customer.messagesRead(), /Turn on Instagram messages on the setup card first/);
+  await assert.rejects(off.customer.messagesRead(), /Reconnect Instagram on the setup card first/);
   const refused = await brand({ refuse: new MetaError('(#200) Access denied') });
   await assert.rejects(refused.customer.messagesRead(), /Instagram refused: \(#200\) Access denied\. .*Turn on Allow access to messages/);
 });
 
-test('the setup card shows messages on with Instagram, or the two steps to turn them on', async () => {
-  const pages = { instagram: 'https://app.example/instagram', messages: 'https://app.example/messages' };
+test('Instagram\'s one setup row says whether its messages are on, need a reconnect, or need Instagram\'s switch', async () => {
+  const pages = { instagram: 'https://app.example/instagram' };
+  const base = 'https://content.example/customers/acme';
+  const instagramOf = async (b: Awaited<ReturnType<typeof brand>>) => {
+    const status = await b.customer.status('ada', base, pages);
+    assert.equal(status.connections.some((c) => c.vendor === 'instagram_messages'), false, 'messages are not a row of their own');
+    assert.equal(status.missing.some((m) => m.vendor === 'instagram_messages'), false);
+    return status.connections.find((c) => c.vendor === 'instagram')!;
+  };
   const on = await brand();
-  const status = await on.customer.status('ada', 'https://content.example/customers/acme', pages);
-  assert.deepEqual(status.connections.find((c) => c.vendor === 'instagram_messages'), {
-    vendor: 'instagram_messages', label: 'Instagram messages', calendar: '@acmebrand', connected_at: new Date(T0).toISOString(),
-  });
-  assert.deepEqual(await on.customer.connection('messages'), { label: 'Instagram messages', name: '@acmebrand' });
+  assert.deepEqual((await instagramOf(on)).messages, { state: 'on' });
+  assert.deepEqual(await on.customer.connection('instagram'), { label: 'Instagram', name: '@acmebrand', messages: true });
 
-  for (const off of [await brand({ page: null }), await brand({ refuse: new MetaError('(#200) Access denied') })]) {
-    const missing = (await off.customer.status('ada', 'https://content.example/customers/acme', pages)).missing.find((m) => m.vendor === 'instagram_messages');
-    assert.equal(missing?.link, 'https://app.example/messages');
-    assert.equal(missing?.steps?.length, 2);
-    assert.match(missing!.steps![1]!, /Turn on Allow access to messages/);
-    assert.equal((await off.customer.connection('messages')).name, null);
-  }
+  const before = await brand({ page: null });
+  assert.deepEqual((await instagramOf(before)).messages, { state: 'reconnect', link: 'https://app.example/instagram' });
+  assert.equal((await before.customer.connection('instagram')).messages, false);
+
+  const allow = (await instagramOf(await brand({ refuse: new MetaError('(#200) Access denied') }))).messages;
+  assert.equal(allow?.state, 'allow');
+  assert.match(allow?.state === 'allow' ? allow.step : '', /Message controls, Connected tools\. Turn on Allow access to messages/);
 });
 
 test('connecting Instagram again without the Page, or disconnecting it, forgets the Page and the drafts', async () => {
   const { customer } = await brand();
   await customer.messagesShow('ada', [{ conversation: 'c-ada', text: 'Hi' }]);
   await customer.instagramSave('ada', ACCOUNT, 'acmebrand', 'portfolio-token');
-  await assert.rejects(customer.messagesRead(), /Turn on Instagram messages/);
+  await assert.rejects(customer.messagesRead(), /Reconnect Instagram/);
   await customer.instagramSave('ada', ACCOUNT, 'acmebrand', 'portfolio-token', PAGE);
   await customer.instagramDisconnect();
   await assert.rejects(customer.messagesRead(), /Connect the brand's Instagram account first/);

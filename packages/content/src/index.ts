@@ -100,7 +100,7 @@ export interface CustomerPages {
   pieceLeave(person: string, id: string, step: number | 'voice', text: string): Promise<Uploads>;
   pieceText(person: string, id: string, step: number | 'voice', text: string): Promise<Uploads>;
   /** Each connection's page on the account page, and the event platform's connect and disconnect there (ADR-0019). */
-  connection(which: 'instagram' | 'messages' | 'meta' | 'events'): Promise<{ label: string; name: string | null }>;
+  connection(which: 'instagram' | 'meta' | 'events'): Promise<{ label: string; name: string | null; messages?: boolean }>;
   eventsLink(person: string, base: string): Promise<string>;
   eventsDisconnect(): Promise<void>;
   /** Connecting the brand's Meta ad accounts for paid promotion (ADR-0054). */
@@ -324,7 +324,7 @@ export function createContentServer(options: ContentServerOptions) {
       // the Meta app's redirect goes too (ADR-0045, ADR-0054): each link opens that page, for this brand.
       const connect = account ? {
         events: `${account.origin}${connectPath('events', chosen)}`,
-        ...(instagram ? { instagram: `${account.origin}${connectPath('instagram', chosen)}`, messages: `${account.origin}${connectPath('messages', chosen)}` } : {}),
+        ...(instagram ? { instagram: `${account.origin}${connectPath('instagram', chosen)}` } : {}),
         ...(meta ? { meta: `${account.origin}${connectPath('meta', chosen)}` } : {}),
       } : {};
       // A piece's upload page on the account page, for this brand (ADR-0059).

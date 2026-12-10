@@ -228,37 +228,29 @@ export function invitePage(page: { kind: 'ask'; name: string | null } | { kind: 
  * button that disconnects it.
  */
 export function connectPage(
-  page: { vendor: 'events' | 'instagram' | 'messages' | 'meta'; name: string | null; label: string; connected: string | null; instagram?: string | null },
+  page: { vendor: 'events' | 'instagram' | 'meta'; name: string | null; label: string; connected: string | null; messages?: boolean },
   setCookie: string,
 ): Response {
   const brand = page.name ? ` for ${escape(page.name)}` : '';
   const label = escape(page.label);
   const back = page.vendor === 'instagram' ? '/waitlist' : '/';
   let body: string;
-  if (page.vendor === 'messages') {
-    // Messages come with Instagram's connection: turning them on signs in with Meta again, which asks to allow
-    // them, and Instagram itself lets connected tools read messages only once the brand allows it there (ADR-0062).
-    const button = page.instagram ? 'Turn on messages' : 'Connect Instagram';
-    body = page.connected !== null
-      ? `<h1>Instagram messages${brand}</h1>
-<p>On, for ${escape(page.connected)}. CMOKit reads your messages and sends a reply only when you tap Send on it.</p>
-<p>They turn off when you disconnect Instagram.</p>
-<p><a href="/">Back</a></p>`
-      : `<h1>Turn on Instagram messages${brand}</h1>
-<p>CMOKit reads your brand's Instagram messages and drafts replies. It sends a reply only when you tap Send on it.</p>
-<ol>
-  <li>Let CMOKit read messages: Meta asks you to sign in and allow it.</li>
-  <li>In Instagram: Settings, Messages and story replies, Message controls, Connected tools. Turn on Allow access to messages.</li>
-</ol>
+  if (page.vendor === 'instagram' && page.connected !== null && page.messages === false) {
+    // A connection made before Instagram kept its Page has no messages: one sign-in again adds them (ADR-0062).
+    body = `<h1>Instagram${brand}</h1>
+<p>Connected: ${escape(page.connected)}. Reconnect to add messages: CMOKit reads them and sends a reply only when you tap Send on it.</p>
 <form method="post" action="/instagram/connect">
-  <button type="submit" class="primary">${button}</button>
+  <button type="submit" class="primary">Reconnect Instagram</button>
 </form>
-<p><a href="/">Not now</a></p>`;
+<form method="post" action="/instagram/disconnect">
+  <button type="submit">Disconnect Instagram</button>
+</form>
+<p><a href="/waitlist">Not now</a></p>`;
   } else if (page.connected !== null) {
     const what = page.vendor === 'meta'
       ? 'CMOKit forgets the ad accounts it was given and can no longer promote posts. Your ad accounts at Meta are unchanged.'
       : page.vendor === 'instagram'
-        ? 'CMOKit can no longer read your Reels or count comments on them.'
+        ? 'CMOKit can no longer read your Reels, count comments on them, or read your messages.'
         : 'CMOKit forgets its key and can no longer read your events.';
     body = `<h1>${label}${brand}</h1>
 <p>Connected: ${escape(page.connected)}.</p>
@@ -277,7 +269,7 @@ export function connectPage(
 <p><a href="/">Not now</a></p>`;
   } else if (page.vendor === 'instagram') {
     body = `<h1>Connect Instagram${brand}</h1>
-<p>Connect your brand's Instagram business or creator account. People on your waitlist then comment their code on your Reels, and each Reel they comment on moves them up.</p>
+<p>Connect your brand's Instagram business or creator account to post, read results, and answer messages. People on your waitlist then comment their code on your Reels, and each Reel they comment on moves them up. CMOKit sends a reply to a message only when you tap Send on it.</p>
 <form method="post" action="/instagram/connect">
   <button type="submit" class="primary">Connect Instagram</button>
 </form>

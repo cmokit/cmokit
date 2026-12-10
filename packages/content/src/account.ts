@@ -114,9 +114,9 @@ const CONNECT = '__Host-cmokit-connect';
  * The connections that have a page of their own, where a link from Claude connects or disconnects one:
  * the event platform, Instagram and the brand's Meta ad accounts (ADR-0019, ADR-0045, ADR-0054).
  */
-const CONNECTS = ['events', 'instagram', 'messages', 'meta'] as const;
+const CONNECTS = ['events', 'instagram', 'meta'] as const;
 type Connects = typeof CONNECTS[number];
-const PATHS = new Set(['/portal.js', '/', '/waitlist', '/account', '/client.json', '/signin', '/callback', '/signout', '/export', '/brands', '/brands/name', '/brands/switch', '/brands/invite', '/brands/invite/cancel', '/brands/remove', '/invite', '/waitlist/activate', '/waitlist/sites', '/events/connect', '/events/disconnect', '/instagram/connect', '/messages/connect', '/instagram/count', '/instagram/disconnect', '/meta/connect', '/meta/disconnect', '/account/delete', '/ways', '/upload', '/upload/start', '/upload/part', '/upload/done', '/upload/abort', '/upload/view', '/upload/ask', '/upload/text']);
+const PATHS = new Set(['/portal.js', '/', '/waitlist', '/account', '/client.json', '/signin', '/callback', '/signout', '/export', '/brands', '/brands/name', '/brands/switch', '/brands/invite', '/brands/invite/cancel', '/brands/remove', '/invite', '/waitlist/activate', '/waitlist/sites', '/events/connect', '/events/disconnect', '/instagram/connect', '/instagram/count', '/instagram/disconnect', '/meta/connect', '/meta/disconnect', '/account/delete', '/ways', '/upload', '/upload/start', '/upload/part', '/upload/done', '/upload/abort', '/upload/view', '/upload/ask', '/upload/text']);
 /** The upload page's calls from its own script, each answered in JSON (ADR-0059). */
 const UPLOADS = ['POST /upload/start', 'PUT /upload/part', 'POST /upload/done', 'POST /upload/abort', 'GET /upload/view', 'POST /upload/ask', 'POST /upload/text'];
 const PIECE = /^[a-z0-9]{1,40}$/;
@@ -234,7 +234,7 @@ async function serveAccount(request: Request, url: URL, account: AccountOptions,
   const changes = ['POST /brands', 'POST /brands/name', 'POST /brands/switch', 'POST /brands/invite', 'POST /brands/invite/cancel', 'POST /brands/remove', 'POST /invite', 'POST /waitlist/activate', 'POST /waitlist/sites', 'POST /events/connect', 'POST /events/disconnect', 'POST /instagram/connect', 'POST /instagram/count', 'POST /instagram/disconnect', 'POST /meta/connect', 'POST /meta/disconnect', 'POST /account/delete', 'POST /ways', ...UPLOADS.filter((r) => !r.startsWith('GET '))].includes(route);
   const tab = ({ 'GET /': 'home', 'GET /waitlist': 'waitlist', 'GET /account': 'account' } as Record<string, AccountTab>)[route];
   // A connection's page: the link account_status gives to connect or disconnect it, naming the brand.
-  const connecting = ({ 'GET /events/connect': 'events', 'GET /instagram/connect': 'instagram', 'GET /messages/connect': 'messages', 'GET /meta/connect': 'meta' } as Record<string, Connects>)[route];
+  const connecting = ({ 'GET /events/connect': 'events', 'GET /instagram/connect': 'instagram', 'GET /meta/connect': 'meta' } as Record<string, Connects>)[route];
   // A brand's marketing clip, from the link on its beat (ADR-0058).
   const clip = request.method === 'GET' ? clipPath(url.pathname) : undefined;
   // A piece's upload page, from the link on its make card (ADR-0059).
@@ -353,9 +353,7 @@ async function serveAccount(request: Request, url: URL, account: AccountOptions,
     if (!offered || !theirs || !(await context.customer(to).isUser(checked.person))) return seeOther('/');
     const connection = await context.customer(to).connection(connecting);
     const name = mine?.find((b) => b.slug === to)?.name ?? null;
-    // Messages come with the brand's Instagram connection, so their page says whether it is there.
-    const instagram = connecting === 'messages' ? (await context.customer(to).connection('instagram')).name : undefined;
-    return connectPage({ vendor: connecting, name, label: connection.label, connected: connection.name, ...(instagram !== undefined ? { instagram } : {}) }, cookie(BRAND, to, BRAND_SECONDS));
+    return connectPage({ vendor: connecting, name, label: connection.label, connected: connection.name, ...(connection.messages !== undefined ? { messages: connection.messages } : {}) }, cookie(BRAND, to, BRAND_SECONDS));
   }
   const picked = readCookie(request, BRAND);
   const slug = picked && mine?.some((b) => b.slug === picked) ? picked : await context.served(checked);
@@ -506,7 +504,7 @@ async function serveAccount(request: Request, url: URL, account: AccountOptions,
     const base = `${account.origin}/customers/${slug}`;
     const status = await customer.status(checked.person, base, {
       events: `${account.origin}${connectPath('events', slug)}`,
-      ...(context.instagram ? { instagram: `${account.origin}${connectPath('instagram', slug)}`, messages: `${account.origin}${connectPath('messages', slug)}` } : {}),
+      ...(context.instagram ? { instagram: `${account.origin}${connectPath('instagram', slug)}` } : {}),
       ...(context.meta ? { meta: `${account.origin}${connectPath('meta', slug)}` } : {}),
     });
     const brand = await customer.brandRead();
