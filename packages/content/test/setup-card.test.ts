@@ -23,7 +23,7 @@ test('the setup card puts what is needed first, then each connection by name, re
   assert.equal(luma.page, 'https://app.example/events/connect?b=acme', 'a ready row\'s Disconnect opens its page on the account page');
   assert.equal(luma.detail, 'Supper calendar');
   assert.equal(connectLabel(terms), 'Accept');
-  assert.equal(connectLabel(instagram), 'Connect');
+  assert.equal(connectLabel(instagram), 'Connect Instagram');
 });
 
 test('Connect opens the link from the status read just then, as each link works once', () => {
@@ -36,10 +36,17 @@ test('a ready connection with no page on an account page has no Disconnect', () 
   assert.equal(ready.page, undefined);
 });
 
-test('Instagram messages show their two steps, the first done by the row\'s button', () => {
-  const steps = ['Let CMOKit read messages.', 'In Instagram, turn on Allow access to messages.'];
-  const [messages] = rows({ missing: [{ what: 'instagram messages', vendor: 'instagram_messages', label: 'Instagram messages', optional: true, link: 'https://app.example/messages', steps }] });
-  assert.deepEqual(messages.steps, steps);
-  assert.equal(connectLabel(messages), 'Turn on messages');
-  assert.equal(rows(status)[1]!.steps, undefined, 'a connection with only its link lists no steps');
+test('Instagram is one row: what it gives before it connects, and where its messages stand after', () => {
+  const [missing] = rows({ missing: [{ what: 'instagram', vendor: 'instagram', label: 'Instagram', optional: true, link: 'https://app.example/instagram', about: 'Post, read results, and answer messages.' }] });
+  assert.equal(missing.about, 'Post, read results, and answer messages.');
+  assert.equal(connectLabel(missing), 'Connect Instagram');
+  const connected = (messages: NonNullable<Parameters<typeof rows>[0]['connections']>[number]['messages']) =>
+    rows({ connections: [{ vendor: 'instagram', label: 'Instagram', calendar: '@acme', connected_at: '2026-11-09T12:00:00.000Z', page: 'https://app.example/instagram', messages }] })[0]!;
+  assert.equal(connected({ state: 'on' }).detail, '@acme, posts and messages');
+  const reconnect = connected({ state: 'reconnect', link: 'https://app.example/instagram' });
+  assert.equal(reconnect.detail, '@acme. Reconnect to add messages.');
+  assert.deepEqual(reconnect.messages, { state: 'reconnect', link: 'https://app.example/instagram' });
+  const allow = connected({ state: 'allow', step: 'In Instagram, turn on Allow access to messages.' });
+  assert.equal(allow.detail, '@acme');
+  assert.equal(allow.messages?.state, 'allow');
 });

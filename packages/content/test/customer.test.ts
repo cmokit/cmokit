@@ -33,7 +33,7 @@ test('Instagram is offered where the account page connects it, and each connecti
   const { customer, sql } = await readyCustomer();
   assert.deepEqual((await customer.status('ada', BASE)).missing, [], 'without the account page\'s address, no Instagram');
   const offered = await customer.status('ada', BASE, { instagram: 'https://app.example/waitlist' });
-  assert.deepEqual(offered.missing, [{ what: 'instagram', vendor: 'instagram', label: 'Instagram', optional: true, link: 'https://app.example/waitlist' }]);
+  assert.deepEqual(offered.missing, [{ what: 'instagram', vendor: 'instagram', label: 'Instagram', optional: true, link: 'https://app.example/waitlist', about: 'Post, read results, and answer messages.' }]);
   assert.deepEqual(offered.connections.map((c) => [c.vendor, c.label]), [['stand-in', 'Stand-in Events']]);
 
   await customer.instagramSave('ada', '999', 'acmebrand', 'token');
@@ -45,7 +45,7 @@ test('Instagram is offered where the account page connects it, and each connecti
   assert.deepEqual((await customer.status('ada', BASE, pages)).connections.map((c) => [c.label, c.page]).sort(), [
     ['Instagram', pages.instagram], ['Stand-in Events', pages.events],
   ], 'each ready connection links to its page, where it is disconnected');
-  assert.deepEqual(await customer.connection('instagram'), { label: 'Instagram', name: '@acmebrand' });
+  assert.deepEqual(await customer.connection('instagram'), { label: 'Instagram', name: '@acmebrand', messages: false });
   assert.deepEqual(await customer.connection('events'), { label: 'Stand-in Events', name: 'Supper calendar' });
 
   await customer.eventsDisconnect();

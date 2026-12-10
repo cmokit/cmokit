@@ -233,12 +233,14 @@ test('each connection\'s page connects it, and once it is there shows what it is
   await customer.metaSave('ada', 'su-1', 'system-token', [{ id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active' }]);
   assert.match(await page('/meta/connect?b=acme'), /Connected: Acme ads\.[\s\S]*action="\/meta\/disconnect"/);
 
-  // Instagram messages: turning them on signs in with Meta again, then allows them in Instagram; they go with Instagram.
-  assert.match(await page('/messages/connect?b=acme'), /Turn on Instagram messages[\s\S]*Allow access to messages[\s\S]*action="\/instagram\/connect"[\s\S]*>Turn on messages</);
+  // Messages come with Instagram: a connection made before it kept the Page offers to reconnect for them.
+  await customer.instagramSave('ada', '999', 'acmebrand', 'portfolio-token');
+  assert.match(await page('/instagram/connect?b=acme'), /Reconnect to add messages[\s\S]*action="\/instagram\/connect"[\s\S]*>Reconnect Instagram<[\s\S]*action="\/instagram\/disconnect"/);
   await customer.instagramSave('ada', '999', 'acmebrand', 'portfolio-token', { id: 'page-1', name: 'Acme', token: 'page-token' });
-  const messages = await page('/messages/connect?b=acme');
-  assert.match(messages, /On, for @acmebrand\. CMOKit reads your messages and sends a reply only when you tap Send on it\./);
-  assert.doesNotMatch(messages, /<form/);
+  const withMessages = await page('/instagram/connect?b=acme');
+  assert.match(withMessages, /count comments on them, or read your messages/);
+  assert.doesNotMatch(withMessages, /Reconnect Instagram/);
+  assert.doesNotMatch(await page('/messages/connect?b=acme'), /Instagram messages/, 'messages have no page of their own');
 });
 
 test('account_status links each connection to its page on the account page, for the brand Claude serves', async () => {
@@ -253,9 +255,8 @@ test('account_status links each connection to its page on the account page, for 
   assert.equal(status.connections.find((c: any) => c.vendor === 'instagram').page, `${APP}/instagram/connect?b=acme`);
   assert.equal(status.missing.find((m: any) => m.what === 'event platform').link, `${APP}/events/connect?b=acme`);
   assert.equal(status.missing.find((m: any) => m.what === 'meta ads').link, `${APP}/meta/connect?b=acme`);
-  const messages = status.missing.find((m: any) => m.what === 'instagram messages');
-  assert.equal(messages.link, `${APP}/messages/connect?b=acme`, 'with no Page from the sign-in, messages are offered with their steps');
-  assert.equal(messages.steps.length, 2);
+  assert.equal(status.missing.some((m: any) => m.what === 'instagram messages'), false, 'messages are part of Instagram\'s row');
+  assert.deepEqual(status.connections.find((c: any) => c.vendor === 'instagram').messages, { state: 'reconnect', link: `${APP}/instagram/connect?b=acme` });
 });
 
 test('without the ads configuration, Meta ads are not offered', async () => {

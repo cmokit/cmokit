@@ -526,23 +526,25 @@ const META = 'meta';
  * token sealed, for reading and answering the account's direct messages (ADR-0062).
  */
 const MESSAGES = 'instagram_messages';
-const LABELS: Record<string, string> = { [INSTAGRAM]: 'Instagram', [META]: 'Meta ads', [MESSAGES]: 'Instagram messages' };
+const LABELS: Record<string, string> = { [INSTAGRAM]: 'Instagram', [META]: 'Meta ads' };
 /** How long after a person's last message Instagram lets the brand answer it (ADR-0062). */
 export const REPLY_WINDOW_MS = 24 * 60 * 60_000;
 /** The longest direct message Instagram takes, in characters. */
 export const MESSAGE_MAX = 1000;
-/** What the brand does to let CMOKit read its Instagram messages, as the setup card lists it. */
-export const MESSAGE_STEPS = [
-  'Let CMOKit read messages.',
-  'In Instagram: Settings, Messages and story replies, Message controls, Connected tools. Turn on Allow access to messages.',
-];
+/** The one step left for messages once Instagram is connected with its Page: Instagram's own switch, which no API turns on. */
+export const MESSAGE_SWITCH = 'In Instagram: Settings, Messages and story replies, Message controls, Connected tools. Turn on Allow access to messages.';
+/**
+ * Where the brand's Instagram messages stand, on its Instagram connection (ADR-0062): on; to reconnect, where
+ * the connection was made before it kept the Page; or waiting on Instagram's own switch.
+ */
+export type MessagesState = { state: 'on' } | { state: 'reconnect'; link: string } | { state: 'allow'; step: string };
 /** How long a render may run before it is taken to have stopped and is made again. */
 const RENDER_STUCK_MS = 20 * 60_000;
 /** The brand's default for who makes its Reels, in its settings (CNT-39). */
 const MAKER = 'maker';
 
 /** Each connection's page on the account page, by what it connects (ADR-0019). */
-export type ConnectionPages = { instagram?: string; messages?: string; meta?: string; events?: string };
+export type ConnectionPages = { instagram?: string; meta?: string; events?: string };
 
 /**
  * The brand's records, as numbered migrations, oldest first (NFR-08). A shipped migration is never
@@ -1203,15 +1205,18 @@ export class Customer {
     const access = await this.access();
     const { events } = this.#deps;
     const pageOf = (vendor: string) => pages[vendor === INSTAGRAM ? 'instagram' : vendor === META ? 'meta' : 'events'];
-    // The Page kept for the brand's messages is not a connection of its own: it comes with Instagram's.
-    const connections = this.#sql.all('SELECT vendor, name, connected_at FROM connections WHERE vendor != ?', MESSAGES).map((row) => {
+    // The Page kept for the brand's messages is not a connection of its own: it comes with Instagram's,
+    // which says where its messages stand (ADR-0062).
+    const connections: { vendor: string; label: string; calendar: string; connected_at: string; page?: string; messages?: MessagesState }[] = [];
+    for (const row of this.#sql.all('SELECT vendor, name, connected_at FROM connections WHERE vendor != ?', MESSAGES)) {
       const page = pageOf(row.vendor as string);
-      return {
+      const messages = row.vendor === INSTAGRAM && pages.instagram ? await this.#messagesState(pages.instagram) : undefined;
+      connections.push({
         vendor: row.vendor as string, label: LABELS[row.vendor as string] ?? events.label,
-        calendar: row.name as string, connected_at: iso(row.connected_at as number), ...(page ? { page } : {}),
-      };
-    });
-    const missing: { what: string; vendor: string; label: string; optional: true; link: string; expires?: string; steps?: string[] }[] = [];
+        calendar: row.name as string, connected_at: iso(row.connected_at as number), ...(page ? { page } : {}), ...(messages ? { messages } : {}),
+      });
+    }
+    const missing: { what: string; vendor: string; label: string; optional: true; link: string; expires?: string; about?: string }[] = [];
     if (!connections.some((c) => c.vendor === events.vendor)) {
       missing.push(pages.events
         ? { what: 'event platform', vendor: events.vendor, label: events.label, optional: true, link: pages.events }
@@ -1222,32 +1227,22 @@ export class Customer {
         });
     }
     if (pages.instagram && !connections.some((c) => c.vendor === INSTAGRAM)) {
-      missing.push({ what: 'instagram', vendor: INSTAGRAM, label: 'Instagram', optional: true, link: pages.instagram });
+      missing.push({ what: 'instagram', vendor: INSTAGRAM, label: 'Instagram', optional: true, link: pages.instagram, about: 'Post, read results, and answer messages.' });
     }
     if (pages.meta && !connections.some((c) => c.vendor === META)) {
       missing.push({ what: 'meta ads', vendor: META, label: 'Meta ads', optional: true, link: pages.meta });
-    }
-    // Instagram messages are on when the Page came with the connection and Instagram lets CMOKit read them.
-    const instagram = connections.find((c) => c.vendor === INSTAGRAM);
-    if (pages.messages && instagram) {
-      const on = await this.#messagesOn();
-      if (on) connections.push({ vendor: MESSAGES, label: LABELS[MESSAGES]!, calendar: instagram.calendar, connected_at: on });
-      else missing.push({ what: 'instagram messages', vendor: MESSAGES, label: LABELS[MESSAGES]!, optional: true, link: pages.messages, steps: MESSAGE_STEPS });
     }
     return { access, connections, missing };
   }
 
   /** One connection as its page on the account page shows it: its name, and what it is connected as, if it is. */
-  async connection(which: 'instagram' | 'messages' | 'meta' | 'events'): Promise<{ label: string; name: string | null }> {
+  async connection(which: 'instagram' | 'meta' | 'events'): Promise<{ label: string; name: string | null; messages?: boolean }> {
     const { events } = this.#deps;
-    if (which === 'messages') {
-      // Messages are on as the account they come with, while Instagram lets CMOKit read them.
-      const row = this.#sql.all('SELECT name FROM connections WHERE vendor = ?', INSTAGRAM)[0];
-      return { label: LABELS[MESSAGES]!, name: row && await this.#messagesOn() ? row.name as string : null };
-    }
     const vendor = which === 'instagram' ? INSTAGRAM : which === 'meta' ? META : events.vendor;
     const row = this.#sql.all('SELECT name FROM connections WHERE vendor = ?', vendor)[0];
-    return { label: LABELS[vendor] ?? events.label, name: row ? row.name as string : null };
+    // Instagram's says whether it kept the Page its messages come through: one made before it did is reconnected.
+    const messages = which === 'instagram' && row ? { messages: this.#sql.all('SELECT 1 FROM connections WHERE vendor = ?', MESSAGES).length > 0 } : {};
+    return { label: LABELS[vendor] ?? events.label, name: row ? row.name as string : null, ...messages };
   }
 
   /** A one-time link to enter the event platform's key, for its page's Connect. */
@@ -3270,21 +3265,20 @@ export class Customer {
     const row = this.#sql.all('SELECT identifier, name FROM connections WHERE vendor = ?', INSTAGRAM)[0];
     if (!instagram || !row) throw new Refusal('Connect the brand\'s Instagram account first, so CMOKit can read its messages.');
     const kept = this.#sql.all('SELECT identifier, name, sealed FROM connections WHERE vendor = ?', MESSAGES)[0];
-    if (!kept) throw new Refusal('Turn on Instagram messages on the setup card first, so CMOKit can read the brand\'s messages.');
+    if (!kept) throw new Refusal('Reconnect Instagram on the setup card first, so CMOKit can read the brand\'s messages.');
     const page = { id: kept.identifier as string, name: kept.name as string, token: await this.#deps.vault.open(kept.sealed as string) };
     return { instagram, page, account: row.identifier as string, handle: (row.name as string).replace(/^@/, '') };
   }
 
-  /** When Instagram messages were turned on, while Instagram lets CMOKit read them; null when it does not. */
-  async #messagesOn(): Promise<string | null> {
-    const kept = this.#sql.all('SELECT connected_at FROM connections WHERE vendor = ?', MESSAGES)[0];
-    if (!kept) return null;
+  /** Where the brand's messages stand: on, while Instagram lets CMOKit read them; else what turns them on. */
+  async #messagesState(reconnect: string): Promise<MessagesState> {
+    if (!this.#sql.all('SELECT 1 FROM connections WHERE vendor = ?', MESSAGES).length) return { state: 'reconnect', link: reconnect };
     try {
       const { instagram, page, account } = await this.#messaging();
       await instagram.threads(page, account, 1);
-      return iso(kept.connected_at as number);
+      return { state: 'on' };
     } catch {
-      return null;
+      return { state: 'allow', step: MESSAGE_SWITCH };
     }
   }
 

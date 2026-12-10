@@ -32,8 +32,8 @@ answers only for people with a role on the app.
   alone.
 * A reply answers what the person last saw: one who wrote again since is read first.
 * CMOKit keeps as little of other people's words as it can: their messages are Meta's to keep.
-* Turning it on is the Instagram connection the brand already has, plus the one switch Instagram asks
-  for, guided on the setup card.
+* Messages come with the brand's one Instagram connection, not a second one: connecting Instagram turns
+  them on, and the setup card guides the one switch Instagram asks for on the same row.
 * It works before the Meta app is published, for the accounts that have a role on it.
 
 ## Considered Options
@@ -53,9 +53,14 @@ nothing without a tap, keeps no one's messages, and needs no published app.
 > `pages_manage_metadata`, `pages_show_list` and `business_management`, and connecting reads the Pages
 > the portfolio shared with their tokens; CMOKit keeps the Page linked to the brand's account, with its
 > token sealed. Messages are on
-> while that Page is kept and Meta answers a read of its conversations; until then the setup card shows
-> Instagram messages with two numbered steps, its button opening the account page's messages page,
-> whose button signs in with Meta again, and a Check again button that reads the status anew.
+> while that Page is kept and Meta answers a read of its conversations. They are not a connection of
+> their own: `account_status` gives Instagram's connection a `messages` state, and the setup card shows it
+> on Instagram's one row. On, the row reads "@handle, posts and messages". A connection made before the
+> Page was kept reads "Reconnect to add messages." with a Reconnect Instagram button, which opens
+> Instagram's page on the account page, where one sign-in with Meta again adds them. With the Page kept
+> but the read refused, the row shows "One switch for messages": Instagram's own Allow access to
+> messages switch, which no API turns on, and a Check again button that reads the status anew. Before
+> Instagram is connected, its row says it posts, reads results, and answers messages.
 > `messages_read` reads the brand's 25 latest conversations live, each with its latest messages, and
 > answers them oldest message first with a state: new while the person's last message waits within
 > its 24 hours, replied when the brand wrote last, closed once the 24 hours have passed, with when they
@@ -88,7 +93,7 @@ nothing without a tap, keeps no one's messages, and needs no published app.
 `packages/content/test/messages.test.ts`: the Instagram client keeps the Page linked to the account,
 reads its conversations and sends a reply through it; the inbox's states and times; a draft kept,
 refused or gone stale; Send sending once through the Page and refusing a stale draft, an answered
-conversation and a closed window; the setup card's messages row, on or with its steps; and the card's
+conversation and a closed window; Instagram's one setup row with its messages on, to reconnect, or waiting on Instagram's switch; and the card's
 view of what is ready. `packages/content/test/server.test.ts`: `message_send` is seen by the card alone.
 
 ## Pros and Cons of the Options
