@@ -80,8 +80,9 @@ and works with any app.
 > keeps (ADR-0058); its option holds the clip's link, which the brief card and the make card's clips and
 > put-it-together steps open, and a recorded clip counts as ready and is used before anything is picked; the person saves
 > it to the phone and puts it together in Edits like any other clip. A person whose Claude already has a scheduling or editing connector of their
-> own may ask Claude to pass the card to it; CMOKit is not part of that. CMOKit never posts, schedules
-> or sends a direct message.
+> own may ask Claude to pass the card to it; CMOKit is not part of that. CMOKit never posts or schedules
+> anything, and sends no direct message on its own: the one it sends is a reply the person taps Send on,
+> on the messages card (ADR-0062).
 
 ### Consequences
 
@@ -101,8 +102,9 @@ and works with any app.
 
 ### Confirmation
 
-Enforced by review: CMOKit has no adapter that posts to a social platform or sends a direct message,
-and its server has no tool that does.
+Enforced by review: CMOKit has no adapter that posts to a social platform, and its server has no tool
+that does; the one tool that sends a direct message, `message_send`, is seen by the messages card alone
+(ADR-0062).
 `packages/content/test/make.test.ts`: the steps worked out from a piece's fields, in order, the hand-off
 values saved and replaced together, and Done on the post step recording the piece as posted once.
 `packages/content/test/posted.test.ts`: a post found by its caption and recorded once with its link and

@@ -18,8 +18,8 @@ const ready = (): MetaAssets => ({
 async function setup(assets: MetaAssets | Error, connect = { meta: true, instagram: true }) {
   const read: string[] = [];
   const app: InstagramApp = {
-    loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '' }), reelComments: async () => ({ reels: 0, comments: [] }),
-    post: async () => null, recent: async () => [],
+    loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '', page: null }), reelComments: async () => ({ reels: 0, comments: [] }),
+    post: async () => null, recent: async () => [], threads: async () => [], thread: async () => { throw new Error('No conversations'); }, reply: async () => '',
   };
   const ads: MetaAdsApp = {
     loginUrl: () => '', connect: async () => ({ token: '', id: '', adAccounts: [] }),

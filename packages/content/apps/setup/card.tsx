@@ -10,12 +10,14 @@ import { connectLabel, rows, type Row, type Status } from './rows.ts';
 
 export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
 
-export function SetupCard({ status, connect, disconnect }: {
+export function SetupCard({ status, connect, disconnect, check }: {
   status: Status | null;
   /** Opens a missing row's link, and answers what to tell the person. */
   connect(row: Row): Promise<Outcome | null>;
   /** Opens a ready row's page, where it is disconnected, and answers what to tell the person. */
   disconnect(row: Row): Promise<Outcome | null>;
+  /** Reads the status again, for a row whose last step happens outside CMOKit, and answers what to tell the person. */
+  check(row: Row): Promise<Outcome | null>;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<Outcome | null>(null);
@@ -58,6 +60,16 @@ export function SetupCard({ status, connect, disconnect }: {
                 </Button>
               ) : null}
             </div>
+            {row.state === 'missing' && row.steps && (
+              <>
+                <ol aria-label={`To turn on ${row.label}`} className="m-0 flex flex-col gap-1 pl-5 text-xs text-muted">
+                  {row.steps.map((step) => <li key={step}>{step}</li>)}
+                </ol>
+                <Button variant="ghost" className="self-start" disabled={busy !== null} onClick={() => run(row, check)}>
+                  {busy === row.key ? 'Checking…' : 'Check again'}
+                </Button>
+              </>
+            )}
           </li>
         ))}
       </ul>

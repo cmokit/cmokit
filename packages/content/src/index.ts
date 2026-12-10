@@ -22,7 +22,7 @@ import { TAP, TAP_META, tapOf, tapToken } from './taps.ts';
 import { buildOf, cardReport, logTrace, type TraceRow } from './trace.ts';
 import type { Uploads } from './make.ts';
 import { Refusal, type InstagramAccount, type InstagramStart, type MetaAds, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
-import type { InstagramApp } from './instagram.ts';
+import type { InstagramApp, InstagramPage } from './instagram.ts';
 import type { AdAccount, MetaAdsApp } from './meta.ts';
 import { handleJoin, type JoinOptions } from './join.ts';
 import { acceptedPage, donePage, gonePage, keyPage, subscriptionPage, termsPage, type Portal } from './pages.ts';
@@ -89,7 +89,7 @@ export interface CustomerPages {
   /** Connecting the brand's Instagram, and counting comments on its Reels (ADR-0045). */
   instagramStart(person: string, kind?: InstagramStart['kind']): Promise<string>;
   instagramTake(token: string): Promise<InstagramStart | undefined>;
-  instagramSave(person: string, id: string, username: string, token: string): Promise<void>;
+  instagramSave(person: string, id: string, username: string, token: string, page?: InstagramPage | null): Promise<void>;
   instagramAccount(): Promise<InstagramAccount | null>;
   instagramCount(): Promise<{ reels: number; people: number }>;
   instagramDisconnect(): Promise<void>;
@@ -100,7 +100,7 @@ export interface CustomerPages {
   pieceLeave(person: string, id: string, step: number | 'voice', text: string): Promise<Uploads>;
   pieceText(person: string, id: string, step: number | 'voice', text: string): Promise<Uploads>;
   /** Each connection's page on the account page, and the event platform's connect and disconnect there (ADR-0019). */
-  connection(which: 'instagram' | 'meta' | 'events'): Promise<{ label: string; name: string | null }>;
+  connection(which: 'instagram' | 'messages' | 'meta' | 'events'): Promise<{ label: string; name: string | null }>;
   eventsLink(person: string, base: string): Promise<string>;
   eventsDisconnect(): Promise<void>;
   /** Connecting the brand's Meta ad accounts for paid promotion (ADR-0054). */
@@ -187,6 +187,7 @@ export interface Apps {
   brief: string;
   brand: string;
   plan: string;
+  messages: string;
   /** The upload probe's card; absent, the probe tool answers in text alone. */
   probe?: string;
 }
@@ -323,7 +324,7 @@ export function createContentServer(options: ContentServerOptions) {
       // the Meta app's redirect goes too (ADR-0045, ADR-0054): each link opens that page, for this brand.
       const connect = account ? {
         events: `${account.origin}${connectPath('events', chosen)}`,
-        ...(instagram ? { instagram: `${account.origin}${connectPath('instagram', chosen)}` } : {}),
+        ...(instagram ? { instagram: `${account.origin}${connectPath('instagram', chosen)}`, messages: `${account.origin}${connectPath('messages', chosen)}` } : {}),
         ...(meta ? { meta: `${account.origin}${connectPath('meta', chosen)}` } : {}),
       } : {};
       // A piece's upload page on the account page, for this brand (ADR-0059).
@@ -456,7 +457,7 @@ function initialized(id: string | number | null, params: Record<string, any>, ap
 }
 
 /** The cards a tool's result can show, by the MCP Apps extension's ui:// addresses (ADR-0049). */
-export const CARDS = { waitlist: 'ui://cmokit/waitlist.html', setup: 'ui://cmokit/setup.html', boost: 'ui://cmokit/boost.html', make: 'ui://cmokit/make.html', status: 'ui://cmokit/status.html', brief: 'ui://cmokit/brief.html', brand: 'ui://cmokit/brand.html', plan: 'ui://cmokit/plan.html', probe: 'ui://cmokit/probe.html' } as const;
+export const CARDS = { waitlist: 'ui://cmokit/waitlist.html', setup: 'ui://cmokit/setup.html', boost: 'ui://cmokit/boost.html', make: 'ui://cmokit/make.html', status: 'ui://cmokit/status.html', brief: 'ui://cmokit/brief.html', brand: 'ui://cmokit/brand.html', plan: 'ui://cmokit/plan.html', messages: 'ui://cmokit/messages.html', probe: 'ui://cmokit/probe.html' } as const;
 const CARD_LIST = [
   { card: 'waitlist', title: 'Waitlist', description: 'The brand\'s waitlist, to sort, filter, activate and decline.' },
   { card: 'setup', title: 'Setup', description: 'Each of the brand\'s connections, ready or missing, to connect or disconnect.' },
@@ -466,6 +467,7 @@ const CARD_LIST = [
   { card: 'brief', title: 'Brief', description: 'A piece\'s brief, to approve or ask to change.' },
   { card: 'brand', title: 'Brand context change', description: 'A change to the brand context, before and after, to approve or ask to change.' },
   { card: 'plan', title: 'Plan', description: 'A week\'s plan, or one experiment, with its design and read, to approve and start or ask to change.' },
+  { card: 'messages', title: 'Instagram messages', description: 'The brand\'s Instagram inbox, with each reply drafted to review, edit and send.' },
   { card: 'probe', title: 'Upload test', description: 'A test of picking a video on the card and sending it to CMOKit, which keeps nothing.' },
 ] as const;
 /** A tool's input with the brand it acts on, which every tool but brands_list takes (HST-21). */
@@ -658,7 +660,7 @@ async function instagramCallback(url: URL, instagram: InstagramApp, meta: MetaAd
       await customer.metaSave(start.person, connected.id, connected.token, connected.adAccounts);
     } else {
       const connected = await instagram.connect(code);
-      await customer.instagramSave(start.person, connected.id, connected.username, connected.token);
+      await customer.instagramSave(start.person, connected.id, connected.username, connected.token, connected.page);
     }
   } catch (error) {
     if ((error as Error).name === 'MetaError') return back('failed');

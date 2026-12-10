@@ -47,6 +47,9 @@
     "./apps/plan.html": {
       "default": "./dist/apps/plan.html"
     },
+    "./apps/messages.html": {
+      "default": "./dist/apps/messages.html"
+    },
     "./apps/probe.html": {
       "default": "./dist/apps/probe.html"
     },
@@ -65,7 +68,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && npm run build:apps",
-    "build:apps": "vite build -c apps/vite.config.ts --logLevel warn && CARD=setup vite build -c apps/vite.config.ts --logLevel warn && CARD=boost vite build -c apps/vite.config.ts --logLevel warn && CARD=make vite build -c apps/vite.config.ts --logLevel warn && CARD=status vite build -c apps/vite.config.ts --logLevel warn && CARD=brief vite build -c apps/vite.config.ts --logLevel warn && CARD=brand vite build -c apps/vite.config.ts --logLevel warn && CARD=plan vite build -c apps/vite.config.ts --logLevel warn && CARD=probe vite build -c apps/vite.config.ts --logLevel warn && PORTAL=client vite build -c apps/portal/vite.config.ts --logLevel warn && PORTAL=server vite build -c apps/portal/vite.config.ts --logLevel warn"
+    "build:apps": "vite build -c apps/vite.config.ts --logLevel warn && CARD=setup vite build -c apps/vite.config.ts --logLevel warn && CARD=boost vite build -c apps/vite.config.ts --logLevel warn && CARD=make vite build -c apps/vite.config.ts --logLevel warn && CARD=status vite build -c apps/vite.config.ts --logLevel warn && CARD=brief vite build -c apps/vite.config.ts --logLevel warn && CARD=brand vite build -c apps/vite.config.ts --logLevel warn && CARD=plan vite build -c apps/vite.config.ts --logLevel warn && CARD=messages vite build -c apps/vite.config.ts --logLevel warn && CARD=probe vite build -c apps/vite.config.ts --logLevel warn && PORTAL=client vite build -c apps/portal/vite.config.ts --logLevel warn && PORTAL=server vite build -c apps/portal/vite.config.ts --logLevel warn"
   },
   "publishConfig": {
     "access": "public"

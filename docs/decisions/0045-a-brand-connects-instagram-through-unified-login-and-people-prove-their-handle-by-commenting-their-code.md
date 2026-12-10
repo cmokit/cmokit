@@ -7,7 +7,7 @@ decision-makers: [maintainer]
 
 # ADR-0045: A brand connects Instagram through Unified Login, and people prove their handle by commenting their code on its Reels
 
-**Requirements served:** `LEAD-04`, `HST-01`, `HST-10`, `HST-19`, `HST-20`.
+**Requirements served:** `LEAD-04`, `HST-01`, `HST-10`, `HST-19`, `HST-20`, `CNT-41`.
 
 ## Context and Problem Statement
 
@@ -53,7 +53,10 @@ without asking each person for a business portfolio.
 > API setup with Unified login, whose redirect address is the account page's `/instagram/callback`.
 > A user of the brand connects the brand's account from the account page; CMOKit keeps the first
 > Instagram account the portfolio shares, by its ID and username, with the portfolio's token sealed
-> with the brand's other credentials. The connection is that brand's alone: each brand connects its own
+> with the brand's other credentials. Where the portfolio also shares the Facebook Page that account is
+> linked to, CMOKit keeps that Page, by its ID and name, with the Page's token sealed, for the account's
+> direct messages (ADR-0062); a sign-in that shares no such Page forgets any kept before, and
+> disconnecting Instagram forgets both. The connection is that brand's alone: each brand connects its own
 > account, and a brand with none still has its brand context, content and landing page. It lets
 > CMOKit read that account for that brand and nothing more. It is never a way in: signing in with
 > Instagram is a person's own Meta login, from which the issuer keeps no token (ADR-0048), and
@@ -84,7 +87,8 @@ without asking each person for a business portfolio.
 `packages/content/test/instagram.test.ts`: the brand's connection is kept and used once per start;
 joining answers with the brand's account and the person's code only once the brand is connected and
 an app is set up; a commented code proves a handle, and the first proof stands; comments on the
-brand's Reels move a proven person up.
+brand's Reels move a proven person up. `packages/content/test/messages.test.ts`: the connection keeps
+the Page linked to the account, and forgets it when a sign-in shares none or Instagram is disconnected.
 
 ## Pros and Cons of the Options
 

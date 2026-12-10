@@ -15,10 +15,10 @@ function fakeInstagram() {
     loginUrl: (state) => `https://www.facebook.com/dialog/oauth?config_id=cfg&state=${encodeURIComponent(state)}`,
     async connect(code) {
       if (code !== 'brand-code') throw Object.assign(new Error('Invalid code'), { name: 'MetaError' });
-      return { token: 'portfolio-token', id: '999', username: 'acmebrand' };
+      return { token: 'portfolio-token', id: '999', username: 'acmebrand', page: null };
     },
     reelComments: async (token, account) => { read.push(`${token} ${account}`); return { reels: 3, comments: [...comments] }; },
-    post: async () => null, recent: async () => [],
+    post: async () => null, recent: async () => [], threads: async () => [], thread: async () => { throw new Error('No conversations'); }, reply: async () => '',
   };
   const ads: MetaAdsApp = {
     loginUrl: (state) => `https://www.facebook.com/dialog/oauth?config_id=ads&state=${encodeURIComponent(state)}`,
@@ -232,6 +232,13 @@ test('each connection\'s page connects it, and once it is there shows what it is
   assert.match(instagram, /action="\/instagram\/disconnect"/);
   await customer.metaSave('ada', 'su-1', 'system-token', [{ id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active' }]);
   assert.match(await page('/meta/connect?b=acme'), /Connected: Acme ads\.[\s\S]*action="\/meta\/disconnect"/);
+
+  // Instagram messages: turning them on signs in with Meta again, then allows them in Instagram; they go with Instagram.
+  assert.match(await page('/messages/connect?b=acme'), /Turn on Instagram messages[\s\S]*Allow access to messages[\s\S]*action="\/instagram\/connect"[\s\S]*>Turn on messages</);
+  await customer.instagramSave('ada', '999', 'acmebrand', 'portfolio-token', { id: 'page-1', name: 'Acme', token: 'page-token' });
+  const messages = await page('/messages/connect?b=acme');
+  assert.match(messages, /On, for @acmebrand\. CMOKit reads your messages and sends a reply only when you tap Send on it\./);
+  assert.doesNotMatch(messages, /<form/);
 });
 
 test('account_status links each connection to its page on the account page, for the brand Claude serves', async () => {
@@ -246,6 +253,9 @@ test('account_status links each connection to its page on the account page, for 
   assert.equal(status.connections.find((c: any) => c.vendor === 'instagram').page, `${APP}/instagram/connect?b=acme`);
   assert.equal(status.missing.find((m: any) => m.what === 'event platform').link, `${APP}/events/connect?b=acme`);
   assert.equal(status.missing.find((m: any) => m.what === 'meta ads').link, `${APP}/meta/connect?b=acme`);
+  const messages = status.missing.find((m: any) => m.what === 'instagram messages');
+  assert.equal(messages.link, `${APP}/messages/connect?b=acme`, 'with no Page from the sign-in, messages are offered with their steps');
+  assert.equal(messages.steps.length, 2);
 });
 
 test('without the ads configuration, Meta ads are not offered', async () => {
@@ -322,7 +332,7 @@ test('the Instagram client logs in with the configuration, trades the code on th
   assert.equal(login.searchParams.get('response_type'), 'code');
   assert.equal(login.searchParams.get('state'), 'acme.state');
 
-  assert.deepEqual(await app.connect('the-code'), { token: 'portfolio', id: '17841', username: 'acmebrand' });
+  assert.deepEqual(await app.connect('the-code'), { token: 'portfolio', id: '17841', username: 'acmebrand', page: null });
   const exchange = new URL(asked[0]);
   assert.equal(exchange.searchParams.get('code'), 'the-code');
   assert.equal(exchange.searchParams.get('client_secret'), 'secret');

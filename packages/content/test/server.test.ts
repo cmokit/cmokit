@@ -249,7 +249,7 @@ test('MCP over Streamable HTTP, statelessly: initialize, notifications, tools', 
   assert.equal((await handle(new Request(`${ORIGIN}/customers/acme/mcp`, { headers: { authorization: 'Bearer ada-token' } }))).status, 405);
   const listed = await (await rpc('acme', 'ada-token', 'tools/list')).json() as any;
   assert.deepEqual(listed.result.tools.map((t: { name: string }) => t.name), [
-    'brands_list', 'account_status', 'setup_check', 'boost_propose', 'boost_change', 'boost_results', 'brand_read', 'brand_maker', 'brand_change', 'brand_history', 'offers_list', 'piece_save', 'piece_show', 'piece_make', 'piece_maker', 'piece_render', 'posts_find', 'work_status', 'pieces_list', 'experiment_save', 'experiments_list', 'plan_show', 'experiment_show', 'results_read', 'funnel_read', 'card_trace', 'waitlist_list',
+    'brands_list', 'account_status', 'setup_check', 'boost_propose', 'boost_change', 'boost_results', 'messages_read', 'messages_show', 'brand_read', 'brand_maker', 'brand_change', 'brand_history', 'offers_list', 'piece_save', 'piece_show', 'piece_make', 'piece_maker', 'piece_render', 'posts_find', 'work_status', 'pieces_list', 'experiment_save', 'experiments_list', 'plan_show', 'experiment_show', 'results_read', 'funnel_read', 'card_trace', 'waitlist_list',
     'waitlist_activate', 'waitlist_decline',
   ]);
   assert.equal(listed.result.tools.find((t: { name: string }) => t.name === 'waitlist_list')._meta, undefined, 'no card without a built card');
@@ -327,6 +327,7 @@ test('with the cards built, the waitlist and setup tools name theirs, and a card
       brief: '<!doctype html><html><head><title>brief</title></head><body>brief</body></html>',
       brand: '<!doctype html><html><head><title>brand</title></head><body>brand</body></html>',
       plan: '<!doctype html><html><head><title>plan</title></head><body>plan</body></html>',
+      messages: '<!doctype html><html><head><title>messages</title></head><body>messages</body></html>',
       probe: '<!doctype html><html><head><title>probe</title></head><body>probe</body></html>',
     },
   });
@@ -351,6 +352,7 @@ test('with the cards built, the waitlist and setup tools name theirs, and a card
     ['ui://cmokit/boost.html', 'text/html;profile=mcp-app'], ['ui://cmokit/make.html', 'text/html;profile=mcp-app'],
     ['ui://cmokit/status.html', 'text/html;profile=mcp-app'], ['ui://cmokit/brief.html', 'text/html;profile=mcp-app'],
     ['ui://cmokit/brand.html', 'text/html;profile=mcp-app'], ['ui://cmokit/plan.html', 'text/html;profile=mcp-app'],
+    ['ui://cmokit/messages.html', 'text/html;profile=mcp-app'],
     ['ui://cmokit/probe.html', 'text/html;profile=mcp-app'],
   ]);
   assert.deepEqual(tools.find((t) => t.name === 'boost_approve')!._meta.ui, { resourceUri: 'ui://cmokit/boost.html', visibility: ['app'] }, 'only the card spends');
@@ -363,6 +365,9 @@ test('with the cards built, the waitlist and setup tools name theirs, and a card
   assert.deepEqual(tools.find((t) => t.name === 'piece_edit')!._meta.ui, { resourceUri: 'ui://cmokit/brief.html', visibility: ['app'] }, 'only the card saves the person\'s own edit');
   assert.deepEqual(tools.find((t) => t.name === 'boost_options')!._meta.ui, { resourceUri: 'ui://cmokit/make.html', visibility: ['app'] }, 'only the make card reads what a boost can be proposed with');
   assert.deepEqual(tools.find((t) => t.name === 'brand_change')!._meta.ui, { resourceUri: 'ui://cmokit/brand.html' });
+  assert.equal(tools.find((t) => t.name === 'messages_read')!._meta, undefined, 'reading messages opens no card');
+  assert.deepEqual(tools.find((t) => t.name === 'messages_show')!._meta.ui, { resourceUri: 'ui://cmokit/messages.html' });
+  assert.deepEqual(tools.find((t) => t.name === 'message_send')!._meta.ui, { resourceUri: 'ui://cmokit/messages.html', visibility: ['app'] }, 'only the card sends a message');
   assert.deepEqual(tools.find((t) => t.name === 'brand_approve')!._meta.ui, { resourceUri: 'ui://cmokit/brand.html', visibility: ['app'] }, 'only the card saves the brand context');
   assert.deepEqual(tools.find((t) => t.name === 'plan_show')!._meta.ui, { resourceUri: 'ui://cmokit/plan.html' });
   assert.deepEqual(tools.find((t) => t.name === 'experiment_show')!._meta.ui, { resourceUri: 'ui://cmokit/plan.html' });
@@ -496,7 +501,7 @@ test('the upload probe counts what a card sends and keeps nothing', async () => 
   const page = '<!doctype html><html><head><title>card</title></head><body>card</body></html>';
   const handle = createContentServer({
     issuer: 'https://auth.example', audience: ORIGIN, tokens, customer: () => acme.customer,
-    apps: { waitlist: page, setup: page, boost: page, make: page, status: page, brief: page, brand: page, plan: page, probe: page },
+    apps: { waitlist: page, setup: page, boost: page, make: page, status: page, brief: page, brand: page, plan: page, messages: page, probe: page },
   });
   const rpc = async (method: string, params: object = {}) => (await (await handle(new Request(`${ORIGIN}/customers/acme/mcp`, {
     method: 'POST', headers: { authorization: 'Bearer ada-token', 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),

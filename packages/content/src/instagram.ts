@@ -3,7 +3,8 @@
 // brand's Instagram account, and CMOKit gets a token for that portfolio that does not expire. A person
 // on the brand's waitlist never logs in: they comment their referral code on one of the brand's Reels,
 // which proves the handle is theirs. Paid promotion calls the same Meta app through its own
-// configuration, in meta.ts (ADR-0054). It uses fetch alone.
+// configuration, in meta.ts (ADR-0054). The brand's direct messages are read and answered through the
+// Facebook Page its account is linked to, with that Page's token (ADR-0062). It uses fetch alone.
 
 import { MetaError, metaGraph, type MetaAppOptions } from './meta.ts';
 
@@ -36,17 +37,57 @@ export interface InstagramMedia extends InstagramPost {
   cover: string | null;
 }
 
+/** The Facebook Page the brand's Instagram account is linked to, through which its messages are read and sent (ADR-0062). */
+export interface InstagramPage {
+  id: string;
+  name: string;
+  /** The Page's token, which can read and answer the account's messages. */
+  token: string;
+}
+
+/** One direct message, as Meta gives it. */
+export interface DirectMessage {
+  id: string;
+  /** The Instagram-scoped ID of whoever sent it: the brand's own account or the other person. */
+  from: string;
+  /** Its text; empty for a photo, a sticker or anything else with no text. */
+  text: string;
+  /** When it was sent, as an ISO time. */
+  at: string;
+}
+
+/** One conversation in the brand's Instagram inbox, with its latest messages, newest first, as Meta lists them. */
+export interface DirectThread {
+  id: string;
+  /** The other person: their Instagram-scoped ID and username. */
+  with: { id: string; username: string };
+  messages: DirectMessage[];
+}
+
+/** How many of the brand's recent conversations are read, and how many messages of each: Meta gives the latest 20. */
+export const THREADS_READ = 25;
+export const MESSAGES_READ = 20;
+
 export interface InstagramApp {
   /** Meta's login page for the brand, which comes back to the redirect address with `state`. */
   loginUrl(state: string): string;
-  /** Trades the code Meta sent back for the portfolio's token, and the brand's Instagram account. */
-  connect(code: string): Promise<{ token: string; id: string; username: string }>;
+  /**
+   * Trades the code Meta sent back for the portfolio's token, the brand's Instagram account, and the Page
+   * it is linked to with that Page's token; page is null when the portfolio shared no such Page.
+   */
+  connect(code: string): Promise<{ token: string; id: string; username: string; page: InstagramPage | null }>;
   /** The comments on the account's most recent Reels, the first page of each. */
   reelComments(token: string, account: string): Promise<{ reels: number; comments: ReelComment[] }>;
   /** One of the account's recent posts, by its link or media ID; null when it is not one of them. */
   post(token: string, account: string, post: string): Promise<InstagramPost | null>;
   /** The account's most recent posts, newest first. */
   recent(token: string, account: string): Promise<InstagramMedia[]>;
+  /** The account's most recent conversations, newest first, each with its latest messages, through its Page. */
+  threads(page: InstagramPage, account: string, limit?: number): Promise<DirectThread[]>;
+  /** One conversation by its ID, with its latest messages, newest first. */
+  thread(page: InstagramPage, account: string, id: string): Promise<DirectThread>;
+  /** Sends a text reply to a person, by their Instagram-scoped ID, as the brand; answers the message's ID. */
+  reply(page: InstagramPage, to: string, text: string): Promise<string>;
 }
 
 export interface InstagramOptions extends MetaAppOptions {
@@ -65,8 +106,20 @@ const kindOf = (media: Record<string, any>): string => {
   return media.media_type === 'VIDEO' ? 'Video' : 'Photo';
 };
 
+/** A conversation as Meta's Conversations API gives it, read as the brand's account sees it. */
+function threadOf(raw: Record<string, any>, account: string): DirectThread {
+  const people = ((raw.participants?.data ?? []) as { id?: unknown; username?: unknown }[]);
+  const other = people.find((p) => String(p.id) !== account) ?? {};
+  const messages = ((raw.messages?.data ?? []) as Record<string, any>[]).map((m) => ({
+    id: String(m.id), from: String(m.from?.id ?? ''), text: typeof m.message === 'string' ? m.message : '', at: timeOf(m.created_time),
+  }));
+  return { id: String(raw.id), with: { id: String(other.id ?? ''), username: String(other.username ?? '').toLowerCase() }, messages };
+}
+
+const THREAD_FIELDS = `id,participants,messages.limit(${MESSAGES_READ}){id,created_time,from,message}`;
+
 export function instagramApp(options: InstagramOptions): InstagramApp {
-  const { graph, login, exchange } = metaGraph(options);
+  const { graph, send, login, exchange } = metaGraph(options);
 
   /** The account's most recent posts, newest first, as Meta lists them. */
   async function recent(token: string, account: string): Promise<InstagramMedia[]> {
@@ -89,7 +142,13 @@ export function instagramApp(options: InstagramOptions): InstagramApp {
       const accounts = await graph('/me/assigned_instagram_accounts', { fields: 'id,username', access_token: token });
       const account = ((accounts.data ?? []) as { id?: string; username?: string }[])[0];
       if (!account?.id || typeof account.username !== 'string') throw new MetaError('No Instagram account was shared');
-      return { token, id: String(account.id), username: account.username.toLowerCase() };
+      const id = String(account.id);
+      // The Page the account is linked to, with its token, where the portfolio shared it and allowed messaging.
+      const pages = await graph('/me/accounts', { fields: 'id,name,access_token,instagram_business_account{id}', limit: '100', access_token: token })
+        .catch((error) => { if (error instanceof MetaError) return { data: [] }; throw error; });
+      const linked = ((pages.data ?? []) as Record<string, any>[]).find((p) => String(p.instagram_business_account?.id ?? '') === id && typeof p.access_token === 'string');
+      const page = linked ? { id: String(linked.id), name: String(linked.name ?? ''), token: linked.access_token as string } : null;
+      return { token, id, username: account.username.toLowerCase(), page };
     },
 
     async reelComments(token, account) {
@@ -113,6 +172,20 @@ export function instagramApp(options: InstagramOptions): InstagramApp {
     },
 
     recent,
+
+    async threads(page, account, limit = THREADS_READ) {
+      const read = await graph(`/${page.id}/conversations`, { platform: 'instagram', fields: THREAD_FIELDS, limit: String(limit), access_token: page.token });
+      return ((read.data ?? []) as Record<string, any>[]).map((raw) => threadOf(raw, account));
+    },
+
+    async thread(page, account, id) {
+      return threadOf(await graph(`/${id}`, { fields: THREAD_FIELDS, access_token: page.token }), account);
+    },
+
+    async reply(page, to, text) {
+      const sent = await send(`/${page.id}/messages`, { recipient: { id: to }, message: { text }, messaging_type: 'RESPONSE', access_token: page.token });
+      return String(sent.message_id ?? '');
+    },
   };
 }
 

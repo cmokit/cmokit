@@ -228,14 +228,33 @@ export function invitePage(page: { kind: 'ask'; name: string | null } | { kind: 
  * button that disconnects it.
  */
 export function connectPage(
-  page: { vendor: 'events' | 'instagram' | 'meta'; name: string | null; label: string; connected: string | null },
+  page: { vendor: 'events' | 'instagram' | 'messages' | 'meta'; name: string | null; label: string; connected: string | null; instagram?: string | null },
   setCookie: string,
 ): Response {
   const brand = page.name ? ` for ${escape(page.name)}` : '';
   const label = escape(page.label);
   const back = page.vendor === 'instagram' ? '/waitlist' : '/';
   let body: string;
-  if (page.connected !== null) {
+  if (page.vendor === 'messages') {
+    // Messages come with Instagram's connection: turning them on signs in with Meta again, which asks to allow
+    // them, and Instagram itself lets connected tools read messages only once the brand allows it there (ADR-0062).
+    const button = page.instagram ? 'Turn on messages' : 'Connect Instagram';
+    body = page.connected !== null
+      ? `<h1>Instagram messages${brand}</h1>
+<p>On, for ${escape(page.connected)}. CMOKit reads your messages and sends a reply only when you tap Send on it.</p>
+<p>They turn off when you disconnect Instagram.</p>
+<p><a href="/">Back</a></p>`
+      : `<h1>Turn on Instagram messages${brand}</h1>
+<p>CMOKit reads your brand's Instagram messages and drafts replies. It sends a reply only when you tap Send on it.</p>
+<ol>
+  <li>Let CMOKit read messages: Meta asks you to sign in and allow it.</li>
+  <li>In Instagram: Settings, Messages and story replies, Message controls, Connected tools. Turn on Allow access to messages.</li>
+</ol>
+<form method="post" action="/instagram/connect">
+  <button type="submit" class="primary">${button}</button>
+</form>
+<p><a href="/">Not now</a></p>`;
+  } else if (page.connected !== null) {
     const what = page.vendor === 'meta'
       ? 'CMOKit forgets the ad accounts it was given and can no longer promote posts. Your ad accounts at Meta are unchanged.'
       : page.vendor === 'instagram'
