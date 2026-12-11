@@ -100,7 +100,7 @@ export interface CustomerPages {
   pieceLeave(person: string, id: string, step: number | 'voice', text: string): Promise<Uploads>;
   pieceText(person: string, id: string, step: number | 'voice', text: string): Promise<Uploads>;
   /** Each connection's page on the account page, and the event platform's connect and disconnect there (ADR-0019). */
-  connection(which: 'instagram' | 'meta' | 'events'): Promise<{ label: string; name: string | null; messages?: boolean }>;
+  connection(which: 'instagram' | 'meta' | 'events'): Promise<{ label: string; name: string | null }>;
   eventsLink(person: string, base: string): Promise<string>;
   eventsDisconnect(): Promise<void>;
   /** Connecting the brand's Meta ad accounts for paid promotion (ADR-0054). */

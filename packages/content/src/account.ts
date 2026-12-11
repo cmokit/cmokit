@@ -353,7 +353,7 @@ async function serveAccount(request: Request, url: URL, account: AccountOptions,
     if (!offered || !theirs || !(await context.customer(to).isUser(checked.person))) return seeOther('/');
     const connection = await context.customer(to).connection(connecting);
     const name = mine?.find((b) => b.slug === to)?.name ?? null;
-    return connectPage({ vendor: connecting, name, label: connection.label, connected: connection.name, ...(connection.messages !== undefined ? { messages: connection.messages } : {}) }, cookie(BRAND, to, BRAND_SECONDS));
+    return connectPage({ vendor: connecting, name, label: connection.label, connected: connection.name }, cookie(BRAND, to, BRAND_SECONDS));
   }
   const picked = readCookie(request, BRAND);
   const slug = picked && mine?.some((b) => b.slug === picked) ? picked : await context.served(checked);

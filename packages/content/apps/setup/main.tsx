@@ -86,41 +86,7 @@ function Root() {
     return null;
   };
 
-  // A connection made before Instagram kept its Page is made again on Instagram's page, from a fresh status.
-  const reconnect = async (row: Row): Promise<Outcome | null> => {
-    if (!app) return { tone: 'error', text: 'The card is not connected to Claude yet. Try again in a moment.' };
-    try {
-      const result = await read();
-      if (result.isError) return { tone: 'error', text: textOf(result) };
-      const messages = statusOf(result)?.connections?.find((c) => `ready:${c.vendor}` === row.key)?.messages;
-      if (messages?.state !== 'reconnect') return { tone: 'info', text: `${row.label} has messages now.` };
-      opened.current = true;
-      if (!await openLink(app, messages.link)) {
-        opened.current = false;
-        return { tone: 'error', text: `Claude did not open the link. Ask Claude for ${row.label}'s page instead.` };
-      }
-      return null;
-    } catch (failed) {
-      return { tone: 'error', text: `Could not reach CMOKit: ${(failed as Error).message}` };
-    }
-  };
-
-  // Messages are on only once the brand also allows them in Instagram, which CMOKit can't see happen.
-  const check = async (row: Row): Promise<Outcome | null> => {
-    if (!app) return { tone: 'error', text: 'The card is not connected to Claude yet. Try again in a moment.' };
-    try {
-      const result = await read();
-      if (result.isError) return { tone: 'error', text: textOf(result) };
-      const messages = statusOf(result)?.connections?.find((c) => `ready:${c.vendor}` === row.key)?.messages;
-      return messages?.state === 'on'
-        ? { tone: 'info', text: 'Messages are on.' }
-        : { tone: 'warning', text: 'Messages are not on yet. Turn on Allow access to messages in Instagram, then check again.' };
-    } catch (failed) {
-      return { tone: 'error', text: `Could not reach CMOKit: ${(failed as Error).message}` };
-    }
-  };
-
-  return <SetupCard status={status} connect={connect} disconnect={disconnect} reconnect={reconnect} check={check} />;
+  return <SetupCard status={status} connect={connect} disconnect={disconnect} />;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);

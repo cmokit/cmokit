@@ -13,7 +13,7 @@ test('a creator connects Meta ads from the setup card', async ({ page, request }
     await expect(card.getByRole('heading', { name: 'Setup' })).toBeVisible();
     const instagram = card.getByRole('listitem').filter({ has: card.getByText('Instagram', { exact: true }) });
     await expect(instagram.getByText('Ready')).toBeVisible();
-    await expect(instagram.getByText(/, posts and messages$/)).toBeVisible();
+    await expect(instagram.getByText('Disconnect')).toBeVisible();
     await expect(card.getByText('Instagram messages', { exact: true })).toHaveCount(0);
     await expect(metaRow().getByText('Missing')).toBeVisible();
     await settle(page);
