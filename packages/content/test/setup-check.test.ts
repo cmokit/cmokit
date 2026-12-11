@@ -30,7 +30,7 @@ async function setup(assets: MetaAssets | Error, connect = { meta: true, instagr
       return assets;
     },
     boostable: async () => ({ eligible: true, reasons: [] }), spendCap: async () => {}, boost: async () => {},
-    results: async () => ({ delivery: 'ACTIVE', spend: 0, impressions: 0, reach: 0, clicks: 0, link_clicks: 0 }),
+    results: async () => ({ delivery: 'ACTIVE', spend: 0, impressions: 0, reach: 0, clicks: 0, link_clicks: 0, conversations: 0 }),
     change: async () => {},
   };
   const customer = new Customer(sqlite(), { vault: aesGcmVault(KEY), events: eventsStandIn().events, instagram: app, meta: ads, now: () => T0 });

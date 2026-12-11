@@ -863,8 +863,11 @@ const ADVERTISE = ['ADVERTISE', 'MANAGE'];
 export const PAID_PLATFORMS = ['meta'] as const;
 export type PaidPlatform = (typeof PAID_PLATFORMS)[number];
 
-/** What a boost is for: engagement on the post, or visits to the piece's destination through its tracked link. */
-export const BOOST_GOALS = ['engagement', 'visits'] as const;
+/**
+ * What a boost is for: engagement on the post, visits to the piece's destination through its tracked link,
+ * or messages to the brand's Instagram inbox through the ad's Send message button.
+ */
+export const BOOST_GOALS = ['engagement', 'visits', 'messages'] as const;
 export type BoostGoal = (typeof BOOST_GOALS)[number];
 
 export const SPECIAL_AD_CATEGORIES = ['HOUSING', 'EMPLOYMENT', 'FINANCIAL_PRODUCTS_SERVICES', 'ISSUES_ELECTIONS_POLITICS'] as const;
@@ -879,7 +882,14 @@ export type BoostOptions = { piece: string } & ({
   ready: true;
   /** The post's Instagram link. */
   post: string;
+  /** The goal the form starts with: the one its offer is judged by. */
   goal: BoostGoal;
+  /** The goals the post can be boosted for: visits only where the piece has a tracked link for Instagram. */
+  goals: BoostGoal[];
+  /** Where a boost for visits sends people: the piece's tracked link for Instagram; null when it has none. */
+  link: string | null;
+  /** The brand's Instagram username, whose inbox a boost for messages sends people to. */
+  instagram: string;
   experiment: string | null;
   currency: string;
   /** The ad account's name, as Meta shows it. */
@@ -971,10 +981,12 @@ export interface Boost {
    */
   status: 'proposed' | 'running' | 'paused' | 'stopped' | 'expired' | 'failed';
   piece: string | null;
-  /** What it is for: engagement on the post, or visits to the piece's destination. */
+  /** What it is for: engagement on the post, visits to the piece's destination, or messages to the brand. */
   goal: BoostGoal;
-  /** Where a boost for visits sends people: the piece's tracked link for Instagram. Null for engagement. */
+  /** Where a boost for visits sends people: the piece's tracked link for Instagram. Null for any other goal. */
   link: string | null;
+  /** Whose Instagram inbox a boost for messages sends people to, by username. Null for any other goal. */
+  inbox?: string | null;
   /** The experiment it tests, as designed when proposed; null for a plain boost that tests nothing. */
   experiment: BoostTest | null;
   post: { id: string; link: string; caption: string; kind: string };
@@ -2768,8 +2780,8 @@ export class Customer {
     const piece = input.piece ? this.#piece(input.piece) : null;
     const goal = oneOf(input.goal ?? 'engagement', BOOST_GOALS, 'goal');
     const code = input.ad_code?.trim() || null;
-    // Meta's partnership ad guide gives a call to action only for messages, so a creator's post runs for engagement.
-    if (code && goal === 'visits') throw new Refusal('A partnership ad of a creator\'s post runs for engagement on the post. Boost the brand\'s own post for visits.');
+    // A partnership ad runs the creator's post as it is, for engagement on it.
+    if (code && goal !== 'engagement') throw new Refusal(`A partnership ad of a creator's post runs for engagement on the post. Boost the brand's own post for ${goal}.`);
     const tracked = goal === 'visits' ? piece?.links.instagram ?? null : null;
     if (goal === 'visits' && !tracked) {
       throw new Refusal(piece
@@ -2839,6 +2851,7 @@ export class Customer {
       piece: piece?.id ?? null,
       goal,
       link: tracked,
+      inbox: goal === 'messages' ? ready.page.instagram.username : null,
       experiment: tests?.words ? {
         id: tests.id, hypothesis: tests.hypothesis, metric: tests.words.metric,
         win_bar: tests.words.win_bar, read_on: tests.read_on, reads: tests.words.reads,
@@ -2868,8 +2881,8 @@ export class Customer {
   /**
    * What the boost form on the make card offers for a posted piece (ADR-0049, ADR-0054), worked out the
    * way boostPropose checks it, so the form asks only for what can be proposed: the audiences with their
-   * targeting saved, the goal its offer is judged by, the ad account's currency and spend limit, and an
-   * end a week out. When the setup, the audience or the experiment isn't ready, it says what to ask
+   * targeting saved, the goals the post can be boosted for with the one its offer is judged by first,
+   * where visits and messages send people, the ad account's currency and spend limit, and an end a week out. When the setup, the audience or the experiment isn't ready, it says what to ask
    * Claude in the chat instead, and the card shows that in place of the form. It changes nothing.
    */
   async boostOptions(id: string, link?: string): Promise<BoostOptions> {
@@ -2895,10 +2908,13 @@ export class Customer {
     });
     if (!audiences.length) return { piece: piece.id, ready: false, chat: 'save who your audience is for boosts' };
     const offer = context.offers.find((o) => o.id === piece.offer);
-    const visits = offer?.goal && offer.goal.result !== 'follows' && piece.links.instagram;
+    const tracked = piece.links.instagram ?? null;
+    const visits = offer?.goal && offer.goal.result !== 'follows' && tracked;
     const limit = account.spendCap === '0' ? null : major(Number(account.spendCap), account.currency);
     return {
-      piece: piece.id, ready: true, post, goal: visits ? 'visits' : 'engagement', experiment: tested?.id ?? null,
+      piece: piece.id, ready: true, post, goal: visits ? 'visits' : 'engagement',
+      goals: tracked ? ['engagement', 'visits', 'messages'] : ['engagement', 'messages'],
+      link: tracked, instagram: ready.page.instagram.username, experiment: tested?.id ?? null,
       currency: account.currency, account: account.name, spend_limit: limit, audiences,
       end: iso(this.#now() + 7 * DAY).slice(0, 10),
     };
@@ -2949,6 +2965,7 @@ export class Customer {
         ...(boost.dsa ? { dsa: boost.dsa } : {}),
         special_ad_categories: boost.special_ad_categories,
         ...(boost.goal === 'visits' && boost.link ? { link: boost.link } : {}),
+        ...(boost.goal === 'messages' ? { messages: true } : {}),
         ...(boost.partnership ? { code: boost.partnership.code } : {}),
       }, (made) => { Object.assign(boost.made!, made); });
       boost.status = 'running';

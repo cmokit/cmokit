@@ -136,7 +136,7 @@ export function metaStandIn(copied?: { adAccount: string; page: string; handle: 
     boostable: async () => ({ eligible: true, reasons: [] }),
     spendCap: async () => {},
     boost: async (_token, _plan, made) => { made({ campaign: 'c-1', ad_set: 's-1', creative: 'cr-1', ad: 'ad-1' }); },
-    results: async () => ({ delivery: 'IN_PROCESS', spend: 0, impressions: 0, reach: 0, clicks: 0, link_clicks: 0 }),
+    results: async () => ({ delivery: 'IN_PROCESS', spend: 0, impressions: 0, reach: 0, clicks: 0, link_clicks: 0, conversations: 0 }),
     change: async () => {},
   };
 }

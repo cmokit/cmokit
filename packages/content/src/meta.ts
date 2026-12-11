@@ -173,8 +173,10 @@ export interface MetaBoostPlan {
   /** Who pays for the ad and who it benefits, which an ad aimed at the EU must say. */
   dsa?: { payor: string; beneficiary: string };
   special_ad_categories: string[];
-  /** Where a boost for visits sends people: the piece's tracked link. Absent for a boost for engagement. */
+  /** Where a boost for visits sends people: the piece's tracked link. Absent for any other goal. */
   link?: string;
+  /** A boost for messages: its Send message button opens a conversation in the brand's Instagram inbox. */
+  messages?: boolean;
   /** The creator's partnership ad code, for a partnership ad of their post; `media` is then unused. */
   code?: string;
 }
@@ -190,6 +192,8 @@ export interface BoostNumbers {
   clicks: number;
   /** Clicks on the ad's link, the result a boost for visits is judged by. */
   link_clicks: number;
+  /** Conversations the ad started in the brand's Instagram inbox, the result a boost for messages is judged by. */
+  conversations: number;
 }
 
 /** What the brand shared with CMOKit for ads, as Meta reports it now. */
@@ -331,7 +335,8 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
       await send(`/${account}`, { spend_cap: limit, access_token: token });
     },
     async boost(token: string, plan: MetaBoostPlan, made: (ids: { campaign?: string; ad_set?: string; creative?: string; ad?: string }) => void) {
-      // A boost promotes the post on Instagram, for engagement on the post or for visits to its link.
+      // A boost promotes the post on Instagram, for engagement on the post, for visits to its link, or for
+      // messages to the brand's Instagram inbox (Meta's click to Instagram Direct ad).
       // The campaign starts paused and is started last, so a refusal partway leaves nothing that spends.
       const campaign = String((await send(`/${plan.account}/campaigns`, {
         name: plan.name, objective: plan.link ? 'OUTCOME_TRAFFIC' : 'OUTCOME_ENGAGEMENT', status: 'PAUSED',
@@ -348,7 +353,9 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
         billing_event: 'IMPRESSIONS',
         ...(plan.link
           ? { optimization_goal: 'LINK_CLICKS', destination_type: 'WEBSITE' }
-          : { optimization_goal: 'POST_ENGAGEMENT', destination_type: 'ON_POST' }),
+          : plan.messages
+            ? { optimization_goal: 'CONVERSATIONS', destination_type: 'INSTAGRAM_DIRECT', promoted_object: { page_id: plan.page } }
+            : { optimization_goal: 'POST_ENGAGEMENT', destination_type: 'ON_POST' }),
         bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
         targeting: {
           // A place is a street address and the kilometres around it; CMOKit sends a place or countries, never both.
@@ -377,6 +384,8 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
           }
           : { instagram_user_id: plan.instagram, source_instagram_media_id: plan.media }),
         ...(plan.link ? { call_to_action: { type: 'LEARN_MORE', value: { link: plan.link } } } : {}),
+        // Meta's example for an existing Instagram post gives the Send message button Instagram's own address.
+        ...(plan.messages ? { call_to_action: { type: 'INSTAGRAM_MESSAGE', value: { link: 'https://www.instagram.com' } } } : {}),
         access_token: token,
       })).id);
       made({ creative });
@@ -388,12 +397,16 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
     },
     async results(token: string, ad: string) {
       const status = await graph(`/${ad}`, { fields: 'effective_status', access_token: token });
-      const insights = await graph(`/${ad}/insights`, { fields: 'spend,impressions,reach,clicks,inline_link_clicks', date_preset: 'maximum', access_token: token });
+      const insights = await graph(`/${ad}/insights`, { fields: 'spend,impressions,reach,clicks,inline_link_clicks,actions', date_preset: 'maximum', access_token: token });
       const row = ((insights.data ?? []) as Record<string, any>[])[0] ?? {};
       const count = (value: unknown) => Number(value ?? 0) || 0;
+      // Meta counts the conversations an ad started among its actions, over a seven day window.
+      const actions = (Array.isArray(row.actions) ? row.actions : []) as { action_type?: string; value?: unknown }[];
+      const conversations = actions.find((a) => a.action_type === 'onsite_conversion.messaging_conversation_started_7d')?.value;
       return {
         delivery: String(status.effective_status ?? 'UNKNOWN'),
         spend: count(row.spend), impressions: count(row.impressions), reach: count(row.reach), clicks: count(row.clicks), link_clicks: count(row.inline_link_clicks),
+        conversations: count(conversations),
       };
     },
     async change(token: string, made: { campaign: string; ad_set: string }, change: MetaBoostChange) {

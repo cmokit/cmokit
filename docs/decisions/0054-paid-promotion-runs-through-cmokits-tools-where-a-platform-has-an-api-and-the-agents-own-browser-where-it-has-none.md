@@ -87,8 +87,10 @@ does.
 > accounts, and CMOKit keeps the ad accounts it was given, which may be none yet. Meta does not
 > support that login on phones, so the step and the Home tab say to connect from a computer. Card details are typed by the person on the platform's own
 > billing page, which the agent opens for them, and the card waits until the API reports a payment
-> method. A boost is for engagement on the post or for visits to the piece's destination through its
-> tracked link (ADR-0031), chosen from the offer's goal. It aims at one of the brand's audiences, by
+> method. A boost is for engagement on the post, for visits to the piece's destination through its
+> tracked link (ADR-0031), or for messages to the brand's Instagram inbox through the ad's Send
+> message button, judged by the conversations it starts. The form starts at the goal chosen from the
+> offer's goal, and the person can pick another. It aims at one of the brand's audiences, by
 > the targeting saved with the brand context (`CNT-03`): countries or a place and the distance around it,
 > ages and languages. An ad aimed at the EU says who pays for it and who it benefits, as the platform
 > requires. A partnership ad (`PAID-07`) runs a creator's post as the brand's ad by the partnership ad

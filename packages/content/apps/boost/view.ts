@@ -10,9 +10,11 @@ export interface Boost {
   platform: keyof typeof PLATFORMS;
   status: 'proposed' | 'running' | 'paused' | 'stopped' | 'expired' | 'failed';
   piece: string | null;
-  /** What it is for: engagement on the post, or visits to the piece's destination on its tracked link. */
-  goal: 'engagement' | 'visits';
+  /** What it is for: engagement on the post, visits to the piece's destination on its tracked link, or messages to the brand. */
+  goal: 'engagement' | 'visits' | 'messages';
   link: string | null;
+  /** Whose Instagram inbox a boost for messages sends people to, by username. */
+  inbox?: string | null;
   /** The experiment it tests; null, or absent on a boost proposed before experiments, for a plain boost. */
   experiment?: { id: string; hypothesis: string; metric: string; win_bar: string; read_on: string | null; reads?: string } | null;
   post: { id: string; link: string; caption: string; kind: string };
@@ -36,7 +38,7 @@ export interface Boost {
   expires_at: string;
   approved_at?: string;
   failure?: string;
-  results?: { delivery: string; spend: number; impressions: number; reach: number; clicks: number; link_clicks?: number; read_at: string };
+  results?: { delivery: string; spend: number; impressions: number; reach: number; clicks: number; link_clicks?: number; conversations?: number; read_at: string };
   /** A change that can raise spend, waiting for the person's approval. */
   change?: { restart?: true; budget?: number; end?: string; most: number; expires_at: string };
 }
@@ -59,7 +61,8 @@ export function money(amount: number, currency: string): string {
   }
 }
 
-const host = (link: string) => {
+/** A link's host, as the card names where a boost for visits sends people. */
+export const host = (link: string) => {
   try {
     return new URL(link).host;
   } catch {
@@ -79,10 +82,20 @@ function reach(audience: Boost['audience']): string {
 
 /** The lines the person approves: exactly what runs, and the most it can cost. */
 export function terms(boost: Boost): { label: string; value: string }[] {
+  return [...aim(boost), ...details(boost)];
+}
+
+/** What the boost is for, and for messages the button that starts the conversation. */
+export function aim(boost: Boost): { label: string; value: string }[] {
+  if (boost.goal === 'messages' && boost.inbox) return [{ label: 'Goal', value: `Messages to @${boost.inbox}` }, { label: 'Button', value: 'Send message' }];
+  return [{ label: 'Goal', value: boost.goal === 'visits' && boost.link ? `Visits to ${host(boost.link)}` : 'Engagement on the post' }];
+}
+
+/** The post and the spend, audience and test it runs with. */
+export function details(boost: Boost): { label: string; value: string }[] {
   const { currency } = boost.ad_account;
   const { audience } = boost;
   return [
-    { label: 'Goal', value: boost.goal === 'visits' && boost.link ? `Visits to ${host(boost.link)}` : 'Engagement on the post' },
     { label: boost.partnership ? 'Creator\'s post' : 'Post', value: boost.post.caption ? `${boost.post.caption.slice(0, 80)}${boost.post.caption.length > 80 ? '…' : ''}` : boost.post.link },
     ...(boost.partnership ? [{ label: 'Partnership ad', value: 'Shows the creator and the brand, with the brand as sponsor' }] : []),
     { label: 'Budget', value: `${money(boost.budget.amount, currency)} ${boost.budget.per === 'day' ? 'a day' : 'in all'}, ${money(boost.most, currency)} at most` },
@@ -130,12 +143,18 @@ export function numbers(boost: Boost): { label: string; value: string }[] {
     { label: 'Spent', value: money(r.spend, boost.ad_account.currency) },
     { label: 'Reach', value: r.reach.toLocaleString('en') },
     { label: 'Impressions', value: r.impressions.toLocaleString('en') },
-    // A boost for visits is judged by clicks on its link; all clicks include likes and taps on the profile.
+    // A boost for visits is judged by clicks on its link, and one for messages by the conversations it
+    // started; all clicks include likes and taps on the profile.
     ...(boost.goal === 'visits'
       ? [
           { label: 'Link clicks', value: (r.link_clicks ?? 0).toLocaleString('en') },
           { label: 'Per link click', value: r.link_clicks ? money(r.spend / r.link_clicks, boost.ad_account.currency) : 'None yet' },
         ]
-      : [{ label: 'Clicks', value: r.clicks.toLocaleString('en') }]),
+      : boost.goal === 'messages'
+        ? [
+            { label: 'Conversations', value: (r.conversations ?? 0).toLocaleString('en') },
+            { label: 'Per conversation', value: r.conversations ? money(r.spend / r.conversations, boost.ad_account.currency) : 'None yet' },
+          ]
+        : [{ label: 'Clicks', value: r.clicks.toLocaleString('en') }]),
   ];
 }
