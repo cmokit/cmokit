@@ -228,25 +228,14 @@ export function invitePage(page: { kind: 'ask'; name: string | null } | { kind: 
  * button that disconnects it.
  */
 export function connectPage(
-  page: { vendor: 'events' | 'instagram' | 'meta'; name: string | null; label: string; connected: string | null; messages?: boolean },
+  page: { vendor: 'events' | 'instagram' | 'meta'; name: string | null; label: string; connected: string | null },
   setCookie: string,
 ): Response {
   const brand = page.name ? ` for ${escape(page.name)}` : '';
   const label = escape(page.label);
   const back = page.vendor === 'instagram' ? '/waitlist' : '/';
   let body: string;
-  if (page.vendor === 'instagram' && page.connected !== null && page.messages === false) {
-    // A connection made before Instagram kept its Page has no messages: one sign-in again adds them (ADR-0062).
-    body = `<h1>Instagram${brand}</h1>
-<p>Connected: ${escape(page.connected)}. Reconnect to add messages: CMOKit reads them and sends a reply only when you tap Send on it.</p>
-<form method="post" action="/instagram/connect">
-  <button type="submit" class="primary">Reconnect Instagram</button>
-</form>
-<form method="post" action="/instagram/disconnect">
-  <button type="submit">Disconnect Instagram</button>
-</form>
-<p><a href="/waitlist">Not now</a></p>`;
-  } else if (page.connected !== null) {
+  if (page.connected !== null) {
     const what = page.vendor === 'meta'
       ? 'CMOKit forgets the ad accounts it was given and can no longer promote posts. Your ad accounts at Meta are unchanged.'
       : page.vendor === 'instagram'

@@ -233,13 +233,13 @@ test('each connection\'s page connects it, and once it is there shows what it is
   await customer.metaSave('ada', 'su-1', 'system-token', [{ id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active' }]);
   assert.match(await page('/meta/connect?b=acme'), /Connected: Acme ads\.[\s\S]*action="\/meta\/disconnect"/);
 
-  // Messages come with Instagram: a connection made before it kept the Page offers to reconnect for them.
+  // Messages come with Instagram: its page connects or disconnects them with it, and offers nothing else.
   await customer.instagramSave('ada', '999', 'acmebrand', 'portfolio-token');
-  assert.match(await page('/instagram/connect?b=acme'), /Reconnect to add messages[\s\S]*action="\/instagram\/connect"[\s\S]*>Reconnect Instagram<[\s\S]*action="\/instagram\/disconnect"/);
+  assert.doesNotMatch(await page('/instagram/connect?b=acme'), /Reconnect/);
   await customer.instagramSave('ada', '999', 'acmebrand', 'portfolio-token', { id: 'page-1', name: 'Acme', token: 'page-token' });
   const withMessages = await page('/instagram/connect?b=acme');
   assert.match(withMessages, /count comments on them, or read your messages/);
-  assert.doesNotMatch(withMessages, /Reconnect Instagram/);
+  assert.doesNotMatch(withMessages, /Reconnect/);
   assert.doesNotMatch(await page('/messages/connect?b=acme'), /Instagram messages/, 'messages have no page of their own');
 });
 
@@ -256,7 +256,7 @@ test('account_status links each connection to its page on the account page, for 
   assert.equal(status.missing.find((m: any) => m.what === 'event platform').link, `${APP}/events/connect?b=acme`);
   assert.equal(status.missing.find((m: any) => m.what === 'meta ads').link, `${APP}/meta/connect?b=acme`);
   assert.equal(status.missing.some((m: any) => m.what === 'instagram messages'), false, 'messages are part of Instagram\'s row');
-  assert.deepEqual(status.connections.find((c: any) => c.vendor === 'instagram').messages, { state: 'reconnect', link: `${APP}/instagram/connect?b=acme` });
+  assert.equal('messages' in status.connections.find((c: any) => c.vendor === 'instagram'), false, 'the row is Connect or Disconnect, nothing more');
 });
 
 test('without the ads configuration, Meta ads are not offered', async () => {
