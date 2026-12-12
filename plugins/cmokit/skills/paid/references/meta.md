@@ -18,6 +18,9 @@ your tool list.
 
 ## Changed
 
+* 2026-12-11: A boost for messages (M-13), as `boost_propose`, `boost_approve` and `boost_results` run
+  it, judged by the conversations it starts. Click to Instagram Direct ads and Ads Action Stats pages
+  read on 2026-12-11.
 * 2026-12-02: Partnership ads (M-5) run a creator's post by the ad code they share, found with the
   Advertisable Content Discovery API, as `boost_propose` and `boost_approve` do; the brand shares its
   own code with a creator by MG-9. Partnership ads overview, creation, boost an existing post,
@@ -151,7 +154,7 @@ Say this in one line before the change.
 
 `boost_propose` reads the setup, the post and its `boost_eligibility_info` again, and keeps a
 proposal for an hour; nothing at Meta changes. Only the boost card's **Approve and run** calls
-`boost_approve`, which does M-8's steps in order, with M-10's for a boost for visits. `boost_results` reads each running ad's insights.
+`boost_approve`, which does M-8's steps in order, with M-10's for a boost for visits and M-13's for a boost for messages. `boost_results` reads each running ad's insights.
 `boost_change` pauses, restarts, stops or changes a running boost as M-9 says; a restart, a higher
 budget or a later end waits for the card's **Approve change**, which also calls `boost_approve`.
 
@@ -193,6 +196,14 @@ budget or a later end waits for the card's **Approve change**, which also calls 
 - source_type: primary
 - evidence: Ad Set page (updated Nov 11, 2026), Targeting European Union Ads: "Ad sets targeted to the EU and/or associated territories ... are required to provide beneficiary information (who benefits from the ad running), and payer information (who pays for the ad)."; "without the required information, the API will respond with a wrong parameter error."; "For ad sets targeting regions other than the EU and/or associated territories, that information will not be saved even if it is provided."; "Do not pass only one of them and expect the API to set the other one to be the same value." Fields: `dsa_payor` "The payor of all ads in this ad set.", `dsa_beneficiary` "The beneficiary of all ads in this ad set." Ad Account page: `default_dsa_payor` "This is the default value for creating L2 object of dsa_payor". The page's error subcodes and any length limit were read only in a summary, so CMOKit names neither.
 - verified_on: 2026-12-02
+- status: current
+
+### M-13
+- rule: A boost for messages runs M-8's steps with three differences: the campaign's `objective` stays `OUTCOME_ENGAGEMENT`, the ad set's `optimization_goal` is `CONVERSATIONS` with `destination_type` `INSTAGRAM_DIRECT` and `promoted_object` `{"page_id": <the Page>}` (`billing_event` stays `IMPRESSIONS`), and the creative of the brand's own post adds a `call_to_action` of type `INSTAGRAM_MESSAGE` whose `value.link` is `https://www.instagram.com`, as Meta's example for an existing post gives it. The ad shows a Send message button that opens a conversation in the brand's Instagram inbox. Meta reviews the ad first, and its `effective_status` reads `PENDING_REVIEW` until then. Insights count the conversations it started among `actions`, as `onsite_conversion.messaging_conversation_started_7d`, the number a boost for messages is judged by. A partnership ad runs for engagement only.
+- source_url: https://developers.facebook.com/docs/marketing-api/ad-creative/messaging-ads/click-to-instagram ; https://developers.facebook.com/docs/marketing-api/reference/ads-action-stats
+- source_type: primary
+- evidence: Click to Instagram Direct ads: "Supported objectives are OUTCOME_ENGAGEMENT, OUTCOME_SALES, and OUTCOME_TRAFFIC."; the ad set example sends `billing_event=IMPRESSIONS`, `destination_type=INSTAGRAM_DIRECT`, `optimization_goal=CONVERSATIONS` and `promoted_object` with `page_id`; the existing Instagram post example sends `object_id`, `instagram_user_id`, `source_instagram_media_id` and a `call_to_action` of type `INSTAGRAM_MESSAGE` with `value.link` `https://www.instagram.com`; "Your ad will be reviewed by Meta, and the effective_status will be PENDING_REVIEW." Ads Action Stats lists `onsite_conversion.messaging_conversation_started_7d` as messaging conversations started.
+- verified_on: 2026-12-11
 - status: current
 
 ## Browser guides

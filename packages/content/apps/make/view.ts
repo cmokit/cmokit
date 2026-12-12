@@ -1,6 +1,7 @@
 // The make card's view of a piece's steps (ADR-0049, CNT-17), kept apart from the card so a test reads
 // it: which step to show first, where the person is, and how far along they are.
-import type { BoostOptions } from '../../src/customer.ts';
+import type { BoostGoal, BoostOptions } from '../../src/customer.ts';
+import { host } from '../boost/view.ts';
 import type { Making, MakeBeat, MakeStep } from '../../src/make.ts';
 
 export type { BoostOptions } from '../../src/customer.ts';
@@ -70,6 +71,7 @@ export const boostOptionsOf = (data: unknown): BoostOptions | undefined => {
 
 /** The boost form's fields as the person fills them in. */
 export interface BoostForm {
+  goal: BoostGoal;
   budget: string; per: 'day' | 'total'; end: string; audience: string; spendLimit: string;
   /** The special ad category the post is about, or '' for none. */
   category: '' | 'HOUSING' | 'EMPLOYMENT' | 'FINANCIAL_PRODUCTS_SERVICES' | 'ISSUES_ELECTIONS_POLITICS';
@@ -80,11 +82,18 @@ export const CATEGORIES = [
   { value: 'FINANCIAL_PRODUCTS_SERVICES', label: 'Credit or financial products' }, { value: 'ISSUES_ELECTIONS_POLITICS', label: 'Politics, elections or social issues' },
 ] as const;
 
+/** Each goal the form offers, by the name it shows: where visits and messages send people. */
+export function goalName(options: Extract<BoostOptions, { ready: true }>, goal: BoostGoal): string {
+  if (goal === 'visits' && options.link) return `Visits to ${host(options.link)}`;
+  if (goal === 'messages') return `Messages to @${options.instagram}`;
+  return 'Engagement on the post';
+}
+
 export const AUDIENCE_NAMES: Record<string, string> = { primary: 'Main audience', secondary: 'Second audience' };
 
-/** The form's starting values: no budget yet, a day's, ending a week out, at the first audience. */
+/** The form's starting values: the offer's goal, no budget yet, a day's, ending a week out, at the first audience. */
 export const boostFormOf = (options: Extract<BoostOptions, { ready: true }>): BoostForm =>
-  ({ budget: '', per: 'day', end: options.end, audience: options.audiences[0] ?? 'primary', spendLimit: '', category: '' });
+  ({ goal: options.goal, budget: '', per: 'day', end: options.end, audience: options.audiences[0] ?? 'primary', spendLimit: '', category: '' });
 
 /** The earliest end the form takes, as YYYY-MM-DD: a daily budget runs more than a day, so two days out; else tomorrow. */
 export function earliestEnd(per: BoostForm['per'], today: Date = new Date()): string {
@@ -106,7 +115,7 @@ export function boostArgs(options: Extract<BoostOptions, { ready: true }>, form:
   if (options.spend_limit === null && (!form.spendLimit.trim() || !(limit > 0))) return { missing: 'Give the ad account a spend limit.' };
   return {
     args: {
-      platform: 'meta', piece: options.piece, post: options.post, goal: options.goal,
+      platform: 'meta', piece: options.piece, post: options.post, goal: form.goal,
       ...(options.experiment ? { experiment: options.experiment } : {}),
       budget, per: form.per, end: form.end, audience: form.audience,
       special_ad_categories: form.category ? [form.category] : [],

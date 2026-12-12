@@ -412,5 +412,23 @@
     "content_hash": null,
     "last_checked": null,
     "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-click-to-instagram-direct",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/docs/marketing-api/ad-creative/messaging-ads/click-to-instagram",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
+  },
+  {
+    "id": "meta-ads-action-stats",
+    "platform": "meta",
+    "url": "https://developers.facebook.com/docs/marketing-api/reference/ads-action-stats",
+    "source_type": "primary",
+    "content_hash": null,
+    "last_checked": null,
+    "fetch_status": "not_checked"
   }
 ]

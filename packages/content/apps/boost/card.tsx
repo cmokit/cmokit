@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
 import { Notice } from '../ui/notice.tsx';
-import { PLATFORMS, changes, money, numbers, terms, test, type Boost, type Shown } from './view.ts';
+import { PLATFORMS, changes, details, money, numbers, terms, test, type Boost, type Shown } from './view.ts';
 
 export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
 
@@ -44,7 +44,7 @@ export function BoostCard({ shown, approve }: {
       {notice && <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.text}</Notice>}
       {list.length === 0 && <p className="m-0 text-sm text-muted">No boosts yet.</p>}
       {list.map((boost) => {
-        const lines = boost.status === 'proposed' ? terms(boost) : [...numbers(boost), ...terms(boost).slice(1, 3), ...test(boost)];
+        const lines = boost.status === 'proposed' ? terms(boost) : [...numbers(boost), ...details(boost).slice(0, 2), ...test(boost)];
         return (
           <section key={boost.id} aria-label={`Boost ${boost.id}`} className="flex flex-col gap-2 rounded-md border border-line bg-surface px-3 py-2">
             <div className="flex items-center gap-2">

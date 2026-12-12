@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Customer, MIGRATIONS, MetaError, Refusal, aesGcmVault, migrate, metaAdsApp, type InstagramApp, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaBoostChange, type MetaBoostPlan } from '../src/index.ts';
 import { changes, numbers, terms } from '../apps/boost/view.ts';
-import { boostArgs, boostFormOf } from '../apps/make/view.ts';
+import { boostArgs, boostFormOf, goalName } from '../apps/make/view.ts';
 import { brandSave, eventsStandIn, KEY, sqlite, T0 } from './fixtures.ts';
 
 const POST = 'https://www.instagram.com/reel/ABC123/';
@@ -56,7 +56,7 @@ async function setup(meta: { assets?: MetaAssets; eligible?: boolean; refuse?: '
     async results(token, ad) {
       asked.results.push(`${token} ${ad}`);
       if (held.results) { held.results.reached(); await held.results.opened; }
-      return { delivery: 'ACTIVE', spend: 4.2, impressions: 900, reach: 700, clicks: 12, link_clicks: 3 };
+      return { delivery: 'ACTIVE', spend: 4.2, impressions: 900, reach: 700, clicks: 12, link_clicks: 3, conversations: 2 };
     },
     async change(token, made, change) {
       assert.equal(token, 'system-token');
@@ -159,7 +159,7 @@ test('results are read again from Meta for each running boost and kept with it',
   assert.equal(boosts.length, 2);
   assert.deepEqual(asked.results, ['system-token ad-1'], 'only the running one is read');
   const running = boosts.find((b) => b.id === boost.id)!;
-  assert.deepEqual(running.results, { delivery: 'ACTIVE', spend: 4.2, impressions: 900, reach: 700, clicks: 12, link_clicks: 3, read_at: new Date(T0).toISOString() });
+  assert.deepEqual(running.results, { delivery: 'ACTIVE', spend: 4.2, impressions: 900, reach: 700, clicks: 12, link_clicks: 3, conversations: 2, read_at: new Date(T0).toISOString() });
   assert.deepEqual(running.made, { campaign: 'c-1', ad_set: 's-1', creative: 'cr-1', ad: 'ad-1' });
   assert.deepEqual(numbers(running), [
     { label: 'Spent', value: '$4.20' }, { label: 'Reach', value: '700' }, { label: 'Impressions', value: '900' }, { label: 'Clicks', value: '12' },
@@ -190,7 +190,12 @@ test('the Graph client boosts a post with a paused campaign it starts last, and 
     calls.push({ method: init?.method ?? 'GET', path, params });
     if (path === '/m-1') return Response.json({ boost_eligibility_info: { eligible_to_boost: false, boost_ineligible_reason: 'copyrighted music' } });
     if (path === '/ad-1') return Response.json({ effective_status: 'IN_PROCESS' });
-    if (path === '/ad-1/insights') return Response.json({ data: [{ spend: '4.20', impressions: '900', reach: '700', clicks: '12', inline_link_clicks: '3' }] });
+    if (path === '/ad-1/insights') {
+      return Response.json({ data: [{
+        spend: '4.20', impressions: '900', reach: '700', clicks: '12', inline_link_clicks: '3',
+        actions: [{ action_type: 'link_click', value: '3' }, { action_type: 'onsite_conversion.messaging_conversation_started_7d', value: '2' }],
+      }] });
+    }
     return Response.json(ids[path] ? { id: ids[path] } : { success: true });
   };
   const ads = metaAdsApp({ appId: 'app', appSecret: 'shh', configId: 'ads', redirectUri: 'https://app.example/cb', fetch: fetch as typeof globalThis.fetch });
@@ -221,8 +226,8 @@ test('the Graph client boosts a post with a paused campaign it starts last, and 
   assert.deepEqual(made, [{ campaign: 'c-1' }, { ad_set: 's-1' }, { creative: 'cr-1' }, { ad: 'ad-1' }]);
   assert.ok(calls.every((c) => c.params.access_token === 't'));
 
-  assert.deepEqual(await ads.results('t', 'ad-1'), { delivery: 'IN_PROCESS', spend: 4.2, impressions: 900, reach: 700, clicks: 12, link_clicks: 3 });
-  assert.equal(calls.find((c) => c.path === '/ad-1/insights')!.params.fields, 'spend,impressions,reach,clicks,inline_link_clicks');
+  assert.deepEqual(await ads.results('t', 'ad-1'), { delivery: 'IN_PROCESS', spend: 4.2, impressions: 900, reach: 700, clicks: 12, link_clicks: 3, conversations: 2 });
+  assert.equal(calls.find((c) => c.path === '/ad-1/insights')!.params.fields, 'spend,impressions,reach,clicks,inline_link_clicks,actions');
 });
 
 test('a boost for an experiment shows its hypothesis, metric, win bar and read date, and a closed or undesigned one is refused', async () => {
@@ -296,6 +301,43 @@ test('the Graph client runs a boost for visits as a traffic campaign for link cl
   assert.deepEqual([at('/act_1/adsets').optimization_goal, at('/act_1/adsets').destination_type, at('/act_1/adsets').billing_event], ['LINK_CLICKS', 'WEBSITE', 'IMPRESSIONS']);
   assert.equal(at('/act_1/adcreatives').source_instagram_media_id, 'm-1', 'still the brand\'s own post');
   assert.deepEqual(JSON.parse(at('/act_1/adcreatives').call_to_action!), { type: 'LEARN_MORE', value: { link: 'https://supper.example/join?utm_content=p1' } });
+});
+
+test('a boost for messages sends people to the brand\'s Instagram inbox and is judged by the conversations it starts', async () => {
+  const { customer, asked } = await setup();
+  const { boost } = await customer.boostPropose('ada', { ...INPUT, goal: 'messages' });
+  assert.deepEqual([boost.goal, boost.link, boost.inbox], ['messages', null, 'acmebrand']);
+  assert.deepEqual(terms(boost).slice(0, 3), [
+    { label: 'Goal', value: 'Messages to @acmebrand' }, { label: 'Button', value: 'Send message' }, { label: 'Post', value: boost.post.caption || boost.post.link },
+  ]);
+  await customer.boostApprove('ada', boost.id);
+  assert.equal(asked.plans[0]!.messages, true, 'the plan asks Meta for conversations');
+  assert.equal(asked.plans[0]!.link, undefined);
+  const read = (await customer.boostResults()).boosts[0]!;
+  assert.deepEqual(numbers(read).slice(3), [
+    { label: 'Conversations', value: '2' }, { label: 'Per conversation', value: '$2.10' },
+  ], 'judged by conversations started, not all 12 clicks');
+});
+
+test('the Graph client runs a boost for messages as an engagement campaign for conversations, with Send message on the post', async () => {
+  const calls: { path: string; params: Record<string, string> }[] = [];
+  const fetch = async (input: string | URL | Request, init?: RequestInit) => {
+    const path = new URL(String(input)).pathname.replace(/^\/v[\d.]+/, '');
+    calls.push({ path, params: Object.fromEntries(new URLSearchParams(String(init?.body))) });
+    return Response.json({ id: `${path.split('/').pop()}-1` });
+  };
+  const ads = metaAdsApp({ appId: 'app', appSecret: 'shh', configId: 'ads', redirectUri: 'https://app.example/cb', fetch: fetch as typeof globalThis.fetch });
+  await ads.boost('t', {
+    account: 'act_1', page: 'page-1', instagram: 'ig-1', media: 'm-1', name: 'CMOKit boost b1', budget: 500, per: 'day',
+    start: later(0), end: later(7), audience: { countries: ['US'], place: null, age_min: 18, age_max: 65, locales: [] }, special_ad_categories: [],
+    messages: true,
+  }, () => {});
+  const at = (path: string) => calls.find((c) => c.path === path)!.params;
+  assert.equal(at('/act_1/campaigns').objective, 'OUTCOME_ENGAGEMENT');
+  assert.deepEqual([at('/act_1/adsets').optimization_goal, at('/act_1/adsets').destination_type, at('/act_1/adsets').billing_event], ['CONVERSATIONS', 'INSTAGRAM_DIRECT', 'IMPRESSIONS']);
+  assert.deepEqual(JSON.parse(at('/act_1/adsets').promoted_object!), { page_id: 'page-1' });
+  assert.equal(at('/act_1/adcreatives').source_instagram_media_id, 'm-1', 'still the brand\'s own post');
+  assert.deepEqual(JSON.parse(at('/act_1/adcreatives').call_to_action!), { type: 'INSTAGRAM_MESSAGE', value: { link: 'https://www.instagram.com' } });
 });
 
 /** A boost approved and running: $5 a day for seven days, $35 at most. */
@@ -500,6 +542,7 @@ test('a partnership ad runs a creator\'s post by the code they shared, with the 
   assert.equal(asked.plans[0]!.code, 'GOOD-CODE');
 
   await assert.rejects(customer.boostPropose('ada', { ...rest, ad_code: 'GOOD-CODE', goal: 'visits' }), /runs for engagement/);
+  await assert.rejects(customer.boostPropose('ada', { ...rest, ad_code: 'GOOD-CODE', goal: 'messages' }), /own post for messages/);
   await assert.rejects(customer.boostPropose('ada', { ...rest, ad_code: 'OLD-CODE' }), /found no Instagram post for that partnership ad code/);
   await assert.rejects(customer.boostPropose('ada', { ...rest, ad_code: 'MUSIC-CODE' }), /can't run that post as an ad now \(INELIGIBLE\): This reel uses copyrighted music/);
   const loose = await setup({ assets: { pages: [{ id: 'page-1', name: 'Acme', instagram: { id: 'ig-1', username: 'acmebrand' } }], adAccounts: [account({ business: null })] } });
@@ -574,12 +617,16 @@ test('the make card\'s boost form offers only what can be proposed, and its Prop
   const options = await customer.boostOptions(piece.id);
   assert.ok(options.ready);
   assert.deepEqual(options, {
-    piece: piece.id, ready: true, post: POST, goal: 'visits', experiment: null, currency: 'USD', account: 'Acme ads',
+    piece: piece.id, ready: true, post: POST, goal: 'visits', goals: ['engagement', 'visits', 'messages'],
+    link: `https://supper.example/join?utm_source=instagram&utm_medium=social&utm_campaign=supper&utm_content=${piece.id}`,
+    instagram: 'acmebrand', experiment: null, currency: 'USD', account: 'Acme ads',
     spend_limit: null, audiences: ['primary'], end: later(7).slice(0, 10),
   }, 'an audience aimed at the EU waits for who pays, and a goal of joins boosts for visits');
+  assert.deepEqual(options.goals.map((g) => goalName(options, g)), ['Engagement on the post', 'Visits to supper.example', 'Messages to @acmebrand']);
 
   const today = new Date(T0);
   const form = boostFormOf(options);
+  assert.equal(form.goal, 'visits', 'the form starts at the goal the offer is judged by');
   assert.deepEqual(boostArgs(options, form, today), { missing: 'Give a budget.' });
   form.budget = '10';
   assert.deepEqual(boostArgs(options, form, today), { missing: 'Give the ad account a spend limit.' });
@@ -592,6 +639,10 @@ test('the make card\'s boost form offers only what can be proposed, and its Prop
   const { boost } = await customer.boostPropose('ada', checked.args as never);
   assert.equal(boost.status, 'proposed');
   assert.deepEqual([boost.goal, boost.budget, boost.spend_limit.amount, boost.audience.name, boost.piece], ['visits', { amount: 10, per: 'day' }, 50, 'primary', piece.id]);
+  form.goal = 'messages';
+  const messages = boostArgs(options, form, today);
+  assert.ok('args' in messages);
+  assert.equal((await customer.boostPropose('ada', messages.args as never)).boost.inbox, 'acmebrand', 'the goal the person picks is the one proposed');
 
   const { customer: unset } = await setup({ assets: { pages: [], adAccounts: [account()] } });
   await brandSave(unset, 'ada', { base_version: 0, reason: 'The supper is promoted', offers: [{ id: 'supper', name: 'Supper', pattern: 'series' }] } as never);

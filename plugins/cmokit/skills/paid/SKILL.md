@@ -145,7 +145,9 @@ labels it so.
    brand is after: `visits` when the offer's result is counted at its destination (joins,
    registrations, ticket revenue, conversions or revenue), and `engagement` when it is follows or the
    person wants reach on the post itself. A boost for visits sends people to the piece's tracked link
-   with a Learn more button, so it needs the piece. Say which goal and why in a line.
+   with a Learn more button, so it needs the piece. Use `messages` when the person wants people to
+   write to the brand: the ad's Send message button opens a conversation in the brand's Instagram
+   inbox. Say which goal and why in a line.
 8. Call `boost_propose` with the platform (`meta`), the `goal`, the `audience`, the post's Instagram link, its `piece` where the
    post is a saved piece, and the `experiment` it tests; a piece planned for an experiment carries it
    already. It reads the setup and the post again, and refuses with the reason when a piece is
@@ -181,8 +183,9 @@ usual; for the creator to boost it, the brand shares its own code with them (gui
 ## 5. Results
 
 Call `boost_results` (with `piece` for one piece's boosts) to read each running boost's spend, reach,
-impressions, clicks and link clicks again from Meta. Judge a boost for visits by its link clicks and
-cost per link click, never by all clicks, which count likes and taps on the profile too. They are kept with the piece, so `results_read` shows them
+impressions, clicks, link clicks and conversations again from Meta. Judge a boost for visits by its
+link clicks and cost per link click, and a boost for messages by the conversations it started and
+cost per conversation, never by all clicks, which count likes and taps on the profile too. They are kept with the piece, so `results_read` shows them
 under `paid` beside the piece's organic results, for the content skill's weekly review, which
 analyzes a test on its read date and not before. Never compare a boost's numbers with organic pieces
 as like for like, and never say a creative works for a segment from its age or gender breakdowns:

@@ -208,7 +208,7 @@ export const TOOLS: Tool[] = [
       + 'experiment it tests, with its hypothesis, metric, win bar and read date, or labels it a plain boost.',
     inputSchema: object({
       platform: choice(PAID_PLATFORMS, 'The ad platform: meta for Instagram and Facebook.'),
-      goal: choice(BOOST_GOALS, 'engagement: likes, comments, shares and saves on the post; visits: clicks through to the piece\'s destination on its tracked link, which needs the piece. Pick it from the offer\'s goal. Engagement when absent.'),
+      goal: choice(BOOST_GOALS, 'engagement: likes, comments, shares and saves on the post; visits: clicks through to the piece\'s destination on its tracked link, which needs the piece; messages: conversations in the brand\'s Instagram inbox, started by the ad\'s Send message button. Pick it from the offer\'s goal, or messages when the person wants people to write to the brand. Engagement when absent.'),
       post: string('The brand\'s post: its Instagram link, as Instagram shows it, or its media ID. Leave out with ad_code.'),
       ad_code: string('For a partnership ad of a creator\'s post: the partnership ad code the creator shared with the brand, in place of post. It runs for engagement, with the brand as sponsor and both names on the ad.'),
       piece: string('The piece it promotes, so its results are read with the piece\'s.'),
@@ -287,7 +287,7 @@ export const TOOLS: Tool[] = [
     name: 'boost_results',
     title: 'Read boost results',
     description: 'The brand\'s boosts, newest first, or one piece\'s, each with its proposal and, once running, its '
-      + 'delivery, spend, reach, impressions, clicks and link clicks read again from its ad platform; a boost for visits is judged by its link clicks. The results are kept with the piece, '
+      + 'delivery, spend, reach, impressions, clicks, link clicks and conversations read again from its ad platform; a boost for visits is judged by its link clicks, and one for messages by the conversations it started. The results are kept with the piece, '
       + 'so results_read shows them beside its organic numbers. Where Claude shows cards, the person sees them on the boost card.',
     inputSchema: object({ piece: string('Only this piece\'s boosts.') }),
     annotations: { ...readOnly('Read boost results'), openWorldHint: true },

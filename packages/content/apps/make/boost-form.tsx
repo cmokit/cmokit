@@ -1,4 +1,4 @@
-// The make card's boost form (ADR-0049, ADR-0054): a posted piece's budget, its end, the audience it aims
+// The make card's boost form (ADR-0049, ADR-0054): what a posted piece's boost is for, its budget, its end, the audience it aims
 // at, the ad account's spend limit where it has none, and whether the post is about one of Meta's special
 // ad categories. Propose calls boost_propose, which changes nothing at Meta, and opens the boost card in
 // place with the proposal and the most it can spend: only Approve there spends (PAID-05). The form asks
@@ -7,7 +7,7 @@
 import { useState, type ReactNode } from 'react';
 import { Button } from '../ui/button.tsx';
 import { Input, Label, Select } from '../ui/input.tsx';
-import { AUDIENCE_NAMES, CATEGORIES, boostArgs, boostFormOf, earliestEnd, type BoostForm as Form, type BoostOptions } from './view.ts';
+import { AUDIENCE_NAMES, CATEGORIES, boostArgs, boostFormOf, earliestEnd, goalName, type BoostForm as Form, type BoostOptions } from './view.ts';
 
 export function BoostForm({ options, busy, propose, cancel, said }: {
   options: Extract<BoostOptions, { ready: true }>;
@@ -27,6 +27,13 @@ export function BoostForm({ options, busy, propose, cancel, said }: {
     <form aria-label="Boost this post" className="flex flex-col gap-3 rounded-md border border-line bg-surface p-3"
       onSubmit={(event) => { event.preventDefault(); if ('args' in checked) propose(checked.args); }}>
       <h3 className="m-0 text-base font-semibold">Boost this post</h3>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="boost-goal" className={label}>Goal</Label>
+        <Select id="boost-goal" value={form.goal} disabled={busy} onChange={(event) => set('goal', event.currentTarget.value as Form['goal'])}>
+          {options.goals.map((g) => <option key={g} value={g}>{goalName(options, g)}</option>)}
+        </Select>
+        {form.goal === 'messages' && <p className="m-0 text-xs text-muted">People tap Send message on the ad and land in your Instagram inbox.</p>}
+      </div>
       <div className="grid grid-cols-2 gap-2">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="boost-budget" className={label}>Budget ({options.currency})</Label>
