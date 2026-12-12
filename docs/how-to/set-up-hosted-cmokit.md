@@ -179,7 +179,8 @@ code on one of your Reels. Each of your recent Reels their handle comments on mo
 5. Deploy again. On your account page, under Waitlist, choose **Connect Instagram**, log in, and pick
    the portfolio with your brand's account. The Waitlist tab then shows the account as connected.
    Choose **Count comments on your Reels** whenever you want the list updated, and **Disconnect
-   Instagram** to forget the account and its token; handles people already proved stay theirs.
+   Instagram** to revoke the token at Meta and forget the account and its token; handles people
+   already proved stay theirs.
 
 Your own brand needs no App Review, since you have a role on the app. Before another brand connects,
 Meta verifies your business portfolio and grants Advanced Access through App Review.
@@ -229,7 +230,8 @@ configuration, so it works while the ads permissions wait for App Review.
 3. Save its **Configuration ID** as the variable `META_ADS_CONFIG_ID`, and deploy again. The Home tab
    of the account page then shows **Meta ads**, with **Connect Meta ads**: log in, pick the business
    portfolio, and its ad accounts, Pages and Instagram accounts. The tab lists each ad account with its
-   status, and **Disconnect Meta ads** forgets the token and the list; nothing changes at Meta. The
+   status, and **Disconnect Meta ads** revokes the token at Meta and forgets it and the list; the ad
+   accounts at Meta are unchanged. The
    tool `setup_check` reads the same assets again for the paid skill's setup check, and
    `boost_propose` boosts a post once the person approves it on the boost card.
 

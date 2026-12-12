@@ -102,6 +102,7 @@ export interface IssuerEntrypoint {
     waysIn(person: string): Promise<string[]>;
     startLink(person: string): Promise<string>;
     deletePerson(person: string): Promise<void>;
+    pruneSessions(): Promise<void>;
   };
 }
 
@@ -304,6 +305,11 @@ export function createIssuerWorker(options: { fonts?: Fonts } = {}): { Issuer: I
      */
     async deletePerson(person: string): Promise<void> {
       await deletePerson(this.env, person);
+    }
+
+    /** What the content server's nightly run calls to delete sign-in sessions that ended more than 90 days ago. */
+    async pruneSessions(): Promise<void> {
+      await (await issuerFor(this.env)).pruneSessions();
     }
 
     /** What the content server's nightly backup calls for the issuer's records (NFR-07). */

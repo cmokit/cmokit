@@ -76,6 +76,8 @@ export interface InstagramApp {
    * it is linked to with that Page's token; page is null when the portfolio shared no such Page.
    */
   connect(code: string): Promise<{ token: string; id: string; username: string; page: InstagramPage | null }>;
+  /** Revokes the portfolio's token at Meta. */
+  revoke?(token: string): Promise<void>;
   /** The comments on the account's most recent Reels, the first page of each. */
   reelComments(token: string, account: string): Promise<{ reels: number; comments: ReelComment[] }>;
   /** One of the account's recent posts, by its link or media ID; null when it is not one of them. */
@@ -119,7 +121,7 @@ function threadOf(raw: Record<string, any>, account: string): DirectThread {
 const THREAD_FIELDS = `id,participants,messages.limit(${MESSAGES_READ}){id,created_time,from,message}`;
 
 export function instagramApp(options: InstagramOptions): InstagramApp {
-  const { graph, send, login, exchange } = metaGraph(options);
+  const { graph, send, login, exchange, revoke } = metaGraph(options);
 
   /** The account's most recent posts, newest first, as Meta lists them. */
   async function recent(token: string, account: string): Promise<InstagramMedia[]> {
@@ -136,6 +138,7 @@ export function instagramApp(options: InstagramOptions): InstagramApp {
 
   return {
     loginUrl: (state) => login(options.configId, state),
+    revoke,
 
     async connect(code) {
       const token = await exchange(code);

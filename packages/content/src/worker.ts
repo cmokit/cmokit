@@ -116,6 +116,8 @@ export interface IssuerBinding {
   deletePerson?(person: string): Promise<void>;
   /** The issuer's records, for the nightly backup (NFR-07). */
   backup?(): Promise<{ tables: Record<string, Row[]> }>;
+  /** Deletes the sign-in sessions that ended more than 90 days ago, with their IP addresses and browsers. */
+  pruneSessions?(): Promise<void>;
   /** The ways in a person signs in to their account with, by the identity each names (ADR-0018). */
   waysIn?(person: string): Promise<string[]>;
   /** A one-time value that lets the sign-in add a way in to this person's account (ADR-0018). */
@@ -611,9 +613,13 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
       return handle(request);
     },
 
-    /** The nightly backup, on the Worker's cron trigger (NFR-07). */
+    /**
+     * The nightly run, on the Worker's cron trigger: deletes sign-in sessions that ended more than 90
+     * days ago, then backs up (NFR-07). A failed cleanup is logged and never stops the backup.
+     */
     async scheduled(controller: { scheduledTime: number }, env: ContentEnv): Promise<void> {
       const { BACKUPS: bucket, ISSUER: issuer } = env;
+      await issuer?.pruneSessions?.().catch((error) => console.error('Deleting old sign-in sessions failed:', error));
       if (!bucket || !issuer?.backup) throw new Error('The nightly backup needs the BACKUPS bucket and the issuer bound.');
       const at = new Date(controller.scheduledTime);
       const deps: RestoreDeps = { bucket, brand: (slug) => storeFor(env, slug) };

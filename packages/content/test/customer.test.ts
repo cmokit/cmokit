@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CALENDAR_KEY, approvePiece, brandSave, brief, guest, newCustomer, readyCustomer } from './fixtures.ts';
 import { INVITE_MS } from '../src/customer.ts';
+import type { InstagramApp } from '../src/instagram.ts';
+import type { MetaAdsApp } from '../src/meta.ts';
 
 const BASE = 'https://content.example/customers/acme';
 
@@ -85,6 +87,53 @@ test('Meta ads are offered where the account page connects them, kept with their
   await customer.metaDisconnect();
   assert.equal(await customer.metaAds(), null);
   assert.deepEqual(sql.all(`SELECT name FROM settings WHERE name = 'meta_ad_accounts'`), []);
+});
+
+/** Instagram and Meta ads stand-ins that only hear which tokens CMOKit revokes at Meta, refusing those named. */
+function revokes(refused: string[] = []) {
+  const revoked: string[] = [];
+  const revoke = async (token: string) => {
+    if (refused.includes(token)) throw new Error('Meta refused');
+    revoked.push(token);
+  };
+  return { revoked, more: { instagram: { revoke } as unknown as InstagramApp, meta: { revoke } as unknown as MetaAdsApp } };
+}
+
+test('disconnecting Instagram or Meta ads revokes its token at Meta, unless the other connection still uses it', async () => {
+  const { revoked, more } = revokes();
+  const { customer, sql } = await readyCustomer({}, more);
+  await customer.instagramSave('ada', '999', 'acmebrand', 'ig-token', { id: 'page-1', name: 'Acme', token: 'page-token' });
+  await customer.metaSave('ada', 'su-1', 'ads-token', []);
+  await customer.instagramDisconnect();
+  assert.deepEqual(revoked, ['ig-token']);
+  await customer.metaDisconnect();
+  assert.deepEqual(revoked, ['ig-token', 'ads-token']);
+
+  await customer.instagramSave('ada', '999', 'acmebrand', 'shared-token');
+  await customer.metaSave('ada', 'su-1', 'shared-token', []);
+  await customer.instagramDisconnect();
+  assert.deepEqual(revoked, ['ig-token', 'ads-token'], 'a token Meta ads still uses is kept working');
+  await customer.metaDisconnect();
+  assert.deepEqual(revoked, ['ig-token', 'ads-token', 'shared-token']);
+  assert.deepEqual(sql.all(`SELECT vendor FROM connections WHERE vendor IN ('instagram', 'instagram_messages', 'meta')`), []);
+});
+
+test('a revoke Meta refuses never stops the disconnect', async () => {
+  const { revoked, more } = revokes(['ig-token']);
+  const { customer, sql } = await readyCustomer({}, more);
+  await customer.instagramSave('ada', '999', 'acmebrand', 'ig-token');
+  await customer.instagramDisconnect();
+  assert.deepEqual(revoked, []);
+  assert.deepEqual(sql.all(`SELECT vendor FROM connections WHERE vendor = 'instagram'`), [], 'the token is forgotten all the same');
+});
+
+test('erasing a brand revokes its Instagram and Meta ads tokens at Meta, once each', async () => {
+  const { revoked, more } = revokes();
+  const { customer } = await readyCustomer({}, more);
+  await customer.instagramSave('ada', '999', 'acmebrand', 'shared-token');
+  await customer.metaSave('ada', 'su-1', 'shared-token', []);
+  assert.deepEqual(await customer.leave('ada'), { erased: true });
+  assert.deepEqual(revoked, ['shared-token']);
 });
 
 test('a one-time link expires within minutes', async () => {

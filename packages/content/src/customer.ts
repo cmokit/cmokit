@@ -2628,8 +2628,12 @@ export class Customer {
     else this.#sql.all('DELETE FROM connections WHERE vendor = ?', MESSAGES);
   }
 
-  /** Forgets the brand's Instagram account, its Page and their tokens, and any replies drafted. Handles people already proved stay theirs. */
+  /**
+   * Forgets the brand's Instagram account, its Page and their tokens, and any replies drafted, after
+   * revoking the portfolio's token at Meta. Handles people already proved stay theirs.
+   */
   async instagramDisconnect(): Promise<void> {
+    await this.#revokeAtMeta([INSTAGRAM]);
     this.#sql.all('DELETE FROM connections WHERE vendor IN (?, ?)', INSTAGRAM, MESSAGES);
     this.#sql.all('DELETE FROM message_drafts');
     this.#sql.all('DELETE FROM settings WHERE name = ?', 'instagram_counted');
@@ -3198,8 +3202,33 @@ export class Customer {
       boost.id, Date.parse(boost.proposed_at), JSON.stringify(boost));
   }
 
-  /** Forgets the brand's Meta ad accounts and their token. Nothing changes at Meta. */
+  /**
+   * Revokes at Meta the portfolio tokens of the connections named, so a disconnected or erased brand's
+   * tokens stop working there too. A token two connections share is revoked only when both go. Meta's
+   * refusal, or Meta being out of reach, never stops the disconnect: it is logged, and the token is
+   * forgotten here all the same.
+   */
+  async #revokeAtMeta(vendors: (typeof INSTAGRAM | typeof META)[]): Promise<void> {
+    const apps = { [INSTAGRAM]: this.#deps.instagram, [META]: this.#deps.meta };
+    const failed = (error: unknown) => { console.error('Revoking a brand\'s token at Meta failed:', error); };
+    const tokens = new Map<string, string>();
+    for (const row of this.#sql.all('SELECT vendor, sealed FROM connections WHERE vendor IN (?, ?)', INSTAGRAM, META)) {
+      const token = await this.#deps.vault.open(row.sealed as string).catch(failed);
+      if (token) tokens.set(row.vendor as string, token);
+    }
+    const kept = new Set([...tokens].filter(([vendor]) => !vendors.includes(vendor as typeof INSTAGRAM)).map(([, token]) => token));
+    for (const vendor of vendors) {
+      const token = tokens.get(vendor);
+      const app = apps[vendor];
+      if (!token || !app?.revoke || kept.has(token)) continue;
+      kept.add(token);
+      await app.revoke(token).catch(failed);
+    }
+  }
+
+  /** Forgets the brand's Meta ad accounts and their token, after revoking it at Meta. The ad accounts at Meta are unchanged. */
   async metaDisconnect(): Promise<void> {
+    await this.#revokeAtMeta([META]);
     this.#sql.all('DELETE FROM connections WHERE vendor = ?', META);
     this.#sql.all('DELETE FROM settings WHERE name = ?', 'meta_ad_accounts');
   }
@@ -3538,8 +3567,9 @@ export class Customer {
       .map((r) => ({ at: iso(r.at as number), source: r.source as TraceSource, event: r.event as string, fields: JSON.parse(r.fields as string) as TraceRow['fields'] }));
   }
 
-  /** Deletes everything the customer's object holds. */
+  /** Deletes everything the customer's object holds, after revoking its Meta tokens at Meta. */
   async erase(): Promise<void> {
+    await this.#revokeAtMeta([INSTAGRAM, META]);
     for (const table of TABLES) this.#sql.all(`DELETE FROM ${table}`);
   }
 
