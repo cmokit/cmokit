@@ -656,7 +656,7 @@ export function createIssuer(options: IssuerOptions) {
      * each was made from, as the privacy policy says. A session still running is never touched.
      */
     async pruneSessions(): Promise<void> {
-      await (await adapter()).deleteMany({ model: 'session', where: [{ field: 'expiresAt', operator: 'lt', value: new Date(now() - SESSION_KEPT) }] });
+      await (await adapter()).deleteMany({ model: 'session', where: [{ field: 'expiresAt', operator: 'lt', value: new Date(now() - SESSION_KEPT).toISOString() }] });
     },
 
     /** Better Auth's database adapter, for the one-time copy of people from the old records. */

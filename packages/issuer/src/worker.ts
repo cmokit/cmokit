@@ -102,6 +102,7 @@ export interface IssuerEntrypoint {
     waysIn(person: string): Promise<string[]>;
     startLink(person: string): Promise<string>;
     deletePerson(person: string): Promise<void>;
+    pruneSessions(): Promise<void>;
   };
 }
 
