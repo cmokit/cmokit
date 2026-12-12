@@ -920,6 +920,25 @@ test("Google is not offered in Instagram's or Facebook's in-app browser, where i
   }
 });
 
+test('the nightly cleanup deletes sign-in sessions that ended more than 90 days ago, with their IP address and browser', async () => {
+  const { worker, db } = setup();
+  const net = outside();
+  try {
+    await emailSignIn(worker, 'ada@example.com', net.mail);
+    await emailSignIn(worker, 'grace@example.com', net.mail);
+    const sessions = db.prepare('SELECT id, expiresAt FROM session ORDER BY createdAt').all() as { id: string; expiresAt: string | number }[];
+    assert.equal(sessions.length, 2);
+    // The first ended 91 days ago, kept in the form the database keeps its times in.
+    const ended = Date.now() - 91 * 86_400_000;
+    db.prepare('UPDATE session SET expiresAt = ? WHERE id = ?').run(typeof sessions[0].expiresAt === 'number' ? ended : new Date(ended).toISOString(), sessions[0].id);
+
+    await worker.pruneSessions();
+    assert.deepEqual((db.prepare('SELECT id FROM session').all() as { id: string }[]).map((r) => r.id), [sessions[1].id], 'a session still running is kept');
+  } finally {
+    net.restore();
+  }
+});
+
 test('deleting a person erases their records, old and new, and every token issued to them', async () => {
   const { worker, personBy, people, identities, grants } = setup();
   const net = outside();

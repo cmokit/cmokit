@@ -103,6 +103,9 @@ const JOIN_COOKIE = '__Host-cmokit-join';
 /** How close a session's start is to its account's for the account to count as made by that sign-in. */
 const NEW_ACCOUNT = 60_000;
 
+/** How long a sign-in session's record, with its IP address and browser, is kept after it ends: 90 days. */
+const SESSION_KEPT = 90 * 86_400_000;
+
 function cookie(name: string, value: string, seconds: number): string {
   return `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${seconds}`;
 }
@@ -647,6 +650,14 @@ export function createIssuer(options: IssuerOptions) {
 
     /** Forgets a person's sign-in records and every token issued to them (ADR-0053). Safe to repeat. */
     deletePerson: forget,
+
+    /**
+     * Deletes the sign-in sessions that ended more than SESSION_KEPT ago, with the IP address and browser
+     * each was made from, as the privacy policy says. A session still running is never touched.
+     */
+    async pruneSessions(): Promise<void> {
+      await (await adapter()).deleteMany({ model: 'session', where: [{ field: 'expiresAt', operator: 'lt', value: new Date(now() - SESSION_KEPT) }] });
+    },
 
     /** Better Auth's database adapter, for the one-time copy of people from the old records. */
     adapter,

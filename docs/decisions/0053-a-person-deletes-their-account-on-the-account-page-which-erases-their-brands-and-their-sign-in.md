@@ -49,7 +49,7 @@ person does it themselves, and it reuses the account page's existing guard on ch
 > typed, from the account page's own origin like every other change (ADR-0041).
 >
 > Deleting runs in order, each step safe to repeat: each brand in the person's index is **left**,
-> which erases the whole customer's object, and its marketing clips in the media bucket (ADR-0058),
+> which revokes the brand's Instagram and Meta ads tokens at Meta, erases the whole customer's object, and its marketing clips in the media bucket (ADR-0058),
 > when they are its only user, and otherwise removes only their user, terms, Claude and pending-link rows; their entry on CMOKit's own waitlist is deleted,
 > by their proven address and by the Instagram account they signed in with; then the issuer erases
 > the person's tokens, consents, sessions, ways in, brands' index, the Instagram account they last
@@ -66,7 +66,7 @@ person does it themselves, and it reuses the account page's existing guard on ch
 > again each account deleted after the restore point it goes back to, so a restore never brings a person back.
 >
 > **Outside CMOKit**, and so not deleted: what Meta keeps of a connected Instagram account and its
-> listing of CMOKit's app, which the person removes in Instagram; the person's entries on other
+> listing of CMOKit's app, which the person removes in their business portfolio's connected apps; the person's entries on other
 > brands' waitlists, which are those brands' records; and what the sending service, the event
 > platform, Cloudflare's logs and the person's Claude conversations keep, under their own terms.
 

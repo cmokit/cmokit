@@ -99,7 +99,16 @@ export function metaGraph(options: MetaAppOptions) {
     return granted.access_token;
   };
 
-  return { graph, send, login, exchange };
+  /**
+   * Revokes a token CMOKit holds, through Meta's oauth/revoke, which takes the token both as the one
+   * revoked and as the caller's, with the app's ID and secret. Used when a brand disconnects or is
+   * erased, so the token stops working at Meta too.
+   */
+  const revoke = async (token: string): Promise<void> => {
+    await graph('/oauth/revoke', { revoke_token: token, client_id: options.appId, client_secret: options.appSecret, access_token: token });
+  };
+
+  return { graph, send, login, exchange, revoke };
 }
 
 /** What Meta's account_status numbers mean, in the words the setup shows. */
@@ -208,6 +217,8 @@ export interface MetaAdsApp {
   loginUrl(state: string): string;
   /** Trades the code for the portfolio's token, and the ad accounts it was given, which may be none. */
   connect(code: string): Promise<{ token: string; id: string; adAccounts: AdAccount[] }>;
+  /** Revokes the portfolio's token at Meta. */
+  revoke?(token: string): Promise<void>;
   /** The Pages and ad accounts the system user `user` was given, read again with its token. */
   assets(token: string, user: string): Promise<MetaAssets>;
   /** Meta's languages for ads whose names start with `q`, each with its key. */
@@ -250,9 +261,10 @@ export interface MetaAdsOptions extends MetaAppOptions {
 }
 
 export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
-  const { graph, send, login, exchange } = metaGraph(options);
+  const { graph, send, login, exchange, revoke } = metaGraph(options);
   return {
     loginUrl: (state: string) => login(options.configId, state, true),
+    revoke,
     async connect(code: string) {
       const token = await exchange(code);
       // The token is the portfolio's system user's, whose ad accounts are those the brand picked.

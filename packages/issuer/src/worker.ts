@@ -306,6 +306,11 @@ export function createIssuerWorker(options: { fonts?: Fonts } = {}): { Issuer: I
       await deletePerson(this.env, person);
     }
 
+    /** What the content server's nightly run calls to delete sign-in sessions that ended more than 90 days ago. */
+    async pruneSessions(): Promise<void> {
+      await (await issuerFor(this.env)).pruneSessions();
+    }
+
     /** What the content server's nightly backup calls for the issuer's records (NFR-07). */
     async backup(): Promise<{ tables: Record<string, Record<string, string | number | null>[]> }> {
       await issuerFor(this.env);

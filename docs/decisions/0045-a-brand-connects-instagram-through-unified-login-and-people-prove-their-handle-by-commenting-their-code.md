@@ -56,7 +56,9 @@ without asking each person for a business portfolio.
 > with the brand's other credentials. Where the portfolio also shares the Facebook Page that account is
 > linked to, CMOKit keeps that Page, by its ID and name, with the Page's token sealed, for the account's
 > direct messages (ADR-0062); a sign-in that shares no such Page forgets any kept before, and
-> disconnecting Instagram forgets both. The connection is that brand's alone: each brand connects its own
+> disconnecting Instagram revokes the portfolio's token at Meta, through Meta's `oauth/revoke`, then
+> forgets both. A token the brand's Meta ads connection shares is not revoked until both are gone, and
+> Meta refusing the revoke never stops the disconnect. The connection is that brand's alone: each brand connects its own
 > account, and a brand with none still has its brand context, content and landing page. It lets
 > CMOKit read that account for that brand and nothing more. It is never a way in: signing in with
 > Instagram is a person's own Meta login, from which the issuer keeps no token (ADR-0048), and

@@ -45,7 +45,9 @@ it scales to zero.
 > CMOKit's own: each person's brands, the Instagram account each Meta login last shared, the times
 > sign-in codes were sent, and the hashed links that add a way in. Every customer's own records stay
 > in its Durable Object (ADR-0030). The schema is the one Better Auth migrates to for this
-> configuration, and the issuer makes it on first use.
+> configuration, and the issuer makes it on first use. Each night, before the backup, the content
+> server has the issuer delete every sign-in session that ended more than 90 days ago, with the IP
+> address and browser it was made from, as the privacy policy says.
 
 The records from before Better Auth, one Durable Object per person and per way in and the old OAuth
 library's grants in the Workers KV namespace `OAUTH_KV`, are copied into the database once, keeping
