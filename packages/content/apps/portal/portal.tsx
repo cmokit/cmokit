@@ -171,7 +171,7 @@ function SignOut() {
 function DeleteAccount({ from }: { from: 'home' | 'account' }) {
   return (
     <Section title="Delete your account">
-      <p>This deletes every brand you run in CMOKit, with its brand context, content, results, waitlist and connections, and your sign-in. It cannot be undone.</p>
+      <p>Deleting your account deletes every brand you're the only member of. Brands you share stay with their other members. It also deletes your sign-in, and each deleted brand's brand context, content, results, waitlist and connections. It cannot be undone.</p>
       {from === 'account' && <Note>Download your data above first if you want to keep it.</Note>}
       <Post action="/account/delete">
         <input type="hidden" name="from" value={from} />
