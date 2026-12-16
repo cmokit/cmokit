@@ -13,3 +13,5 @@ hosted/content/wrangler.first.json
 test-results/
 playwright-report/
 recording/
+# The coverage report npm test writes (ADR-0064).
+coverage/

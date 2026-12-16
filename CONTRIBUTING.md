@@ -107,7 +107,7 @@ for PostHog, SendGrid and Cloudflare.
 
 ```bash
 npm run check   # types, the decision records, the package boundaries, the generated pages
-npm test        # every package's tests, with Node's test runner
+npm test        # every package's tests, with Node's test runner, and each area's coverage floor
 npm run build && npm run build:starter
 ```
 

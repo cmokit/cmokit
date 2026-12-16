@@ -68,3 +68,4 @@ from [adr-template.md](adr-template.md).
 | [0061](0061-a-kept-video-plays-on-the-card-that-shows-it-from-a-link-cmokit-signs-for-a-few-hours.md) | A kept video plays on the card that shows it, from a link CMOKit signs for a few hours | Proposed |
 | [0062](0062-a-brands-instagram-messages-are-read-live-through-its-linked-page-and-a-reply-is-sent-only-by-a-tap-on-the-messages-card.md) | A brand's Instagram messages are read live through its linked Page, and a reply is sent only by a tap on the messages card | Proposed |
 | [0063](0063-the-renderers-base-image-is-cmokits-own-copy-in-githubs-container-registry-pinned-by-digest.md) | The renderer's base image is CMOKit's own copy in GitHub's container registry, pinned by digest | Proposed |
+| [0064](0064-logic-is-unit-tested-in-plain-functions-and-each-areas-coverage-is-held-to-a-floor-that-only-rises.md) | Logic is unit tested in plain functions, and each area's coverage is held to a floor that only rises | Proposed |

@@ -1,0 +1,83 @@
+{
+  "areas": {
+    "astro": {
+      "lines": 61,
+      "branches": 99
+    },
+    "cards": {
+      "lines": 92,
+      "branches": 74
+    },
+    "cli": {
+      "lines": 96,
+      "branches": 88
+    },
+    "content": {
+      "lines": 97,
+      "branches": 85
+    },
+    "create-cmokit": {
+      "lines": 73,
+      "branches": 86
+    },
+    "e2e": {
+      "lines": 97,
+      "branches": 95
+    },
+    "edge": {
+      "lines": 98,
+      "branches": 91
+    },
+    "hosted": {
+      "lines": 99,
+      "branches": 99
+    },
+    "issuer": {
+      "lines": 97,
+      "branches": 84
+    },
+    "lifecycle": {
+      "lines": 85,
+      "branches": 84
+    },
+    "scripts": {
+      "lines": 83,
+      "branches": 85
+    }
+  },
+  "untested": [
+    "e2e/clips-reporter.ts",
+    "e2e/cut-clips.ts",
+    "e2e/demo.ts",
+    "e2e/flow.ts",
+    "e2e/host/host.ts",
+    "e2e/names.ts",
+    "e2e/recorder/catalog.ts",
+    "e2e/recorder/chat.ts",
+    "e2e/recorder/check-clips.ts",
+    "e2e/recorder/copied.ts",
+    "e2e/recorder/example.ts",
+    "e2e/recorder/frames.ts",
+    "e2e/recorder/moments.ts",
+    "e2e/recorder/run.ts",
+    "e2e/stack.ts",
+    "e2e/summary.ts",
+    "hosted/content/worker.ts",
+    "hosted/fonts/fonts.ts",
+    "hosted/issuer/worker.ts",
+    "packages/cli/src/bin.ts",
+    "packages/content/apps/portal/server.ts",
+    "packages/content/apps/portal/vite.config.ts",
+    "packages/content/apps/ui/brand.ts",
+    "packages/content/apps/ui/host.ts",
+    "packages/content/apps/ui/open.ts",
+    "packages/content/apps/vite.config.ts",
+    "packages/edge/src/worker.ts",
+    "packages/issuer/scripts/schema.ts",
+    "scripts/architecture.ts",
+    "scripts/check-boundaries.ts",
+    "scripts/check-decisions.ts",
+    "scripts/cloud-session.ts",
+    "scripts/eval-brand-sprint.ts"
+  ]
+}
