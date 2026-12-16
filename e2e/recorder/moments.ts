@@ -10,6 +10,7 @@ import type { MomentName } from './catalog.ts';
 import { answer, ask, DEMO_CHAT, question, type Chat } from './chat.ts';
 import { DEMO_EXAMPLE, ringed } from './example.ts';
 import { fresh } from './frames.ts';
+import { pointsIn, tagProblem, type Layer } from './tag.ts';
 import { boostMoves, briefMoves, timeline, type Move, type Pace, type Timed } from './timing.ts';
 
 export interface Played {
@@ -52,6 +53,26 @@ async function clip(page: Page, title: string, seconds: number | undefined, run:
     await run();
     await hold(page, from, seconds);
   });
+  await standsClear(page);
+}
+
+/**
+ * Stops the recording if content shows through the Example tag or paints over it on the clip's last
+ * screen (tag.ts). It reads what paints at points over the tag, after the clip, so the clip keeps its length.
+ */
+async function standsClear(page: Page): Promise<void> {
+  const box = await page.locator('[data-example="tag"]').boundingBox().catch(() => null);
+  if (!box) return;
+  const stacks = await page.evaluate((points) => points.map(({ x, y }) => document.elementsFromPoint(x, y).map((el): Layer => {
+    if (el.closest('[data-example="tag"]')) return 'tag';
+    if (el === document.documentElement || el === document.body) return 'clear';
+    const color = getComputedStyle(el).backgroundColor;
+    const alpha = /^rgba\(.*,\s*([\d.]+)\)$/.exec(color)?.[1];
+    if (el.matches('[data-example="strip"]')) return alpha === undefined || Number(alpha) === 1 ? 'cover' : 'clear';
+    return 'content';
+  })), pointsIn(box));
+  const problem = tagProblem(stacks);
+  if (problem) throw new Error(problem);
 }
 
 /** The moment's moves, timed to the beat (timing.ts); a beat they can't fit stops the recording with why. */
@@ -124,6 +145,7 @@ async function markExample(page: Page, ring: Locator | null): Promise<void> {
     const height = 40;
     const strip = document.createElement('div');
     strip.setAttribute('aria-hidden', 'true');
+    strip.dataset.example = 'strip';
     Object.assign(strip.style, {
       position: 'fixed', top: '0', left: '0', right: '0', height: `${height}px`, zIndex: '10', boxSizing: 'border-box',
       display: 'flex', alignItems: 'center', justifyContent: 'flex-end', padding: '0 10px',
@@ -131,6 +153,7 @@ async function markExample(page: Page, ring: Locator | null): Promise<void> {
     });
     const tag = document.createElement('div');
     tag.textContent = 'Example';
+    tag.dataset.example = 'tag';
     Object.assign(tag.style, {
       padding: '3px 10px', borderRadius: '999px',
       background: '#18181b', color: '#fff', font: '600 12px/1.4 system-ui, sans-serif', letterSpacing: '0.02em', opacity: '0.88',
