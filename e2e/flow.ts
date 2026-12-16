@@ -9,7 +9,7 @@ export { APP_ORIGIN, MCP_ORIGIN };
 
 // A pause on each screen so a person watching the recording can read it, and typing a person can
 // see; neither in a run nobody watches.
-const PACE = Number(process.env.E2E_PACE ?? '0');
+export const PACE = Number(process.env.E2E_PACE ?? '0');
 export const settle = (page: Page) => (PACE > 0 ? page.waitForTimeout(PACE) : Promise.resolve());
 export const type = (field: Locator, text: string) => (PACE > 0 ? field.pressSequentially(text, { delay: 35 }) : field.fill(text));
 

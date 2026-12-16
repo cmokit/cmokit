@@ -27,14 +27,19 @@ export interface RecordedStep {
   duration: number;
 }
 
-// Starting each clip this much before its step keeps the step's first frame in it.
-const LEAD_IN = 0.5;
+// Playwright's own video runs a little behind the page, so starting a flow's clip this much before
+// its step keeps the step's first frame in it.
+export const LEAD_IN = 0.5;
 
-/** Each step's span in the video, in seconds from when the video began: when the page opened. */
-export function clipsOf(videoStart: Date, steps: RecordedStep[]): Clip[] {
+/**
+ * Each step's span in the video, in seconds from when the video began: when the page opened. The
+ * recorder times its own screenshots (recorder/frames.ts), so its clips start on the step itself,
+ * with no lead-in that would open them on the screen before the card was shown.
+ */
+export function clipsOf(videoStart: Date, steps: RecordedStep[], leadIn = LEAD_IN): Clip[] {
   return steps.map((step, i) => {
     const from = (step.startTime.getTime() - videoStart.getTime()) / 1000;
-    return { index: i + 1, title: step.title, start: Math.max(0, from - LEAD_IN), end: from + step.duration / 1000 };
+    return { index: i + 1, title: step.title, start: Math.max(0, from - leadIn), end: from + step.duration / 1000 };
   });
 }
 
