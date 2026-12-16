@@ -3,6 +3,7 @@
 
 import { expect, type APIRequestContext, type FrameLocator, type Locator, type Page } from '@playwright/test';
 import { APP_ORIGIN, MCP_ORIGIN, type Seeded } from './names.ts';
+import type { Example } from '../packages/content/src/index.ts';
 
 export { APP_ORIGIN, MCP_ORIGIN };
 
@@ -23,8 +24,10 @@ export interface Brand {
  * server that renders Reels, its approved Reel's clips uploaded (ADR-0060). With `copy`,
  * the brand is loaded from the copy the stack was started with instead (ADR-0058).
  */
-export async function seed(request: APIRequestContext, flow: string, options: { meta?: boolean; copy?: boolean; render?: boolean } = {}): Promise<Brand> {
-  const response = await request.post(`${MCP_ORIGIN}/stand-in/brands`, { data: { flow, meta: options.meta !== false, copy: options.copy === true, render: options.render === true } });
+export async function seed(request: APIRequestContext, flow: string, options: { meta?: boolean; copy?: boolean; render?: boolean; example?: { piece: string | null; example: Example } } = {}): Promise<Brand> {
+  const response = await request.post(`${MCP_ORIGIN}/stand-in/brands`, {
+    data: { flow, meta: options.meta !== false, copy: options.copy === true, render: options.render === true, ...(options.example ? { example: options.example } : {}) },
+  });
   expect(response.ok()).toBe(true);
   return await response.json() as Brand;
 }

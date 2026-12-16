@@ -4,10 +4,12 @@
 // stand-ins for each service it had connected, under the names it had. Nothing here reaches
 // production, and the brand is gone with the runner.
 
+import { readFile } from 'node:fs/promises';
 import { Customer, aesGcmVault, type BrandCopy, type InstagramMedia, type Piece } from '../../packages/content/src/index.ts';
+import { clipLink, clipPath, type MediaStore } from '../../packages/content/src/media.ts';
 import { KEY, sqlite } from '../../packages/content/test/fixtures.ts';
 import { CALENDAR_KEY, INSTAGRAM_ID, PORTFOLIO_TOKEN, SYSTEM_TOKEN, eventsStandIn, instagramStandIn, metaStandIn, sharedAccount } from '../demo.ts';
-import { MCP_ORIGIN, type Seeded } from '../names.ts';
+import { APP_ORIGIN, MCP_ORIGIN, type Seeded } from '../names.ts';
 
 const INSTAGRAM = 'instagram';
 const META = 'meta';
@@ -47,4 +49,32 @@ export async function copiedBrand(person: string, copy: BrandCopy): Promise<{ cu
   if (adAccount) await customer.metaSave(person, 'su-copy', SYSTEM_TOKEN, [sharedAccount(adAccount)]);
   const version = Math.max(0, ...(copy.tables.brand ?? []).map((row) => Number(row.version)));
   return { customer, seeded: { posted: '', approved: '', drafted: '', version } };
+}
+
+/** The clips, uploads and renders the copy's pieces link to, as the run downloaded them: each link, with the file it is kept in on the runner. */
+export type CopiedMedia = Record<string, string>;
+
+const TYPES: Record<string, string> = { mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', m4a: 'audio/mp4', aac: 'audio/aac', mp3: 'audio/mpeg', weba: 'audio/webm', ogg: 'audio/ogg', wav: 'audio/wav' };
+
+/**
+ * The copy with each downloaded file's link moved to the stack's account page, under the brand loaded
+ * as `slug`, and the file kept in the stack's media store there, so the cards play the brand's own
+ * clips as they do in production. A link the run did not download is left as it was.
+ */
+export async function localMedia(copy: BrandCopy, slug: string, files: CopiedMedia, store: MediaStore): Promise<BrandCopy> {
+  const moved = new Map<string, string>();
+  for (const [link, path] of Object.entries(files)) {
+    const found = clipPath(new URL(link).pathname);
+    if (!found) continue;
+    const key = `${slug}/${found.key.slice(found.brand.length + 1)}`;
+    const bytes = await readFile(path);
+    await store.put(key, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, { httpMetadata: { contentType: TYPES[key.split('.').pop()!] ?? 'application/octet-stream' } });
+    moved.set(link, clipLink(APP_ORIGIN, key));
+  }
+  const pieces = (copy.tables.pieces ?? []).map((row) => {
+    let record = row.record as string;
+    for (const [from, to] of moved) record = record.replaceAll(JSON.stringify(from).slice(1, -1), JSON.stringify(to).slice(1, -1));
+    return { ...row, record };
+  });
+  return { ...copy, tables: { ...copy.tables, pieces } };
 }

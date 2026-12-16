@@ -106,6 +106,34 @@ test('a beat keeps the chat its replay moments play, through media saves and its
   await assert.rejects(customer.pieceSave('ada', { id: 'p1', signal: 'media', beats: [{ beat: 3, chat: { title: 'x', answer: 'y' }, options: [] }] }), /asked/);
 });
 
+test('a beat keeps the example its boosts moment shows, through media saves and its clip, and refuses one it can\'t show', async () => {
+  const { customer } = await asked();
+  const example = {
+    boosts: [
+      { status: 'running', budget: 5, days: 7, caption: 'A Reel', results: { spend: 20, reach: 300, impressions: 400, link_clicks: 2 }, change: 8, ring: true },
+      { status: 'proposed', budget: 10, days: 7 },
+    ],
+  };
+  const option = { media: 'moment: boosts p1', source: 'screen', state: 'picked', why: 'Shows a boost' };
+  const saved = await customer.pieceSave('ada', { id: 'p1', signal: 'media', beats: [{ beat: 3, need: 'boosts', example, options: [option] }] });
+  assert.deepEqual(saved.beats.find((b) => b.beat === 3)!.example, {
+    boosts: [
+      { ...example.boosts[0], caption: 'A Reel' },
+      { status: 'proposed', budget: 10, days: 7, caption: null, results: null, change: null, ring: false },
+    ],
+  });
+  const kept = await customer.pieceSave('ada', { id: 'p1', signal: 'media', beats: [{ beat: 3, options: [option] }] });
+  assert.ok(kept.beats.find((b) => b.beat === 3)!.example, 'a save without an example keeps the one the beat has');
+  const clipped = await customer.pieceClip('recorder', 'p1', 3, 'boosts p1', 'https://app.example/media/acme/p1/3-boosts_p1.mp4');
+  assert.ok(clipped.beats.find((b) => b.beat === 3)!.example, 'and so does its clip');
+  const refused = (given: unknown) => customer.pieceSave('ada', { id: 'p1', signal: 'media', beats: [{ beat: 3, example: given, options: [] }] });
+  await assert.rejects(refused({ boosts: [] }), /one to four/);
+  await assert.rejects(refused({ boosts: [{ status: 'running', budget: 5, days: 7 }] }), /needs its results/);
+  await assert.rejects(refused({ boosts: [{ status: 'proposed', budget: 5, days: 7, change: 9 }] }), /no results or change/);
+  await assert.rejects(refused({ boosts: [{ status: 'running', budget: 5, days: 7, results: { spend: 1, reach: 1, impressions: 1, link_clicks: 1 }, change: 4 }] }), /higher budget/);
+  await assert.rejects(refused({ boosts: [{ status: 'paused', budget: 5, days: 7 }] }), /status/);
+});
+
 test('erasing a brand\'s clips deletes every clip under it and no other brand\'s', async () => {
   const { kept, store } = mediaStore();
   for (const key of ['acme/p1/1-status.mp4', 'acme/p2/2-brief_p2.mp4', 'acmeco/p1/1-status.mp4']) await store.put(key, MP4.buffer);
@@ -152,6 +180,15 @@ test('the recorder\'s actions answer only a Cloudflare token that can manage the
     const [piece] = await call('acme', 'piecesList') as { beats: { options: { media: string }[] }[] }[];
     assert.equal(piece.beats[0].options[0].media, link);
     assert.equal((await clip(`brief ${id}`)).status, 200, 'recording it again replaces the clip at the same link');
+
+    // The clip read back for the stack's cards to play, and only a clip, upload or render of the brand.
+    const read = await operate(`media?path=${id}/2-brief_${id}.mp4`, 'good');
+    assert.equal(read.status, 200);
+    assert.deepEqual(new Uint8Array(await read.arrayBuffer()), MP4);
+    assert.equal((await operate(`media?path=${id}/2-brief_${id}.mp4`, 'bad')).status, 404);
+    assert.equal((await operate(`media?path=${id}/9-status.mp4`, 'good')).status, 500, 'a clip the brand doesn\'t have');
+    assert.equal((await operate('media?path=../acmeco/x/1-status.mp4', 'good')).status, 400);
+    assert.equal((await operate(`media?path=${id}/notes.txt`, 'good')).status, 400);
   } finally {
     globalThis.fetch = realFetch;
   }

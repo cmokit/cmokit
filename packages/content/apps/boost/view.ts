@@ -85,10 +85,12 @@ export function terms(boost: Boost): { label: string; value: string }[] {
   return [...aim(boost), ...details(boost)];
 }
 
-/** What the boost is for, and for messages the button that starts the conversation. */
+/** What the boost is for: for visits the tracked link it runs, and for messages the button that starts the conversation. */
 export function aim(boost: Boost): { label: string; value: string }[] {
   if (boost.goal === 'messages' && boost.inbox) return [{ label: 'Goal', value: `Messages to @${boost.inbox}` }, { label: 'Button', value: 'Send message' }];
-  return [{ label: 'Goal', value: boost.goal === 'visits' && boost.link ? `Visits to ${host(boost.link)}` : 'Engagement on the post' }];
+  // The whole link a boost for visits runs, tags and all, so the person sees what its visits are counted by.
+  if (boost.goal === 'visits' && boost.link) return [{ label: 'Goal', value: `Visits to ${host(boost.link)}` }, { label: 'Tracked link', value: boost.link }];
+  return [{ label: 'Goal', value: 'Engagement on the post' }];
 }
 
 /** The post and the spend, audience and test it runs with. */

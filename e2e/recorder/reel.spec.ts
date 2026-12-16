@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs';
 import { test as base } from '@playwright/test';
 import type { BrandCopy } from '../../packages/content/src/index.ts';
 import { seed } from '../flow.ts';
-import { CATALOG, CUT, momentProblem, type ClipRequest, type MomentName } from './catalog.ts';
+import { CATALOG, CUT, EXAMPLES, momentProblem, type ClipRequest, type MomentName } from './catalog.ts';
+import { DEMO_EXAMPLE } from './example.ts';
 import { film } from './frames.ts';
 import { DEMO, MOMENTS, type PlayedName } from './moments.ts';
 
@@ -35,9 +36,11 @@ for (const request of requests) {
   test(request.file, { annotation: { type: 'recording', description: `reel-${request.file}` } }, async ({ page, request: api }) => {
     const [name, record] = request.moment.split(' ') as [PlayedName, string | undefined];
     if (problem) throw new Error(`Beat ${request.beat}: ${problem}.`);
-    const brand = await seed(api, `reel-${request.file}`, { copy: !!copy });
+    // A moment that shows an example shows the beat's, or the demo's, on its brand alone.
+    const example = EXAMPLES.includes(name) ? request.example ?? DEMO_EXAMPLE : undefined;
+    const brand = await seed(api, `reel-${request.file}`, { copy: !!copy, ...(example ? { example: { piece: record ?? null, example } } : {}) });
     const demo = DEMO[name];
     const id = record ?? (demo ? brand.seeded[demo] : '');
-    await MOMENTS[name].play({ page, request: api, brand, id, copy, chat: request.chat, week: request.week });
+    await MOMENTS[name].play({ page, request: api, brand, id, copy, chat: request.chat, week: request.week, example, seconds: request.seconds });
   });
 }

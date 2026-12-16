@@ -2,10 +2,11 @@
 // it, as `brief pd7w0pgrci`. A beat's screen option asks for one as `moment: <name>[ <piece>]`; how
 // each is played is in moments.ts. Kept apart from it so the run script loads no browser.
 
+import type { Example } from '../../packages/content/src/index.ts';
 import type { Chat } from './chat.ts';
 
 export const CATALOG = {
-  status: false, plan: false, setup: false, brand: false, brief: true, make: true, boost: true,
+  status: false, plan: false, setup: false, brand: false, brief: true, make: true, boost: true, boosts: true,
   question: false, ask: false, answer: false, stock: false,
 } as const;
 export type MomentName = keyof typeof CATALOG;
@@ -24,7 +25,14 @@ export interface ClipRequest {
   chat?: Chat;
   /** The week the plan moment shows: the piece's own, so the clip shows the plan it is part of. */
   week?: string;
+  /** The made-up records the moment shows in place of the brand's own: the beat's own example. */
+  example?: Example;
+  /** How long the beat runs, so the clip lasts at least as long. */
+  seconds?: number;
 }
+
+/** The moments that show the beat's example in place of the brand's records, and need one. */
+export const EXAMPLES: MomentName[] = ['boosts'];
 
 /** What is wrong with a moment as asked for, or undefined when the catalog plays it. */
 export function momentProblem(moment: string): string | undefined {

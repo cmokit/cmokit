@@ -30,7 +30,7 @@ import { BRANDS_LIST, INSTRUCTIONS, MAX_PLAYS, PLAYS_LEAD, PROBE_PATH, TOOLS, br
 
 export type { AccountOptions } from './account.ts';
 export type { AccountTab, AccountView, Portal } from './pages.ts';
-export { BOOST_GOALS, Customer, MIGRATIONS, PAID_PLATFORMS, Refusal, SECTIONS, SPECIAL_AD_CATEGORIES, type Boost, type BoostInput, type BrandContext, type CustomerDeps, type Handoff, type Offer, type Piece, type PostsFound, type InstagramAccount, type InstagramStart, type MetaAds, type PaidPlatform, type SetupPiece, type StoreBackup, type BrandCopy, type BrandProposal, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
+export { BOOST_GOALS, Customer, MIGRATIONS, PAID_PLATFORMS, Refusal, SECTIONS, SPECIAL_AD_CATEGORIES, type Boost, type BoostInput, type BrandContext, type CustomerDeps, type Example, type ExampleBoost, type Handoff, type Offer, type Piece, type PostsFound, type InstagramAccount, type InstagramStart, type MetaAds, type PaidPlatform, type SetupPiece, type StoreBackup, type BrandCopy, type BrandProposal, type WaitlistDetails, type WaitlistEntry, type WaitlistJoined } from './customer.ts';
 export { MAKE_STEPS, makeSteps, making, type MakeItem, type MakeStep, type MakeStepId, type Making } from './make.ts';
 export { workStatus, type StatusAction, type StatusLine, type StatusSection, type WorkStatus } from './status.ts';
 export { instagramApp, type InstagramMedia, type InstagramPost, type InstagramApp, type InstagramOptions, type ReelComment } from './instagram.ts';

@@ -22,9 +22,10 @@ A moment that shows one piece takes the piece's id after its name. The others ta
 | `plan` | The week's plan, gliding through each experiment | nothing |
 | `setup` | What is connected and what is left | nothing |
 | `brand` | The brand change waiting on Approve, then Approve | nothing |
-| `brief` | The brief, its beats, then Approve if it isn't approved yet | a piece |
+| `brief` | The brief, then Approve if it isn't approved yet, or down through its beats to the last | a piece |
 | `make` | The make card, Done on each step until it's posted | an approved piece |
 | `boost` | A boost of the piece's Instagram post, proposed at $10 a day for 7 days | a posted piece |
+| `boosts` | The beat's example boosts and their results, down to the one it rings: its tracked link and Approve and run, or Approve change | a piece |
 | `question` | The beat's chat: its question typed, the cursor blinking | nothing |
 | `ask` | The beat's chat: its question typed and sent | nothing |
 | `answer` | The beat's chat: the answer, then its choice tapped | nothing |
@@ -33,6 +34,22 @@ A moment that shows one piece takes the piece's id after its name. The others ta
 Each card's clip is the card alone at 1080 by 1920, paced for a person to read, with no chat around it.
 `brand` needs a brand change waiting on the brand card, and `boost` a piece with a recorded
 Instagram post; a moment whose record is missing fails and leaves its option as it was.
+
+`boosts` shows made-up boosts, so it needs the beat's `example`, saved in the same `media` save, and
+labels the screen Example from start to end. Each boost is for visits to the piece's tracked link,
+aimed at the brand's own audience from its ad account; only the numbers are made up. Give one to
+four, each `proposed` or `running` with its budget a day and days; a running one takes its `results`
+and, to show a raise waiting on Approve change, `change` as the new budget a day. `ring: true` marks
+the one the beat is about. A later save without `example` keeps the one the beat has:
+
+```json
+{ "beat": 2, "example": { "boosts": [
+    { "status": "running", "budget": 5, "days": 7, "results": { "spend": 20, "reach": 2400, "impressions": 3100, "link_clicks": 22 } },
+    { "status": "running", "budget": 5, "days": 7, "results": { "spend": 20, "reach": 310, "impressions": 420, "link_clicks": 2 }, "ring": true } ] },
+  "options": [{ "source": "screen", "media": "moment: boosts pd7w0pgrci", "state": "picked", "why": "Shows a boost that isn't working" }] }
+```
+
+Every clip lasts at least as long as its beat: it holds its last screen until the beat's seconds are up.
 
 The chat moments replay a conversation on a plain chat page, from the words the beat keeps as its
 `chat`, saved in the same `media` save. Give `asked`, and `title`, `answer` and `tap` where the beat
@@ -56,7 +73,7 @@ says so and the beat keeps its options as they were.
 
 Each kept clip replaces its option's `media` with the clip's link, as a change by the run in the
 piece's history. Run it again after a card changes, or the brand does, and every beat that already
-holds a clip is recorded again, at the same link.
+holds a clip is recorded again, at the same link. A dropped option is never recorded.
 
 ## Use the clip
 
@@ -66,7 +83,8 @@ any other clip. No one else can open the link.
 
 ## What the run sees and keeps
 
-The run reads the brand's context, proposals, pieces, signals, experiments, boosts and visits. It
+The run reads the brand's context, proposals, pieces, signals, experiments, boosts and visits, and the
+clips the piece's beats link to, so its cards play them on the runner as they do for the brand. It
 never reads the brand's people: its waitlist comes with made-up addresses, and each connection only
 as its service and name. The copy lives on the runner for the run and goes with it. The run uploads
 no artifact, and the only things written back are the clips and their links. Deleting the brand

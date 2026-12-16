@@ -27,7 +27,7 @@ import { fontResponse, type Fonts } from '@cmokit/issuer/look';
 import { backUp, brandsOf } from './backup.ts';
 import { deletionsSince, drill, markPoint, recordDeletion, restoreFromCopy, restorePoints, restoreToPoint, undoRestore, type BrandStore, type RestoreBucket, type RestoreDeps } from './restore.ts';
 import { Customer as CustomerLogic, Refusal } from './customer.ts';
-import { clipFile, clipKey, clipLink, eraseClips, isMoment, type MediaStore } from './media.ts';
+import { clipFile, clipKey, clipLink, clipPath, eraseClips, isMoment, type MediaStore } from './media.ts';
 import { createContentServer, type AccountOptions, type Apps, type Billing, type CustomerPages, type Portal, type Tokens } from './index.ts';
 import { instagramApp, type InstagramApp } from './instagram.ts';
 import { metaAdsApp, type MetaAdsApp } from './meta.ts';
@@ -478,7 +478,7 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
     if (request.method !== 'POST' || !token || !env.CLOUDFLARE_ACCOUNT_ID) return new Response(null, { status: 404 });
     const check = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID)}/workers/scripts`, { headers: { authorization: `Bearer ${token}` } });
     if (!check.ok) return new Response(null, { status: 404 });
-    if (action === 'snapshot' || action === 'clip') return recorder(request, env, action);
+    if (action === 'snapshot' || action === 'media' || action === 'clip') return recorder(request, env, action);
     const bucket = env.BACKUPS;
     if (!bucket) return Response.json({ error: 'The BACKUPS bucket is not bound.' }, { status: 500 });
     const input = await request.json().catch(() => ({})) as { brand?: string; at?: string; bookmark?: string; day?: string; since?: string; reason?: string };
@@ -528,12 +528,13 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
   };
 
   /**
-   * The recorder's two actions on the operator path (ADR-0058). snapshot reads a copy of a brand,
-   * CMOKit's own unless another is named, for CI's local stack. clip keeps a recorded clip, given as
+   * The recorder's three actions on the operator path (ADR-0058). snapshot reads a copy of a brand,
+   * CMOKit's own unless another is named, for CI's local stack. media answers one of the brand's clips,
+   * uploads or renders, so the stack's cards play the clips its records link to. clip keeps a recorded clip, given as
    * the request's body, in the media bucket and puts its link on the beat's screen option that asked
    * for it, as the workflow run named in x-operator.
    */
-  const recorder = async (request: Request, env: ContentEnv, action: 'snapshot' | 'clip'): Promise<Response> => {
+  const recorder = async (request: Request, env: ContentEnv, action: 'snapshot' | 'media' | 'clip'): Promise<Response> => {
     const by = request.headers.get('x-operator');
     const owner = env.WAITLIST_CUSTOMER?.trim();
     let input: Record<string, unknown> = {};
@@ -547,6 +548,22 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
         const copy = await customerFor(env, brand).snapshot();
         result = copy;
         logged = { brand, rows: Object.fromEntries(Object.entries(copy.tables).map(([table, rows]) => [table, rows.length])) };
+      } else if (action === 'media') {
+        const query = new URL(request.url).searchParams;
+        const brand = query.get('brand') || owner;
+        const path = query.get('path') ?? '';
+        input = { brand, path };
+        if (!env.MEDIA) return Response.json({ error: 'The MEDIA bucket is needed to read clips.' }, { status: 500 });
+        // Only a clip, upload or render of the brand named, by its piece and file.
+        const found = brand && SLUG.test(brand) ? clipPath(`/media/${brand}/${path}`) : undefined;
+        if (!found || found.brand !== brand) return Response.json({ error: 'Give the brand, and the piece and file of one of its clips.' }, { status: 400 });
+        const object = await env.MEDIA.get(found.key);
+        if (!object) {
+          result = { error: `The brand has no ${path}.` };
+        } else {
+          console.log(JSON.stringify({ operator: action, by, input, result: { bytes: object.size } }));
+          return new Response(object.body, { headers: { 'content-type': object.httpMetadata?.contentType ?? 'application/octet-stream', 'content-length': String(object.size) } });
+        }
       } else {
         const query = new URL(request.url).searchParams;
         const brand = query.get('brand') || owner;

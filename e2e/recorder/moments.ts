@@ -3,11 +3,12 @@
 // on the runner. With no copy, each moment plays against the demo brand, as the pull request gate.
 
 import { expect, test, type APIRequestContext, type FrameLocator, type Locator, type Page } from '@playwright/test';
-import type { BrandCopy, BrandProposal, Piece } from '../../packages/content/src/index.ts';
+import type { BrandCopy, BrandProposal, Example, Piece } from '../../packages/content/src/index.ts';
 import { settle, showCard, type Brand } from '../flow.ts';
 import { POSTED_LINK } from '../names.ts';
 import type { MomentName } from './catalog.ts';
 import { answer, ask, DEMO_CHAT, question, type Chat } from './chat.ts';
+import { DEMO_EXAMPLE, ringed } from './example.ts';
 
 export interface Played {
   page: Page;
@@ -21,6 +22,10 @@ export interface Played {
   chat?: Chat;
   /** The week the plan moment shows; the coming week's otherwise. */
   week?: string;
+  /** The made-up records the boosts moment shows: the beat's own example, or the demo's. */
+  example?: Example;
+  /** How long the beat runs; the clip holds its last screen until then. */
+  seconds?: number;
 }
 
 /** The demo's piece for each moment that shows one. */
@@ -34,6 +39,30 @@ async function glide(page: Page, target: Locator): Promise<void> {
   if (Math.abs(by) < 8) return;
   await page.evaluate((top) => window.scrollBy({ top, behavior: 'smooth' }), by);
   await page.waitForTimeout(900);
+}
+
+/** Waits out what is left of `seconds` since `from`, so a clip lasts as long as its beat. */
+async function hold(page: Page, from: number, seconds: number | undefined, share = 1): Promise<void> {
+  const left = (seconds ?? 0) * 1000 - (Date.now() - from);
+  if (left > 0) await page.waitForTimeout(Math.round(left * share));
+}
+
+/**
+ * Marks the screen as an example: a tag that stays at its top, over the card, so no one takes the
+ * made-up numbers for a brand's own, and a ring around the record the beat is about, if it has one.
+ */
+async function markExample(page: Page, ring: Locator | null): Promise<void> {
+  await page.evaluate(() => {
+    const tag = document.createElement('div');
+    tag.textContent = 'Example';
+    tag.setAttribute('aria-hidden', 'true');
+    Object.assign(tag.style, {
+      position: 'fixed', top: '10px', right: '10px', zIndex: '10', padding: '3px 10px', borderRadius: '999px',
+      background: '#18181b', color: '#fff', font: '600 12px/1.4 system-ui, sans-serif', letterSpacing: '0.02em', opacity: '0.88',
+    });
+    document.body.append(tag);
+  });
+  await ring?.evaluate((el: HTMLElement) => Object.assign(el.style, { outline: '3px solid #e8590c', outlineOffset: '2px' }));
 }
 
 /** The card's frame, once its heading shows. */
@@ -138,9 +167,10 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
   },
   brief: {
     title: 'The brief, its beats, then Approve',
-    async play({ page, brand, id }) {
+    async play({ page, brand, id, seconds }) {
       const card = await shown(page, brand, 'piece_show', /./, { id });
       await test.step(this.title, async () => {
+        const from = Date.now();
         await settle(page);
         const beats = card.getByRole('heading', { name: 'Beats' });
         if (await beats.isVisible()) {
@@ -154,9 +184,15 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
           await approve.click();
           await expect(card.getByRole('button', { name: 'Make it' })).toBeVisible();
         } else {
-          await glide(page, card.getByRole('button').last());
+          // An approved brief is its beats: down through each one to the last, which the clip ends on,
+          // not on the buttons under them.
+          for (const beat of await card.getByRole('button', { name: /^Open beat \d+$/ }).all()) {
+            await glide(page, beat);
+            await settle(page);
+          }
         }
         await settle(page);
+        await hold(page, from, seconds);
       });
     },
   },
@@ -198,6 +234,33 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
         await settle(page);
         await glide(page, card.getByRole('button', { name: 'Approve and run' }));
         await settle(page);
+      });
+    },
+  },
+  boosts: {
+    title: 'Boosts and their results, with the one the beat is about',
+    async play({ page, brand, seconds, example = DEMO_EXAMPLE }) {
+      const card = await shown(page, brand, 'boost_results', 'Boosts');
+      const i = ringed(example);
+      const about = example.boosts[i]!;
+      const boost = card.locator(`section[aria-label="Boost bexample${i + 1}"]`);
+      await markExample(page, example.boosts.some((b) => b.ring) ? boost : null);
+      await test.step(this.title, async () => {
+        const from = Date.now();
+        await settle(page);
+        await glide(page, boost);
+        await settle(page);
+        if (about.status === 'proposed') {
+          // Where its visits go, tags and all, read before what it costs.
+          await glide(page, boost.getByText('Tracked link', { exact: true }));
+          await settle(page);
+          await hold(page, from, seconds, 0.6);
+          await glide(page, boost.getByRole('button', { name: 'Approve and run' }));
+        } else if (about.change) {
+          await glide(page, boost.getByRole('button', { name: 'Approve change' }));
+        }
+        await settle(page);
+        await hold(page, from, seconds);
       });
     },
   },
