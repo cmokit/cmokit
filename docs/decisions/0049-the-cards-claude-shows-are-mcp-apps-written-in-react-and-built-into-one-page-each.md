@@ -101,6 +101,17 @@ difference, and the host can load a card before the tool is called.
 > tool that card calls or one that shows a card it opens. Each card's content security policy lets it connect to that origin alone. The
 > card asks the host instead only when it has no such address or cannot reach it, and an answer with no
 > record in it is never taken for a save.
+> A card shows what it shows as it stands now, never as it stood when the host first handed it the
+> answer: a host may draw a card again from that answer, as Claude's iPhone app does when the person
+> scrolls back to it, and a brief approved since would still ask to be approved. So each answer a card
+> shows carries, in `_meta["cmokit/fresh"]`, the read of the same thing now (`packages/content/src/fresh.ts`):
+> `piece_show` for the brief card, `piece_make` for the make card, `plan_show` for the week the plan card
+> showed or `experiment_show` for its experiment, `boost_show` or `boost_results` for the boost card,
+> `brand_proposal_show` for the brand card, `messages_inbox` for the messages card, which keeps the
+> drafts as they are, and `work_status`, `waitlist_list` and `account_status` for the status, waitlist
+> and setup cards. Each is a read, and the card's own, so its tap reaches it. The card makes that read
+> by its tap before it shows anything it can act on, and shows the answer it was handed only when the
+> read fails. `boost_show`, `brand_proposal_show` and `messages_inbox` are card-only reads.
 > A card follows Claude's design guidelines for MCP Apps: inline it fits its content with no scrolling
 > of its own, at most a handful of items, at most two buttons and visible controls in place of menus,
 > and a list longer than that opens full screen from the card's own button, by `requestDisplayMode`,
@@ -134,7 +145,9 @@ steps, its progress and Done. `packages/content/test/brief-card.test.ts`: the br
 its state and the message Change sends. `packages/content/test/brand-card.test.ts`: the
 brand card's word-by-word changes, offers and targeting. `packages/content/test/plan-card.test.ts`:
 the plan card's week, experiments, design lines, briefs, what Approve the week approves and what it
-and Start send. `packages/content/test/taps.test.ts`: the tap address is in the answer's `_meta` and
+and Start send. `packages/content/test/fresh.test.ts`: every card that acts carries a read that only reads and that
+its own tap may make, of the same thing it showed, and a brief card drawn again from its first answer
+after Approve all shows the brief approved with nothing waiting. `packages/content/test/taps.test.ts`: the tap address is in the answer's `_meta` and
 nowhere the model reads, a tap approves a brief as that person, and a tap is refused for a tool another
 card calls, a forged or lapsed address, or someone who is not a user; a refused tap still carries the
 address, and a tap on a brief never approved approves it whole; the brief card opens the make card by

@@ -4,6 +4,7 @@
 import { type App } from '@modelcontextprotocol/ext-apps';
 import { withBrand } from './brand.ts';
 import { callTool } from './call.ts';
+import { current } from './fresh.ts';
 import { openLink } from './open.ts';
 import { keepPlays } from './player.tsx';
 import { trace } from './trace.ts';
@@ -36,3 +37,9 @@ export async function openCard(app: App | null | undefined, call: { name: string
     return { failed: { tone: 'error', text: `Could not reach CMOKit: ${(failed as Error).message}` } };
   }
 }
+
+/**
+ * The answer a card shows for the one its host handed it: the same thing read again as it stands now,
+ * as a host may hand a card an answer long out of date (ui/fresh.ts), or the handed one if the read fails.
+ */
+export const shownNow = (app: App, handed: unknown): Promise<Result> => current(handed as Result, (call) => callTool(app, withBrand(call)));

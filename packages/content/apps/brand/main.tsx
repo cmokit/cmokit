@@ -8,6 +8,7 @@ import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { keepBrand, withBrand } from '../ui/brand.ts';
+import { shownNow } from '../ui/host.ts';
 import { callTool, keepTap } from '../ui/call.ts';
 import { BrandCard, type Outcome } from './card.tsx';
 import { proposedOf, type BrandProposed } from './view.ts';
@@ -26,8 +27,11 @@ function Root() {
       created.ontoolresult = (result) => {
         keepBrand(result);
         keepTap(result);
-        const read = proposedOf((result as Result).structuredContent);
-        if (read) setProposed(read);
+        // What the card shows as it stands now, not as it was when the host first handed it (ADR-0049).
+        void shownNow(created, result).then((result) => {
+          const read = proposedOf((result as Result).structuredContent);
+          if (read) setProposed(read);
+        });
       };
     },
   });

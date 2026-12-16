@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { keepBrand } from '../ui/brand.ts';
 import { keepTap } from '../ui/call.ts';
-import { type Result } from '../ui/host.ts';
+import { type Result, shownNow } from '../ui/host.ts';
 import { BoostLive } from './live.tsx';
 import { shownOf, type Shown } from './view.ts';
 
@@ -20,8 +20,11 @@ function Root() {
       created.ontoolresult = (result) => {
         keepBrand(result);
         keepTap(result);
-        const read = shownOf((result as Result).structuredContent);
-        if (read) setShown(read);
+        // What the card shows as it stands now, not as it was when the host first handed it (ADR-0049).
+        void shownNow(created, result).then((result) => {
+          const read = shownOf((result as Result).structuredContent);
+          if (read) setShown(read);
+        });
       };
     },
   });

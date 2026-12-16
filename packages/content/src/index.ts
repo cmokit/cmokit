@@ -18,6 +18,7 @@
 
 import { connectPath, handleAccount, isAccountPath, type AccountOptions } from './account.ts';
 import { MAX_CLIP, playKey, playLinks, type MediaStore, type Play } from './media.ts';
+import { FRESH_META, freshOf } from './fresh.ts';
 import { TAP, TAP_META, tapOf, tapToken } from './taps.ts';
 import { buildOf, cardReport, logTrace, type TraceRow } from './trace.ts';
 import type { Uploads } from './make.ts';
@@ -530,7 +531,7 @@ async function cards(id: string | number | null, method: string, params: Record<
   }
   return failure(id, -32002, `Resource not found: ${params.uri}`);
 }
-const result = (id: string | number | null, data: unknown, brand?: Brand, lead?: string, plays?: Record<string, Play>, meta?: Record<string, string>) => {
+const result = (id: string | number | null, data: unknown, brand?: Brand, lead?: string, plays?: Record<string, Play>, meta?: Record<string, unknown>) => {
   const answered = Array.isArray(data) ? { items: data } : data as Record<string, unknown>;
   // Every answer names the brand it is about, so a reply can say it (HST-22).
   const named = brand && answered && typeof answered === 'object' && !('brand' in answered) ? { brand, ...answered } : answered;
@@ -623,7 +624,10 @@ async function respond(
       }
       const plays = context.media && tool.name !== 'media_play' ? await playsIn(data, context.media) : undefined;
       const shown = tool.card && apps?.[tool.card] ? tool.card : undefined;
-      const meta = shown && tap ? { [TAP_META]: await tap(shown) } : undefined;
+      // Where the card's taps go, and the read that shows the card as it stands whenever it is seen again.
+      const fresh = shown ? freshOf(shown, args, data) : undefined;
+      const kept = { ...(shown && tap ? { [TAP_META]: await tap(shown) } : {}), ...(fresh ? { [FRESH_META]: fresh } : {}) };
+      const meta = Object.keys(kept).length ? kept : undefined;
       return result(id, data, tool.name === BRANDS_LIST ? undefined : context.brand, shown ? tool.lead : undefined, plays, meta);
     } catch (error) {
       if (error instanceof Refusal || (error as Error).name === 'Refusal') {

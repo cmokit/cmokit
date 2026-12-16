@@ -11,6 +11,7 @@ import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { openLink } from '../ui/open.ts';
 import { keepBrand, withBrand } from '../ui/brand.ts';
+import { shownNow } from '../ui/host.ts';
 import { callTool, keepTap } from '../ui/call.ts';
 import { SetupCard, type Outcome } from './card.tsx';
 import { linkFor, type Row, type Status } from './rows.ts';
@@ -30,8 +31,11 @@ function Root() {
       created.ontoolresult = (result) => {
         keepBrand(result);
         keepTap(result);
-        const read = statusOf(result as Result);
-        if (read) setStatus(read);
+        // What the card shows as it stands now, not as it was when the host first handed it (ADR-0049).
+        void shownNow(created, result).then((result) => {
+          const read = statusOf(result as Result);
+          if (read) setStatus(read);
+        });
       };
     },
   });

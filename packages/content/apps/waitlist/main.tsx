@@ -9,6 +9,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { keepBrand, withBrand } from '../ui/brand.ts';
+import { shownNow } from '../ui/host.ts';
 import { callTool, keepTap } from '../ui/call.ts';
 import { WaitlistCard, type Change, type Outcome } from './card.tsx';
 import type { Person } from './list.ts';
@@ -29,8 +30,11 @@ function Root() {
       created.ontoolresult = (result) => {
         keepBrand(result);
         keepTap(result);
-        const listed = peopleOf(result as Result);
-        if (listed) setPeople(listed);
+        // What the card shows as it stands now, not as it was when the host first handed it (ADR-0049).
+        void shownNow(created, result).then((result) => {
+          const listed = peopleOf(result as Result);
+          if (listed) setPeople(listed);
+        });
       };
       created.addEventListener('hostcontextchanged', () => setContext(created.getHostContext()));
     },

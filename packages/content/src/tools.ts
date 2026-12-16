@@ -14,7 +14,7 @@ import type { Play } from './media.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
-  [K in 'status' | 'setupCheck' | 'boostPropose' | 'boostOptions' | 'boostApprove' | 'boostChange' | 'boostResults' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'pieceEdit' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'pieceMaker' | 'pieceRender' | 'pieceRenderDue' | 'brandMaker' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'planApprove' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'messagesRead' | 'messagesShow' | 'messageSend' | 'traceAdd' | 'traceRead' | 'isUser' | 'access' | 'billing']: Customer[K];
+  [K in 'status' | 'setupCheck' | 'boostPropose' | 'boostOptions' | 'boostApprove' | 'boostChange' | 'boostResults' | 'boostShow' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'brandProposalShow' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'pieceEdit' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'pieceMaker' | 'pieceRender' | 'pieceRenderDue' | 'brandMaker' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'planApprove' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'messagesRead' | 'messagesShow' | 'messageSend' | 'traceAdd' | 'traceRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
 /** One of a person's brands: its slug, and the name they gave it, or its slug when they gave none. */
@@ -284,6 +284,20 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    name: 'boost_show',
+    title: 'Show a boost',
+    description: 'One boost as CMOKit keeps it now, by its id. Only the boost card calls it, to show the boost as it stands '
+      + 'whenever the card is seen again.',
+    inputSchema: object({ id: string('The boost, as boost_propose gave it.') }, ['id']),
+    annotations: readOnly('Show a boost'),
+    card: 'boost',
+    cardOnly: true,
+    call: (args, { customer }) => {
+      if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the boost\'s id.');
+      return customer.boostShow(args.id);
+    },
+  },
+  {
     name: 'boost_results',
     title: 'Read boost results',
     description: 'The brand\'s boosts, newest first, or one piece\'s, each with its proposal and, once running, its '
@@ -329,6 +343,17 @@ export const TOOLS: Tool[] = [
     card: 'messages',
     lead: 'The messages card shows the inbox and the replies drafted. Say in a line how many replies are ready for the person to review; do not repeat them.',
     call: (args, { customer, person }) => customer.messagesShow(person, Array.isArray(args.drafts) ? args.drafts : []),
+  },
+  {
+    name: 'messages_inbox',
+    title: 'Read the inbox on its card',
+    description: 'The brand\'s Instagram inbox as it stands now, with the drafts as they are kept, changing nothing. Only the '
+      + 'messages card calls it, to show the inbox as it stands whenever the card is seen again.',
+    inputSchema: object({}),
+    annotations: { ...readOnly('Read the inbox on its card'), openWorldHint: true },
+    card: 'messages',
+    cardOnly: true,
+    call: (_args, { customer, person }) => customer.messagesShow(person, []),
   },
   {
     name: 'message_send',
@@ -418,6 +443,20 @@ export const TOOLS: Tool[] = [
     call: (args, { customer, person }) => {
       if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the change\'s id, as brand_change gave it.');
       return customer.brandApprove(person, args.id);
+    },
+  },
+  {
+    name: 'brand_proposal_show',
+    title: 'Show a brand context change',
+    description: 'A proposed brand context change as it stands now, saved or still waiting, by its id. Only the brand card '
+      + 'calls it, to show the change as it stands whenever the card is seen again.',
+    inputSchema: object({ id: string('The change, as brand_change gave it.') }, ['id']),
+    annotations: readOnly('Show a brand context change'),
+    card: 'brand',
+    cardOnly: true,
+    call: (args, { customer }) => {
+      if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the change\'s id, as brand_change gave it.');
+      return customer.brandProposalShow(args.id);
     },
   },
   {

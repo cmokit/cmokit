@@ -9,7 +9,7 @@ import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { keepBrand, withBrand } from '../ui/brand.ts';
 import { callTool, keepTap } from '../ui/call.ts';
-import { NOT_YET, openHost, textOf, type Outcome, type Result } from '../ui/host.ts';
+import { NOT_YET, openHost, textOf, type Outcome, type Result, shownNow } from '../ui/host.ts';
 import { trace, traceHost } from '../ui/trace.ts';
 import { MessagesCard } from './card.tsx';
 import { inboxOf, type Inbox, type Thread } from './view.ts';
@@ -23,8 +23,11 @@ function Root() {
       created.ontoolresult = (result) => {
         keepBrand(result);
         keepTap(result);
-        const read = inboxOf((result as Result).structuredContent);
-        if (read) setInbox(read);
+        // What the card shows as it stands now, not as it was when the host first handed it (ADR-0049).
+        void shownNow(created, result).then((result) => {
+          const read = inboxOf((result as Result).structuredContent);
+          if (read) setInbox(read);
+        });
       };
     },
   });
