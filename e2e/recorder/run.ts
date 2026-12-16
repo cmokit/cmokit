@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BrandCopy, Piece } from '../../packages/content/src/index.ts';
 import { askedMoment, clipFile, clipOf, linkedClip } from '../../packages/content/src/media.ts';
-import { CHATS, CUT, momentProblem, type ClipRequest, type MomentName } from './catalog.ts';
+import { CHATS, CUT, EXAMPLES, momentProblem, type ClipRequest, type MomentName } from './catalog.ts';
 import { fillsFrame } from './frames.ts';
 
 const SERVER = process.env.RECORD_SERVER ?? 'https://mcp.cmokit.ai';
@@ -46,12 +46,12 @@ if (!row) throw new Error(`The brand has no piece ${piece}.`);
 const record = JSON.parse(row.record as string) as Piece;
 
 // Every screen option that asks for a moment, and every one that already holds a clip, which is
-// recorded again with the brand as it is now.
+// recorded again with the brand as it is now. A dropped option is the beat's no longer, so it isn't.
 const asked: ClipRequest[] = [];
 const problems: string[] = [];
 for (const beat of record.beats) {
   for (const option of beat.options) {
-    if (option.source !== 'screen') continue;
+    if (option.source !== 'screen' || option.state === 'dropped') continue;
     const moment = askedMoment(option.media) ?? (() => {
       const linked = linkedClip(option.media, APP);
       return linked && linked.piece === piece ? clipOf(linked.file)?.moment : undefined;
@@ -62,7 +62,14 @@ for (const beat of record.beats) {
     if (problem) problems.push(`Beat ${beat.beat}: ${problem}.`);
     else if (CHATS.includes(name) && !beat.chat) problems.push(`Beat ${beat.beat}: ${name} replays the beat's chat, and the beat keeps none.`);
     else if (CUT.includes(name) && !stockLinks(beat.options).length) problems.push(`Beat ${beat.beat}: ${name} cuts the beat's stock clips, and it has no stock option that links to a video file.`);
-    else asked.push({ beat: beat.beat, moment, file: clipFile(beat.beat, moment).replace(/\.mp4$/, ''), ...(CHATS.includes(name) ? { chat: beat.chat } : {}), ...(name === 'plan' ? { week: record.week } : {}) });
+    else if (EXAMPLES.includes(name) && !beat.example) problems.push(`Beat ${beat.beat}: ${name} shows the beat's example, and the beat keeps none.`);
+    else {
+      asked.push({
+        beat: beat.beat, moment, file: clipFile(beat.beat, moment).replace(/\.mp4$/, ''), ...(CHATS.includes(name) ? { chat: beat.chat } : {}),
+        ...(name === 'plan' ? { week: record.week } : {}), ...(EXAMPLES.includes(name) ? { example: beat.example } : {}),
+        ...(beat.seconds ? { seconds: beat.seconds.to - beat.seconds.from } : {}),
+      });
+    }
   }
 }
 
@@ -76,10 +83,13 @@ if (!asked.length) {
 const work = mkdtempSync(join(process.env.RUNNER_TEMP ?? tmpdir(), 'recorder-'));
 const copyFile = join(work, 'copy.json');
 writeFileSync(copyFile, JSON.stringify(copy));
+// The clips the piece's beats link to, so its cards play them on the stack as they do in production.
+const mediaFile = join(work, 'media.json');
+writeFileSync(mediaFile, JSON.stringify(await downloaded(join(work, 'media'))));
 // The token goes no further than this script: the browser and the local stack never see it.
 const { CLOUDFLARE_API_TOKEN: _, ...rest } = process.env;
 const played = asked.filter((r) => !isCut(r));
-const env = { ...rest, RECORD_COPY: copyFile, RECORD_MOMENTS: JSON.stringify(played) };
+const env = { ...rest, RECORD_COPY: copyFile, RECORD_MEDIA: mediaFile, RECORD_MOMENTS: JSON.stringify(played) };
 
 let failed = problems.length > 0;
 const clips = join(work, 'clips');
@@ -123,6 +133,30 @@ for (const request of asked) {
   }
 }
 process.exit(failed ? 1 : 0);
+
+/**
+ * Downloads each clip, upload and render the piece's beats link to that aren't dropped, into `dir`,
+ * and gives each link with its file. One that can't be read is left out, and its card shows it as the
+ * stack does any clip it doesn't have.
+ */
+async function downloaded(dir: string): Promise<Record<string, string>> {
+  mkdirSync(dir, { recursive: true });
+  const files: Record<string, string> = {};
+  const links = new Set(record.beats.flatMap((b) => b.options.filter((o) => o.state !== 'dropped').map((o) => o.media)).filter((m) => m.startsWith(`${APP}/media/`)));
+  for (const [i, link] of [...links].entries()) {
+    const [, , owner, ...path] = new URL(link).pathname.split('/');
+    const query = new URLSearchParams({ path: path.join('/'), ...(owner ? { brand: owner } : {}) });
+    const got = await fetch(`${SERVER}/operator/media?${query}`, { method: 'POST', headers });
+    if (!got.ok) {
+      console.log(`Not downloaded, ${got.status}: ${path.join('/')}`);
+      continue;
+    }
+    const file = join(dir, `${i}-${path.at(-1)}`);
+    writeFileSync(file, Buffer.from(await got.arrayBuffer()));
+    files[link] = file;
+  }
+  return files;
+}
 
 function isCut(request: ClipRequest): boolean {
   return CUT.includes(request.moment.split(' ')[0] as MomentName);

@@ -269,7 +269,9 @@ test('a boost for visits sends people to the piece\'s tracked link for Instagram
   const { boost } = await customer.boostPropose('ada', { ...INPUT, goal: 'visits', piece: piece.id });
   assert.equal(boost.goal, 'visits');
   assert.equal(boost.link, link);
-  assert.deepEqual(terms(boost)[0], { label: 'Goal', value: 'Visits to supper.example' });
+  assert.deepEqual(terms(boost).slice(0, 2), [
+    { label: 'Goal', value: 'Visits to supper.example' }, { label: 'Tracked link', value: link },
+  ], 'the person approves the whole link its visits are counted by');
   await customer.boostApprove('ada', boost.id);
   assert.equal(asked.plans[0]!.link, link, 'the plan carries the link, so Meta runs it for link clicks');
   const read = (await customer.boostResults()).boosts[0]!;

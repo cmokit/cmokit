@@ -46,8 +46,13 @@ written in production but the clip and its link.
 
 > A beat's media option whose `source` is `screen` asks for a moment, as `moment: <name>` or, for a
 > moment that shows one piece, `moment: <name> <piece>`. The moments are a catalog in
-> `e2e/recorder/` (status, plan, setup, brand, brief, make and boost), each a card shown alone with
-> no host around it, then one `test.step` that is the clip. Three more (question, ask and answer)
+> `e2e/recorder/` (status, plan, setup, brand, brief, make, boost and boosts), each a card shown alone with
+> no host around it, then one `test.step` that is the clip, held until the beat's seconds are up. The
+> boosts moment shows made-up boosts the beat keeps as its `example`, saved with the `media` signal
+> and never in the repository, for a Reel about what the brand has no records of yet: each for visits
+> to the piece's tracked link from the brand's own audience and ad account, stored on the runner's
+> brand in place of its boosts, with the screen labeled Example throughout and the one the beat is
+> about ringed. Three more (question, ask and answer)
 > replay a conversation the beat keeps as its `chat` (its title, the question, the answer and the
 > choice tapped), saved with the `media` signal and never in the repository, on a plain chat page
 > drawn by the recorder; it shows no other product's screen, so nothing is scripted against one. The
@@ -59,7 +64,8 @@ written in production but the clip and its link.
 > own read. It leaves out its users, sign-in links, terms, Instagram sign-in starts, Claude
 > connections and invites; keeps each connection as its service and display name only; and gives its
 > waitlist as made-up addresses and codes with the true times, so counts and rates read true. The run
-> loads the copy into the local stack, connects stand-ins under the brand's own names, plays each
+> downloads, through the operator path's `media`, the clips the piece's beats link to, loads the copy
+> into the local stack with those clips kept there under it so its cards play them, connects stand-ins under the brand's own names, plays each
 > asked moment in Chromium at 360 by 640 CSS pixels drawn three times over, films it at 1080 by
 > 1920 from the page's own screenshots (Playwright's video keeps a page's CSS size, which leaves the
 > screen in a corner of grey), cuts it, and gives each clip to the operator path's `clip`. The server keeps it in the
@@ -70,7 +76,7 @@ written in production but the clip and its link.
 > the clips a person uploads (ADR-0059). The make card's
 > clips step shows the beat as recorded by CMOKit and ready, with Open, and its put-it-together step
 > opens the same clip; a recorded clip is the one the beat uses until another option is picked. A re-run
-> records every linked option again, at the same link. A tap like Approve during a moment changes only
+> records every linked option again, at the same link, except a dropped one. A tap like Approve during a moment changes only
 > the runner's copy. Nothing is uploaded as an artifact; the run's summary says how each beat went.
 
 ### Consequences

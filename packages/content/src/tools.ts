@@ -517,6 +517,25 @@ export const TOOLS: Tool[] = [
             answer: string('The answer, word for word, paragraphs separated by a blank line.'),
             tap: string('The choice under the answer that was tapped, as it read.'),
           }, ['asked']),
+          example: object({
+            boosts: {
+              type: 'array', minItems: 1, maxItems: 4,
+              description: 'Made-up boosts for visits to the piece\'s tracked link, from the brand\'s audience and ad account, that its boosts moment '
+                + 'shows in place of the brand\'s own, labeled Example on screen. Only for a Reel about boosts that the brand has none of yet, and only the person\'s choice.',
+              items: object({
+                status: choice(['proposed', 'running'], 'proposed: waiting on Approve and run; running: with results so far.'),
+                budget: { type: 'number', exclusiveMinimum: 0, description: 'Its budget a day, in the ad account\'s currency.' },
+                days: { type: 'integer', minimum: 1, description: 'How many days it runs.' },
+                caption: string('The caption of the post it boosts; the piece\'s own caption otherwise.'),
+                results: object({
+                  spend: { type: 'number', minimum: 0 }, reach: { type: 'integer', minimum: 0 },
+                  impressions: { type: 'integer', minimum: 0 }, link_clicks: { type: 'integer', minimum: 0 },
+                }, ['spend', 'reach', 'impressions', 'link_clicks']),
+                change: { type: 'number', description: 'running: a higher budget a day waiting on Approve change.' },
+                ring: { type: 'boolean', description: 'True for the boost the beat is about, ringed on screen.' },
+              }, ['status', 'budget', 'days']),
+            },
+          }, ['boosts']),
           options: {
             type: 'array',
             description: 'Every piece of media considered for this beat, kept even once dropped.',

@@ -362,7 +362,34 @@ export interface Beat {
    * the choice tapped under it, word for word as they were; absent for any other beat.
    */
   chat?: Chat;
+  /**
+   * Made-up records a screen recording of the beat shows in place of the brand's own, each labeled
+   * Example on screen (ADR-0058), for a Reel that shows what the brand has no records of yet; absent for any other beat.
+   */
+  example?: Example;
   options: MediaOption[];
+}
+
+/** What a beat's recording shows in place of the brand's own records: its boosts, as the boosts moment shows them. */
+export interface Example {
+  boosts: ExampleBoost[];
+}
+
+/** A made-up boost of a beat's example: for visits to the piece's tracked link, from the brand's audience and ad account. */
+export interface ExampleBoost {
+  status: 'proposed' | 'running';
+  /** Its budget a day, in the ad account's currency. */
+  budget: number;
+  /** How many days it runs. */
+  days: number;
+  /** The caption of the post it boosts; the piece's own caption otherwise. */
+  caption: string | null;
+  /** A running boost's numbers so far. */
+  results: { spend: number; reach: number; impressions: number; link_clicks: number } | null;
+  /** A higher budget a day waiting on a running boost for the person's approval. */
+  change: number | null;
+  /** Ringed on screen, as the boost the beat is about. */
+  ring: boolean;
 }
 
 /** A conversation a beat's chat moment replays: where it was, what was asked, the answer, and the choice tapped. */
@@ -1479,7 +1506,7 @@ export class Customer {
     brief?: BriefInput; reason?: string; note?: string; experiment?: string;
     platform?: string; posted_at?: string; url?: string; trial?: boolean;
     numbers?: Record<string, number>; currency?: string;
-    beats?: { beat?: unknown; need?: unknown; shot?: unknown; chat?: unknown; options?: unknown }[];
+    beats?: { beat?: unknown; need?: unknown; shot?: unknown; chat?: unknown; example?: unknown; options?: unknown }[];
     handoff?: HandoffInput;
   }): Promise<Piece> {
     const now = this.#now();
@@ -1568,9 +1595,10 @@ export class Customer {
             const was = piece.beats.find((b) => b.beat === g.beat);
             const shot = g.shot ?? was?.shot;
             const chat = g.chat ?? was?.chat;
+            const example = g.example ?? was?.example;
             return {
               ...g, need: g.need ?? was?.need ?? null, seconds: was?.seconds ?? null, text: was?.text ?? null, line: was?.line ?? null,
-              ...(shot ? { shot } : {}), ...(chat ? { chat } : {}),
+              ...(shot ? { shot } : {}), ...(chat ? { chat } : {}), ...(example ? { example } : {}),
             };
           });
           const kept = piece.beats.filter((b) => !given.some((g) => g.beat === b.beat));
@@ -3684,7 +3712,7 @@ function beats(given: unknown): Beat[] {
     if (typeof beat !== 'number' || !Number.isInteger(beat) || beat < 1) throw new Refusal('Each beat needs its number, counting from 1.');
     if (seen.has(beat)) throw new Refusal(`Beat ${beat} is given twice; give each beat once, with all its options.`);
     seen.add(beat);
-    const { need, shot, chat, options } = b as { need?: unknown; shot?: unknown; chat?: unknown; options?: unknown };
+    const { need, shot, chat, example, options } = b as { need?: unknown; shot?: unknown; chat?: unknown; example?: unknown; options?: unknown };
     if (need !== undefined && typeof need !== 'string') throw new Refusal(`Beat ${beat}'s need must be a line of text.`);
     if (shot !== undefined && typeof shot !== 'string') throw new Refusal(`Beat ${beat}'s recording steps must be text.`);
     if (!Array.isArray(options)) throw new Refusal(`Give beat ${beat}'s options as a list, empty if there are none yet.`);
@@ -3699,9 +3727,11 @@ function beats(given: unknown): Beat[] {
     });
     if (list.filter((o) => o.state === 'picked').length > 1) throw new Refusal(`Beat ${beat} has more than one pick; pick one, and leave or drop the rest.`);
     const replayed = chatOf(chat, beat);
+    const shown = exampleOf(example, beat);
     return {
       beat, seconds: null, need: typeof need === 'string' && need.trim() ? need.trim() : null, text: null, line: null,
-      ...(typeof shot === 'string' && shot.trim() ? { shot: shot.trim() } : {}), ...(replayed ? { chat: replayed } : {}), options: list,
+      ...(typeof shot === 'string' && shot.trim() ? { shot: shot.trim() } : {}), ...(replayed ? { chat: replayed } : {}),
+      ...(shown ? { example: shown } : {}), options: list,
     };
   });
 }
@@ -3719,6 +3749,44 @@ function chatOf(given: unknown, beat: number): Chat | undefined {
   const asked = field('asked');
   if (!asked) throw new Refusal(`Beat ${beat}'s chat needs what was asked.`);
   return { title: field('title'), asked, answer: field('answer'), tap: field('tap') };
+}
+
+/** A beat's example as `piece_save` gives it, or undefined when it gives none. */
+function exampleOf(given: unknown, beat: number): Example | undefined {
+  if (given === undefined || given === null) return undefined;
+  const list = (given as { boosts?: unknown }).boosts;
+  if (typeof given !== 'object' || Array.isArray(given) || !Array.isArray(list) || !list.length || list.length > 4) {
+    throw new Refusal(`Give beat ${beat}'s example as its boosts, one to four.`);
+  }
+  const amount = (value: unknown, name: string, whole = false): number => {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || (whole && !Number.isInteger(value))) {
+      throw new Refusal(`Beat ${beat}'s example ${name} must be ${whole ? 'a whole number' : 'a number'} of zero or more.`);
+    }
+    return value;
+  };
+  return {
+    boosts: list.map((b) => {
+      const boost = (b ?? {}) as Record<string, unknown>;
+      const status = oneOf(boost.status as string | undefined, ['proposed', 'running'] as const, 'example boost status');
+      const budget = amount(boost.budget, 'budget');
+      const days = amount(boost.days, 'days', true);
+      if (!budget || !days) throw new Refusal(`Beat ${beat}'s example boosts each need a budget a day and the days they run.`);
+      const results = boost.results as Record<string, unknown> | undefined | null;
+      if (status === 'running' && !results) throw new Refusal(`Beat ${beat}'s running example boost needs its results.`);
+      if (status === 'proposed' && (results || boost.change)) throw new Refusal(`Beat ${beat}'s proposed example boost has no results or change yet.`);
+      const change = boost.change === undefined || boost.change === null ? null : amount(boost.change, 'change');
+      if (change !== null && change <= budget) throw new Refusal(`Beat ${beat}'s example change is a higher budget a day than ${budget}.`);
+      if (boost.caption !== undefined && boost.caption !== null && typeof boost.caption !== 'string') throw new Refusal(`Beat ${beat}'s example caption must be text.`);
+      return {
+        status, budget, days, caption: typeof boost.caption === 'string' && boost.caption.trim() ? boost.caption.trim() : null,
+        results: results ? {
+          spend: amount(results.spend, 'spend'), reach: amount(results.reach, 'reach', true),
+          impressions: amount(results.impressions, 'impressions', true), link_clicks: amount(results.link_clicks, 'link clicks', true),
+        } : null,
+        change, ring: boost.ring === true,
+      };
+    }),
+  };
 }
 
 /** One line of a brief's beat sheet: a beat's seconds, on-screen text, spoken line and shot need, and how to record it. */

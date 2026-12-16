@@ -57,7 +57,7 @@ export function BoostCard({ shown, approve }: {
               {lines.map((line) => (
                 <div key={line.label} className="contents">
                   <dt className="text-muted">{line.label}</dt>
-                  <dd className="m-0">{line.value}</dd>
+                  <dd className="m-0 min-w-0 break-words">{line.value}</dd>
                 </div>
               ))}
             </dl>
@@ -70,7 +70,7 @@ export function BoostCard({ shown, approve }: {
                   {changes(boost).map((line) => (
                     <div key={line.label} className="contents">
                       <dt className="text-muted">{line.label}</dt>
-                      <dd className="m-0">{line.value}</dd>
+                      <dd className="m-0 min-w-0 break-words">{line.value}</dd>
                     </div>
                   ))}
                 </dl>
