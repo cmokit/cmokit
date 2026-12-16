@@ -11,7 +11,7 @@ import '../theme.css';
 import { keepBrand } from '../ui/brand.ts';
 import { keepTap } from '../ui/call.ts';
 import { keepPlays } from '../ui/player.tsx';
-import { type Result } from '../ui/host.ts';
+import { type Result, shownNow } from '../ui/host.ts';
 import { PlanLive } from './live.tsx';
 import { planOf, type Plan } from './view.ts';
 
@@ -24,9 +24,12 @@ function Root() {
       created.ontoolresult = (result) => {
         keepBrand(result);
         keepTap(result);
-        keepPlays(result);
-        const read = planOf((result as Result).structuredContent);
-        if (read) setShown(read);
+        // What the card shows as it stands now, not as it was when the host first handed it (ADR-0049).
+        void shownNow(created, result).then((result) => {
+          keepPlays(result);
+          const read = planOf((result as Result).structuredContent);
+          if (read) setShown(read);
+        });
       };
     },
   });

@@ -8,7 +8,7 @@ import '../theme.css';
 import { keepBrand } from '../ui/brand.ts';
 import { keepTap } from '../ui/call.ts';
 import { keepPlays } from '../ui/player.tsx';
-import { type Result } from '../ui/host.ts';
+import { type Result, shownNow } from '../ui/host.ts';
 import { MakeLive } from './live.tsx';
 import { makingOf, type Making } from './view.ts';
 
@@ -21,9 +21,12 @@ function Root() {
       created.ontoolresult = (result) => {
         keepBrand(result);
         keepTap(result);
-        keepPlays(result);
-        const read = makingOf((result as Result).structuredContent);
-        if (read) setMaking(read);
+        // What the card shows as it stands now, not as it was when the host first handed it (ADR-0049).
+        void shownNow(created, result).then((result) => {
+          keepPlays(result);
+          const read = makingOf((result as Result).structuredContent);
+          if (read) setMaking(read);
+        });
       };
     },
   });

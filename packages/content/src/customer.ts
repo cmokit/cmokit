@@ -1471,6 +1471,16 @@ export class Customer {
   }
 
   /** A proposal as the brand card shows it, with the context it was made from. */
+  /**
+   * A proposed brand context change as it stands now, by its id, saved or still waiting: what the brand
+   * card shows when it is seen again (ADR-0049).
+   */
+  async brandProposalShow(id: string): Promise<BrandProposed> {
+    const row = this.#sql.all('SELECT record FROM brand_proposals WHERE id = ?', id)[0];
+    if (!row) throw new Refusal(`There is no proposed change ${id}.`);
+    return this.#proposed(JSON.parse(row.record as string) as BrandProposal);
+  }
+
   #proposed(proposal: BrandProposal): BrandProposed {
     const { context, ...rest } = proposal;
     const before = this.#versions().find((v) => v.version === proposal.base_version)?.context ?? { sections: {}, offers: [] };
@@ -3008,6 +3018,11 @@ export class Customer {
     }
     this.#boostSaveAfter(boost);
     return { boost };
+  }
+
+  /** One boost as CMOKit keeps it now, by its id: what its card shows when it is seen again (ADR-0049). */
+  async boostShow(id: string): Promise<{ boost: Boost }> {
+    return { boost: this.#boost(id) };
   }
 
   /**

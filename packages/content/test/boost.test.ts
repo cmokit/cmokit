@@ -651,3 +651,13 @@ test('the make card\'s boost form offers only what can be proposed, and its Prop
   const other = await unset.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://supper.example/' } as never);
   assert.deepEqual(await unset.boostOptions(other.id), { piece: other.id, ready: false, chat: 'record this post on Instagram' });
 });
+
+test('a boost reads as it stands now by its id, so its card seen again shows it approved, not waiting', async () => {
+  const { customer } = await setup();
+  const { boost } = await customer.boostPropose('ada', INPUT);
+  assert.deepEqual(await customer.boostShow(boost.id), { boost }, 'before approval, the proposal as proposed');
+  const approved = await customer.boostApprove('ada', boost.id);
+  assert.notEqual(approved.boost.status, boost.status, 'approval moved it on');
+  assert.deepEqual(await customer.boostShow(boost.id), approved, 'after, the boost as approval left it');
+  await assert.rejects(customer.boostShow('nope'), /There is no boost nope/);
+});

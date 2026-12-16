@@ -1,0 +1,61 @@
+// What a card shows when it is seen again (ADR-0049). A host may draw a card again from the answer it
+// was first handed, as Claude's iPhone app does when the person scrolls back to it, long after that
+// answer stopped being true: a brief approved since would still ask to be approved. So each answer a
+// card shows carries, in _meta, the call that reads the same thing as it stands now, and the card makes
+// that call before it shows anything it can act on. The call is always a read, by the card's own tap.
+
+/** The key in an answer's _meta that carries the call, which hosts hand the card and not the model. */
+export const FRESH_META = 'cmokit/fresh';
+
+/** A call to one of CMOKit's tools. */
+export interface Call { name: string; arguments: Record<string, unknown> }
+
+const text = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
+const at = (value: unknown, ...path: string[]): unknown =>
+  path.reduce<unknown>((v, key) => (v && typeof v === 'object' ? (v as Record<string, unknown>)[key] : undefined), value);
+
+/**
+ * The read that shows what a card shows, as it stands now, from the card, the arguments of the call
+ * that answered and that answer; undefined when there is nothing to read again.
+ */
+export function freshOf(card: string, args: Record<string, unknown>, data: unknown): Call | undefined {
+  const call = (name: string, given: Record<string, unknown> = {}): Call => ({ name, arguments: given });
+  switch (card) {
+    case 'brief': {
+      const id = text(at(data, 'piece', 'id'));
+      return id ? call('piece_show', { id }) : undefined;
+    }
+    case 'make': {
+      const id = text(at(data, 'piece', 'id'));
+      return id ? call('piece_make', { id }) : undefined;
+    }
+    case 'plan': {
+      // A week's plan by the week it showed, not by "next", which means another week later on.
+      const week = text(at(data, 'week', 'id'));
+      if (week) return call('plan_show', { week });
+      const experiments = at(data, 'experiments');
+      const id = Array.isArray(experiments) ? text(at(experiments[0], 'id')) : undefined;
+      return id ? call('experiment_show', { id }) : undefined;
+    }
+    case 'boost': {
+      const id = text(at(data, 'boost', 'id'));
+      if (id) return call('boost_show', { id });
+      if (!Array.isArray(at(data, 'boosts'))) return undefined;
+      const piece = text(args.piece);
+      return call('boost_results', piece ? { piece } : {});
+    }
+    case 'brand': {
+      const id = text(at(data, 'proposal', 'id'));
+      return id ? call('brand_proposal_show', { id }) : undefined;
+    }
+    case 'status': {
+      const experiment = text(args.experiment);
+      return call('work_status', experiment ? { experiment } : {});
+    }
+    // The inbox as it is, keeping the drafts as they are now, edits on the card included.
+    case 'messages': return call('messages_inbox');
+    case 'waitlist': return call('waitlist_list');
+    case 'setup': return call('account_status');
+    default: return undefined;
+  }
+}

@@ -30,3 +30,12 @@ test('the brand card shows what a change takes out and puts in, section by secti
   assert.equal(saved.proposal.saved, 2);
   assert.deepEqual(sectionChanges(saved).map((s) => s.label), ['Values', 'Voice'], 'a saved change still shows what it changed');
 });
+
+test('a proposed change reads as it stands now by its id, so the brand card seen again shows it saved', async () => {
+  const { customer } = await readyCustomer();
+  const proposed = proposedOf(await customer.brandChange('ada', { base_version: 1, reason: 'Kinder values', sections: { values: 'Kind' } }))!;
+  assert.deepEqual(await customer.brandProposalShow(proposed.proposal.id), proposed, 'waiting, as proposed');
+  const saved = await customer.brandApprove('ada', proposed.proposal.id);
+  assert.deepEqual(await customer.brandProposalShow(proposed.proposal.id), saved, 'saved, as approval left it');
+  await assert.rejects(customer.brandProposalShow('c99'), /There is no proposed change c99/);
+});
