@@ -61,7 +61,13 @@ async function clip(page: Page, title: string, seconds: number | undefined, run:
  * screen (tag.ts). It reads what paints at points over the tag, after the clip, so the clip keeps its length.
  */
 async function standsClear(page: Page): Promise<void> {
-  const box = await page.locator('[data-example="tag"]').boundingBox().catch(() => null);
+  // Read now, not waited for: most screens have no tag.
+  const box = await page.evaluate(() => {
+    const tag = document.querySelector('[data-example="tag"]');
+    if (!tag) return null;
+    const { x, y, width, height } = tag.getBoundingClientRect();
+    return { x, y, width, height };
+  });
   if (!box) return;
   const stacks = await page.evaluate((points) => points.map(({ x, y }) => document.elementsFromPoint(x, y).map((el): Layer => {
     if (el.closest('[data-example="tag"]')) return 'tag';
