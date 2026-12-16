@@ -11,6 +11,21 @@ import type { Page } from '@playwright/test';
 
 const FPS = 30;
 
+/** Who waits on each filmed page for a screenshot begun after they asked. */
+const waiting = new WeakMap<Page, { since: number; done: () => void }[]>();
+
+/**
+ * Resolves once the camera holds a screenshot begun after this call. The video shows each screenshot
+ * until the next, so a clip that starts after this opens on the page as it is now, not on a frame
+ * taken while it was still drawing. Resolves at once on a page that isn't filmed.
+ */
+export function fresh(page: Page): Promise<void> {
+  const list = waiting.get(page);
+  if (!list) return Promise.resolve();
+  const since = Date.now();
+  return new Promise((done) => list.push({ since, done }));
+}
+
 /** Takes the page's screenshots until stopped; stopping joins them into an MP4 and gives its path. */
 export function film(page: Page, dir: string): { started: Date; stop(): Promise<string> } {
   mkdirSync(dir, { recursive: true });
@@ -18,6 +33,8 @@ export function film(page: Page, dir: string): { started: Date; stop(): Promise<
   const shots: { file: string; at: number }[] = [];
   let running = true;
   let missed: unknown;
+  const waiters: { since: number; done: () => void }[] = [];
+  waiting.set(page, waiters);
   const taking = (async () => {
     while (running && !page.isClosed()) {
       const before = Date.now();
@@ -34,6 +51,10 @@ export function film(page: Page, dir: string): { started: Date; stop(): Promise<
       const file = join(dir, `${String(shots.length).padStart(5, '0')}.jpg`);
       writeFileSync(file, image);
       shots.push({ file, at: (before + Date.now()) / 2 - started.getTime() });
+      for (const waiter of waiters.filter((w) => w.since <= before)) {
+        waiters.splice(waiters.indexOf(waiter), 1);
+        waiter.done();
+      }
     }
   })();
   return {
@@ -41,6 +62,8 @@ export function film(page: Page, dir: string): { started: Date; stop(): Promise<
     async stop() {
       running = false;
       await taking;
+      waiting.delete(page);
+      for (const waiter of waiters.splice(0)) waiter.done();
       if (!shots.length) throw new Error(`No screenshot of the page was taken: ${missed instanceof Error ? missed.message : String(missed)}`);
       // The first screenshot stands in for the moments before it, so the video's time is the page's.
       const lines = shots.map((shot, i) => {

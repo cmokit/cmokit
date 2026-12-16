@@ -1,4 +1,4 @@
-// How each moment in the catalog is played (ADR-0058): the card shown alone, then one `test.step`,
+// How each moment in the catalog is played (ADR-0058): the card shown alone, then one `test.step` begun by clip(),
 // which is the clip, paced for a person to read on a phone. A tap like Approve changes only the brand
 // on the runner. With no copy, each moment plays against the demo brand, as the pull request gate.
 
@@ -9,6 +9,7 @@ import { POSTED_LINK } from '../names.ts';
 import type { MomentName } from './catalog.ts';
 import { answer, ask, DEMO_CHAT, question, type Chat } from './chat.ts';
 import { DEMO_EXAMPLE, ringed } from './example.ts';
+import { fresh } from './frames.ts';
 
 export interface Played {
   page: Page;
@@ -30,6 +31,19 @@ export interface Played {
 
 /** The demo's piece for each moment that shows one. */
 export const DEMO: Partial<Record<MomentName, 'drafted' | 'approved' | 'posted'>> = { brief: 'drafted', make: 'approved', boost: 'posted' };
+
+/**
+ * The beat's clip: one step, begun once every frame on the page has its fonts and has drawn, and the
+ * camera holds a screenshot of that, so no clip opens on a blank or half-drawn screen.
+ */
+async function clip(page: Page, title: string, run: () => Promise<void>): Promise<void> {
+  for (const frame of page.frames()) {
+    await frame.evaluate(() => document.fonts.ready.then(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))))
+      .catch(() => undefined);
+  }
+  await fresh(page);
+  await test.step(title, run);
+}
 
 /** Scrolls the page smoothly until the target is in the middle of the screen, as a thumb would. */
 async function glide(page: Page, target: Locator): Promise<void> {
@@ -135,7 +149,7 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
     title: 'What is left to do',
     async play({ page, brand }) {
       const card = await shown(page, brand, 'work_status', 'To do');
-      await test.step(this.title, async () => {
+      await clip(page, this.title, async () => {
         await settle(page);
         const more = card.getByRole('button', { name: /^Show \d+ more$/ });
         if (await more.isVisible()) {
@@ -150,7 +164,7 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
     title: 'The week\'s plan and its experiments',
     async play({ page, brand, week }) {
       const card = await shown(page, brand, 'plan_show', /^Plan for /, week ? { week } : {});
-      await test.step(this.title, async () => {
+      await clip(page, this.title, async () => {
         await settle(page);
         // Each experiment's pieces, not its design: a design is a wall of words on a phone, and the
         // pieces are the week's plan. An experiment with no pieces yet is shown as it is.
@@ -169,7 +183,7 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
     title: 'What is connected and what is left',
     async play({ page, brand }) {
       const card = await shown(page, brand, 'account_status', 'Setup');
-      await test.step(this.title, async () => {
+      await clip(page, this.title, async () => {
         await settle(page);
         await glide(page, card.getByRole('listitem').last());
         await settle(page);
@@ -180,7 +194,7 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
     title: 'A brand change, then Approve',
     async play({ page, brand, copy }) {
       const card = await shown(page, brand, 'brand_change', 'Brand context change', waitingChange(copy, brand.seeded.version));
-      await test.step(this.title, async () => {
+      await clip(page, this.title, async () => {
         await settle(page);
         const approve = card.getByRole('button', { name: 'Approve' });
         await glide(page, approve);
@@ -196,7 +210,7 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
     async play({ page, brand, id, seconds }) {
       const card = await shown(page, brand, 'piece_show', /./, { id });
       await framed(card);
-      await test.step(this.title, async () => {
+      await clip(page, this.title, async () => {
         const from = Date.now();
         await settle(page);
         const beats = card.getByRole('heading', { name: 'Beats' });
@@ -225,7 +239,7 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
     title: 'Making it, step by step',
     async play({ page, brand, id }) {
       const card = await shown(page, brand, 'piece_make', 'Make and post', { id });
-      await test.step(this.title, async () => {
+      await clip(page, this.title, async () => {
         await settle(page);
         // Got it on each beat still to get; each one pressed turns Ready, so the first left is the next.
         const got = card.getByRole('list', { name: 'Clips' }).getByRole('button', { name: 'Got it' }).first();
@@ -255,7 +269,7 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
       const card = await shown(page, brand, 'boost_propose', 'Boost', {
         platform: 'meta', post: postOf(copy, id), piece: id, budget: 10, per: 'day', end, spend_limit: 70, special_ad_categories: [],
       });
-      await test.step(this.title, async () => {
+      await clip(page, this.title, async () => {
         await settle(page);
         await glide(page, card.getByRole('button', { name: 'Approve and run' }));
         await settle(page);
@@ -270,7 +284,7 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
       const about = example.boosts[i]!;
       const boost = card.locator(`section[aria-label="Boost bexample${i + 1}"]`);
       await markExample(page, example.boosts.some((b) => b.ring) ? boost : null);
-      await test.step(this.title, async () => {
+      await clip(page, this.title, async () => {
         const from = Date.now();
         await settle(page);
         await glide(page, boost);
@@ -292,19 +306,19 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
   question: {
     title: 'The question typed, the cursor blinking',
     async play({ page, chat = DEMO_CHAT }) {
-      await question(page, chat, (run) => test.step(this.title, run));
+      await question(page, chat, (run) => clip(page, this.title, run));
     },
   },
   ask: {
     title: 'The question typed and sent',
     async play({ page, chat = DEMO_CHAT }) {
-      await ask(page, chat, (run) => test.step(this.title, run));
+      await ask(page, chat, (run) => clip(page, this.title, run));
     },
   },
   answer: {
     title: 'The answer, then a choice tapped',
     async play({ page, chat = DEMO_CHAT }) {
-      await answer(page, chat, (run) => test.step(this.title, run));
+      await answer(page, chat, (run) => clip(page, this.title, run));
     },
   },
 };

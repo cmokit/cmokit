@@ -94,6 +94,6 @@ deletes its clips.
 ## Add a moment
 
 Add its name to `e2e/recorder/catalog.ts`, with whether it shows one piece, and how it plays to
-`e2e/recorder/moments.ts`: the card shown alone, then one `test.step` that is the clip. The `record`
+`e2e/recorder/moments.ts`: the card shown alone, then one `test.step` that is the clip, begun with `clip()` so it opens on the card fully drawn. The `record`
 workflow plays every moment against the demo brand on each pull request that changes the cards, and
 fails if one breaks or its clip doesn't fill the 1080 by 1920 frame.
