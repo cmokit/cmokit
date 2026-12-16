@@ -50,7 +50,8 @@ written in production but the clip and its link.
 > no host around it, then one `test.step` that is the clip, held until the beat's seconds are up. The
 > boosts moment shows made-up boosts the beat keeps as its `example`, saved with the `media` signal
 > and never in the repository, for a Reel about what the brand has no records of yet: each for visits
-> to the piece's tracked link from the brand's own audience and ad account, stored on the runner's
+> to the piece's tracked link from the brand's own audience and ad account, part of none of its
+> experiments, stored on the runner's
 > brand in place of its boosts, with the screen labeled Example throughout and the one the beat is
 > about ringed. Three more (question, ask and answer)
 > replay a conversation the beat keeps as its `chat` (its title, the question, the answer and the

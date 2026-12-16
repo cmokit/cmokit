@@ -22,7 +22,7 @@ A moment that shows one piece takes the piece's id after its name. The others ta
 | `plan` | The week's plan, gliding through each experiment | nothing |
 | `setup` | What is connected and what is left | nothing |
 | `brand` | The brand change waiting on Approve, then Approve | nothing |
-| `brief` | The brief, then Approve if it isn't approved yet, or down through its beats to the last | a piece |
+| `brief` | The brief, then Approve if it isn't approved yet, or one even pan down through its beats to the last, inside the beat's seconds | a piece |
 | `make` | The make card, Done on each step until it's posted | an approved piece |
 | `boost` | A boost of the piece's Instagram post, proposed at $10 a day for 7 days | a posted piece |
 | `boosts` | The beat's example boosts and their results, down to the one it rings: its tracked link and Approve and run, or Approve change | a piece |
@@ -37,7 +37,8 @@ Instagram post; a moment whose record is missing fails and leaves its option as 
 
 `boosts` shows made-up boosts, so it needs the beat's `example`, saved in the same `media` save, and
 labels the screen Example from start to end. Each boost is for visits to the piece's tracked link,
-aimed at the brand's own audience from its ad account; only the numbers are made up. Give one to
+aimed at the brand's own audience from its ad account, and part of none of its experiments; only the
+numbers are made up. Give one to
 four, each `proposed` or `running` with its budget a day and days; a running one takes its `results`
 and, to show a raise waiting on Approve change, `change` as the new budget a day. `ring: true` marks
 the one the beat is about. A later save without `example` keeps the one the beat has:

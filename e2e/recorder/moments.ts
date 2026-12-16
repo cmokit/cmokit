@@ -41,6 +41,32 @@ async function glide(page: Page, target: Locator): Promise<void> {
   await page.waitForTimeout(900);
 }
 
+/** Scrolls evenly to `target` over `ms`, slow enough to read along, with no jump at either end. */
+async function pan(page: Page, target: Locator, ms: number): Promise<void> {
+  const box = await target.boundingBox();
+  if (!box) return;
+  const by = box.y + box.height / 2 - page.viewportSize()!.height / 2;
+  if (Math.abs(by) < 8) return;
+  await page.evaluate(([by, ms]) => new Promise<void>((done) => {
+    const top = window.scrollY;
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / ms);
+      window.scrollTo(0, top + by * (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2));
+      if (t < 1) requestAnimationFrame(step);
+      else done();
+    };
+    requestAnimationFrame(step);
+  }), [by, ms] as const);
+}
+
+/** Waits until every clip on the card shows its first frame, so a recording opens on the whole card. */
+async function framed(card: FrameLocator): Promise<void> {
+  for (const video of await card.locator('video').all()) {
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState >= 2 || v.error !== null), { timeout: 20_000 }).toBe(true);
+  }
+}
+
 /** Waits out what is left of `seconds` since `from`, so a clip lasts as long as its beat. */
 async function hold(page: Page, from: number, seconds: number | undefined, share = 1): Promise<void> {
   const left = (seconds ?? 0) * 1000 - (Date.now() - from);
@@ -169,6 +195,7 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
     title: 'The brief, its beats, then Approve',
     async play({ page, brand, id, seconds }) {
       const card = await shown(page, brand, 'piece_show', /./, { id });
+      await framed(card);
       await test.step(this.title, async () => {
         const from = Date.now();
         await settle(page);
@@ -184,12 +211,10 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
           await approve.click();
           await expect(card.getByRole('button', { name: 'Make it' })).toBeVisible();
         } else {
-          // An approved brief is its beats: down through each one to the last, which the clip ends on,
-          // not on the buttons under them.
-          for (const beat of await card.getByRole('button', { name: /^Open beat \d+$/ }).all()) {
-            await glide(page, beat);
-            await settle(page);
-          }
+          // An approved brief is its beats: one even pan down through them to the last, which the clip
+          // ends on, not on the buttons under them, timed to finish inside the beat's seconds.
+          const last = card.getByRole('button', { name: /^Open beat \d+$/ }).last();
+          if (await last.isVisible()) await pan(page, last, Math.max(2000, ((seconds ?? 8) * 1000 - (Date.now() - from)) * 0.75));
         }
         await settle(page);
         await hold(page, from, seconds);
