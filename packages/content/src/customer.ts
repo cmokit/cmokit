@@ -12,7 +12,7 @@ import { PLATFORMS, destinationProblem, trackedLink, type Platform } from './lin
 import { MAKERS, MAKE_STEPS, making, uploads, type Maker, type MakeStepId, type Making, type Uploads } from './make.ts';
 import { clipLink, isUploadLink, keyOfLink, putStream, renderKey, uploadName, type MediaStore } from './media.ts';
 import { changes, type Approved, type Change } from './changes.ts';
-import { renderJobs, renderPrint, textFile, type RenderFile, type Renderer, type RenderState } from './render.ts';
+import { failureReason, RenderFailure, renderJobs, renderPrint, textFile, type RenderFile, type RenderJob, type Renderer, type RenderState } from './render.ts';
 import {
   COUNTS, PERS, RATES, countWords, designWords, fromWritten, goalResult, judge, readOn, resolveWeek, weekDays,
   type Metric, type Read, type WinBar,
@@ -1937,11 +1937,13 @@ export class Customer {
     };
     save({ ...asked, status: 'rendering', started });
     const made: { hook: number; link: string; bytes: number; key: string }[] = [];
+    let inputs: RenderJob['inputs'] = [];
     try {
       const jobs = renderJobs(piece);
       if (!Array.isArray(jobs)) throw new Refusal(jobs.problem);
       const print = renderPrint(piece)!;
       for (const job of jobs) {
+        inputs = job.inputs;
         const files: RenderFile[] = [
           ...job.inputs.map((input) => ({
             name: input.name,
@@ -1960,7 +1962,7 @@ export class Customer {
       }
       const before = asked.videos.map((v) => keyOfLink(v.link)).filter((key): key is string => !!key);
       const kept = save({
-        ...asked, status: 'ready', started, finished: iso(this.#now()), print, error: null,
+        ...asked, status: 'ready', started, finished: iso(this.#now()), print, error: null, detail: null,
         videos: made.map(({ hook, link, bytes }) => ({ hook, link, bytes })),
       });
       // The videos made before are replaced, or, where a new render was asked for meanwhile, these are.
@@ -1971,7 +1973,10 @@ export class Customer {
       if (made.length) await media.delete(made.map((m) => m.key)).catch(() => undefined);
       save({
         ...asked, status: 'failed', started, finished: iso(this.#now()),
-        error: error instanceof Refusal ? error.message : 'Something went wrong while making it.',
+        error: error instanceof Refusal ? error.message
+          : error instanceof RenderFailure ? failureReason(error, inputs)
+            : 'CMOKit couldn\'t put it together. Tell Claude, who can see what went wrong.',
+        detail: error instanceof Refusal ? null : (error instanceof Error ? error.message : String(error)).slice(0, 1000),
       });
     }
   }

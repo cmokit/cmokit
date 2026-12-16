@@ -63,7 +63,10 @@ export interface MakeRender {
   can: boolean;
   /** Each hook's video, to save, with its hook's text. */
   videos: { hook: number; text: string | null; link: string }[];
+  /** Why it failed, in plain words, with what to do next. */
   error: string | null;
+  /** What the renderer said when it failed, for Claude to look into; the card never shows it. */
+  detail: string | null;
   /** The three steps to finish it in Edits instead of posting it as it is. */
   edits: string[];
 }
@@ -196,7 +199,12 @@ function renderView(piece: Piece, can: boolean, print: string | null): MakeRende
   const hooks = piece.handoff?.hooks ?? [];
   const videos = render?.status === 'ready' ? render.videos.map((v) => ({ hook: v.hook, text: hooks[v.hook - 1]?.text ?? null, link: v.link })) : [];
   const stale = render?.status === 'ready' && render.print !== print;
-  return { status: stale ? 'stale' : render?.status ?? 'none', can, videos, error: render?.status === 'failed' ? render.error : null, edits: FINISH_IN_EDITS };
+  return {
+    status: stale ? 'stale' : render?.status ?? 'none', can, videos,
+    error: render?.status === 'failed' ? render.error : null,
+    detail: render?.status === 'failed' ? render.detail ?? null : null,
+    edits: FINISH_IN_EDITS,
+  };
 }
 
 /** What the render step says to do, by where the render stands. */
@@ -207,7 +215,7 @@ function renderDoes(view: MakeRender, versions: number): string {
     case 'rendering': return 'CMOKit is making it now. This card shows it when it is ready.';
     case 'ready': return `${view.videos.length > 1 ? 'Watch each video here, then save the one to post' : 'Watch it here, then save it to post'}. Finish it in Edits if you like.`;
     case 'stale': return 'Your clips, text or voice changed since it was made. Make it again.';
-    case 'failed': return `It did not render. ${view.error ?? 'Something went wrong while making it.'} Make it again, or tell Claude.`;
+    case 'failed': return `It did not render. ${view.error ?? 'CMOKit couldn\'t put it together. Tell Claude, who can see what went wrong.'}`;
     default:
       return view.can
         ? `CMOKit puts your clips, on-screen text and voice together${each}. Music comes when you post.`

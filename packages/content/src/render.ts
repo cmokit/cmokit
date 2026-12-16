@@ -45,8 +45,8 @@ export interface BeatSpec {
 /** A job worked out from a piece, for one hook: the files to send from the media store, the text files, and the arguments. */
 export interface RenderJob {
   hook: number;
-  /** The clips and the voiceover, by their name in the job's folder and their key in the media store. */
-  inputs: { name: string; key: string }[];
+  /** The clips and the voiceover, by their name in the job's folder, their key in the media store, and the beat each is, or null for the voiceover. */
+  inputs: { name: string; key: string; beat: number | null }[];
   /** Each line of on-screen text, as a file, so no text is ever written into the arguments. */
   texts: { name: string; text: string }[];
   args: string[];
@@ -155,7 +155,7 @@ export function renderJobs(piece: Piece): RenderJob[] | { problem: string } {
       const key = keyOfLink(pick.media);
       if (!key) { missing.push(beat.beat); continue; }
       clip = `b${beat.beat}.${ending(key)}`;
-      inputs.push({ name: clip, key });
+      inputs.push({ name: clip, key, beat: beat.beat });
     }
     // A text card with no on-screen text of its own shows what its media says.
     specs.push({ beat: beat.beat, clip, seconds: beatSeconds(beat, piece), text: beat.text ?? (clip ? null : pick.media) });
@@ -167,7 +167,7 @@ export function renderJobs(piece: Piece): RenderJob[] | { problem: string } {
   if (seconds > MOST_REEL) return { problem: `Piece ${piece.id} runs ${seconds} seconds; CMOKit renders Reels of up to ${MOST_REEL}.` };
   const voiceKey = piece.voice ? keyOfLink(piece.voice.link) : undefined;
   const voice = voiceKey ? `voice.${ending(voiceKey)}` : null;
-  if (voiceKey) inputs.push({ name: voice!, key: voiceKey });
+  if (voiceKey) inputs.push({ name: voice!, key: voiceKey, beat: null });
   const hooks = piece.handoff?.hooks.length ? piece.handoff.hooks.map((h) => h.text) : [null];
   return hooks.map((hook, h) => {
     const texts: RenderJob['texts'] = [];
@@ -188,24 +188,84 @@ export function renderJobs(piece: Piece): RenderJob[] | { problem: string } {
 }
 
 /**
- * A renderer reached over HTTP, as the container's server answers: each file put to the job's folder,
- * then the arguments posted, which answers the MP4. The server clears the job's folder once it has answered.
+ * Which of count renderers a job goes to: always the same one for the same job, since its files and its
+ * render have to reach the one folder they were put in, and jobs spread across them.
  */
-export function httpRenderer(send: (path: string, init: RequestInit) => Promise<Response>): Renderer {
-  const failed = async (what: string, response: Response) => new Error(`${what}: ${response.status} ${(await response.text().catch(() => '')).slice(0, 500)}`);
+export function rendererOf(job: string, count: number): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < job.length; i++) {
+    hash ^= job.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash % Math.max(1, Math.floor(count));
+}
+
+/** How the renderer's server answers when FFmpeg could not make the video, and when FFmpeg ran too long. */
+export const FFMPEG_FAILED = 422;
+export const FFMPEG_TIMED_OUT = 504;
+
+/**
+ * A render the renderer could not make: unreachable, when the renderer did not answer as itself (not
+ * started, or gone); ffmpeg, when FFmpeg could not make the video from the files; timeout, when FFmpeg
+ * ran out of time. detail is what the renderer said, for Claude, never shown on the card as it is.
+ */
+export class RenderFailure extends Error {
+  readonly kind: 'unreachable' | 'ffmpeg' | 'timeout';
+  readonly detail: string;
+  constructor(kind: RenderFailure['kind'], detail: string) {
+    super(`${kind}: ${detail}`);
+    this.name = 'RenderFailure';
+    this.kind = kind;
+    this.detail = detail;
+  }
+}
+
+/**
+ * A renderer reached over HTTP, as the container's server answers: each file put to the job's folder,
+ * then the arguments posted, which answers the MP4. send is given the job each request is for, so all of
+ * a job's requests reach the one renderer. The server clears the job's folder once it has answered.
+ */
+export function httpRenderer(send: (job: string, path: string, init: RequestInit) => Promise<Response>): Renderer {
+  const answered = async (job: string, path: string, init: RequestInit) => {
+    try {
+      return await send(job, path, init);
+    } catch (error) {
+      throw new RenderFailure('unreachable', error instanceof Error ? error.message : String(error));
+    }
+  };
+  const failed = async (what: string, response: Response) => {
+    const said = `${what}: ${response.status} ${(await response.text().catch(() => '')).slice(0, 500)}`;
+    return new RenderFailure(response.status === FFMPEG_FAILED ? 'ffmpeg' : response.status === FFMPEG_TIMED_OUT ? 'timeout' : 'unreachable', said);
+  };
   return {
     async render({ id, files, args }) {
       if (!/^[a-z0-9-]{1,80}$/.test(id)) throw new Error(`${id} is not a job's id.`);
       for (const file of files) {
         // A stream body is sent as it is read; Node's fetch asks to be told so.
-        const response = await send(`/jobs/${id}/files/${encodeURIComponent(file.name)}`, { method: 'PUT', body: await file.open(), duplex: 'half' } as RequestInit);
+        const response = await answered(id, `/jobs/${id}/files/${encodeURIComponent(file.name)}`, { method: 'PUT', body: await file.open(), duplex: 'half' } as RequestInit);
         if (!response.ok) throw await failed(`The renderer did not take ${file.name}`, response);
       }
-      const response = await send(`/jobs/${id}/render`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ args }) });
+      const response = await answered(id, `/jobs/${id}/render`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ args }) });
       if (!response.ok || !response.body) throw await failed('The renderer did not render it', response);
       return response.body;
     },
   };
+}
+
+/**
+ * Why a render failed, in plain words for the make card, with what to do next: the clip or voiceover
+ * FFmpeg could not read, by its beat, when the renderer names one of the job's inputs; that it ran too
+ * long; that the renderer did not answer; or, for anything else, to ask Claude, who reads the detail.
+ */
+export function failureReason(failure: RenderFailure, inputs: RenderJob['inputs']): string {
+  if (failure.kind === 'unreachable') return 'CMOKit\'s video maker didn\'t respond. Make it again in a few minutes.';
+  if (failure.kind === 'timeout') return 'It took too long to make. Make it again, or ask Claude to shorten it.';
+  // A name stands alone: nothing of a file's name around it, though a sentence's full stop may end it.
+  const named = (name: string) => new RegExp(`(?<![a-z0-9._-])${name.replace(/[.]/g, '\\.')}(?![a-z0-9_-]|\\.[a-z0-9])`, 'i').test(failure.detail);
+  const input = inputs.find((i) => named(i.name));
+  if (input?.beat === null) return 'Your voiceover couldn\'t be read. Record it again on the upload page.';
+  if (input) return `Beat ${input.beat}'s clip couldn't be read. Upload it again on the upload page.`;
+  return 'CMOKit couldn\'t put it together. Tell Claude, who can see what went wrong.';
 }
 
 /** A small text file to send a renderer. */
@@ -227,7 +287,10 @@ export interface RenderState {
   print: string;
   /** One for each hook, by its number, with the link to download it and its size. */
   videos: { hook: number; link: string; bytes: number }[];
+  /** Why it failed, in plain words for the make card. */
   error: string | null;
+  /** What the renderer said when it failed, for Claude. */
+  detail?: string | null;
   /** The brand and the account's address its videos are kept under. */
   where: { brand: string; origin: string };
 }

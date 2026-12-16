@@ -9,7 +9,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { putStream, UPLOAD_PART } from '../src/media.ts';
-import { ffmpegArgs, httpRenderer, renderJobs, renderPrint, wrap, type Renderer } from '../src/render.ts';
+import { failureReason, ffmpegArgs, httpRenderer, RenderFailure, rendererOf, renderJobs, renderPrint, wrap, type Renderer } from '../src/render.ts';
+import { onward } from '../apps/make/view.ts';
 import { startRenderer } from '../renderer/server.ts';
 import { TOOLS } from '../src/tools.ts';
 import { approvePiece, mediaStore, readyCustomer } from './fixtures.ts';
@@ -184,6 +185,7 @@ test('CMOKit renders one video for each hook from the clips kept, and keeps it w
   const render = making.steps.find((s) => s.step === 'render')!;
   assert.equal(render.render!.status, 'ready');
   assert.ok(render.done);
+  assert.equal(onward(render), true, 'Next goes on once the video is made');
   assert.deepEqual(render.render!.videos.map((v) => v.text), ['Your notes are lying to you', 'Stop planning in five apps']);
   assert.equal(render.render!.edits.length, 3, 'the three steps to finish it in Edits');
   assert.equal(making.next, 'post');
@@ -239,8 +241,10 @@ test('a render that fails says so on the make card, and one that stopped partway
   await customer.renderRun();
   const render = (await customer.pieceMake('p1')).steps.find((s) => s.step === 'render')!;
   assert.equal(render.render!.status, 'failed');
-  assert.equal(render.render!.error, 'Something went wrong while making it.');
-  assert.match(render.does, /^It did not render\. Something went wrong while making it\. Make it again/);
+  assert.equal(render.render!.error, 'CMOKit couldn\'t put it together. Tell Claude, who can see what went wrong.');
+  assert.equal(render.render!.detail, 'the container is gone', 'what went wrong is kept for Claude');
+  assert.equal(render.does, `It did not render. ${render.render!.error}`);
+  assert.equal(onward(render), false, 'Next stays off while there is no video');
 
   // A render whose run stopped partway is run again once it has been too long.
   await customer.pieceRender('ada', 'p1', WHERE);
@@ -275,7 +279,7 @@ test('the renderer makes a 1080 by 1920 MP4 of a Reel from its clips, text and v
   const server = remote ? null : await startRenderer(0, { root: join(root, 'jobs'), font: font! });
   const base = remote ?? `http://127.0.0.1:${(server!.address() as { port: number }).port}`;
   try {
-    const renderer = httpRenderer((path, init) => fetch(`${base}${path}`, init));
+    const renderer = httpRenderer((_job, path, init) => fetch(`${base}${path}`, init));
     const bytes = async (args: string[]) => new Uint8Array(await new Response(await renderer.render({ id: `make-${Math.random().toString(36).slice(2, 10)}`, files: [], args })).arrayBuffer());
     // A landscape clip and a voiceover, made by the renderer itself.
     const clip = await bytes(['-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30:d=4', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-t', '4', 'out.mp4']);
@@ -305,6 +309,86 @@ test('the renderer makes a 1080 by 1920 MP4 of a Reel from its clips, text and v
     assert.deepEqual([picture.codec_name, picture.width, picture.height], ['h264', 1080, 1920]);
     assert.equal(probe.streams.find((s) => s.codec_type === 'audio')!.codec_name, 'aac');
     assert.ok(Math.abs(Number(probe.format.duration) - 9) < 0.2, `9 seconds, three beats of 3: ${probe.format.duration}`);
+  } finally {
+    server?.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a job always goes to the same renderer, one of those there are', () => {
+  for (const count of [1, 2, 5, 7]) {
+    const seen = new Set<number>();
+    for (let i = 0; i < 200; i++) {
+      const job = `p${i}-${1 + (i % 3)}-${(i * 104729).toString(36)}`;
+      const one = rendererOf(job, count);
+      assert.ok(Number.isInteger(one) && one >= 0 && one < count, `${job} goes to one of ${count}`);
+      assert.equal(rendererOf(job, count), one, `${job} goes to the same one each time`);
+      seen.add(one);
+    }
+    assert.equal(seen.size, count, `200 jobs use all ${count}`);
+  }
+});
+
+test('the renderer\'s answers tell its own failure from FFmpeg\'s, and FFmpeg running out of time', async () => {
+  const failing = (answer: () => Promise<Response>) => httpRenderer(() => answer()).render({ id: 'job-1', files: [], args: ['out.mp4'] })
+    .then(() => assert.fail('it should fail'), (error: unknown) => error as RenderFailure);
+  assert.equal((await failing(async () => { throw new TypeError('fetch failed'); })).kind, 'unreachable');
+  assert.equal((await failing(async () => new Response('Container is not running', { status: 503 }))).kind, 'unreachable');
+  assert.equal((await failing(async () => new Response('Internal error', { status: 500 }))).kind, 'unreachable');
+  const ffmpegSaid = await failing(async () => new Response('b2.mp4: Invalid data found when processing input', { status: 422 }));
+  assert.deepEqual([ffmpegSaid.kind, ffmpegSaid.detail], ['ffmpeg', 'The renderer did not render it: 422 b2.mp4: Invalid data found when processing input']);
+  assert.equal((await failing(async () => new Response('FFmpeg stopped (SIGKILL).', { status: 504 }))).kind, 'timeout');
+});
+
+test('a failed render says why in plain words: the clip or voiceover FFmpeg could not read, by its beat', async () => {
+  const made = await reel();
+  await upload(made, 1, 'aaaaaaaa');
+  await upload(made, 3, 'cccccccc');
+  await made.media.store.put('acme/p1/voice-vvvvvvvv.m4a', new TextEncoder().encode('voice').buffer as ArrayBuffer);
+  await made.customer.pieceVoice('ada', 'p1', `${ORIGIN}/media/acme/p1/voice-vvvvvvvv.m4a`);
+  const [piece] = await made.customer.piecesList();
+  const jobs = renderJobs(piece!);
+  assert.ok(Array.isArray(jobs));
+  const { inputs } = jobs[0]!;
+  assert.ok(inputs.some((i) => i.beat === null) && inputs.some((i) => i.beat !== null), 'clips and a voiceover');
+  for (const input of inputs) {
+    const reason = failureReason(new RenderFailure('ffmpeg', `[in#1 @ 0x1] Error opening input: Invalid data found when processing input\nError opening input file ${input.name}.\nError opening input files: Invalid data found when processing input`), inputs);
+    assert.equal(reason, input.beat === null
+      ? 'Your voiceover couldn\'t be read. Record it again on the upload page.'
+      : `Beat ${input.beat}'s clip couldn't be read. Upload it again on the upload page.`);
+  }
+  // A name that only starts like an input's is not that input.
+  const first = inputs.find((i) => i.beat !== null)!;
+  assert.equal(failureReason(new RenderFailure('ffmpeg', `x${first.name}x: No such file`), inputs), 'CMOKit couldn\'t put it together. Tell Claude, who can see what went wrong.');
+  assert.equal(failureReason(new RenderFailure('timeout', 'FFmpeg stopped (SIGKILL).'), inputs), 'It took too long to make. Make it again, or ask Claude to shorten it.');
+  assert.equal(failureReason(new RenderFailure('unreachable', 'fetch failed'), inputs), 'CMOKit\'s video maker didn\'t respond. Make it again in a few minutes.');
+});
+
+test('a clip FFmpeg cannot read fails the render on the renderer, naming its beat, and Next stays off', { skip: !remote && !(ffmpeg && font) && 'no FFmpeg and font here, and no RENDERER_URL' }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'renderer-'));
+  const server = remote ? null : await startRenderer(0, { root: join(root, 'jobs'), font: font! });
+  const base = remote ?? `http://127.0.0.1:${(server!.address() as { port: number }).port}`;
+  try {
+    const renderer = httpRenderer((_job, path, init) => fetch(`${base}${path}`, init));
+    const clip = new Uint8Array(await new Response(await renderer.render({
+      id: `make-${Math.random().toString(36).slice(2, 10)}`, files: [],
+      args: ['-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30:d=4', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-t', '4', 'out.mp4'],
+    })).arrayBuffer());
+    const made = await reel({ renderer });
+    // Beats 1 and 3 have clips; one of them, picked at random, is not a video at all.
+    const broken = Math.random() < 0.5 ? 1 : 3;
+    for (const [beat, name] of [[1, 'aaaaaaaa'], [3, 'cccccccc']] as const) {
+      await upload(made, beat, name);
+      const bytes = beat === broken ? new TextEncoder().encode('not a video') : clip;
+      await made.media.store.put(`acme/p1/up-${beat}-${name}.mp4`, bytes.buffer as ArrayBuffer);
+    }
+    await made.customer.pieceStep('ada', 'p1', 'voice');
+    await made.customer.pieceRender('ada', 'p1', WHERE);
+    await made.customer.renderRun();
+    const render = (await made.customer.pieceMake('p1')).steps.find((s) => s.step === 'render')!;
+    assert.equal(render.render!.status, 'failed');
+    assert.equal(render.render!.error, `Beat ${broken}'s clip couldn't be read. Upload it again on the upload page.`, render.render!.detail ?? '');
+    assert.equal(onward(render), false);
   } finally {
     server?.close();
     await rm(root, { recursive: true, force: true });
