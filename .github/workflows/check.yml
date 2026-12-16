@@ -1,7 +1,8 @@
 # On every pull request and every push to main: type-checks, checks the decision records and the
 # package boundaries, runs the tests, builds every package, and builds the starter site against the
 # built packages, renders a Reel in the renderer's own image, and bundles hosted CMOKit's Workers
-# without deploying them (ADR-0001, ADR-0002, ADR-0007, ADR-0011, ADR-0016, ADR-0060).
+# without deploying them (ADR-0001, ADR-0002, ADR-0007, ADR-0011, ADR-0016, ADR-0060). The renderer's
+# image starts from CMOKit's own copy of its base in GitHub's container registry (ADR-0063).
 name: check
 
 on:
@@ -11,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   check:
@@ -24,6 +26,11 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Render a Reel in the renderer's image
         run: |
           docker build -t cmokit-renderer -f packages/content/renderer/Dockerfile packages/content/renderer

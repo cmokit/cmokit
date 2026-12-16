@@ -1,0 +1,80 @@
+# Keeps CMOKit's own copy of the renderer's base image in GitHub's container registry (ADR-0063). The
+# renderer's Dockerfile pins the copy by digest, so CI and the deploy pull from ghcr.io/cmokit and never
+# from Docker Hub, and the image cannot change under them. Each run copies the pinned image if the copy
+# lacks it, then copies the official image's newest linux/amd64 build for the same tag and names it in
+# the run's summary; moving the renderer to it is a change to the Dockerfile's FROM line. A copy keeps
+# the official image's digest, so the digest pinned here is the one Docker Hub publishes. It runs each
+# week, when a maintainer starts it, and on any push that changes the pin, so a new pin is copied before
+# CI needs it. It reads only the official image and writes only CMOKit's copy, with the run's own token.
+name: base-image
+
+on:
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+  push:
+    paths:
+      - packages/content/renderer/Dockerfile
+      - scripts/base-image.ts
+      - .github/workflows/base-image.yml
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: base-image
+  cancel-in-progress: false
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Read the pin
+        run: node scripts/base-image.ts refs >> "$GITHUB_ENV"
+
+      # Each copy is the official image byte for byte (--prefer-index=false, so the one image is not wrapped
+      # in an index), tagged with the start of its digest, so every copy stays named in the registry. A
+      # copy is checked by its digest afterwards: if the registry holds no image by that digest, the copy
+      # changed on the way and the run fails.
+      - name: Copy the pinned image if our copy lacks it
+        run: |
+          if docker buildx imagetools inspect "$COPY@$PINNED" > /dev/null 2>&1; then
+            echo "Our copy already holds $PINNED."
+          else
+            docker buildx imagetools create --prefer-index=false --tag "$COPY:$TAG-${PINNED:7:12}" "$UPSTREAM@$PINNED"
+            docker buildx imagetools inspect "$COPY@$PINNED" > /dev/null
+          fi
+
+      - name: Copy the official image's newest build
+        run: |
+          docker buildx imagetools inspect --raw "$UPSTREAM:$TAG" > "$RUNNER_TEMP/index.json"
+          newest=$(node scripts/base-image.ts platform "$RUNNER_TEMP/index.json")
+          docker buildx imagetools create --prefer-index=false --tag "$COPY:$TAG" --tag "$COPY:$TAG-${newest:7:12}" "$UPSTREAM@$newest"
+          docker buildx imagetools inspect "$COPY@$newest" > /dev/null
+          {
+            echo "### The renderer's base image"
+            echo
+            echo "- Pinned: \`$COPY:$TAG@$PINNED\`"
+            echo "- Newest official $UPSTREAM:$TAG for linux/amd64, now copied: \`$newest\`"
+            echo
+            if [ "$newest" = "$PINNED" ]; then
+              echo "The pin is the newest build."
+            else
+              echo "A newer build is copied. To move the renderer to it, change the FROM line in packages/content/renderer/Dockerfile to:"
+              echo
+              echo '```'
+              echo "FROM $COPY:$TAG@$newest"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$newest" = "$PINNED" ] || echo "::notice::A newer $UPSTREAM:$TAG is copied as $newest; the renderer still pins $PINNED."

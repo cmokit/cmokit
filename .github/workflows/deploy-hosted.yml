@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   group: deploy-hosted
@@ -121,6 +122,14 @@ jobs:
           if grep -q 'Unknown action' mark.json; then echo "::warning::The deployed content server has no restore points yet; this deploy adds them."; exit 0; fi
           echo "::error::Marking restore points answered $status, so the deploy stops."
           exit 1
+
+      # Wrangler builds the renderer's image from its Dockerfile, which starts from CMOKit's own copy of
+      # its base in GitHub's container registry (ADR-0063).
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Deploy the content server
         run: |
