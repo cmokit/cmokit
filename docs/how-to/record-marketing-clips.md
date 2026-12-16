@@ -51,6 +51,8 @@ the one the beat is about. A later save without `example` keeps the one the beat
 ```
 
 Every clip lasts at least as long as its beat: it holds its last screen until the beat's seconds are up.
+The brief and boosts moments last exactly their beat: their scrolls and pauses are timed to its
+seconds before they play, and a beat too short for them is reported with the seconds they need.
 
 The chat moments replay a conversation on a plain chat page, from the words the beat keeps as its
 `chat`, saved in the same `media` save. Give `asked`, and `title`, `answer` and `tap` where the beat
