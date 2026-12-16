@@ -48,7 +48,7 @@ written in production but the clip and its link.
 > moment that shows one piece, `moment: <name> <piece>`. The moments are a catalog in
 > `e2e/recorder/` (status, plan, setup, brand, brief, make, boost and boosts), each a card shown alone with
 > no host around it, then one `test.step` that is the clip, begun only once the camera holds a frame
-> of the card fully drawn and held until the beat's seconds are up. The
+> of the card fully drawn, cut from the film with no lead-in, and held until the beat's seconds are up. The
 > boosts moment shows made-up boosts the beat keeps as its `example`, saved with the `media` signal
 > and never in the repository, for a Reel about what the brand has no records of yet: each for visits
 > to the piece's tracked link from the brand's own audience and ad account, part of none of its

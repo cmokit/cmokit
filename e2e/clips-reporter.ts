@@ -39,7 +39,11 @@ export default class ClipsReporter implements Reporter {
     const recording: Recording = {
       name: named ?? (screen ? `${flow}-${screen}` : flow),
       video,
-      clips: clipsOf(filmed(test, result) ?? pageOpened(result.steps) ?? result.startTime, steps),
+      // The recorder's film is timed to the page, so its clips start on the step, with no lead-in.
+      clips: (() => {
+        const film = filmed(test, result);
+        return film ? clipsOf(film, steps, 0) : clipsOf(pageOpened(result.steps) ?? result.startTime, steps);
+      })(),
     };
     mkdirSync(OUT, { recursive: true });
     writeFileSync(join(OUT, `${recording.name}.json`), JSON.stringify(recording, null, 2));

@@ -1,7 +1,8 @@
 // Cutting a recorded run into its steps' clips (ADR-0057). A clip spans its step, starting half a
-// second early and never before the video does; the caption track is WebVTT as the W3C specification
-// writes it (https://www.w3.org/TR/webvtt1/, § 4.1): the `WEBVTT` line, a blank line, and a cue timed
-// `hh:mm:ss.ttt --> hh:mm:ss.ttt` followed by its text.
+// second early in a flow's video, on the step in the recorder's, and never before the video does;
+// the caption track is WebVTT as the W3C specification writes it (https://www.w3.org/TR/webvtt1/,
+// § 4.1): the `WEBVTT` line, a blank line, and a cue timed `hh:mm:ss.ttt --> hh:mm:ss.ttt`
+// followed by its text.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -17,6 +18,12 @@ test('each step is a clip of its own span, from half a second before it starts',
   ]), [
     { index: 1, title: 'Ask Claude what is left to set up', start: 0, end: 4.2 },
     { index: 2, title: 'Tap Connect on Meta ads', start: 9.5, end: 12.5 },
+  ]);
+});
+
+test('a clip from the recorder\'s own film starts on its step, with no lead-in', () => {
+  assert.deepEqual(clipsOf(START, [{ title: 'Boosts and their results', startTime: at(3.4), duration: 5_500 }], 0), [
+    { index: 1, title: 'Boosts and their results', start: 3.4, end: 8.9 },
   ]);
 });
 
