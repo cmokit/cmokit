@@ -5,8 +5,7 @@
 // boost_results shows each as stored.
 
 import type { Boost, BrandCopy, BrandContext, Example, Piece } from '../../packages/content/src/index.ts';
-import { designWords, readOn } from '../../packages/content/src/experiments.ts';
-import type { Experiment, Targeting } from '../../packages/content/src/customer.ts';
+import type { Targeting } from '../../packages/content/src/customer.ts';
 
 const DAY = 86_400_000;
 /** Who an example boost reaches when the brand has saved no audience for boosts. */
@@ -27,7 +26,6 @@ export function withExample(copy: BrandCopy, id: string, example: Example, now =
   const account = { id: 'act_example', name: named('meta') ?? handle ?? 'Ads', currency: 'USD' };
   const link = piece.links?.instagram ?? null;
   const post = piece.posts.find((p) => p.platform === 'instagram' && p.url)?.url ?? `https://www.instagram.com/${handle ?? ''}`;
-  const experiment = piece.experiment ? records<Experiment>(copy, 'experiments').find((e) => e.id === piece.experiment) : undefined;
 
   const boosts: Boost[] = example.boosts.map((given, i) => {
     // A running boost started days ago and is partway through; a proposed one starts tomorrow.
@@ -49,18 +47,10 @@ export function withExample(copy: BrandCopy, id: string, example: Example, now =
       expires_at: new Date(now + 2 * DAY).toISOString(),
       ...(given.results ? { results: { delivery: 'ACTIVE', clicks: given.results.link_clicks, read_at: new Date(now).toISOString(), ...given.results } } : {}),
       ...(given.change ? { change: { budget: given.change, most: given.change * given.days, proposed_by: 'example', proposed_at: new Date(now).toISOString(), expires_at: new Date(now + 2 * DAY).toISOString() } } : {}),
+      // Made-up numbers test nothing, so an example boost claims no part in the brand's experiments.
       experiment: null,
     } as Boost;
   });
-  // The test each boost is part of, read as the boost card reads it, with these boosts as the brand's.
-  if (experiment?.design) {
-    const words = designWords(experiment.design, experiment.goal);
-    const tests = {
-      id: experiment.id, hypothesis: experiment.hypothesis, metric: words.metric, win_bar: words.win_bar,
-      read_on: readOn(experiment, pieces.filter((p) => p.experiment === experiment.id), boosts), reads: words.reads,
-    };
-    for (const boost of boosts) boost.experiment = tests;
-  }
   const rows = boosts.map((boost, i) => ({ id: boost.id, at: now - i, record: JSON.stringify(boost) }));
   return { ...copy, tables: { ...copy.tables, boosts: rows } };
 }
