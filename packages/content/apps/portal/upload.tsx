@@ -535,7 +535,7 @@ function Voice({ view, voice, hidden, left, landed }: {
     if (take) {
       return (
         <>
-          <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">Listen back</h2>
+          <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">Play your recording</h2>
           <audio controls src={take.url} onError={broken} className="mt-3 w-full" />
           <div className="mt-4 space-y-3">
             <Button variant="primary" size="md" className="w-full" onClick={save}>Save this recording</Button>
