@@ -36,7 +36,8 @@ Each card's clip is the card alone at 1080 by 1920, paced for a person to read, 
 Instagram post; a moment whose record is missing fails and leaves its option as it was.
 
 `boosts` shows made-up boosts, so it needs the beat's `example`, saved in the same `media` save, and
-labels the screen Example from start to end. Each boost is for visits to the piece's tracked link,
+labels the screen Example from start to end, on a strip the card scrolls under; a clip whose last
+screen shows content through the tag or over it fails, saying how many points of the tag show it. Each boost is for visits to the piece's tracked link,
 aimed at the brand's own audience from its ad account, and part of none of its experiments; only the
 numbers are made up. Give one to
 four, each `proposed` or `running` with its budget a day and days; a running one takes its `results`

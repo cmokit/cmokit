@@ -57,7 +57,8 @@ written in production but the clip and its link.
 > to the piece's tracked link from the brand's own audience and ad account, part of none of its
 > experiments, stored on the runner's
 > brand in place of its boosts, with the screen labeled Example throughout and the one the beat is
-> about ringed. Three more (question, ask and answer)
+> about ringed. The Example tag sits on an opaque strip the card scrolls under, and a clip whose last
+> screen shows content through the tag or over it stops the recording with why (`e2e/recorder/tag.ts`). Three more (question, ask and answer)
 > replay a conversation the beat keeps as its `chat` (its title, the question, the answer and the
 > choice tapped), saved with the `media` signal and never in the repository, on a plain chat page
 > drawn by the recorder; it shows no other product's screen, so nothing is scripted against one. The
