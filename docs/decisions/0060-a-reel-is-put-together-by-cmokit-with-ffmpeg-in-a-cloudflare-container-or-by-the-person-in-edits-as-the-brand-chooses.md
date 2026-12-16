@@ -52,8 +52,9 @@ clips and videos in the bucket ADR-0058 and ADR-0059 already use.
 > the voiceover is recorded or its step tapped Done, approving the brief on the brief card, Make it (or
 > `piece_render`) queues a render on the piece, unless a video of the brief as it stands is made or
 > being made, and sets the brand's Durable Object alarm. The alarm renders each queued piece: for each hook,
-> one job of the beats' clips, the voiceover and each line of on-screen text as files, sent to one of
-> five `Renderer` containers (`standard-4`, no internet, asleep after two idle minutes), which runs
+> one job of the beats' clips, the voiceover and each line of on-screen text as files, every file and the
+> render itself sent to the same one of five `Renderer` containers (`standard-4`, no internet, asleep after
+> two idle minutes), chosen from the job's id, since each container keeps its own files, which runs
 > FFmpeg on them and streams back a 1080 by 1920, 30 fps, H.264 and AAC MP4. Each beat's clip is filled
 > to the frame and cut to the beat's seconds from its start, held on its last frame if short; a text
 > card is a dark screen; the text is drawn in Inter Bold; beat 1 shows the hook's text; the voiceover
@@ -61,7 +62,8 @@ clips and videos in the bucket ADR-0058 and ADR-0059 already use.
 > `<brand>/<piece>/render-<hook>-<name>.mp4` and served like the clips, and the videos before it are
 > deleted only once the new ones are kept. The render keeps a fingerprint of what it was made from, so a
 > change to the brief or a clip shows the video as out of date and Make it again. A render still running
-> after twenty minutes is run again, and one that fails says why. Once made, the card lists each hook's
+> after twenty minutes is run again, and one that fails says why, while what the renderer said is kept
+> for Claude; Next stays off until a video is made. Once made, the card lists each hook's
 > video with Save video, Redo with a note (sent to Claude, which changes the brief, gets it approved and
 > renders again), and Finish in Edits, three steps to add the video there. On the person's way the make
 > card is ADR-0049's, unchanged. Either way the person posts in Instagram and the post step finds the

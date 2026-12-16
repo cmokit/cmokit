@@ -1960,7 +1960,7 @@ export class Customer {
       }
       const before = asked.videos.map((v) => keyOfLink(v.link)).filter((key): key is string => !!key);
       const kept = save({
-        ...asked, status: 'ready', started, finished: iso(this.#now()), print, error: null,
+        ...asked, status: 'ready', started, finished: iso(this.#now()), print, error: null, detail: null,
         videos: made.map(({ hook, link, bytes }) => ({ hook, link, bytes })),
       });
       // The videos made before are replaced, or, where a new render was asked for meanwhile, these are.
@@ -1972,6 +1972,7 @@ export class Customer {
       save({
         ...asked, status: 'failed', started, finished: iso(this.#now()),
         error: error instanceof Refusal ? error.message : 'Something went wrong while making it.',
+        detail: error instanceof Refusal ? null : (error instanceof Error ? error.message : String(error)).slice(0, 1000),
       });
     }
   }

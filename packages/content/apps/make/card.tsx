@@ -19,7 +19,7 @@ import { CopyBlock } from '../ui/copy-block.tsx';
 import { Notice } from '../ui/notice.tsx';
 import { Player, PlaysContext } from '../ui/player.tsx';
 import { BoostForm } from './boost-form.tsx';
-import { about, firstShown, makerLine, markOf, progress, readyOf, startLine, type MakeBeat, type MakeItem, type MakeRender, type MakeStep, type Making, type BoostOptions } from './view.ts';
+import { about, firstShown, makerLine, markOf, onward, progress, readyOf, startLine, type MakeBeat, type MakeItem, type MakeRender, type MakeStep, type Making, type BoostOptions } from './view.ts';
 
 export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
 
@@ -170,7 +170,7 @@ export function MakeCard({ making, done, act, open, boost }: {
       <div className="flex gap-2">
         <Button variant="outline" size="md" disabled={index === 0 || busy} onClick={() => go(index - 1)}>Back</Button>
         {step.done || step.beats || step.render
-          ? <Button variant="primary" size="md" className="flex-1" disabled={last || busy} onClick={() => go(index + 1)}>{last ? 'All done' : 'Next'}</Button>
+          ? <Button variant="primary" size="md" className="flex-1" disabled={last || busy || !onward(step)} onClick={() => go(index + 1)}>{last ? 'All done' : 'Next'}</Button>
           : (
             <>
               {step.optional && <Button variant="outline" size="md" disabled={busy} onClick={markDone}>Skip</Button>}
