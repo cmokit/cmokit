@@ -114,19 +114,30 @@ async function hold(page: Page, from: number, seconds: number | undefined): Prom
 }
 
 /**
- * Marks the screen as an example: a tag that stays at its top, over the card, so no one takes the
- * made-up numbers for a brand's own, and a ring around the record the beat is about, if it has one.
+ * Marks the screen as an example: a tag that stays at its top, so no one takes the made-up numbers for
+ * a brand's own, and a ring around the record the beat is about, if it has one. The tag sits on a strip
+ * as wide as the screen, with the page's own background, and the page starts below the strip, so the
+ * card scrolls under the strip and nothing on it is ever covered by the tag.
  */
 async function markExample(page: Page, ring: Locator | null): Promise<void> {
   await page.evaluate(() => {
+    const height = 40;
+    const strip = document.createElement('div');
+    strip.setAttribute('aria-hidden', 'true');
+    Object.assign(strip.style, {
+      position: 'fixed', top: '0', left: '0', right: '0', height: `${height}px`, zIndex: '10', boxSizing: 'border-box',
+      display: 'flex', alignItems: 'center', justifyContent: 'flex-end', padding: '0 10px',
+      background: [getComputedStyle(document.body).backgroundColor].find((c) => c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') ?? '#fff',
+    });
     const tag = document.createElement('div');
     tag.textContent = 'Example';
-    tag.setAttribute('aria-hidden', 'true');
     Object.assign(tag.style, {
-      position: 'fixed', top: '10px', right: '10px', zIndex: '10', padding: '3px 10px', borderRadius: '999px',
+      padding: '3px 10px', borderRadius: '999px',
       background: '#18181b', color: '#fff', font: '600 12px/1.4 system-ui, sans-serif', letterSpacing: '0.02em', opacity: '0.88',
     });
-    document.body.append(tag);
+    strip.append(tag);
+    document.body.append(strip);
+    document.body.style.paddingTop = `${height}px`;
   });
   await ring?.evaluate((el: HTMLElement) => Object.assign(el.style, { outline: '3px solid #e8590c', outlineOffset: '2px' }));
 }
