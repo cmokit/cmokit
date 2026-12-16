@@ -8,9 +8,9 @@ export const RECORDINGS = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 
 export const recordingType = (makes: (type: string) => boolean): string | undefined => RECORDINGS.find((type) => makes(type));
 
 /** The message when a take is not kept. */
-export const FAILED = 'That take didn\'t record properly, so it wasn\'t kept. Record it again.';
+export const FAILED = 'That recording didn\'t work, so it wasn\'t kept. Tap Record the voiceover to try again.';
 /** The message when the microphone stopped before the person did, as a call or another app takes it. */
-export const CUT_SHORT = 'The microphone stopped before you did, so this take ends early. Listen back, or record it again.';
+export const CUT_SHORT = 'The microphone stopped early, so this recording is cut short. Listen back, then save it or tap Record again.';
 
 /** How a take ended: its size in bytes, whether the recorder failed, and whether the person stopped it. */
 export interface Ended { size: number; failed: boolean; stopped: boolean }
