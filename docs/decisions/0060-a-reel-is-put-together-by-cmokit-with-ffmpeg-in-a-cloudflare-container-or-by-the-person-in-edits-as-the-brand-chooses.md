@@ -55,9 +55,11 @@ clips and videos in the bucket ADR-0058 and ADR-0059 already use.
 > one job of the beats' clips, the voiceover and each line of on-screen text as files, every file and the
 > render itself sent to the same one of five `Renderer` containers (`standard-4`, no internet, asleep after
 > two idle minutes), chosen from the job's id, since each container keeps its own files, which runs
-> FFmpeg on them and streams back a 1080 by 1920, 30 fps, H.264 and AAC MP4. Each beat's clip is filled
-> to the frame and cut to the beat's seconds from its start, held on its last frame if short; a text
-> card is a dark screen; the text is drawn in Inter Bold; beat 1 shows the hook's text; the voiceover
+> FFmpeg on them and streams back a 1080 by 1920, 30 fps, H.264 and AAC MP4. Each beat's clip is cut
+> to the beat's seconds from its start, held on its last frame if short; a beat with text shows its text
+> on a dark band just below the top seventh of the frame, which Instagram covers, and its clip fitted
+> whole below it, so the text never covers the clip; a clip with no text fills the frame; a text card is
+> a dark screen with its text centred; the text is drawn in Inter Bold; beat 1 shows the hook's text; the voiceover
 > runs under the whole Reel, or silence; there is no music. Each video is kept in the media bucket at
 > `<brand>/<piece>/render-<hook>-<name>.mp4` and served like the clips, and the videos before it are
 > deleted only once the new ones are kept. The render keeps a fingerprint of what it was made from, so a
@@ -85,7 +87,8 @@ clips and videos in the bucket ADR-0058 and ADR-0059 already use.
 
 ### Confirmation
 
-`packages/content/test/render.test.ts` checks the text wrapping and FFmpeg's arguments, a large video
+`packages/content/test/render.test.ts` checks the text wrapping, where each beat's text and clip go (worked
+out and, where FFmpeg is installed, rendered), FFmpeg's arguments, a large video
 kept in parts, the brand's default and a Reel's switch, that a server with no renderer makes every
 Reel in Edits, that a render waits for the voiceover, makes one video for each hook from the right
 files, shows out of date after a change and deletes the videos before it, that a failed render says why
