@@ -1,8 +1,9 @@
 # On every pull request and every push to main: type-checks, checks the decision records and the
-# package boundaries, runs the tests, builds every package, and builds the starter site against the
-# built packages, renders a Reel in the renderer's own image, and bundles hosted CMOKit's Workers
-# without deploying them (ADR-0001, ADR-0002, ADR-0007, ADR-0011, ADR-0016, ADR-0060). The renderer's
-# image starts from CMOKit's own copy of its base in GitHub's container registry (ADR-0063).
+# package boundaries, runs the tests and holds each area's coverage to its floor, builds every
+# package, and builds the starter site against the built packages, renders a Reel in the renderer's
+# own image, and bundles hosted CMOKit's Workers without deploying them (ADR-0001, ADR-0002,
+# ADR-0007, ADR-0011, ADR-0016, ADR-0060, ADR-0064). The renderer's image starts from CMOKit's own
+# copy of its base in GitHub's container registry (ADR-0063).
 name: check
 
 on:

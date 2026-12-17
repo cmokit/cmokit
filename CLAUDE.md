@@ -25,6 +25,12 @@ test runner; CI runs both on every pull request. (ADR-0007)
 The one exception is the cards Claude shows beside tools' results: React in TSX under
 `packages/content/apps/`, built by Vite into one page each, with any logic a test needs in plain
 `.ts` beside it. (ADR-0049)
+Anything that calculates (a time, an amount, a choice, a layout) lives in a plain function with unit
+tests whose expectations are worked out from the inputs, never copied from one run. Browser, card and
+Worker code only wires those functions up. `npm test` measures coverage and fails when an area falls
+below its floor in `scripts/coverage-floor.json`, or when a source file is loaded by no test and is
+not on that file's list. Floors only go up: when coverage passes one, `npm run test:update` raises it.
+Never lower a floor or add a file to the list without a maintainer's word. (ADR-0064)
 `npm run e2e` runs the recorded flows in `e2e/`: each card and the account page in Chromium, against
 a local stack with a fictional demo brand and stand-ins for every outside service. It needs
 `npm run build` first and Chromium (`npx playwright install chromium`). CI records them on a pull
