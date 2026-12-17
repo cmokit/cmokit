@@ -4,12 +4,12 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { putStream, UPLOAD_PART } from '../src/media.ts';
-import { ffmpegArgs, httpRenderer, RenderFailure, rendererOf, renderJobs, renderPrint, wrap, type Renderer } from '../src/render.ts';
+import { COVERED, ffmpegArgs, HEIGHT, httpRenderer, layout, RenderFailure, rendererOf, renderJobs, renderPrint, WIDTH, wrap, type Renderer } from '../src/render.ts';
 import { onward } from '../apps/make/view.ts';
 import { startRenderer } from '../renderer/server.ts';
 import { TOOLS } from '../src/tools.ts';
@@ -18,6 +18,12 @@ import { approvePiece, mediaStore, readyCustomer } from './fixtures.ts';
 const ORIGIN = 'https://app.example';
 const WHERE = { brand: 'acme', origin: ORIGIN };
 const option = (media: string, extra: Record<string, unknown> = {}) => ({ media, source: 'own', state: 'option', ...extra });
+
+// FFmpeg and Inter Bold, where this machine has them.
+const ffmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
+const font = (() => {
+  try { return execFileSync('fc-match', ['-f', '%{file}', 'Inter:style=Bold']).toString().trim() || null; } catch { return null; }
+})();
 
 /** A renderer that answers the bytes of every file it was sent, joined, and counts its jobs. */
 function standIn(fail?: string) {
@@ -70,19 +76,96 @@ test('on-screen text wraps between words, and a word too long for a line is brok
   assert.deepEqual(wrap('   '), []);
 });
 
-test('the arguments fill each clip to the frame, draw text from files, join the beats and keep only the voice', () => {
-  const args = ffmpegArgs([{ clip: 'b1.mov', seconds: 2.5, lines: ['t1-1.txt'] }, { clip: null, seconds: 3, lines: [] }], 'voice.m4a');
-  assert.deepEqual(args.slice(0, 2), ['-i', 'b1.mov']);
+test('the arguments place each beat as its layout says, draw text from files, join the beats and keep only the voice', () => {
+  const args = ffmpegArgs([
+    { clip: 'b1.mov', seconds: 2.5, lines: ['t1-1.txt', 't1-2.txt'] },
+    { clip: 'b2.mov', seconds: 1, lines: [] },
+    { clip: null, seconds: 3, lines: ['t3-1.txt'] },
+  ], 'voice.m4a');
+  assert.deepEqual(args.slice(0, 4), ['-i', 'b1.mov', '-i', 'b2.mov']);
   assert.ok(args.includes('color=c=0x111111:s=1080x1920:r=30:d=3'), 'a text card is a plain frame');
   const graph = args[args.indexOf('-filter_complex') + 1]!;
-  assert.match(graph, /scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920/);
+  const [first, second, third] = graph.split(';');
+  // A clip with text is fitted whole into the band below its text, and its lines are drawn where the layout puts them.
+  const withText = layout(2, false);
+  assert.match(first!, new RegExp(`scale=1080:${withText.clip!.height}:force_original_aspect_ratio=decrease`));
+  assert.match(first!, new RegExp(`pad=1080:1920:\\(ow-iw\\)/2:${withText.clip!.top}\\+`));
+  assert.deepEqual([...first!.matchAll(/:y=(\d+)/g)].map((m) => Number(m[1])), withText.tops);
+  // A clip with no text fills the frame.
+  assert.match(second!, /scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920/);
+  assert.doesNotMatch(second!, /drawtext/);
+  assert.deepEqual([...third!.matchAll(/:y=(\d+)/g)].map((m) => Number(m[1])), layout(1, true).tops);
   assert.match(graph, /textfile=t1-1\.txt:expansion=none/, 'text is read from a file, never written into the arguments');
-  assert.match(graph, /concat=n=2:v=1:a=0\[v\]/);
-  assert.match(graph, /\[2:a\]aresample=48000.*atrim=duration=5\.5\[a\]/, 'the voice is cut or padded to the Reel');
-  assert.deepEqual(args.slice(-3), ['-t', '5.5', 'out.mp4']);
+  assert.match(graph, /concat=n=3:v=1:a=0\[v\]/);
+  assert.match(graph, /\[3:a\]aresample=48000.*atrim=duration=6\.5\[a\]/, 'the voice is cut or padded to the Reel');
+  assert.deepEqual(args.slice(-3), ['-t', '6.5', 'out.mp4']);
   const silent = ffmpegArgs([{ clip: null, seconds: 1, lines: [] }], null);
   assert.ok(silent.includes('anullsrc=r=48000:cl=stereo'), 'no voice is silence');
   assert.throws(() => ffmpegArgs([], null), /at least one beat/);
+});
+
+test('a clip\'s text sits under the part of the frame Instagram covers, and the clip below it, however many lines it has', () => {
+  for (const text of [
+    'Stop planning in five apps',
+    'Your notes are lying to you about the week',
+    'If you make your own content, you probably know what you want to say, and who it is for, and why it matters.',
+  ]) {
+    const lines = wrap(text).length;
+    const { size, tops, clip } = layout(lines, false);
+    assert.equal(tops.length, lines, text);
+    assert.ok(tops[0]! >= COVERED, `the first line starts below the covered top: ${text}`);
+    for (let i = 1; i < lines; i++) assert.ok(tops[i]! - tops[i - 1]! >= size, `lines do not overlap: ${text}`);
+    assert.ok(clip, `a clip with text is fitted, not filled: ${text}`);
+    assert.ok(tops.at(-1)! + size <= clip.top, `the last line ends above the clip: ${text}`);
+    assert.equal(clip.top + clip.height, HEIGHT, `the clip's band runs to the foot of the frame: ${text}`);
+  }
+  const short = layout(wrap('Stop planning in five apps').length, false).clip!;
+  const long = layout(wrap('That means learning ads, structuring campaigns so they perform, and tagging every link.').length, false).clip!;
+  assert.ok(long.height < short.height, 'more lines leave the clip less of the frame');
+  assert.deepEqual(layout(0, false).clip, null, 'a clip with no text fills the frame');
+  assert.deepEqual(layout(0, false).tops, []);
+});
+
+test('a text card\'s lines are centred in the frame, and it has no clip', () => {
+  for (const text of ['The waitlist is at example.com', 'Join the waitlist and tell a friend who makes their own Reels too']) {
+    const { tops, clip } = layout(wrap(text).length, true);
+    assert.equal(clip, null);
+    assert.ok(tops.length >= 2, text);
+    const step = tops[1]! - tops[0]!;
+    const middle = (tops[0]! + tops.at(-1)! + step) / 2;
+    assert.ok(Math.abs(middle - HEIGHT / 2) <= 1, `centred: ${text}`);
+  }
+});
+
+test('rendered, a clip with text shows whole below its text, with nothing of it behind the text', { skip: !(ffmpeg && font) && 'no FFmpeg and font here' }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'layout-'));
+  try {
+    const [w, h] = [600, 1300];
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', `color=c=white:s=${w}x${h}:r=30:d=1`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', join(dir, 'clip.mp4')]);
+    await symlink(font!, join(dir, 'font.otf'));
+    const lines = wrap('Your notes are lying to you about the week');
+    await Promise.all(lines.map((line, i) => writeFile(join(dir, `t${i}.txt`), line)));
+    execFileSync('ffmpeg', ['-v', 'error', ...ffmpegArgs([{ clip: 'clip.mp4', seconds: 1, lines: lines.map((_, i) => `t${i}.txt`) }], null)], { cwd: dir });
+    const frame = execFileSync('ffmpeg', ['-v', 'error', '-i', join(dir, 'out.mp4'), '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: WIDTH * HEIGHT * 2 });
+    assert.equal(frame.length, WIDTH * HEIGHT);
+    const at = (x: number, y: number) => frame[y * WIDTH + x]!;
+    const { size, tops, clip } = layout(lines.length, false);
+    // The clip, fitted whole: as wide as its band lets it be, centred, from the band's top to the frame's foot.
+    const scale = Math.min(WIDTH / w, clip!.height / h);
+    const left = Math.round((WIDTH - w * scale) / 2);
+    const middle = WIDTH / 2;
+    for (let y = clip!.top + 4; y < HEIGHT - 4; y += 16) assert.ok(at(middle, y) > 200, `the clip shows at row ${y}`);
+    for (let y = clip!.top + 4; y < HEIGHT - 4; y += 64) {
+      assert.ok(at(left + 4, y) > 200, `the clip's left edge shows at row ${y}`);
+      assert.ok(at(left - 4, y) < 60, `nothing is cropped or stretched beyond it at row ${y}`);
+    }
+    // Above the clip, outside the text, the frame is dark: none of the clip is behind the text.
+    for (let y = 0; y < tops[0]!; y += 8) assert.ok(at(middle, y) < 60, `dark above the text at row ${y}`);
+    for (let y = tops.at(-1)! + Math.round(size * 1.6); y < clip!.top - 4; y += 2) assert.ok(at(middle, y) < 60, `dark between the text and the clip at row ${y}`);
+    for (let y = 0; y < clip!.top - 4; y += 8) assert.ok(at(4, y) < 60, `dark at the edge beside the text at row ${y}`);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test('a big video is kept in parts, and a small one whole', async () => {
@@ -268,10 +351,6 @@ test('a Reel whose beats have no clips kept cannot be rendered yet', () => {
 });
 
 // The renderer itself, on the FFmpeg this machine has, or in its container image on CI (RENDERER_URL).
-const ffmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
-const font = (() => {
-  try { return execFileSync('fc-match', ['-f', '%{file}', 'Inter:style=Bold']).toString().trim() || null; } catch { return null; }
-})();
 const remote = process.env.RENDERER_URL;
 
 test('the renderer makes a 1080 by 1920 MP4 of a Reel from its clips, text and voice', { skip: !remote && !(ffmpeg && font) && 'no FFmpeg and font here, and no RENDERER_URL' }, async () => {

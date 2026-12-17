@@ -83,18 +83,53 @@ export function beatSeconds(beat: Piece['beats'][number], piece: Pick<Piece, 'br
   return round(Math.min(Math.max(seconds, 0.5), MOST_BEAT));
 }
 
-/** Each line of text drawn over a beat: in a box near the top over a clip, or larger and centred on a card. */
-function drawn(lines: string[], card: boolean): string {
-  const size = card ? 76 : 60;
-  const height = Math.round(size * 1.6);
-  const top = card ? Math.round((HEIGHT - lines.length * height) / 2) : Math.round(HEIGHT * 0.16);
-  return lines.map((file, i) => `,drawtext=fontfile=${FONT}:textfile=${file}:expansion=none:fontsize=${size}:fontcolor=white`
-    + (card ? '' : `:box=1:boxcolor=black@0.6:boxborderw=${Math.round(size * 0.3)}`)
-    + `:x=(w-text_w)/2:y=${top + i * height}`).join('');
+/** The top of the frame, where Instagram shows the account's name over a Reel, so no text goes there. */
+export const COVERED = Math.round(HEIGHT * 0.14);
+/** The background of a text card, and of the band a clip with text sits in under its text. */
+const BACKGROUND = '0x111111';
+
+/** Where a beat's text and clip go in the frame. */
+export interface Layout {
+  /** The text's size, and the top of each of its lines. */
+  size: number;
+  tops: number[];
+  /** The band the clip is fitted into, full width and kept whole; null when it fills the frame. */
+  clip: { top: number; height: number } | null;
 }
 
 /**
- * FFmpeg's arguments for a Reel: each beat filled to the frame and cut to its length, with its text,
+ * Where a beat's lines of text and its clip go. A text card's text is larger and centred. A clip with
+ * text is fitted whole into the frame below its text, which sits on a dark band just under the part of
+ * the frame Instagram covers, so the text never covers what the clip shows. A clip with no text fills the frame.
+ */
+export function layout(lines: number, card: boolean): Layout {
+  const size = card ? 76 : 60;
+  const height = Math.round(size * 1.6);
+  if (card) {
+    const top = Math.round((HEIGHT - lines * height) / 2);
+    return { size, tops: Array.from({ length: lines }, (_, i) => top + i * height), clip: null };
+  }
+  if (!lines) return { size, tops: [], clip: null };
+  const tops = Array.from({ length: lines }, (_, i) => COVERED + i * height);
+  const top = COVERED + lines * height + Math.round(size * 0.6);
+  return { size, tops, clip: { top, height: HEIGHT - top } };
+}
+
+/** A beat's clip as FFmpeg places it in the frame: filling it, or fitted whole into its band. */
+function placed(clip: Layout['clip']): string {
+  if (!clip) return `scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase,crop=${WIDTH}:${HEIGHT}`;
+  return `scale=${WIDTH}:${clip.height}:force_original_aspect_ratio=decrease:force_divisible_by=2,`
+    + `pad=${WIDTH}:${HEIGHT}:(ow-iw)/2:${clip.top}+(${clip.height}-ih)/2:color=${BACKGROUND}`;
+}
+
+/** Each line of text drawn over a beat, at its place in the layout. */
+function drawn(lines: string[], { size, tops }: Layout): string {
+  return lines.map((file, i) => `,drawtext=fontfile=${FONT}:textfile=${file}:expansion=none:fontsize=${size}:fontcolor=white`
+    + `:x=(w-text_w)/2:y=${tops[i]}`).join('');
+}
+
+/**
+ * FFmpeg's arguments for a Reel: each beat placed as layout says and cut to its length, with its text,
  * joined in order, over the voiceover cut or padded to the Reel's length, or silence. Clips' own sound
  * is not kept. The output is OUTPUT, an H.264 and AAC MP4 that starts playing before it has all loaded.
  */
@@ -107,11 +142,12 @@ export function ffmpegArgs(beats: BeatSpec[], voice: string | null): string[] {
     const seconds = round(beat.seconds);
     if (beat.clip) {
       inputs.push('-i', beat.clip);
-      filters.push(`[${index}:v]scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase,crop=${WIDTH}:${HEIGHT},setsar=1,fps=${FPS},`
-        + `tpad=stop_mode=clone:stop_duration=${seconds},trim=duration=${seconds},setpts=PTS-STARTPTS,format=yuv420p${drawn(beat.lines, false)}[v${i}]`);
+      const place = layout(beat.lines.length, false);
+      filters.push(`[${index}:v]${placed(place.clip)},setsar=1,fps=${FPS},`
+        + `tpad=stop_mode=clone:stop_duration=${seconds},trim=duration=${seconds},setpts=PTS-STARTPTS,format=yuv420p${drawn(beat.lines, place)}[v${i}]`);
     } else {
-      inputs.push('-f', 'lavfi', '-i', `color=c=0x111111:s=${WIDTH}x${HEIGHT}:r=${FPS}:d=${seconds}`);
-      filters.push(`[${index}:v]setsar=1,format=yuv420p${drawn(beat.lines, true)}[v${i}]`);
+      inputs.push('-f', 'lavfi', '-i', `color=c=${BACKGROUND}:s=${WIDTH}x${HEIGHT}:r=${FPS}:d=${seconds}`);
+      filters.push(`[${index}:v]setsar=1,format=yuv420p${drawn(beat.lines, layout(beat.lines.length, true))}[v${i}]`);
     }
     index += 1;
   }
