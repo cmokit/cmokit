@@ -47,6 +47,11 @@ export function markOf(making: Making, index: number): 'done' | 'next' | 'todo' 
   return making.steps.findIndex((s) => !s.done) === index ? 'next' : 'todo';
 }
 
+/** Whether Next leaves a step: not the render step until its video is made, as the clips, text and voice stand. */
+export function onward(step: MakeStep): boolean {
+  return !step.render || !!step.done;
+}
+
 /** How many of a step's beats are ready, for the clips step. */
 export function readyOf(beats: MakeBeat[]): string {
   return `${beats.filter((b) => b.ready).length} of ${beats.length} ready`;

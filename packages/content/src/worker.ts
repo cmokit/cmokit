@@ -36,7 +36,7 @@ import type { Row, Sql } from './sql.ts';
 import type { CustomerCalls } from './tools.ts';
 import { aesGcmVault } from './vault.ts';
 import { decodeCall, encodeCall, encodeResult } from './wire.ts';
-import { httpRenderer, type Renderer } from './render.ts';
+import { httpRenderer, rendererOf, type Renderer } from './render.ts';
 
 export interface ContentEnv {
   CUSTOMERS: DurableObjectNamespace;
@@ -233,15 +233,15 @@ const CALLS = ['status', 'connection', 'eventsLink', 'eventsDisconnect', 'brandR
   'leave', 'waitlistForget', 'backup', 'restore', 'forgetAgain', 'erase', 'snapshot', 'pieceClip', 'pieceUploads', 'pieceUpload', 'pieceVoice', 'pieceLeave', 'pieceText'] as const;
 type Call = (typeof CALLS)[number];
 
-/** How many renderers run at once, each its own container; a brand's render goes to one of them at random. */
+/** How many renderers run at once, each its own container; each job goes to one of them, all its requests alike. */
 const RENDERERS = 5;
 
 /** The renderer, over its Durable Object namespace, when the server has one (ADR-0060). */
 export function rendererFor(env: ContentEnv): Renderer | undefined {
   const namespace = env.RENDERER;
   if (!namespace) return undefined;
-  return httpRenderer((path, init) => {
-    const one = namespace.get(namespace.idFromName(`renderer-${Math.floor(Math.random() * RENDERERS)}`));
+  return httpRenderer((job, path, init) => {
+    const one = namespace.get(namespace.idFromName(`renderer-${rendererOf(job, RENDERERS)}`));
     return one.fetch(`http://renderer${path}`, init);
   });
 }

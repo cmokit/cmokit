@@ -31,17 +31,18 @@ const text = (out: ServerResponse, status: number, body: string) => {
   out.writeHead(status, { 'content-type': 'text/plain; charset=utf-8' }).end(body);
 };
 
-/** Runs FFmpeg in a folder, answering its last lines of output when it fails. */
-function run(ffmpeg: string, args: string[], cwd: string): Promise<string | null> {
+/** Runs FFmpeg in a folder, answering its last lines of output when it fails, and whether it ran out of time. */
+function run(ffmpeg: string, args: string[], cwd: string): Promise<{ problem: string; late: boolean } | null> {
   return new Promise((resolve) => {
     const child = spawn(ffmpeg, ['-hide_banner', '-nostdin', '-y', '-loglevel', 'error', ...args], { cwd, stdio: ['ignore', 'ignore', 'pipe'] });
     let errors = '';
     child.stderr.on('data', (chunk: Buffer) => { errors = (errors + chunk.toString()).slice(-4000); });
-    const timer = setTimeout(() => child.kill('SIGKILL'), RENDER_MS);
-    child.on('error', (error) => { clearTimeout(timer); resolve(error.message); });
+    let late = false;
+    const timer = setTimeout(() => { late = true; child.kill('SIGKILL'); }, RENDER_MS);
+    child.on('error', (error) => { clearTimeout(timer); resolve({ problem: error.message, late }); });
     child.on('close', (code, signal) => {
       clearTimeout(timer);
-      resolve(code === 0 ? null : (errors.trim() || `FFmpeg stopped (${signal ?? code}).`));
+      resolve(code === 0 ? null : { problem: errors.trim() || `FFmpeg stopped (${signal ?? code}).`, late });
     });
   });
 }
@@ -68,7 +69,8 @@ async function handle(options: RendererOptions, request: IncomingMessage, out: S
     try {
       await symlink(options.font, join(folder, 'font.otf')).catch(() => undefined);
       const problem = await run(options.ffmpeg ?? 'ffmpeg', args, folder);
-      if (problem) return text(out, 500, problem);
+      // Told apart from the renderer itself failing (FFMPEG_FAILED and FFMPEG_TIMED_OUT in src/render.ts).
+      if (problem) return text(out, problem.late ? 504 : 422, problem.problem);
       const made = join(folder, 'out.mp4');
       const { size } = await stat(made);
       out.writeHead(200, { 'content-type': 'video/mp4', 'content-length': String(size) });

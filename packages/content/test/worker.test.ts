@@ -18,7 +18,7 @@ registerHooks({
   },
 });
 
-const { activatedEmails, activatedSlug, brandSlug, createContentWorker, issuerTokens, lifecycleBilling } = await import('../src/worker.ts');
+const { activatedEmails, activatedSlug, brandSlug, createContentWorker, issuerTokens, lifecycleBilling, rendererFor } = await import('../src/worker.ts');
 
 test('the Worker routes each address to its customer\'s object, and refusals come back as tool errors', async () => {
   const { worker, Customer } = createContentWorker({
@@ -460,4 +460,41 @@ test('the restore path answers only a Cloudflare token that can manage the accou
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test('every request of one render job reaches the one renderer its files were put in, and jobs spread across them', async () => {
+  // Each renderer keeps the files put to it, as a container keeps them in the job's folder, and renders only from them.
+  const folders = new Map<string, Map<string, Set<string>>>();
+  const RENDERER = {
+    idFromName: (name: string) => name,
+    get: (id: unknown) => ({
+      fetch: async (url: string, init: RequestInit) => {
+        const [, , job, what, name] = new URL(url).pathname.split('/');
+        const kept = folders.get(id as string) ?? new Map<string, Set<string>>();
+        folders.set(id as string, kept);
+        const files = kept.get(job!) ?? new Set<string>();
+        kept.set(job!, files);
+        if (what === 'files') {
+          await new Response(init.body).arrayBuffer();
+          files.add(decodeURIComponent(name!));
+          return new Response('kept');
+        }
+        const { args } = JSON.parse(init.body as string) as { args: string[] };
+        const wanted = args.filter((_, i) => args[i - 1] === '-i');
+        const missing = wanted.filter((file) => !files.has(file));
+        return missing.length ? new Response(`${missing[0]}: No such file or directory`, { status: 422 }) : new Response('video');
+      },
+    }),
+  };
+  const renderer = rendererFor({ RENDERER } as unknown as ContentEnv)!;
+  const names = Array.from({ length: 8 }, (_, i) => `b${i + 1}.mp4`);
+  const jobs = Array.from({ length: 40 }, (_, i) => `piece${i}-1-${(i * 7919).toString(36)}`);
+  for (const id of jobs) {
+    const files = names.map((name) => ({ name, open: async () => new Response(name).body! }));
+    const video = await renderer.render({ id, files, args: names.flatMap((name) => ['-i', name]).concat('out.mp4') });
+    assert.equal(await new Response(video).text(), 'video', `job ${id} renders from the files sent for it`);
+  }
+  const holding = (job: string) => [...folders].filter(([, kept]) => kept.has(job)).map(([name]) => name);
+  for (const job of jobs) assert.equal(holding(job).length, 1, `all of job ${job} went to one renderer`);
+  assert.ok(folders.size > 1, 'jobs spread across the renderers');
 });
