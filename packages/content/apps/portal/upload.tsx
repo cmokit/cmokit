@@ -13,6 +13,7 @@ import { Button, buttonVariants } from '../ui/button.tsx';
 import { Notice } from '../ui/notice.tsx';
 import { cn } from '../ui/cn.ts';
 import { SPEEDS, advance, clock, pace, type Speed } from './teleprompter.ts';
+import { FAILED, outcome, recordingType } from './recording.ts';
 
 type Uploads = Pick<UploadView, 'piece' | 'beats' | 'voice' | 'left'>;
 type Target = { beat: number } | { voice: true };
@@ -22,8 +23,6 @@ const BY_ENDING: Record<string, string> = {
   mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm',
   m4a: 'audio/mp4', aac: 'audio/aac', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', weba: 'audio/webm',
 };
-/** The recordings a browser can make, best first: a phone's own, then the rest. */
-const RECORDINGS = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'];
 /** How many times a part is sent before the upload stops. */
 const TRIES = 3;
 
@@ -420,6 +419,8 @@ function Voice({ view, voice, hidden, left, landed }: {
   const [take, setTake] = useState<{ blob: Blob; url: string } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
+  // Whether the person stopped the take under way, rather than the microphone stopping it.
+  const stopped = useRef(false);
   const mic = useRef<MediaStream | null>(null);
   useEffect(() => setRecords(typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia), []);
   useEffect(() => () => { if (take) URL.revokeObjectURL(take.url); }, [take]);
@@ -461,17 +462,27 @@ function Voice({ view, voice, hidden, left, landed }: {
   useEffect(() => {
     if (phase !== 'countdown' || count > 0 || !mic.current) return;
     const stream = mic.current;
-    const type = RECORDINGS.find((t) => MediaRecorder.isTypeSupported(t));
+    const type = recordingType((t) => MediaRecorder.isTypeSupported(t));
     const made = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
     const chunks: Blob[] = [];
+    let failed = false;
     made.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+    made.onerror = () => {
+      failed = true;
+      if (made.state !== 'inactive') made.stop();
+    };
     made.onstop = () => {
       release();
       const blob = new Blob(chunks, { type: made.mimeType || type || 'audio/mp4' });
-      setTake({ blob, url: URL.createObjectURL(blob) });
+      const { keep, problem } = outcome({ size: blob.size, failed, stopped: stopped.current });
+      setProblem(problem);
+      if (keep) setTake({ blob, url: URL.createObjectURL(blob) });
       setPhase('practiced');
     };
-    made.start(1000);
+    // The take is gathered whole when it stops, with no timeslice: WebKit drops a recording's end when it
+    // stops while a timeslice's data is being fetched (https://bugs.webkit.org/show_bug.cgi?id=328266).
+    stopped.current = false;
+    made.start();
     recorder.current = made;
     setSeconds(0);
     setPhase('recording');
@@ -484,12 +495,18 @@ function Voice({ view, voice, hidden, left, landed }: {
     return () => clearInterval(timer);
   }, [phase]);
 
+  const stop = () => {
+    stopped.current = true;
+    recorder.current?.stop();
+  };
+
   const cancel = () => {
     release();
     setPhase('practiced');
   };
 
   const save = async () => {
+    setProblem(null);
     // A recording that did not land stays, to save again.
     if (take && await start(take.blob)) {
       setTake(null);
@@ -507,13 +524,19 @@ function Voice({ view, voice, hidden, left, landed }: {
     } else setPhase('read');
   };
 
+  // A take the browser can't play back is not kept.
+  const broken = () => {
+    setTake(null);
+    setProblem(FAILED);
+  };
+
   const body = (): ReactNode => {
     if (sending) return <Progress sending={sending} />;
     if (take) {
       return (
         <>
-          <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">Listen back</h2>
-          <audio controls src={take.url} className="mt-3 w-full" />
+          <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">Play your recording</h2>
+          <audio controls src={take.url} onError={broken} className="mt-3 w-full" />
           <div className="mt-4 space-y-3">
             <Button variant="primary" size="md" className="w-full" onClick={save}>Save this recording</Button>
             <Button variant="ghost" size="md" className="w-full" onClick={record}>Record again</Button>
@@ -596,7 +619,7 @@ function Voice({ view, voice, hidden, left, landed }: {
         )}
         {taking && (
           <Button variant="danger" size="md" className="mt-3 w-full border-0 bg-problem text-problem-bg hover:bg-problem/90"
-            onClick={() => phase === 'recording' ? recorder.current?.stop() : cancel()}>
+            onClick={() => phase === 'recording' ? stop() : cancel()}>
             <span className="h-3 w-3 rounded-sm bg-problem-bg" aria-hidden="true" />{phase === 'recording' ? 'Stop recording' : 'Cancel'}
           </Button>
         )}
