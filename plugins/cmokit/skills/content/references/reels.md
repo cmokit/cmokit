@@ -89,8 +89,8 @@ average and those over 45 seconds rarely 30% (OpusClip, third party, from unname
 author's testing, Dec 2026). One study of 9.8 million brand Reels from January to June 2026 found 45 to
 60 seconds had the best median views, but it counted views, likes and comments, not watch time
 (Socialinsider, third party, read 2026-12-18). Start at 20 to 30 seconds for a single idea, a teaser
-or a last call, and up to 45 for a spotlight or recap with several beats; go longer only when the
-piece's experiment tests length (ours). Instagram ranks on sends per reach and views (Mosseri, via
+or a last call, and up to 45 for a spotlight or recap with several beats; go longer when the person
+asks or the piece's experiment tests length (ours). Instagram ranks on sends per reach and views (Mosseri, via
 Sprout Social, Oct 2026), and Sprout lists watch time among Reels' ranking factors, so a shorter Reel
 watched through beats a longer one left early.
 

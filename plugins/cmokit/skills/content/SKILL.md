@@ -267,8 +267,8 @@ Steps for a Reel; a carousel or photo post works the same with slides in place o
    harvested story where there is one. End on the payoff, with no wind-down. Each beat has its
    seconds, on-screen text and an optional spoken line, one idea a beat. Time each beat by its
    spoken line at about 2.5 words a second, plus a breath; keep its on-screen text to the key phrase,
-   a few words; and keep the whole Reel to the length `references/reels.md` starts from, 20 to 30
-   seconds for one idea. On a voice-led Reel give every beat a spoken line, so the teleprompter can
+   a few words; and start the whole Reel at the length `references/reels.md` gives, 20 to 30
+   seconds for one idea, or the length the person asks for. On a voice-led Reel give every beat a spoken line, so the teleprompter can
    pace the read to the beats. Name the emotion the piece aims at, the
    brief's `emotion`: awe, delight or relief for a piece meant to be shared. Set the brief's `promote`
    to yes, the piece may be boosted or run with a partner, unless the person has said no for this
