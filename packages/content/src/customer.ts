@@ -302,6 +302,8 @@ export interface Piece {
   left: Left | null;
   /** A Reel's video as CMOKit renders it (ADR-0060); null until one is asked for. */
   render: RenderState | null;
+  /** A Reel CMOKit is posting to the brand's Instagram on the person's tap (ADR-0028); absent or null when none is. */
+  posting?: PostingState | null;
   /**
    * trial is true for a post that ran as a trial reel, shown first to people who don't follow the account.
    * media and cover are its Instagram media ID and Instagram's address for its cover, when CMOKit found it
@@ -530,8 +532,10 @@ export interface CustomerDeps {
   renderer?: Renderer;
   /** Where the brand's clips, uploads and rendered videos are kept, which the renderer reads and writes. */
   media?: MediaStore;
-  /** Asks for renderRun to be called soon, after the call that queued a render has answered. */
+  /** Asks for renderRun and postRun to be called soon, after the call that queued a render or a post has answered. */
   schedule?(): void;
+  /** Waits between checks on a Reel Instagram is taking; a timer when absent. */
+  wait?(ms: number): Promise<void>;
   now?(): number;
   newId?(): string;
 }
@@ -562,8 +566,28 @@ export const MESSAGE_MAX = 1000;
 export const MESSAGE_SWITCH = 'In Instagram: Settings, Messages and story replies, Message controls, Connected tools. Turn on Allow access to messages.';
 /** How long a render may run before it is taken to have stopped and is made again. */
 const RENDER_STUCK_MS = 20 * 60_000;
+/** How often CMOKit asks Instagram whether it has taken a Reel's video, and for how long before it gives up. */
+export const POST_CHECK_MS = 10_000;
+export const POST_WAIT_MS = 5 * 60_000;
+/** How long a post may run before it is taken to have stopped and is tried again. */
+const POST_STUCK_MS = POST_WAIT_MS + 5 * 60_000;
 /** The brand's default for who makes its Reels, in its settings (CNT-39). */
 const MAKER = 'maker';
+
+/**
+ * A Reel being posted to the brand's Instagram (ADR-0028): asked for on the person's tap of Post now,
+ * which hook's video, its signed link Instagram fetches it from, and, once it fails, Instagram's reason.
+ */
+export interface PostingState {
+  status: 'queued' | 'posting' | 'failed';
+  hook: number;
+  by: string;
+  at: string;
+  started: string | null;
+  /** The video's signed link, which Instagram fetches; dropped once the post is made or fails. */
+  video: string | null;
+  error: string | null;
+}
 
 /** Each connection's page on the account page, by what it connects (ADR-0019). */
 export type ConnectionPages = { instagram?: string; meta?: string; events?: string };
@@ -1788,8 +1812,30 @@ export class Customer {
   async pieceMake(id: string, upload?: string): Promise<Making> {
     const piece = this.#piece(id);
     if (piece.status !== 'approved' && piece.status !== 'posted') throw new Refusal(`Piece ${piece.id} is ${piece.status}; only an approved piece is made and posted.`);
-    // A render queued, or one that stopped partway, is run again.
-    if (this.#renderDue(piece)) this.#deps.schedule?.();
+    // A render or a post queued, or one that stopped partway, is run again.
+    if (this.#renderDue(piece) || this.#postDue(piece)) this.#deps.schedule?.();
+    return this.#making(piece, upload);
+  }
+
+  /**
+   * Changes an approved piece's caption as the person edited and saved it on the make card, before it is
+   * posted. Their save approves the brief with that change (CNT-34), as a save on the upload page does;
+   * the caption is not in the video, so the video made stays. Text left as it was changes nothing.
+   */
+  async pieceCaption(person: string, id: string, text: string, upload?: string): Promise<Making> {
+    const piece = this.#piece(id);
+    if (piece.status === 'posted') throw new Refusal(`Piece ${piece.id} is already posted, so its caption stays as it was.`);
+    if (piece.status !== 'approved') throw new Refusal(`Piece ${piece.id}'s brief isn't approved yet. Approve it on its card first.`);
+    if (!piece.handoff) throw new Refusal(`Piece ${piece.id} has no caption to edit.`);
+    const given = text.trim();
+    if (!given) throw new Refusal('Write the caption, or ask Claude to rework it.');
+    if (given.length > MAX_CAPTION) throw new Refusal(`Keep the caption under ${MAX_CAPTION} characters, Instagram's limit.`);
+    if (piece.posting?.status === 'queued' || piece.posting?.status === 'posting') throw new Refusal('It is being posted now, with the caption as it was.');
+    if (piece.handoff.caption === given) return this.#making(piece, upload);
+    piece.handoff.caption = given;
+    const now = this.#now();
+    this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'edited', person, JSON.stringify({ on: 'make', caption: given }));
+    this.#approvePiece(piece, person, now);
     return this.#making(piece, upload);
   }
 
@@ -1815,7 +1861,16 @@ export class Customer {
   #making(piece: Piece, upload?: string): Making {
     if (piece.kind !== 'reel' || !this.#rendering()) return making(piece, upload);
     const maker = this.#makerOf(piece);
-    return making(piece, upload, maker, maker === 'cmokit' ? renderPrint(piece) : null);
+    const made = making(piece, upload, maker, maker === 'cmokit' ? renderPrint(piece) : null);
+    if (maker !== 'cmokit') return made;
+    // A Reel CMOKit makes posts to the brand's Instagram on the person's tap, where it is connected.
+    const account = this.#instagram ? this.#sql.all('SELECT name FROM connections WHERE vendor = ?', INSTAGRAM)[0] : undefined;
+    const posting = piece.posting ? { status: piece.posting.status, hook: piece.posting.hook, error: piece.posting.error } : null;
+    return { ...made, ...(account ? { instagram: (account.name as string).replace(/^@/, '') } : {}), ...(posting ? { posting } : {}) };
+  }
+
+  get #instagram(): InstagramApp | undefined {
+    return this.#deps.instagram;
   }
 
   /** Whether a piece's render waits to run: asked for, or started so long ago that it has stopped. */
@@ -1973,6 +2028,109 @@ export class Customer {
         ...asked, status: 'failed', started, finished: iso(this.#now()),
         error: error instanceof Refusal ? error.message : 'Something went wrong while making it.',
         detail: error instanceof Refusal ? null : (error instanceof Error ? error.message : String(error)).slice(0, 1000),
+      });
+    }
+  }
+
+  /**
+   * Asks CMOKit to post one of an approved Reel's videos to the brand's Instagram (ADR-0028), on the
+   * person's tap of Post now on the make card: the video of the hook given, as it was made from the
+   * clips, text and voice as they stand, with the caption approved. video is its signed link, which
+   * Instagram fetches. The post is made after this answers; the make card shows it once it is up. A post
+   * already waiting or being made is not asked for again.
+   */
+  async piecePost(person: string, id: string, hook: number, video: string, upload?: string): Promise<Making> {
+    const piece = this.#piece(id);
+    if (piece.status === 'posted') throw new Refusal(`Piece ${piece.id} is already posted.`);
+    if (piece.status !== 'approved') throw new Refusal(`Piece ${piece.id} is ${piece.status}; only an approved piece is posted.`);
+    if (piece.kind !== 'reel' || !this.#rendering() || this.#makerOf(piece) !== 'cmokit') throw new Refusal('CMOKit posts a Reel it made. Post this one from Edits.');
+    if (!this.#instagram || !this.#sql.all('SELECT 1 FROM connections WHERE vendor = ?', INSTAGRAM).length) {
+      throw new Refusal('Connect the brand\'s Instagram account first, so CMOKit can post to it.');
+    }
+    const caption = piece.handoff?.caption?.trim();
+    if (!caption) throw new Refusal(`Piece ${piece.id} has no caption to post with. Ask Claude to write one.`);
+    const render = this.#making(piece).steps.find((s) => s.step === 'render')?.render;
+    if (render?.status !== 'ready') throw new Refusal('The video changed since it was made. Make it again, then post it.');
+    if (!render.videos.some((v) => v.hook === hook)) throw new Refusal(`Piece ${piece.id} has no video for hook ${hook}.`);
+    if (!/^https?:\/\//.test(video)) throw new Refusal('Instagram takes the video from a link.');
+    if (piece.posting?.status === 'queued' || (piece.posting?.status === 'posting' && !this.#postDue(piece))) return this.#making(piece, upload);
+    const now = this.#now();
+    piece.posting = { status: 'queued', hook, by: person, at: iso(now), started: null, video, error: null };
+    this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
+    this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'made', person, JSON.stringify({ step: 'post', hook }));
+    this.#deps.schedule?.();
+    return this.#making(piece, upload);
+  }
+
+  /** Whether a piece's post waits to run: asked for, or started so long ago that it has stopped. */
+  #postDue(piece: Piece): boolean {
+    const posting = piece.posting;
+    if (!posting) return false;
+    if (posting.status === 'queued') return true;
+    return posting.status === 'posting' && Date.parse(posting.started ?? posting.at) < this.#now() - POST_STUCK_MS;
+  }
+
+  /**
+   * Makes every post waiting, one at a time (ADR-0028): Instagram takes the video from its link, CMOKit
+   * waits until it is ready, publishes it with its caption, and records the post on the piece, as Done
+   * on the post step does once the post is found. A post that fails records Instagram's reason, for the
+   * make card. Answers how many it ran.
+   */
+  async postRun(): Promise<number> {
+    const instagram = this.#instagram;
+    if (!instagram) return 0;
+    let ran = 0;
+    for (;;) {
+      const next = (await this.piecesList()).find((p) => this.#postDue(p));
+      if (!next) return ran;
+      await this.#publish(next, instagram);
+      ran += 1;
+    }
+  }
+
+  async #publish(piece: Piece, instagram: InstagramApp): Promise<void> {
+    const asked = piece.posting!;
+    const started = iso(this.#now());
+    const save = (change: (current: Piece) => void) => {
+      const current = this.#piece(piece.id);
+      // A post asked for again meanwhile replaces this one.
+      if (current.posting?.at !== asked.at) return false;
+      change(current);
+      this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(current), current.id);
+      return true;
+    };
+    save((p) => { p.posting = { ...asked, status: 'posting', started }; });
+    const wait = this.#deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+    try {
+      const row = this.#sql.all('SELECT identifier, sealed FROM connections WHERE vendor = ?', INSTAGRAM)[0];
+      if (!row) throw new Refusal('The brand\'s Instagram account is no longer connected. Connect it, then post again.');
+      const caption = piece.handoff?.caption?.trim();
+      if (!caption || !asked.video) throw new Refusal('There is no caption or video to post.');
+      const token = await this.#deps.vault.open(row.sealed as string);
+      const account = row.identifier as string;
+      const upload = await instagram.reelStart(token, account, { video: asked.video, caption }).catch(meta);
+      for (let waited = 0; ; waited += POST_CHECK_MS) {
+        const status = await instagram.reelStatus(token, upload).catch(meta);
+        if (status.status === 'finished') break;
+        if (status.status === 'failed') throw new Refusal(`Instagram could not take the video: ${status.error}`);
+        if (waited >= POST_WAIT_MS) throw new Refusal('Instagram is still taking the video. Tap Post now again in a few minutes.');
+        await wait(POST_CHECK_MS);
+      }
+      const post = await instagram.reelPublish(token, account, upload).catch(meta);
+      const now = this.#now();
+      save((p) => {
+        p.posts.push({ platform: 'instagram', at: iso(now), url: post.link || null, media: post.id });
+        p.status = 'posted';
+        p.made.post ??= iso(now);
+        p.updated_at = iso(now);
+        p.posting = null;
+      });
+      this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'posted', asked.by,
+        JSON.stringify({ platform: 'instagram', posted_at: iso(now), url: post.link || null, media: post.id, hook: asked.hook, by: 'cmokit' }));
+    } catch (error) {
+      if (!(error instanceof Refusal)) console.error(`Posting piece ${piece.id} failed:`, error);
+      save((p) => {
+        p.posting = { ...asked, status: 'failed', started, video: null, error: error instanceof Refusal ? error.message : 'Something went wrong while posting it.' };
       });
     }
   }

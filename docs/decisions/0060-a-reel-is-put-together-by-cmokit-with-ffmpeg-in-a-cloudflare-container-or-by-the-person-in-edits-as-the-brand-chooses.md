@@ -47,7 +47,7 @@ clips and videos in the bucket ADR-0058 and ADR-0059 already use.
 > Each approved Reel may override it, set by `piece_maker` or the make card's switch at the top ("Make
 > this one in Edits", "Have CMOKit make this one"); the switch keeps uploaded clips either way, and a
 > `made` signal records it. On CMOKit's way the make card's steps are: upload your clips, record the
-> voiceover, make the video, add a track (optional), post, Story. Got it is not offered on a beat, which
+> voiceover, make the video, post, Story; a track is Instagram's to add. Got it is not offered on a beat, which
 > needs a clip kept by CMOKit (uploaded, recorded, or a text card). Once every beat's clip is there and
 > the voiceover is recorded or its step tapped Done, approving the brief on the brief card, Make it (or
 > `piece_render`) queues a render on the piece, unless a video of the brief as it stands is made or
@@ -65,11 +65,15 @@ clips and videos in the bucket ADR-0058 and ADR-0059 already use.
 > deleted only once the new ones are kept. The render keeps a fingerprint of what it was made from, so a
 > change to the brief or a clip shows the video as out of date and Make it again. A render still running
 > after twenty minutes is run again, and one that fails says why, while what the renderer said is kept
-> for Claude; Next stays off until a video is made. Once made, the card lists each hook's
-> video with Save video, Redo with a note (sent to Claude, which changes the brief, gets it approved and
-> renders again), and Finish in Edits, three steps to add the video there. On the person's way the make
-> card is ADR-0049's, unchanged. Either way the person posts in Instagram and the post step finds the
-> post by its caption (ADR-0028).
+> for Claude. Approving the brief turns the brief card into the make card (ADR-0049), so the person sees
+> the video being made there: while it is queued or rendering, the card's badge says so, the render step
+> says it shows on the card when ready and that the person can leave, and lists what comes next; the card
+> reads the piece again every few seconds while it is made, and whenever it is shown again. Once made, the
+> card plays each hook's video with Post to Instagram (ADR-0028), Save video, Change and Finish in Edits,
+> three steps to add the video there. Change lists each beat's on-screen text and clip and the
+> voiceover, each with the upload page's card that changes it (ADR-0059), and Make it again once any
+> changed. On the person's way the make card is ADR-0049's, unchanged. Saved and posted in Instagram, or
+> finished in Edits, the post is found by its caption (ADR-0028).
 
 ### Consequences
 
@@ -94,8 +98,9 @@ Reel in Edits, that a render waits for the voiceover, makes one video for each h
 files, shows out of date after a change and deletes the videos before it, that a failed render says why
 and a stuck one runs again, and, where FFmpeg is installed or a renderer is given by `RENDERER_URL`, a
 real render checked by `ffprobe` as 1080 by 1920 H.264 with AAC. CI builds the renderer's image, runs
-it, and runs that test against it. `e2e/render.spec.ts` checks the make card's switch, Make it, Save
-video, Finish in Edits and Redo. `packages/content/test/migrations.test.ts` checks that pieces kept
+it, and runs that test against it. `e2e/render.spec.ts` checks the make card's switch, Make it, the card
+checking on its own until the video is made, Save video, Finish in Edits, Change, and Post to Instagram
+with its caption changed. `packages/content/test/migrations.test.ts` checks that pieces kept
 before have neither.
 
 ## Pros and Cons of the Options

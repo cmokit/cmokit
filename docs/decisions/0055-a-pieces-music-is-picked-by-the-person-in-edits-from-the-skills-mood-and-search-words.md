@@ -13,8 +13,8 @@ decision-makers: [maintainer]
 
 Each piece's brief names its music, picked for the piece's mood and pacing from music the account may
 use, and one the platform allows in ads when the piece may be promoted (`CNT-14`), with a reminder
-about music rights (`CNT-18`). The person adds the track in Edits, because CMOKit never posts
-(ADR-0028). What an account may use differs by account, so the content skill must never name a song
+about music rights (`CNT-18`). The person adds the track in Edits or Instagram, because a Reel CMOKit posts carries no
+track from Instagram's library (ADR-0028). What an account may use differs by account, so the content skill must never name a song
 it has not seen.
 
 Instagram's Audio API lists "audio that has been authorized for third party use": `GET /ig_audio` with
@@ -30,7 +30,7 @@ portfolio's system-user token from Unified Login (ADR-0045), and so does the ads
 
 * The skill names only tracks it has seen, for the brand's own account.
 * No new sign-in or connection for the person, and no Meta permission CMOKit does not use.
-* CMOKit never posts, never stores the person's media and attaches nothing (ADR-0028).
+* CMOKit picks no track and attaches none; a Reel it posts goes up as made (ADR-0028).
 * A piece that may be promoted is not blocked for its music when it is boosted.
 
 ## Considered Options
@@ -59,7 +59,8 @@ cost the person a second sign-in.
 * Bad, because CMOKit cannot say which tracks Meta allows in ads. The skill reminds the person, for a
   piece that may be promoted, to pick music allowed in ads, and the boost's own check (ADR-0054)
   reports Meta's refusal of a Reel for its music before anything is spent.
-* Neutral, because the brand's Instagram connection no longer needs `instagram_content_publish`.
+* Neutral, because music asks nothing more of the brand's Instagram connection; posting asks for
+  `instagram_content_publish` (ADR-0028).
 
 ### Confirmation
 
@@ -101,7 +102,7 @@ never a track name it has not seen, and reminds the person about ads for a piece
 
 **Reversal cost.** Low: a search tool can be added back if Meta accepts a token CMOKit already holds.
 
-Related: ADR-0028 (CMOKit never posts), ADR-0045 (the brand's Instagram connection), ADR-0054 (paid
+Related: ADR-0028 (how a piece is posted), ADR-0045 (the brand's Instagram connection), ADR-0054 (paid
 promotion). Sources: [Instagram Audio API](https://developers.facebook.com/docs/instagram-platform/content-publishing/audio-api/),
 read 2026-12-01 and 2026-12-05.
 

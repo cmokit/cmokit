@@ -223,7 +223,7 @@ export interface CustomerClass {
 }
 
 /** The calls the Worker may make on a customer's object. */
-const CALLS = ['status', 'connection', 'eventsLink', 'eventsDisconnect', 'brandRead', 'brandHistory', 'brandChange', 'brandApprove', 'brandProposalShow', 'offersList', 'pieceSave', 'pieceShow', 'pieceApprove', 'pieceEdit', 'piecesList', 'pieceMake', 'pieceStep', 'pieceMaker', 'pieceRender', 'pieceRenderDue', 'brandMaker', 'workStatus', 'experimentSave', 'experimentsList', 'experimentShow', 'planShow', 'planApprove', 'experimentsStart', 'resultsRead', 'isUser',
+const CALLS = ['status', 'connection', 'eventsLink', 'eventsDisconnect', 'brandRead', 'brandHistory', 'brandChange', 'brandApprove', 'brandProposalShow', 'offersList', 'pieceSave', 'pieceShow', 'pieceApprove', 'pieceEdit', 'piecesList', 'pieceMake', 'pieceStep', 'pieceMaker', 'pieceRender', 'pieceRenderDue', 'piecePost', 'pieceCaption', 'brandMaker', 'workStatus', 'experimentSave', 'experimentsList', 'experimentShow', 'planShow', 'planApprove', 'experimentsStart', 'resultsRead', 'isUser',
   'access', 'billing', 'linkFor', 'connect', 'termsAccepted', 'termsRecord', 'termsLink', 'termsFor', 'acceptTerms', 'provision', 'setAccess', 'addUser', 'exportAll',
   'claudeSeen', 'claudeConnected', 'inviteCreate', 'inviteFor', 'inviteAccept', 'users', 'userRemove', 'invites', 'inviteCancel',
   'waitlistSites', 'waitlistSetSites', 'waitlistJoin', 'waitlistList', 'waitlistActivate', 'waitlistDecline', 'waitlistActivated', 'waitlistActivatedInstagram',
@@ -301,9 +301,10 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
       this.#logic = new CustomerLogic(sql, { vault: aesGcmVault(env.CREDENTIAL_KEY), events: luma(), ...(instagram ? { instagram } : {}), ...(meta ? { meta } : {}), ...rendering });
     }
 
-    /** Runs the brand's renders waiting. */
+    /** Runs the brand's renders waiting, then its posts. */
     async alarm(): Promise<void> {
       await this.#logic.renderRun();
+      await this.#logic.postRun();
     }
 
     async fetch(request: Request): Promise<Response> {

@@ -14,7 +14,7 @@ import type { Play } from './media.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
-  [K in 'status' | 'setupCheck' | 'boostPropose' | 'boostOptions' | 'boostApprove' | 'boostChange' | 'boostResults' | 'boostShow' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'brandProposalShow' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'pieceEdit' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'pieceMaker' | 'pieceRender' | 'pieceRenderDue' | 'brandMaker' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'planApprove' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'messagesRead' | 'messagesShow' | 'messageSend' | 'traceAdd' | 'traceRead' | 'isUser' | 'access' | 'billing']: Customer[K];
+  [K in 'status' | 'setupCheck' | 'boostPropose' | 'boostOptions' | 'boostApprove' | 'boostChange' | 'boostResults' | 'boostShow' | 'brandRead' | 'brandHistory' | 'brandChange' | 'brandApprove' | 'brandProposalShow' | 'offersList' | 'pieceSave' | 'pieceShow' | 'pieceApprove' | 'pieceEdit' | 'piecesList' | 'pieceMake' | 'pieceStep' | 'pieceMaker' | 'pieceRender' | 'pieceRenderDue' | 'piecePost' | 'pieceCaption' | 'brandMaker' | 'postsFind' | 'workStatus' | 'experimentSave' | 'experimentsList' | 'experimentShow' | 'planShow' | 'planApprove' | 'experimentsStart' | 'resultsRead' | 'waitlistList' | 'waitlistActivate' | 'waitlistDecline' | 'funnelRead' | 'messagesRead' | 'messagesShow' | 'messageSend' | 'traceAdd' | 'traceRead' | 'isUser' | 'access' | 'billing']: Customer[K];
 };
 
 /** One of a person's brands: its slug, and the name they gave it, or its slug when they gave none. */
@@ -609,7 +609,8 @@ export const TOOLS: Tool[] = [
       + 'which only their tap records, Change, where they edit a beat\'s words or the caption on the card themselves, and a line '
       + 'telling them to ask you in the chat for a bigger change; when they do, redraft it, save it with edited and show it again. '
       + 'Their own edits on the card show as changes to approve; read the piece again before quoting its words. The card is the brief: never repeat or summarize it in your reply; say one line about what to look at or do '
-      + 'next. Only where Claude shows no cards, give its hook, script and caption as text: it cannot be approved without the card. '
+      + 'next, such as "Tap Approve and CMOKit makes the video; it shows on the card when it\'s ready." for a Reel CMOKit makes. '
+      + 'Only where Claude shows no cards, give its hook, script and caption as text: it cannot be approved without the card. '
       + 'It changes nothing.',
     inputSchema: object({ id: string('The piece.') }, ['id']),
     annotations: readOnly('Show a piece\'s brief'),
@@ -626,8 +627,8 @@ export const TOOLS: Tool[] = [
     title: 'Approve a piece',
     description: 'Approves a piece\'s brief as the brief card showed it, by the piece\'s id and when the brief shown was saved. '
       + 'With accept, keeps the changes since the last approval the person has approved one at a time, and approves the brief once '
-      + 'they are all there. Where CMOKit makes the Reel and has everything it needs, approving starts its video. '
-      + 'Only the brief card calls it, when the person taps Approve all, Approve, or Approve just this there.',
+      + 'they are all there. Where CMOKit makes the Reel and has everything it needs, approving starts its video, and the make card '
+      + 'opens to show it being made. Only the brief card calls it, when the person taps Approve all, Approve, or Approve just this there.',
     inputSchema: object({
       id: string('The piece.'),
       seen: string('When the brief the card showed was saved, as piece_show gave it.'),
@@ -689,8 +690,10 @@ export const TOOLS: Tool[] = [
     description: 'The steps to make and post one approved piece, worked out from what was saved on it: get each beat\'s clip, '
       + 'put it together, record the voiceover, add a track if they want one, make each hook\'s version, post it and share it to the '
       + 'Story, each with the values to paste and whether the person has marked it done. A Reel CMOKit makes (maker cmokit) has its '
-      + 'clips uploaded and a render step in place of putting it together and making each version: CMOKit makes one video for each '
-      + 'hook, which the person saves to their phone, then posts, or finishes in Edits. maker, when given, is who makes it and can be '
+      + 'clips uploaded, no track step, and a render step in place of putting it together and making each version: CMOKit makes one '
+      + 'video for each hook, which the person watches on the card, changes if they like, then posts to Instagram from the card with '
+      + 'Post to Instagram, saves to their phone, or finishes in Edits. instagram is the account it posts to and posting is a post '
+      + 'under way or one that failed, with its error. maker, when given, is who makes it and can be '
       + 'switched with piece_maker. Call it once the piece is approved, '
       + 'and whenever they come back to make it. Where Claude shows cards, the person sees the make card, every step listed in order '
       + 'with one open at a time, and taps Got it on each beat\'s clip, Done on each other step and Skip on the optional track there; Done on the post step finds the post on the brand\'s Instagram and records it. Otherwise give '
@@ -726,8 +729,8 @@ export const TOOLS: Tool[] = [
     name: 'piece_render',
     title: 'Make a Reel\'s video',
     description: 'Asks CMOKit to make the video of one approved Reel it makes, once every beat\'s clip is uploaded: one 1080 by '
-      + '1920 MP4 for each hook, with the clips cut to their beats, the on-screen text and the voiceover, and no music, which is '
-      + 'added when posting. It runs after this answers, and the make card shows each video to save when it is ready; call '
+      + '1920 MP4 for each hook, with the clips cut to their beats, the on-screen text and the voiceover, and no music. Instagram\'s music '
+      + 'is added only when finishing in Edits. It runs after this answers, and the make card shows each video when it is ready; call '
       + 'piece_make to see where it stands. Call it when the person asks for the video, or asks to redo it after changing the '
       + 'brief with their note; a render already running is not asked for again.',
     inputSchema: object({ id: string('The piece.') }, ['id']),
@@ -737,6 +740,46 @@ export const TOOLS: Tool[] = [
       if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the piece\'s id.');
       if (!media) throw new Refusal('This server does not keep media, so it cannot make a Reel\'s video.');
       return customer.pieceRender(person, args.id, media, uploadPage(upload, args.id));
+    },
+  },
+  {
+    name: 'piece_post',
+    title: 'Post a Reel to Instagram',
+    description: 'Posts one video of an approved Reel CMOKit made to the brand\'s Instagram account, as a Reel with its approved '
+      + 'caption, where anyone can see it. Only the make card calls it, when the person taps Post now there after seeing the '
+      + 'account, the caption and the video. It runs after this answers, and the make card shows the post once it is up.',
+    inputSchema: object({
+      id: string('The piece.'),
+      hook: { type: 'integer', minimum: 1, description: 'The hook whose video to post, as piece_make gives it.' },
+    }, ['id', 'hook']),
+    annotations: { title: 'Post a Reel to Instagram', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    card: 'make',
+    cardOnly: true,
+    call: async (args, { customer, person, upload, media }) => {
+      if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the piece\'s id.');
+      if (typeof args.hook !== 'number' || !Number.isInteger(args.hook)) throw new Refusal('Give the hook as its number.');
+      const shown = await customer.pieceMake(args.id, uploadPage(upload, args.id));
+      const video = shown.steps.find((s) => s.step === 'render')?.render?.videos.find((v) => v.hook === args.hook);
+      if (!video) throw new Refusal(`Piece ${args.id} has no video for hook ${args.hook} to post.`);
+      // Instagram fetches the video from a link signed for it, as a card plays it (ADR-0061).
+      const play = media?.play ? await media.play(video.link) : undefined;
+      if (!play) throw new Refusal('This server cannot give Instagram a link to the video.');
+      return customer.piecePost(person, args.id, args.hook, play.play, uploadPage(upload, args.id));
+    },
+  },
+  {
+    name: 'piece_caption',
+    title: 'Change a caption',
+    description: 'Changes an approved piece\'s caption as the person edited it on the make card, before it is posted, and keeps the '
+      + 'brief approved with it. Only the make card calls it, when the person saves the caption there.',
+    inputSchema: object({ id: string('The piece.'), caption: string('The caption, as the person wrote it.') }, ['id', 'caption']),
+    annotations: { title: 'Change a caption', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    card: 'make',
+    cardOnly: true,
+    call: (args, { customer, person, upload }) => {
+      if (typeof args.id !== 'string' || !args.id) throw new Refusal('Give the piece\'s id.');
+      if (typeof args.caption !== 'string') throw new Refusal('The caption is text.');
+      return customer.pieceCaption(person, args.id, args.caption, uploadPage(upload, args.id));
     },
   },
   {

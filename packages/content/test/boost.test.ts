@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Customer, MIGRATIONS, MetaError, Refusal, aesGcmVault, migrate, metaAdsApp, type InstagramApp, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaBoostChange, type MetaBoostPlan } from '../src/index.ts';
 import { changes, numbers, terms } from '../apps/boost/view.ts';
 import { boostArgs, boostFormOf, goalName } from '../apps/make/view.ts';
-import { brandSave, eventsStandIn, KEY, sqlite, T0 } from './fixtures.ts';
+import { brandSave, eventsStandIn, KEY, NO_POSTING, sqlite, T0 } from './fixtures.ts';
 
 const POST = 'https://www.instagram.com/reel/ABC123/';
 const DAY = 86_400_000;
@@ -30,7 +30,7 @@ async function setup(meta: { assets?: MetaAssets; eligible?: boolean; refuse?: '
   const assets = meta.assets ?? { pages: [{ id: 'page-1', name: 'Acme', instagram: { id: 'ig-1', username: 'acmebrand' } }], adAccounts: [account()] };
   const app: InstagramApp = {
     loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '', page: null }), reelComments: async () => ({ reels: 0, comments: [] }),
-    recent: async () => [], threads: async () => [], thread: async () => { throw new Error('No conversations'); }, reply: async () => '',
+    recent: async () => [], threads: async () => [], thread: async () => { throw new Error('No conversations'); }, reply: async () => '', ...NO_POSTING,
     post: async (token, ig, post) => (token === 'portfolio-token' && ig === 'ig-1' && (post === POST || post === 'm-1')
       ? { id: 'm-1', link: POST, caption: 'Supper night is back', kind: 'Reel' } : null),
   };

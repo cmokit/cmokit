@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Refusal, instagramApp, type InstagramApp, type InstagramMedia } from '../src/index.ts';
 import { TOOLS } from '../src/tools.ts';
-import { approvePiece, readyCustomer } from './fixtures.ts';
+import { NO_POSTING, approvePiece, readyCustomer } from './fixtures.ts';
 
 const CAPTION = 'One place for every idea.\nJoin the waitlist: link in bio.';
 const REEL = 'https://www.instagram.com/reel/ABC123/';
@@ -14,7 +14,7 @@ const media = (id: string, caption: string, extra: Partial<InstagramMedia> = {})
 async function brand(posts: InstagramMedia[] = [], connected = true) {
   const app: InstagramApp = {
     loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '', page: null }), reelComments: async () => ({ reels: 0, comments: [] }),
-    post: async () => null, threads: async () => [], thread: async () => { throw new Error('No conversations'); }, reply: async () => '',
+    post: async () => null, threads: async () => [], thread: async () => { throw new Error('No conversations'); }, reply: async () => '', ...NO_POSTING,
     recent: async (token, account) => { assert.deepEqual([token, account], ['portfolio-token', 'ig-1']); return posts; },
   };
   const made = await readyCustomer({}, { instagram: app });

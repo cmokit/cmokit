@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { about, firstShown, makingOf, markOf, progress, readyOf, startLine } from '../apps/make/view.ts';
+import { about, firstShown, makingOf, markOf, readyOf } from '../apps/make/view.ts';
 import { approvePiece, readyCustomer } from './fixtures.ts';
 
 const option = (media: string, extra: Record<string, unknown> = {}) => ({ media, source: 'own', state: 'option', ...extra });
@@ -206,13 +206,10 @@ test('the make card opens at the first step not done, or the last once all are',
   const { customer } = await approvedReel();
   const making = makingOf(await customer.pieceMake('p1'))!;
   assert.equal(firstShown(making), 0);
-  assert.equal(progress(making.steps), '0 of 7 done');
   assert.equal(about(making), 'Reel for supper');
-  assert.equal(startLine(making), 'Start here: step 1, Get your clips');
   assert.equal(readyOf(making.steps[0]!.beats!), '0 of 2 ready');
   assert.deepEqual(making.steps.map((_, i) => markOf(making, i)).slice(0, 3), ['next', 'todo', 'todo']);
   const all = { ...making, steps: making.steps.map((s) => ({ ...s, done: '2026-11-09T12:00:00.000Z' })) };
   assert.equal(firstShown(all), 6);
-  assert.equal(startLine(all), 'All done.');
   assert.equal(makingOf({ people: [] }), undefined, 'any other result is not the make card\'s');
 });

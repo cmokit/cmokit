@@ -90,6 +90,32 @@ export interface InstagramApp {
   thread(page: InstagramPage, account: string, id: string): Promise<DirectThread>;
   /** Sends a text reply to a person, by their Instagram-scoped ID, as the brand; answers the message's ID. */
   reply(page: InstagramPage, to: string, text: string): Promise<string>;
+  /**
+   * Starts posting a Reel on the account (ADR-0028): Instagram fetches the video from its link, which must
+   * be public, and keeps it with the caption until it is published. Answers the upload's ID.
+   */
+  reelStart(token: string, account: string, reel: { video: string; caption: string }): Promise<string>;
+  /** Where a started Reel stands at Instagram: still taking the video, ready to publish, or failed, with why. */
+  reelStatus(token: string, upload: string): Promise<ReelUpload>;
+  /** Publishes a Reel Instagram has taken; answers the post as the account shows it. */
+  reelPublish(token: string, account: string, upload: string): Promise<InstagramPost>;
+}
+
+/** A Reel Instagram is taking from its link: in progress, finished and ready to publish, or failed with Instagram's reason. */
+export type ReelUpload = { status: 'working' | 'finished' } | { status: 'failed'; error: string };
+
+/**
+ * Instagram's status_code for a container, as a Reel upload's state: IN_PROGRESS while it takes the
+ * video, FINISHED once it can be published (PUBLISHED once it is), ERROR or EXPIRED when it never will be.
+ */
+export function reelUploadOf(raw: Record<string, unknown>): ReelUpload {
+  const code = String(raw.status_code ?? '');
+  if (code === 'FINISHED' || code === 'PUBLISHED') return { status: 'finished' };
+  if (code === 'ERROR' || code === 'EXPIRED') {
+    const said = typeof raw.status === 'string' && raw.status.trim() ? raw.status.trim() : code === 'EXPIRED' ? 'The upload expired before it was published.' : 'Instagram could not take the video.';
+    return { status: 'failed', error: said };
+  }
+  return { status: 'working' };
 }
 
 export interface InstagramOptions extends MetaAppOptions {
@@ -188,6 +214,25 @@ export function instagramApp(options: InstagramOptions): InstagramApp {
     async reply(page, to, text) {
       const sent = await send(`/${page.id}/messages`, { recipient: { id: to }, message: { text }, messaging_type: 'RESPONSE', access_token: page.token });
       return String(sent.message_id ?? '');
+    },
+
+    // Meta's content publishing: a REELS container from the video's public link, then media_publish.
+    async reelStart(token, account, reel) {
+      const made = await send(`/${account}/media`, { media_type: 'REELS', video_url: reel.video, caption: reel.caption, access_token: token });
+      if (!made.id) throw new MetaError('Instagram gave no upload ID');
+      return String(made.id);
+    },
+
+    async reelStatus(token, upload) {
+      return reelUploadOf(await graph(`/${upload}`, { fields: 'status_code,status', access_token: token }));
+    },
+
+    async reelPublish(token, account, upload) {
+      const published = await send(`/${account}/media_publish`, { creation_id: upload, access_token: token });
+      const id = String(published.id ?? '');
+      if (!id) throw new MetaError('Instagram gave no post ID');
+      const media = await graph(`/${id}`, { fields: 'id,permalink,caption,media_type,media_product_type', access_token: token });
+      return { id, link: String(media.permalink ?? ''), caption: String(media.caption ?? ''), kind: kindOf(media) };
     },
   };
 }

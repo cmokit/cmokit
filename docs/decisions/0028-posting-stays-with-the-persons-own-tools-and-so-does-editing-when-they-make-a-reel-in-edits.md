@@ -5,7 +5,7 @@ date: 2026-12-05
 decision-makers: [maintainer]
 ---
 
-# ADR-0028: Posting stays with the person's own tools, and so does editing when they make a Reel in Edits; CMOKit records what was posted
+# ADR-0028: The person posts each piece, from their own tools or by Post now on a Reel CMOKit made, and CMOKit records what was posted
 
 **Requirements served:** `CNT-14`, `CNT-16`, `CNT-17`, `CNT-18`, `CNT-22`, `CNT-39`.
 
@@ -19,9 +19,10 @@ together, CMOKit or the person in Edits, is the brand's default and each Reel's 
 CMOKit's way is ADR-0060, and this record is the person's way and the posting both share. Music rights and AI disclosure are reminders, not CMOKit's to enforce (`CNT-18`).
 
 Posting through the platforms' APIs is gated. On Instagram, publishing needs
-`instagram_business_content_publish` (or `instagram_content_publish`) with Advanced Access, which
-needs App Review and, for accounts the app does not own, Business Verification, and only professional
-accounts can be published to. On TikTok, "all content posted by unaudited clients will be restricted
+`instagram_business_content_publish` (or `instagram_content_publish`), which an account with a role on
+the app has at once, and which for any other account needs Advanced Access through App Review and
+Business Verification; only professional accounts can be published to, and a Reel is published from a
+public link to its video, with no track from Instagram's own library. On TikTok, "all content posted by unaudited clients will be restricted
 to private viewing mode" until the client passes an audit, and an unaudited client can let up to five
 users post in 24 hours. Music for businesses is limited on both: TikTok's Commercial Music Library and
 Meta's Sound Collection are what a business account may use, and both platforms ask for AI-generated
@@ -35,11 +36,14 @@ royalty-free track.
 * The hand-off works with whatever app the person films, edits and posts in, when they make the Reel.
 * Music is picked with the person in the brief, from what the account may use, and added in the
   platform's own tools at posting; labels and disclosures are chosen there.
+* A Reel CMOKit made goes up without the person moving a file between apps, once they have watched it.
 * No platform's review or audit stands between CMOKit and its first customer.
 
 ## Considered Options
 
 * A hand-off the person takes to their own apps, and CMOKit records what was posted
+* That hand-off, and for a Reel CMOKit made, Post now on the make card, the person's tap that posts it
+  through Instagram's API
 * CMOKit posts through the platforms' APIs after the person approves
 * CMOKit hands pieces to a scheduling tool through its API
 * The person's own scheduler or editor connector, used by their Claude directly, with CMOKit brokering
@@ -47,9 +51,9 @@ royalty-free track.
 
 ## Decision Outcome
 
-Chosen option: "A hand-off the person takes to their own apps, and CMOKit records what was posted",
-because it keeps posting with the person, needs no platform's review,
-and works with any app.
+Chosen option: "That hand-off, and for a Reel CMOKit made, Post now on the make card, the person's tap
+that posts it through Instagram's API", because it keeps posting with the person, works with any app,
+and lets a Reel CMOKit made go up in one tap with no review for the brand's own account.
 
 > An approved piece is handed off as one card: hook, timed beats, on-screen text, caption with its call
 > to action, shot list, its visuals, its tracked link and where to put it (ADR-0031), and the light
@@ -59,17 +63,26 @@ and works with any app.
 > posting it (each hook, each screen's text, the script, the cover, the caption, the alt text, the Story
 > sticker, the comment word and the track) is saved on the piece as fields beside the brief. Once the piece
 > is approved, the make card (ADR-0049) guides the person through making and posting it, worked out from
-> those fields: it opens with where to start and lists every step in order, each marked done, now or to
-> do, and shows one step at a time: get the clips, put it together, voiceover, add a track (optional, with
-> a Skip), each hook's version, post, Story, each with its values to copy and a Done that CMOKit records. The clips step
+> those fields: it heads with the piece's title and where it stands, and lists every step in order, each
+> marked done, now or to do, with the step to do now open under its line: get the clips, put it together,
+> voiceover, add a track (optional, with a Skip), each hook's version, post, Story, each with its values
+> to copy and a Done that CMOKit records; a tap on any step's line opens it. The clips step
 > lists every beat with how its clip is got (recorded by CMOKit, screen recorded or filmed on the phone,
 > the person's own or stock, or a text card made in Edits) and whether it is ready, with a Got it on each
 > beat that CMOKit records; the step is done once every beat is ready. On a Reel the person makes in
 > Edits (`CNT-39`), they film, edit and post in their own apps, adding that track and choosing labels
 > and disclosures there. On a Reel CMOKit makes, the clips step takes uploaded clips (ADR-0059) and
-> CMOKit renders the video in place of the put-it-together and hook steps (ADR-0060); the person saves
-> it and posts it in Instagram, adding a track and choosing labels and disclosures there, or finishes it
-> in Edits, and the post step finds it the same way. Done on the
+> CMOKit renders the video in place of the put-it-together and hook steps (ADR-0060), with no track step,
+> since a track is Instagram's to add. Once it is made, the card plays each hook's video with Post to
+> Instagram, Save video, Change and Finish in Edits. Post to Instagram shows the video, the account it
+> posts to and that anyone can see it, and the caption, which the person can change there and which stays
+> approved; only Post now, the person's tap, posts it. CMOKit then gives Instagram a link to that video
+> and the caption through its content publishing API, checks until Instagram has taken the video, and
+> publishes it as a Reel, as made and with no track, while the card says it is posting and the person can
+> leave; the post is recorded with its link, as Done records one, and a post Instagram refuses shows why
+> on the card. To add a track or choose labels in Instagram, the person saves the video and posts it there,
+> or finishes it in Edits, and Done on the post step finds it the same way. Posting needs
+> `instagram_content_publish` on the brand's Instagram connection. Done on the
 > card's post step finds the post among the recent posts on the brand's Instagram account (ADR-0045) by the
 > caption saved on the piece, and records it with its link, when it went up and its cover, which the card
 > then shows with a button to propose its boost; Done is refused until the post is there. With no Instagram
@@ -80,13 +93,20 @@ and works with any app.
 > keeps (ADR-0058); its option holds the clip's link, which the brief card and the make card's clips and
 > put-it-together steps open, and a recorded clip counts as ready and is used before anything is picked; the person saves
 > it to the phone and puts it together in Edits like any other clip. A person whose Claude already has a scheduling or editing connector of their
-> own may ask Claude to pass the card to it; CMOKit is not part of that. CMOKit never posts or schedules
-> anything, and sends no direct message on its own: the one it sends is a reply the person taps Send on,
-> on the messages card (ADR-0062).
+> own may ask Claude to pass the card to it; CMOKit is not part of that. CMOKit posts nothing but a Reel
+> it made, on the person's tap of Post now, schedules nothing, and sends no direct message on its own:
+> the one it sends is a reply the person taps Send on, on the messages card (ADR-0062).
 
 ### Consequences
 
-* Good, because no platform's review, audit or policy change can stop the content plugin.
+* Good, because no platform's review, audit or policy change can stop the content plugin: Post now is
+  one more way to post a Reel CMOKit made, beside saving it and posting it from Instagram.
+* Good, because a Reel CMOKit made goes up from the card it was watched on, in one tap, and is recorded
+  with its link at once.
+* Bad, because a Reel posted with Post now has no track from Instagram's library; for one, the person
+  posts it from Instagram or Edits.
+* Bad, because before a brand whose account has no role on the Meta app can use Post now, the app needs
+  Advanced Access to `instagram_content_publish` through App Review.
 * Good, because music is added and AI labels chosen in the platform's own tools, which know what
   the account may use, so a track the brief names that the account cannot use is swapped there.
 * Good, because a post is recorded with its link and its real time, so a boost needs no link from the
@@ -102,9 +122,13 @@ and works with any app.
 
 ### Confirmation
 
-Enforced by review: CMOKit has no adapter that posts to a social platform, and its server has no tool
-that does; the one tool that sends a direct message, `message_send`, is seen by the messages card alone
-(ADR-0062).
+Enforced by review: the one tool that posts, `piece_post`, is seen by the make card alone and posts only
+a Reel CMOKit made, approved and unchanged since; the one tool that sends a direct message,
+`message_send`, is seen by the messages card alone (ADR-0062).
+`packages/content/test/posting.test.ts`: Post now publishing the video made for the hook with the
+caption, waiting until Instagram has taken it, recording the post once; refused when Instagram is not
+connected, the hook has no video or the clips changed since it was made; Instagram's refusal shown on
+the card; and a caption changed on the card keeping the piece approved.
 `packages/content/test/make.test.ts`: the steps worked out from a piece's fields, in order, the hand-off
 values saved and replaced together, and Done on the post step recording the piece as posted once.
 `packages/content/test/posted.test.ts`: a post found by its caption and recorded once with its link and
@@ -114,8 +138,14 @@ cover, Done refused until it is there, and a post two pieces could be left for t
 
 ### A hand-off the person takes to their own apps, and CMOKit records what was posted
 
-* Good, because it meets every driver.
+* Good, because it keeps posting with the person and works with any app.
+* Bad, because a Reel CMOKit made must be saved and moved to Instagram to post it.
 * Bad, because a post is found by its caption, so a caption changed at posting is not found.
+
+### That hand-off, and for a Reel CMOKit made, Post now on the make card, the person's tap that posts it through Instagram's API
+
+* Good, because it meets every driver.
+* Bad, because a Reel posted this way carries no track from Instagram's library.
 
 ### CMOKit posts through the platforms' APIs after the person approves
 

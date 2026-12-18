@@ -81,7 +81,10 @@ export function eventsStandIn(now: number, copied?: { calendar: string }): Event
  * forms may post only to itself and to Facebook, and a stand-in can't be Facebook.
  */
 export function instagramStandIn(copied?: { handle: string; posts(): InstagramMedia[] }): InstagramApp {
-  const posts = copied ? copied.posts : () => POSTS(Date.now());
+  // A Reel posted here goes up at once, newest first among the account's posts.
+  const published: InstagramMedia[] = [];
+  const posts = () => [...published, ...(copied ? copied.posts() : POSTS(Date.now()))];
+  const uploads = new Map<string, string>();
   const start = Date.now();
   const sent = new Map<string, DirectMessage[]>();
   return {
@@ -102,6 +105,18 @@ export function instagramStandIn(copied?: { handle: string; posts(): InstagramMe
       const id = `m-sent-${(sent.get(found.id)?.length ?? 0) + 1}`;
       sent.set(found.id, [{ id, from: INSTAGRAM_ID, text, at: new Date().toISOString() }, ...sent.get(found.id) ?? []]);
       return id;
+    },
+    async reelStart(_token, _account, reel) {
+      const upload = `upload-${uploads.size + 1}`;
+      uploads.set(upload, reel.caption);
+      return upload;
+    },
+    reelStatus: async () => ({ status: 'finished' }),
+    async reelPublish(_token, _account, upload) {
+      const id = `posted${published.length + 1}`;
+      const post: InstagramMedia = { id, link: `https://www.instagram.com/reel/${id}/`, caption: uploads.get(upload) ?? '', kind: 'Reel', at: new Date().toISOString(), cover: null };
+      published.unshift(post);
+      return { id, link: post.link, caption: post.caption, kind: post.kind };
     },
   };
 
@@ -159,8 +174,12 @@ export function rendererStandIn(): Renderer {
 export async function demoBrand(person: string, options: { meta?: boolean; render?: { slug: string; media: MediaStore } } = {}): Promise<{ customer: Customer; seeded: Seeded }> {
   const now = Date.now();
   const { render } = options;
-  // Where CMOKit renders Reels (ADR-0060), a stand-in renderer, run as the object's alarm would run it, after the call.
-  const rendering = render ? { renderer: rendererStandIn(), media: render.media, schedule: () => void setTimeout(() => void customer.renderRun(), 1500) } : {};
+  // Where CMOKit renders Reels (ADR-0060), a stand-in renderer, run as the object's alarm would run it, after the
+  // call, with any post asked for after it.
+  const rendering = render ? {
+    renderer: rendererStandIn(), media: render.media,
+    schedule: () => void setTimeout(() => void customer.renderRun().then(() => customer.postRun()), 1500),
+  } : {};
   const customer: Customer = new Customer(sqlite(), { vault: aesGcmVault(KEY), events: eventsStandIn(now), instagram: instagramStandIn(), meta: metaStandIn(), ...rendering });
   await customer.addUser(person);
 
