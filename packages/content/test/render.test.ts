@@ -9,7 +9,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { putStream, UPLOAD_PART } from '../src/media.ts';
-import { COVERED, ffmpegArgs, HEIGHT, httpRenderer, layout, RenderFailure, rendererOf, renderJobs, renderPrint, WIDTH, wrap, type Renderer } from '../src/render.ts';
+import { beatLengths, BREATH, EDGE, kept, pauses, PUNCH, shotSpans, silences, speedOf, spoken, TAIL } from '../src/pace.ts';
+import { COVERED, ffmpegArgs, paced, HEIGHT, httpRenderer, layout, RenderFailure, rendererOf, renderJobs, renderPrint, WIDTH, wrap, type RenderFile, type Renderer } from '../src/render.ts';
 import { onward } from '../apps/make/view.ts';
 import { startRenderer } from '../renderer/server.ts';
 import { TOOLS } from '../src/tools.ts';
@@ -25,12 +26,18 @@ const font = (() => {
   try { return execFileSync('fc-match', ['-f', '%{file}', 'Inter:style=Bold']).toString().trim() || null; } catch { return null; }
 })();
 
-/** A renderer that answers the bytes of every file it was sent, joined, and counts its jobs. */
+/** A renderer that measures nothing, answers the bytes of every file it was sent, joined, and counts its jobs. */
 function standIn(fail?: string) {
   const jobs: { id: string; names: string[]; args: string[] }[] = [];
+  const sent = new Map<string, RenderFile[]>();
   const renderer: Renderer = {
-    async render({ id, files, args }) {
+    async probe({ id, files }) {
+      sent.set(id, files);
+      return { lengths: {}, silence: '' };
+    },
+    async render({ id, files: more, args }) {
       if (fail) throw new Error(fail);
+      const files = [...(sent.get(id) ?? []), ...more];
       const bytes: Uint8Array[] = [];
       for (const file of files) bytes.push(new Uint8Array(await new Response(await file.open()).arrayBuffer()));
       jobs.push({ id, names: files.map((f) => f.name), args });
@@ -82,14 +89,16 @@ test('the arguments place each beat as its layout says, draw text from files, jo
     { clip: 'b2.mov', seconds: 1, lines: [] },
     { clip: null, seconds: 3, lines: ['t3-1.txt'] },
   ], 'voice.m4a');
-  assert.deepEqual(args.slice(0, 4), ['-i', 'b1.mov', '-i', 'b2.mov']);
+  // Each clip loops, so one shorter than its beat plays again rather than freezing.
+  assert.deepEqual(args.slice(0, 8), ['-stream_loop', '-1', '-i', 'b1.mov', '-stream_loop', '-1', '-i', 'b2.mov']);
   assert.ok(args.includes('color=c=0x111111:s=1080x1920:r=30:d=3'), 'a text card is a plain frame');
   const graph = args[args.indexOf('-filter_complex') + 1]!;
   const [first, second, third] = graph.split(';');
   // A clip with text is fitted whole into the band below its text, and its lines are drawn where the layout puts them.
   const withText = layout(2, false);
   assert.match(first!, new RegExp(`scale=1080:${withText.clip!.height}:force_original_aspect_ratio=decrease`));
-  assert.match(first!, new RegExp(`pad=1080:1920:\\(ow-iw\\)/2:${withText.clip!.top}\\+`));
+  assert.match(first!, new RegExp(`pad=1080:${withText.clip!.height}:\\(ow-iw\\)/2:\\(oh-ih\\)/2`));
+  assert.match(first!, new RegExp(`pad=1080:1920:0:${withText.clip!.top}:`));
   assert.deepEqual([...first!.matchAll(/:y=(\d+)/g)].map((m) => Number(m[1])), withText.tops);
   // A clip with no text fills the frame.
   assert.match(second!, /scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920/);
@@ -360,9 +369,12 @@ test('the renderer makes a 1080 by 1920 MP4 of a Reel from its clips, text and v
   try {
     const renderer = httpRenderer((_job, path, init) => fetch(`${base}${path}`, init));
     const bytes = async (args: string[]) => new Uint8Array(await new Response(await renderer.render({ id: `make-${Math.random().toString(36).slice(2, 10)}`, files: [], args })).arrayBuffer());
-    // A landscape clip and a voiceover, made by the renderer itself.
+    // A landscape clip and a voiceover, made by the renderer itself: two phrases with a long pause between
+    // them, and silence before and after.
     const clip = await bytes(['-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=30:d=4', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-t', '4', 'out.mp4']);
-    const voice = await bytes(['-f', 'lavfi', '-i', 'sine=frequency=440:duration=6', '-c:a', 'aac', '-t', '6', 'out.mp4']);
+    const phrases = [{ from: 0.5, to: 2.5 }, { from: 3.7, to: 5.7 }];
+    const said = phrases.map((p) => `between(t,${p.from},${p.to})`).join('+');
+    const voice = await bytes(['-f', 'lavfi', '-i', `aevalsrc=exprs='if(${said},sin(440*2*PI*t),0)':s=48000:d=6.2`, '-c:a', 'aac', '-t', '6.2', 'out.mp4']);
 
     const made = await reel({ renderer });
     await upload(made, 1, 'aaaaaaaa');
@@ -387,7 +399,9 @@ test('the renderer makes a 1080 by 1920 MP4 of a Reel from its clips, text and v
     const picture = probe.streams.find((s) => s.codec_type === 'video')!;
     assert.deepEqual([picture.codec_name, picture.width, picture.height], ['h264', 1080, 1920]);
     assert.equal(probe.streams.find((s) => s.codec_type === 'audio')!.codec_name, 'aac');
-    assert.ok(Math.abs(Number(probe.format.duration) - 9) < 0.2, `9 seconds, three beats of 3: ${probe.format.duration}`);
+    // The planned 9 seconds give way to the voice: what was said, a little either side, the long pause cut to a breath, and the last beat held after it.
+    const length = phrases.reduce((sum, p) => sum + p.to - p.from, 0) + 2 * EDGE + BREATH + TAIL;
+    assert.ok(Math.abs(Number(probe.format.duration) - length) < 0.2, `${length} seconds, led by the voice: ${probe.format.duration}`);
   } finally {
     server?.close();
     await rm(root, { recursive: true, force: true });
@@ -447,6 +461,105 @@ test('a clip FFmpeg cannot read fails the render on the renderer, which keeps wh
     assert.equal(onward(render), false);
   } finally {
     server?.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a long beat is cut into shots, alternating as filmed and punched in, its clip at its speed, and the voice only where kept', () => {
+  for (const seconds of [1.2, 2.5, 4, 6.3, 9]) {
+    const speed = 1.5;
+    const graph = (args: string[]) => args[args.indexOf('-filter_complex') + 1]!;
+    const filters = graph(ffmpegArgs([{ clip: 'b1.mp4', seconds, lines: [], speed }], null));
+    const spans = shotSpans(seconds);
+    assert.match(filters, new RegExp(`setpts=\\(PTS-STARTPTS\\)/${speed},`), `${seconds} s: played at its speed`);
+    const trims = [...filters.matchAll(/\[b0s(\d+)\]trim=start=([\d.]+):end=([\d.]+)/g)].map((m) => ({ from: Number(m[2]), to: Number(m[3]) }));
+    if (spans.length === 1) assert.equal(trims.length, 0, `${seconds} s: one shot, not split`);
+    else assert.deepEqual(trims, spans, `${seconds} s: a trim for each shot`);
+    // Every other shot is cropped to the middle by the punch-in, and scaled back to the frame.
+    const crop = `crop=${Math.round(1080 / PUNCH / 2) * 2}:${Math.round(1920 / PUNCH / 2) * 2},scale=1080:1920`;
+    assert.equal(filters.split(crop).length - 1, Math.floor(spans.length / 2), `${seconds} s: punch-ins`);
+  }
+  const keep = [{ from: 0.4, to: 2.6 }, { from: 3.6, to: 5.8 }];
+  const voiced = ffmpegArgs([{ clip: null, seconds: 5, lines: [] }], { file: 'voice.m4a', keep });
+  assert.match(voiced[voiced.indexOf('-filter_complex') + 1]!, /aselect='between\(t\\,0\.4\\,2\.6\)\+between\(t\\,3\.6\\,5\.8\)',asetpts=N\/SR\/TB,aresample/);
+});
+
+test('once measured, the beats are cut to the voice and each clip sped to fill its beat; unmeasured, the plan stands', () => {
+  const beats = [{ clip: 'b1.mp4', seconds: 3, lines: [] }, { clip: null, seconds: 4, lines: [] }, { clip: 'b3.mov', seconds: 2, lines: [] }];
+  const silence = ['silence_start: 0', 'silence_end: 0.5', 'silence_start: 2.5', 'silence_end: 3.7', 'silence_start: 6.4', 'size=N/A time=00:00:06.90'].join('\n');
+  const probe = { lengths: { 'b1.mp4': 9, 'b3.mov': 0.8, 'voice.m4a': 6.9 }, silence };
+  const made = paced({ plan: { beats, voice: 'voice.m4a' } }, probe);
+  // Worked out from the measures the way pace.ts says.
+  const silent = silences(silence, 6.9);
+  const keep = kept(silent, 6.9);
+  const lengths = beatLengths(beats.map((b) => b.seconds), spoken(keep), pauses(silent, keep));
+  const total = Math.round(lengths.reduce((a, b) => a + b, 0) * 1000) / 1000;
+  assert.equal(made.seconds, total);
+  assert.deepEqual(made.args, ffmpegArgs([
+    { ...beats[0]!, seconds: lengths[0]!, speed: speedOf(9, lengths[0]!) },
+    { ...beats[1]!, seconds: lengths[1]!, speed: 1 },
+    { ...beats[2]!, seconds: lengths[2]!, speed: speedOf(0.8, lengths[2]!) },
+  ], { file: 'voice.m4a', keep }));
+  assert.deepEqual(made.args.slice(-3), ['-t', String(total), 'out.mp4']);
+  // Nothing measured, no voice, or a voice that is silent throughout: the planned seconds, each clip as it is.
+  const planned = ffmpegArgs(beats.map((b) => ({ ...b, speed: 1 })), null);
+  assert.deepEqual(paced({ plan: { beats, voice: null } }, { lengths: {}, silence: '' }).args, planned);
+  assert.deepEqual(paced({ plan: { beats, voice: 'voice.m4a' } }, { lengths: {}, silence: '' }).args, ffmpegArgs(beats.map((b) => ({ ...b, speed: 1 })), { file: 'voice.m4a' }));
+  const hushed = paced({ plan: { beats, voice: 'voice.m4a' } }, { lengths: { 'voice.m4a': 5 }, silence: 'silence_start: 0' });
+  assert.equal(hushed.seconds, 9);
+});
+
+test('the renderer measures each clip\'s length and where the voice is silent', { skip: !remote && !(ffmpeg && font) && 'no FFmpeg and font here, and no RENDERER_URL' }, async () => {
+  const root = await mkdtemp(join(tmpdir(), 'renderer-'));
+  const server = remote ? null : await startRenderer(0, { root: join(root, 'jobs'), font: font! });
+  const base = remote ?? `http://127.0.0.1:${(server!.address() as { port: number }).port}`;
+  try {
+    const renderer = httpRenderer((_job, path, init) => fetch(`${base}${path}`, init));
+    const make = async (args: string[]) => new Uint8Array(await new Response(await renderer.render({ id: `make-${Math.random().toString(36).slice(2, 10)}`, files: [], args })).arrayBuffer());
+    const seconds = 2 + Math.round(Math.random() * 30) / 10;
+    const clip = await make(['-f', 'lavfi', '-i', `testsrc2=s=320x180:r=30:d=${seconds}`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-t', String(seconds), 'out.mp4']);
+    const phrases = [{ from: 0.4, to: 1.6 }, { from: 2.4, to: 3.5 }];
+    const said = phrases.map((p) => `between(t,${p.from},${p.to})`).join('+');
+    const voice = await make(['-f', 'lavfi', '-i', `aevalsrc=exprs='if(${said},sin(440*2*PI*t),0)':s=48000:d=4`, '-c:a', 'aac', '-t', '4', 'out.mp4']);
+    const file = (name: string, bytes: Uint8Array): RenderFile => ({ name, open: async () => new Response(bytes as BlobPart).body! });
+    const id = `probe-${Math.random().toString(36).slice(2, 10)}`;
+    const probe = await renderer.probe({ id, files: [file('b1.mp4', clip), file('voice.m4a', voice), file('b2.mp4', new TextEncoder().encode('not a video'))], lengths: ['b1.mp4', 'b2.mp4'], voice: 'voice.m4a' });
+    assert.ok(Math.abs(probe.lengths['b1.mp4']! - seconds) < 0.1, `the clip runs ${seconds} s: ${probe.lengths['b1.mp4']}`);
+    assert.equal(probe.lengths['b2.mp4'], null, 'a file that is not a video has no length');
+    assert.ok(Math.abs(probe.lengths['voice.m4a']! - 4) < 0.1, `the voice runs 4 s: ${probe.lengths['voice.m4a']}`);
+    // The silences are where the voice says nothing: before, between and after its phrases.
+    const silent = silences(probe.silence, probe.lengths['voice.m4a']!);
+    const expected = [{ from: 0, to: phrases[0]!.from }, { from: phrases[0]!.to, to: phrases[1]!.from }, { from: phrases[1]!.to, to: 4 }];
+    assert.equal(silent.length, expected.length, probe.silence);
+    for (const [i, s] of silent.entries()) {
+      assert.ok(Math.abs(s.from - expected[i]!.from) < 0.06 && Math.abs(s.to - expected[i]!.to) < 0.06, `silence ${i + 1}: ${JSON.stringify(s)}`);
+    }
+    // The job's files stay for its render, which runs on them with no files sent again.
+    const video = await renderer.render({ id, files: [], args: ['-i', 'b1.mp4', '-i', 'voice.m4a', '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-c:a', 'aac', '-t', '1', 'out.mp4'] });
+    assert.ok((await new Response(video).arrayBuffer()).byteLength > 0);
+  } finally {
+    server?.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('the renderer refuses to measure what it is not given as files', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'renderer-'));
+  const server = await startRenderer(0, { root: join(root, 'jobs'), font: 'font.otf' });
+  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  try {
+    const ask = (body: unknown) => fetch(`${base}/jobs/job-1/probe`, { method: 'POST', body: JSON.stringify(body) });
+    assert.equal((await ask({ lengths: ['../secret'] })).status, 400);
+    assert.equal((await ask({ lengths: 'b1.mp4' })).status, 400);
+    assert.equal((await ask({ lengths: [], voice: '/etc/passwd' })).status, 400);
+    const none = await ask({ lengths: [], voice: null });
+    assert.deepEqual(await none.json(), { lengths: {}, silence: '' });
+    // Told apart from the renderer failing, a refusal to measure is the renderer's own.
+    const refused = await httpRenderer(() => Promise.resolve(new Response('Give the files to measure.', { status: 400 })))
+      .probe({ id: 'job-1', files: [], lengths: [], voice: null }).then(() => null, (error: unknown) => error as RenderFailure);
+    assert.equal(refused?.kind, 'unreachable');
+  } finally {
+    server.close();
     await rm(root, { recursive: true, force: true });
   }
 });

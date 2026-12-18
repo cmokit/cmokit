@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { instagramApp, reelUploadOf, type InstagramApp, type ReelUpload } from '../src/instagram.ts';
 import { POST_CHECK_MS, POST_WAIT_MS } from '../src/customer.ts';
 import { TOOLS } from '../src/tools.ts';
-import type { Renderer } from '../src/render.ts';
+import type { RenderFile, Renderer } from '../src/render.ts';
 import { badgeOf, captionArgs, captionOf, CAPTION_MAX, contextOf, handleOf, postsHere, thenOf, WAITING, working } from '../apps/make/view.ts';
 import { approvePiece, mediaStore, NO_POSTING, readyCustomer } from './fixtures.ts';
 
@@ -16,11 +16,16 @@ const CAPTION = 'Every plan in one place.\nJoin the waitlist: link in bio.';
 const HOOKS = [{ text: 'Your notes are lying to you' }, { text: 'Stop planning in five apps' }];
 const option = (media: string, extra: Record<string, unknown> = {}) => ({ media, source: 'own', state: 'option', ...extra });
 
-/** A renderer that answers the bytes it was sent. */
+/** A renderer that measures nothing and answers the bytes it was sent. */
+const sent = new Map<string, RenderFile[]>();
 const renderer: Renderer = {
-  async render({ files }) {
+  async probe({ id, files }) {
+    sent.set(id, files);
+    return { lengths: {}, silence: '' };
+  },
+  async render({ id, files }) {
     const bytes: Uint8Array[] = [];
-    for (const file of files) bytes.push(new Uint8Array(await new Response(await file.open()).arrayBuffer()));
+    for (const file of [...(sent.get(id) ?? []), ...files]) bytes.push(new Uint8Array(await new Response(await file.open()).arrayBuffer()));
     return new Response(new Blob(bytes as BlobPart[])).body!;
   },
 };

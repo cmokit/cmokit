@@ -1,5 +1,6 @@
 // How a moment's seconds are spent (ADR-0058). A moment is a list of moves: fixed pauses and quick
-// scrolls, and moves that share whatever the beat leaves, each with the least it needs to be read.
+// scrolls, pans that move at a steady reading speed, and reads that share whatever the beat leaves, each
+// with the least it needs to be read.
 // The time is worked out here, from the beat's seconds and the pace, before the browser plays any of
 // it, so a beat whose moves can't fit is a problem to report, never a clip that runs over.
 
@@ -13,13 +14,15 @@ export interface Pace {
 
 /** The least an even pan through a card takes and stays readable. */
 export const MIN_PAN = 2000;
+/** How fast a pan moves, in CSS pixels a second: quick enough to keep the picture moving, slow enough to read along. */
+export const PAN_SPEED = 400;
 
 /** One move, `to` whatever it scrolls to or taps. */
 export type Move<T = unknown> =
   | { kind: 'settle' }
   | { kind: 'glide'; to: T }
   | { kind: 'tap'; to: T }
-  | { kind: 'pan'; to: T; share: number }
+  | { kind: 'pan'; to: T; px?: number }
   | { kind: 'read'; share: number; min?: number };
 
 /** A move with its time worked out. */
@@ -38,9 +41,14 @@ function least(move: Move, pace: Pace): number {
   }
 }
 
+/** How long a pan takes at PAN_SPEED over its distance, never less than MIN_PAN. */
+export const panTime = (px: number | undefined) => Math.max(MIN_PAN, Math.round((Math.abs(px ?? 0) / PAN_SPEED) * 1000));
+
 /**
- * Each move's time, adding up to the beat's seconds: every move gets the least it needs, and what is
- * left goes to the shared moves by their shares. With no seconds, a beat lasts the least its moves need.
+ * Each move's time, adding up to the beat's seconds: every move gets the least it needs; then each pan
+ * the time its distance takes at PAN_SPEED, as far as the beat allows, so a long beat never slows it;
+ * and what is left goes to the shared moves by their shares. With no seconds, a beat lasts the least
+ * its moves need.
  */
 export function timeline<T>(seconds: number | undefined, moves: Move<T>[], pace: Pace): Timeline<T> {
   const needed = moves.reduce((sum, move) => sum + least(move, pace), 0);
@@ -49,12 +57,19 @@ export function timeline<T>(seconds: number | undefined, moves: Move<T>[], pace:
     return { problem: `${seconds} s is too short for this moment at this pace: its moves need at least ${needed / 1000} s` };
   }
   const shares = moves.reduce((sum, move) => sum + ('share' in move ? move.share : 0), 0);
-  const left = total - needed;
+  let left = total - needed;
+  // Pans first, at their steady speed, as far as the beat allows.
+  const panned = moves.map((move) => {
+    if (move.kind !== 'pan') return 0;
+    const more = Math.min(left, panTime(move.px) - MIN_PAN);
+    left -= more;
+    return more;
+  });
   if (left > 0 && shares === 0) {
     return { problem: `${seconds} s is longer than this moment's moves, which share none of it` };
   }
   // Whole milliseconds, the last shared move taking what rounding leaves, so the moves add up exactly.
-  const timed = moves.map((move) => ({ ...move, ms: least(move, pace) + ('share' in move ? Math.floor((left * move.share) / shares) : 0) }));
+  const timed = moves.map((move, i) => ({ ...move, ms: least(move, pace) + panned[i]! + ('share' in move ? Math.floor((left * move.share) / shares) : 0) }));
   const last = timed.findLastIndex((move) => 'share' in move);
   if (last >= 0) timed[last]!.ms += total - timed.reduce((sum, move) => sum + move.ms, 0);
   return { moves: timed, ms: total };
@@ -62,10 +77,10 @@ export function timeline<T>(seconds: number | undefined, moves: Move<T>[], pace:
 
 /**
  * The brief's moves: on a drafted brief, its beats, then Approve tapped; on an approved one, one even
- * pan down through its beats to the last, with three quarters of what the beat leaves. Each target is
- * there only when the card shows it.
+ * pan down through its beats to the last, px away, at the steady pan speed, then a read of the rest.
+ * Each target is there only when the card shows it.
  */
-export function briefMoves<T>(to: { approve?: T; beats?: T; last?: T }, pace: Pace): Move<T>[] {
+export function briefMoves<T>(to: { approve?: T; beats?: T; last?: T; px?: number }, pace: Pace): Move<T>[] {
   const end: Move<T> = { kind: 'read', share: 1, min: pace.settle };
   if (to.approve !== undefined) {
     return [
@@ -73,7 +88,7 @@ export function briefMoves<T>(to: { approve?: T; beats?: T; last?: T }, pace: Pa
       { kind: 'glide', to: to.approve }, { kind: 'settle' }, { kind: 'tap', to: to.approve }, end,
     ];
   }
-  return [{ kind: 'settle' }, ...(to.last !== undefined ? [{ kind: 'pan', to: to.last, share: 3 }] as Move<T>[] : []), end];
+  return [{ kind: 'settle' }, ...(to.last !== undefined ? [{ kind: 'pan', to: to.last, ...(to.px === undefined ? {} : { px: to.px }) }] as Move<T>[] : []), end];
 }
 
 /**

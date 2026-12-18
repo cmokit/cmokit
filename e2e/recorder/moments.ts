@@ -108,11 +108,15 @@ async function glide(page: Page, target: Locator, ms = PACED.glide): Promise<voi
   await page.waitForTimeout(ms);
 }
 
+/** How far the page scrolls to put `target` in the middle of the screen, in CSS pixels. */
+async function distance(page: Page, target: Locator): Promise<number> {
+  const box = await target.boundingBox();
+  return box ? box.y + box.height / 2 - page.viewportSize()!.height / 2 : 0;
+}
+
 /** Scrolls evenly to `target` over `ms`, slow enough to read along, with no jump at either end. */
 async function pan(page: Page, target: Locator, ms: number): Promise<void> {
-  const box = await target.boundingBox();
-  if (!box) return;
-  const by = box.y + box.height / 2 - page.viewportSize()!.height / 2;
+  const by = await distance(page, target);
   if (Math.abs(by) < 8) return;
   await page.evaluate(([by, ms]) => new Promise<void>((done) => {
     const top = window.scrollY;
@@ -280,9 +284,10 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
       const approve = card.getByRole('button', { name: 'Approve' });
       const last = card.getByRole('button', { name: /^Open beat \d+$/ }).last();
       const drafted = await approve.isVisible() && await approve.isEnabled();
+      const panning = !drafted && await last.isVisible();
       const moves = briefMoves({
         approve: drafted ? approve : undefined, beats: drafted && await beats.isVisible() ? beats : undefined,
-        last: !drafted && await last.isVisible() ? last : undefined,
+        last: panning ? last : undefined, px: panning ? await distance(page, last) : undefined,
       }, PACED);
       const timed = planned(seconds, moves);
       await clip(page, this.title, seconds, async () => {

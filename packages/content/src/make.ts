@@ -410,8 +410,11 @@ export interface Uploads {
    * its clip, whether that is a screen recording, and the clip it has, if any.
    */
   beats: { beat: number; need: string; text: string | null; does: string; screen: boolean; how: CaptureHow | null; open: string | null }[];
-  /** A Reel's voiceover: its script, and the recording kept, if any; null for any other kind. */
-  voice: { script: string | null; link: string | null; at: string | null } | null;
+  /**
+   * A Reel's voiceover: its script, the recording kept, if any, and, where every beat has a spoken line
+   * and seconds, each beat's line and seconds, for the teleprompter to keep to; null for any other kind.
+   */
+  voice: { script: string | null; link: string | null; at: string | null; beats: { line: string; from: number; to: number }[] | null } | null;
   /** The question left for Claude from this page, still to answer: the card and what was asked. */
   left: { step: number | 'voice'; text: string; at: string } | null;
 }
@@ -441,6 +444,19 @@ export function changeOf(piece: Piece, upload?: string): MakeChange {
 /** The upload page's link opening on one card: a beat's, by its number, or the voiceover's. */
 export const cardLink = (upload: string, step: number | 'voice') => `${upload}&${step === 'voice' ? 'step=voice' : `beat=${step}`}`;
 
+/** Each beat's spoken line and seconds, in order, or null unless every beat has both. */
+export function spokenBeats(piece: Pick<Piece, 'beats'>): { line: string; from: number; to: number }[] | null {
+  const beats = [...piece.beats].sort((a, b) => a.beat - b.beat);
+  if (!beats.length) return null;
+  const paced: { line: string; from: number; to: number }[] = [];
+  for (const b of beats) {
+    const line = b.line?.trim();
+    if (!line || !b.seconds || !(b.seconds.to > b.seconds.from)) return null;
+    paced.push({ line, from: b.seconds.from, to: b.seconds.to });
+  }
+  return paced;
+}
+
 /** The upload page's view of a piece. */
 export function uploads(piece: Piece): Uploads {
   const beats: Uploads['beats'] = [];
@@ -460,7 +476,7 @@ export function uploads(piece: Piece): Uploads {
   return {
     piece: { id: piece.id, kind: piece.kind, title: titleOf(piece), status: piece.status },
     beats,
-    voice: piece.kind === 'reel' ? { script: piece.handoff?.script ?? null, link: piece.voice?.link ?? null, at: piece.voice?.at ?? null } : null,
+    voice: piece.kind === 'reel' ? { script: piece.handoff?.script ?? null, link: piece.voice?.link ?? null, at: piece.voice?.at ?? null, beats: spokenBeats(piece) } : null,
     left: piece.left ? { step: piece.left.step, text: piece.left.text, at: piece.left.at } : null,
   };
 }

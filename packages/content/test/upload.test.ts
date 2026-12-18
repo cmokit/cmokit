@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MAX_CLIP, UPLOAD_PART, clipPath, isUploadLink, mediaType, uploadFile, uploadName, uploadOf } from '../src/media.ts';
+import { spokenBeats } from '../src/make.ts';
 import { pieceLines } from '../src/status.ts';
 import { approvePiece, readyCustomer } from './fixtures.ts';
 import { hosted } from './hosted.ts';
@@ -101,7 +102,8 @@ test('a Reel keeps a voiceover from the upload page, and the voice step opens it
   const link = `${ORIGIN}/media/acme/p1/voice-aaaaaaaa.m4a`;
   const saved = await customer.pieceVoice('ada', 'p1', link);
   assert.equal(saved.replaced, null);
-  assert.deepEqual(saved.uploads.voice, { script: 'Your notes are a mess.', link, at: saved.uploads.voice!.at });
+  // Its beats have no spoken lines, so the teleprompter scrolls the script.
+  assert.deepEqual(saved.uploads.voice, { script: 'Your notes are a mess.', link, at: saved.uploads.voice!.at, beats: null });
   const voice = (await customer.pieceMake('p1')).steps.find((s) => s.step === 'voice')!;
   assert.deepEqual(voice.items.at(-1), { label: 'Your recording', text: 'Recorded on the upload page', open: link });
   assert.match(voice.does, /save it to your phone, then in Edits add it/);
@@ -307,4 +309,16 @@ test('an upload is refused to anyone but the brand\'s users, from anywhere but t
   assert.equal((await bob('PUT', `/upload/part?k=${encodeURIComponent(started.key)}&u=${started.upload}&n=1`, new Uint8Array([1]))).status, 403, 'another brand\'s user can\'t send a part');
   assert.equal((await ada('PUT', `/upload/part?k=${encodeURIComponent('acme/x/3-plan.mp4')}&u=${started.upload}&n=1`, new Uint8Array([1]))).status, 403, 'nor anyone write over a recorded clip');
   assert.equal((await ada('PUT', `/upload/part?k=${encodeURIComponent(started.key)}&u=${started.upload}&n=1`, new Uint8Array(UPLOAD_PART + 1))).status, 400);
+});
+
+test('the teleprompter keeps to the beats only when every beat has a spoken line and seconds, in the beats\' order', () => {
+  const beat = (n: number, line: string | undefined, from: number, to: number) => ({ beat: n, ...(line === undefined ? {} : { line }), seconds: { from, to } });
+  const beats = [beat(2, 'Second line', 4, 9), beat(1, '  First line ', 0, 4), beat(3, 'Last line', 9, 12)];
+  assert.deepEqual(spokenBeats({ beats } as never), [
+    { line: 'First line', from: 0, to: 4 }, { line: 'Second line', from: 4, to: 9 }, { line: 'Last line', from: 9, to: 12 },
+  ]);
+  for (const [i, broken] of [beat(2, undefined, 4, 9), beat(2, '   ', 4, 9), beat(2, 'Second line', 9, 9), { beat: 2, line: 'Second line' }].entries()) {
+    assert.equal(spokenBeats({ beats: [beats[1], broken, beats[2]] } as never), null, `case ${i + 1}: one beat without both is no pacing`);
+  }
+  assert.equal(spokenBeats({ beats: [] } as never), null);
 });

@@ -54,9 +54,16 @@ clips and videos in the bucket ADR-0058 and ADR-0059 already use.
 > being made, and sets the brand's Durable Object alarm. The alarm renders each queued piece: for each hook,
 > one job of the beats' clips, the voiceover and each line of on-screen text as files, every file and the
 > render itself sent to the same one of five `Renderer` containers (`standard-4`, no internet, asleep after
-> two idle minutes), chosen from the job's id, since each container keeps its own files, which runs
-> FFmpeg on them and streams back a 1080 by 1920, 30 fps, H.264 and AAC MP4. Each beat's clip is cut
-> to the beat's seconds from its start, held on its last frame if short; a beat with text shows its text
+> two idle minutes), chosen from the job's id, since each container keeps its own files. The container
+> first measures the job's files (each clip's length, and where the voiceover is silent, by FFmpeg's
+> `silencedetect`), then runs FFmpeg on them and streams back a 1080 by 1920, 30 fps, H.264 and AAC MP4.
+> From the measures (`pace.ts`), the voiceover's silence before the first word and after the last is
+> cut to a tenth of a second and any pause longer than 0.4 seconds to a fifth; the beats' planned
+> seconds are scaled to the trimmed voice, each cut moved to the pause nearest it, and the last beat
+> holds 0.6 seconds after the last word. Each beat is split into shots of at most 2.5 seconds, every
+> other one zoomed in 8%, so the picture changes as Reels' does; a clip longer than its beat is sped up
+> to fit, at most twice as fast, and one shorter plays at no less than three-quarter speed and loops
+> rather than freezing; a beat with text shows its text
 > on a dark band just below the top seventh of the frame, which Instagram covers, and its clip fitted
 > whole below it, so the text never covers the clip; a clip with no text fills the frame; a text card is
 > a dark screen with its text centred; the text is drawn in Inter Bold; beat 1 shows the hook's text; the voiceover
@@ -83,16 +90,24 @@ clips and videos in the bucket ADR-0058 and ADR-0059 already use.
 * Good, because no text is ever written into FFmpeg's arguments; each line is a file it reads.
 * Bad, because Containers need the Workers Paid plan, and the deploy builds the image with Docker.
 * Bad, because the clips' own sound is dropped; only the voiceover is heard.
+* Good, because the Reel runs as long as the voiceover with its pauses cut, and each beat lands on a
+  pause in the speech, so the cuts follow what is said.
 * Bad, because a beat uses its clip from the start, so the person trims a clip before uploading it if
   the part they want is later; and HDR clips from an iPhone are not tone mapped, so they may look flat.
+* Bad, because a voiceover with background noise above -35 dB shows no pauses, so it is used whole and
+  the beats keep their planned shares of it.
 * Bad, because every byte of a clip passes from the bucket through the Durable Object to the container.
 * Neutral, because FFmpeg is built with libx264, which is GPL; it runs as a separate program on
   CMOKit's own servers and is not distributed.
 
 ### Confirmation
 
-`packages/content/test/render.test.ts` checks the text wrapping, where each beat's text and clip go (worked
-out and, where FFmpeg is installed, rendered), FFmpeg's arguments, a large video
+`packages/content/test/pace.test.ts` checks, against generated takes, beats and clips, that silences
+are read, long pauses cut, beats cut at pauses and fitted to the voice, shots split, and clips sped up
+or looped within their limits. `packages/content/test/render.test.ts` checks the text wrapping, where
+each beat's text and clip go (worked out and, where FFmpeg is installed, rendered), FFmpeg's arguments
+with their shots, speeds and the voice's cuts, the container measuring a job's files and refusing a
+bad name, a large video
 kept in parts, the brand's default and a Reel's switch, that a server with no renderer makes every
 Reel in Edits, that a render waits for the voiceover, makes one video for each hook from the right
 files, shows out of date after a change and deletes the videos before it, that a failed render says why

@@ -52,12 +52,16 @@ request's size limit.
 > the brief, or else a line for how its clip is got), one upload button, a preview of the clip just
 > sent, and for a screen recording how to make one on an iPhone; the first card says to turn on Do Not
 > Disturb when any beat is a screen recording. The voiceover's card opens on the whole script to read through,
-> with a file chooser for a recording made elsewhere. Its Teleprompter switch shows the script a few
-> lines at a time, scrolling through a reading band at a steady pace in words a minute (Slow 120,
-> Normal 150, Fast 180, with pause), so its last line reaches the band as its last word is read.
+> with a file chooser for a recording made elsewhere. Its Teleprompter switch, on a Reel whose every
+> beat has a spoken line and its seconds, is paced to the beats: it shows the line to say now in a
+> reading band with a bar for the time it has left, the line before and the line after it dimmed,
+> Beat N of M with the beat's seconds, and a bar of the beats in their lengths filling as they pass, so
+> each line is read in the time its beat has. On any other script it shows the script a few lines at a
+> time, scrolling through a reading band at a steady pace in words a minute (Slow 120, Normal 150,
+> Fast 180, with pause), so its last line reaches the band as its last word is read.
 > Practice records nothing; when it ends, Record the voiceover asks for the microphone, counts down
 > 3, 2, 1, and records (`MediaRecorder`, a phone's own `audio/mp4` first) while the teleprompter
-> scrolls at the speed practiced, and the take is listened back before it is saved. A take is gathered
+> follows the beats or scrolls at the speed practiced, and the take is listened back before it is saved. A take is gathered
 > whole when it stops, with no timeslice, since WebKit can drop a recording's end when it stops during
 > a timeslice; each take records afresh, as many as the person likes. A take that failed, holds
 > nothing or won't play back is not kept and the card says so; one the microphone cut short is kept
@@ -109,7 +113,10 @@ deletes its file, that a Reel alone takes a voiceover, that the page and its cal
 brand's users from the page's origin, that a clip goes up in parts and comes back with its type, and
 that an unfinished upload is dropped. `packages/content/test/migrations.test.ts` checks that pieces
 kept before have no voiceover and no question waiting. `packages/content/test/teleprompter.test.ts`
-checks that the teleprompter's pace follows its words a minute and stops at the script's end,
+checks that the teleprompter's pace follows its words a minute and stops at the script's end, and
+that paced to the beats it shows each line for its beat's time, in order, with each beat's share of
+the bar, `packages/content/test/upload.test.ts` that the beats are given only when every one has a
+line and its seconds,
 `packages/content/test/recording.test.ts` that a take is recorded in the best type the browser makes
 and is kept, kept as cut short, or dropped with its reason by how it ended, and
 `e2e/upload.spec.ts` practices a script on it.
