@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Customer, MetaError, aesGcmVault, createContentServer, instagramApp, metaAdsApp, type InstagramApp, type MetaAdsApp, type ReelComment, type Tokens } from '../src/index.ts';
-import { CALENDAR_KEY, KEY, T0, eventsStandIn, sqlite, portal } from './fixtures.ts';
+import { CALENDAR_KEY, KEY, NO_POSTING, T0, eventsStandIn, sqlite, portal } from './fixtures.ts';
 
 const APP = 'https://app.example';
 const SITE = 'https://brand.example';
@@ -18,7 +18,7 @@ function fakeInstagram() {
       return { token: 'portfolio-token', id: '999', username: 'acmebrand', page: null };
     },
     reelComments: async (token, account) => { read.push(`${token} ${account}`); return { reels: 3, comments: [...comments] }; },
-    post: async () => null, recent: async () => [], threads: async () => [], thread: async () => { throw new Error('No conversations'); }, reply: async () => '',
+    post: async () => null, recent: async () => [], threads: async () => [], thread: async () => { throw new Error('No conversations'); }, reply: async () => '', ...NO_POSTING,
   };
   const ads: MetaAdsApp = {
     loginUrl: (state) => `https://www.facebook.com/dialog/oauth?config_id=ads&state=${encodeURIComponent(state)}`,

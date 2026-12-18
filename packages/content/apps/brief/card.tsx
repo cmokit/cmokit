@@ -1,8 +1,8 @@
 // The brief card (ADR-0049, CNT-34): a piece's brief as a storyboard, for the person to approve or ask
 // to change. Approve is the person's tap: only this card calls the tool that records the approval, and it
 // approves the brief as the card shows it. Once a brief has been approved, only what changed since waits
-// again: Approve all approves it at once, or the person approves one change at a time. Approving a Reel
-// CMOKit makes starts its video when everything it needs is in; otherwise Make it opens the make card.
+// again: Approve all approves it at once, or the person approves one change at a time. Once it is
+// approved, the card turns into the make card, which starts with the video being made where CMOKit makes it.
 // Change edits the brief's words in place (edit.tsx), saved as changes that wait for Approve. A change
 // that needs Claude's thinking, the card says to ask Claude in the chat, and Claude saves a new brief,
 // which the card shows again: some hosts refuse a card's message, and a button that may do nothing is
@@ -14,12 +14,12 @@ import { Button } from '../ui/button.tsx';
 import { Notice } from '../ui/notice.tsx';
 import { Details, type Outcome } from './body.tsx';
 import { EditForm } from './edit.tsx';
-import { BeatView, Caption, ChangesPanel, Flip, Making, StatusGrid, Storyboard, type Acts, type View } from './storyboard.tsx';
-import { about, approvable, approval, changeChat, editable, making, state, waiting, type BriefShown, type editOf } from './view.ts';
+import { BeatView, Caption, ChangesPanel, Flip, StatusGrid, Storyboard, type Acts, type View } from './storyboard.tsx';
+import { about, approvable, approval, changeChat, editable, state, waiting, type BriefShown, type editOf } from './view.ts';
 
 export type { Outcome } from './body.tsx';
 
-export function BriefCard({ shown, approve, edit, make: makeIt, open }: {
+export function BriefCard({ shown, approve, edit, open }: {
   shown: BriefShown | null;
   /**
    * Records the person's approval of the brief as shown, or of the changes with these ids since they last
@@ -31,8 +31,6 @@ export function BriefCard({ shown, approve, edit, make: makeIt, open }: {
    * answers what to tell them if it was not saved.
    */
   edit(shown: BriefShown, change: NonNullable<ReturnType<typeof editOf>>): Promise<Outcome | null>;
-  /** Opens the make card for an approved piece, and answers what to tell the person if it did not open. */
-  make(shown: BriefShown): Promise<Outcome | null>;
   /** Opens a link, as a beat's clip, and answers what to tell the person if it did not open. */
   open(url: string): Promise<Outcome | null>;
 }) {
@@ -59,10 +57,6 @@ export function BriefCard({ shown, approve, edit, make: makeIt, open }: {
   const said = (at: string) => notice?.at === at
     ? <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.text}</Notice>
     : null;
-
-  const make = async () => {
-    await run('actions', () => makeIt(shown));
-  };
 
   const acts: Acts = {
     busy,
@@ -96,7 +90,6 @@ export function BriefCard({ shown, approve, edit, make: makeIt, open }: {
         <>
           <StatusGrid shown={shown} />
           {approvable(shown) && left.length > 0 && <ChangesPanel shown={shown} acts={acts} />}
-          {making(shown) && <Making />}
           <Storyboard shown={shown} acts={acts} />
           <Caption shown={shown} />
           <Details shown={shown} open={open} told={told('details')} summary="The test, shots, values to paste and notes" />
@@ -108,11 +101,6 @@ export function BriefCard({ shown, approve, edit, make: makeIt, open }: {
       {!editing && shows.kind === 'board' && approvable(shown) && left.length === 0 && (
         <Button variant="primary" size="md" disabled={busy} onClick={() => run('actions', () => approve(shown))}>
           {busy ? 'Approving…' : 'Approve'}
-        </Button>
-      )}
-      {!editing && shows.kind === 'board' && shown.piece.status === 'approved' && !making(shown) && (
-        <Button variant="primary" size="md" disabled={busy} onClick={make}>
-          {busy ? 'Opening…' : 'Make it'}
         </Button>
       )}
       {!editing && shows.kind === 'board' && editable(shown) && (

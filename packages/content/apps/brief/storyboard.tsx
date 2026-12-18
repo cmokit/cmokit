@@ -146,17 +146,6 @@ export function ChangesPanel({ shown, acts }: { shown: BriefShown; acts: Acts })
   );
 }
 
-/** Approved, and CMOKit making the video. */
-export function Making() {
-  return (
-    <section aria-label="Making it" className="flex flex-col gap-2 rounded-md border border-accent p-3">
-      <p className="m-0 flex items-center gap-1.5 font-semibold text-accent-strong"><Tick />Approved. Making it now.</p>
-      <div className="h-1.5 overflow-hidden rounded-full bg-sunk"><div className="h-full w-1/3 animate-pulse rounded-full bg-accent" /></div>
-      <p className="m-0 text-xs text-muted">You'll get the finished Reel here to watch before it posts.</p>
-    </section>
-  );
-}
-
 /** A beat's clip as a tile: playing here, a link to open, or none yet. */
 function Clip({ beat, acts }: { beat: Beat; acts: Acts }) {
   const plays = useContext(PlaysContext);

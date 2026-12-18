@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Customer, MetaError, aesGcmVault, instagramApp, type InstagramApp } from '../src/index.ts';
 import type { DirectThread, InstagramPage } from '../src/instagram.ts';
 import { ago, inboxOf, left, ready, sendable, summary, undrafted, type Inbox } from '../apps/messages/view.ts';
-import { KEY, T0, eventsStandIn, sqlite } from './fixtures.ts';
+import { KEY, NO_POSTING, T0, eventsStandIn, sqlite } from './fixtures.ts';
 
 const ACCOUNT = 'ig-1';
 const PAGE: InstagramPage = { id: 'page-1', name: 'Acme', token: 'page-token' };
@@ -31,7 +31,7 @@ async function brand(options: { page?: InstagramPage | null; refuse?: Error } = 
   const sent: { page: string; to: string; text: string }[] = [];
   const instagram: InstagramApp = {
     loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '', page: null }),
-    reelComments: async () => ({ reels: 0, comments: [] }), post: async () => null, recent: async () => [],
+    reelComments: async () => ({ reels: 0, comments: [] }), post: async () => null, recent: async () => [], ...NO_POSTING,
     async threads(page, account, limit = 25) {
       assert.equal(account, ACCOUNT);
       if (options.refuse) throw options.refuse;

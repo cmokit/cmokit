@@ -170,7 +170,11 @@ code on one of your Reels. Each of your recent Reels their handle comments on mo
    https://app.cmokit.ai/instagram/callback
    ```
 
-3. Save the **Configuration ID** shown there as the variable `INSTAGRAM_CONFIG_ID`. Under **App settings > Basic**,
+3. In that configuration's permissions, add `instagram_content_publish` and `pages_read_engagement`, so
+   Post to Instagram on the make card can post a Reel CMOKit made (ADR-0028), beside the messages
+   permissions (ADR-0062), and save it. A brand connected before a permission was added connects again
+   (**Disconnect Instagram**, then **Connect Instagram**) to grant it.
+   Save the **Configuration ID** shown there as the variable `INSTAGRAM_CONFIG_ID`. Under **App settings > Basic**,
    save the **App ID** as the variable `INSTAGRAM_APP_ID`, and show the **App secret** and save it as
    the secret `INSTAGRAM_APP_SECRET`.
 4. Under **App roles > Roles**, add your brand's Instagram account as an **Instagram tester**, and

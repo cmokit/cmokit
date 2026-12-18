@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Customer, MetaError, aesGcmVault, metaAdsApp, type InstagramApp, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type SetupPiece } from '../src/index.ts';
-import { KEY, T0, eventsStandIn, sqlite } from './fixtures.ts';
+import { KEY, NO_POSTING, T0, eventsStandIn, sqlite } from './fixtures.ts';
 
 const LINK = 'https://app.example/';
 
@@ -19,7 +19,7 @@ async function setup(assets: MetaAssets | Error, connect = { meta: true, instagr
   const read: string[] = [];
   const app: InstagramApp = {
     loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '', page: null }), reelComments: async () => ({ reels: 0, comments: [] }),
-    post: async () => null, recent: async () => [], threads: async () => [], thread: async () => { throw new Error('No conversations'); }, reply: async () => '',
+    post: async () => null, recent: async () => [], threads: async () => [], thread: async () => { throw new Error('No conversations'); }, reply: async () => '', ...NO_POSTING,
   };
   const ads: MetaAdsApp = {
     loginUrl: () => '', connect: async () => ({ token: '', id: '', adAccounts: [] }),

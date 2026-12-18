@@ -287,14 +287,14 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
       const timed = planned(seconds, moves);
       await clip(page, this.title, seconds, async () => {
         await play(page, timed);
-        if (drafted) await expect(card.getByRole('button', { name: 'Make it' })).toBeVisible();
+        if (drafted) await expect(card.getByRole('list', { name: 'Steps' })).toBeVisible();
       });
     },
   },
   make: {
     title: 'Making it, step by step',
     async play({ page, brand, id, seconds }) {
-      const card = await shown(page, brand, 'piece_make', 'Make and post', { id });
+      const card = await shown(page, brand, 'piece_make', /./, { id });
       await clip(page, this.title, seconds, async () => {
         await settle(page);
         // Got it on each beat still to get; each one pressed turns Ready, so the first left is the next.
@@ -308,10 +308,8 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
           if (await card.getByRole('button', { name: 'Done, it\'s posted' }).isVisible()) break;
           const skip = card.getByRole('button', { name: 'Skip' });
           const done = card.getByRole('button', { name: 'Done', exact: true });
-          const next = card.getByRole('button', { name: 'Next' });
           if (await skip.isVisible()) await skip.click();
           else if (await done.isVisible()) await done.click();
-          else if (await next.isVisible()) await next.click();
           else break;
           await settle(page);
         }

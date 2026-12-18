@@ -6,9 +6,11 @@
 // open-link, which Claude confirms. Each clip and video the steps link plays on the card itself, by
 // links the card-only media tool signs. Propose a boost reads what the form can offer (boost_options),
 // and Propose there calls boost_propose and opens the boost card in place, where only Approve spends.
-// A change to the video is asked of Claude in the chat, as the card says. The switch at the top
-// calls piece_maker and Make it calls piece_render; while the video is being made, the card reads
-// piece_make every few seconds until it is ready.
+// The switch at the top calls piece_maker, Make it calls piece_render, Post now calls piece_post and
+// Save on the caption calls piece_caption, each a tool only the card calls. While the video is being
+// made or posted, the card reads piece_make every few seconds until it is done, and it reads it again
+// whenever the person comes back to it, as from the upload page after a change. Each time where the
+// Reel stands changes, the card tells Claude (updateModelContext), so Claude answers from it.
 import { type App } from '@modelcontextprotocol/ext-apps';
 import { useEffect, useState } from 'react';
 import { withBrand } from '../ui/brand.ts';
@@ -19,7 +21,7 @@ import { BoostLive } from '../boost/live.tsx';
 import { shownOf, type Shown } from '../boost/view.ts';
 import { PlaysContext, keepPlays, usePlays } from '../ui/player.tsx';
 import { MakeCard, type Outcome } from './card.tsx';
-import { boostOptionsOf, makingOf, rendering, type BoostOptions, type MakeStep, type Making } from './view.ts';
+import { boostOptionsOf, contextOf, makingOf, working, type BoostOptions, type MakeStep, type Making } from './view.ts';
 
 /** How often the card looks again while a video is being made. */
 const POLL_MS = 5000;
@@ -27,17 +29,33 @@ const POLL_MS = 5000;
 export function MakeLive({ app, initial }: { app: App | null | undefined; initial: Making | null }) {
   const [making, setMaking] = useState<Making | null>(initial);
   useEffect(() => { if (initial) setMaking(initial); }, [initial]);
-  // While CMOKit makes the video, look again until it is ready.
-  const waiting = !!making && rendering(making);
+  // Reads where the piece stands now. A read that fails leaves the card as it was, and looks again after.
+  const look = (from: Making) => {
+    if (!app) return;
+    callTool(app, withBrand({ name: 'piece_make', arguments: { id: from.piece.id } }))
+      .then((result) => { keepPlays(result); const fresh = makingOf((result as Result).structuredContent); setMaking(fresh ?? { ...from }); })
+      .catch(() => setMaking({ ...from }));
+  };
+  // While CMOKit makes the video or posts it, look again until it is done.
+  const waiting = !!making && working(making);
   useEffect(() => {
     if (!app || !making || !waiting) return;
-    const timer = setTimeout(() => {
-      callTool(app, withBrand({ name: 'piece_make', arguments: { id: making.piece.id } }))
-        .then((result) => { keepPlays(result); const fresh = makingOf((result as Result).structuredContent); setMaking(fresh ?? { ...making }); })
-        .catch(() => setMaking({ ...making }));
-    }, POLL_MS);
+    const timer = setTimeout(() => look(making), POLL_MS);
     return () => clearTimeout(timer);
   }, [app, making, waiting]);
+  // Coming back to the card, as from the upload page after changing a clip, look again.
+  useEffect(() => {
+    if (!app || !making) return;
+    const back = () => { if (document.visibilityState === 'visible') look(making); };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [app, making]);
+  // Claude answers from where the Reel stands, so the card tells it each time that changes.
+  const context = making ? contextOf(making) : null;
+  useEffect(() => {
+    if (!app || !context) return;
+    app.updateModelContext({ content: [{ type: 'text', text: context }] }).catch(() => undefined);
+  }, [app, context]);
 
   // Each clip and video the steps link, played on the card (ADR-0061).
   const plays = usePlays(app, (making?.steps ?? []).flatMap((s) => [
@@ -59,12 +77,15 @@ export function MakeLive({ app, initial }: { app: App | null | undefined; initia
     }
   };
 
-  const act = async (action: { maker: 'cmokit' | 'edits' } | { render: true }): Promise<Outcome | null> => {
+  const act = async (action: Parameters<typeof MakeCard>[0]['act'] extends (a: infer A) => unknown ? A : never): Promise<Outcome | null> => {
     if (!app || !making) return NOT_YET;
+    const id = making.piece.id;
     try {
-      const call = 'maker' in action
-        ? { name: 'piece_maker', arguments: { id: making.piece.id, maker: action.maker } }
-        : { name: 'piece_render', arguments: { id: making.piece.id } };
+      const call = 'maker' in action ? { name: 'piece_maker', arguments: { id, maker: action.maker } }
+        : 'post' in action ? { name: 'piece_post', arguments: { id, hook: action.post } }
+        : 'caption' in action ? { name: 'piece_caption', arguments: { id, caption: action.caption } }
+        : { name: 'piece_render', arguments: { id } };
+      trace('click', { button: 'post' in action ? 'post' : 'caption' in action ? 'caption' : 'maker' in action ? 'maker' : 'render', connected: true });
       const result = await callTool(app, withBrand(call)) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       keepPlays(result);

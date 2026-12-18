@@ -314,8 +314,8 @@ their words.
 
 In the weekly run, show the week's briefs on the plan card (step 1, item 11) instead: each piece
 opens to its brief there, and Approve the week approves them all. Otherwise call `piece_show` with its
-id. Where Claude shows cards, that shows the brief card: the brief as fields, with Approve, Change
-and, once approved, Make it. Change lets the person edit a beat's on-screen text, its spoken line or the
+id. Where Claude shows cards, that shows the brief card: the brief as fields, with Approve and Change;
+once approved, the card turns into the make card. Change lets the person edit a beat's on-screen text, its spoken line or the
 caption on the card themselves; their edit waits for their Approve like any other, so read the piece
 again before quoting its words. Only their tap on Approve, or on Approve the week, approves the piece, as
 the card showed it; a save after that needs their Approve again, on its brief card. Don't repeat the brief
@@ -324,9 +324,10 @@ in your reply; say one line about what to look at.
 ### Make and post
 
 Once the piece is approved, and whenever the person comes back to make it, call
-`piece_make` with its id. Where Claude shows cards, that shows the make card: where to start and every
-step in order, then one step at a time (get the clips, put it together, voiceover, add a track, each
-hook's version, post, Story), each with its values to copy, and a Done the person taps. The
+`piece_make` with its id. Where Claude shows cards, that shows the make card: the piece's title and
+where it stands, and every step in order with the one to do now open (get the clips, put it together,
+voiceover, add a track, each hook's version, post, Story), each with its values to copy, and a Done
+the person taps. The
 clips step lists each beat with how its clip is got and whether it is ready, and a Got it the person
 taps on each; a clip CMOKit recorded, or one the person uploaded, is ready already. The clips step
 opens the piece's upload page, one card for each beat and one for the voiceover, which the person
@@ -349,15 +350,18 @@ that line says how many, such as "Reel 2 needs two clips from you.", with the up
 from `piece_make`.
 
 On a Reel CMOKit makes, the make card says so at the top with a one-tap switch to Edits (and back),
-the clips step takes uploaded clips only, and a render step comes after the voiceover: Make it, then
-each hook's video to save, a line to ask you in the chat to change it, and Finish in Edits. Switching to Edits keeps the
+the clips step takes uploaded clips only, and a render step comes after the voiceover, with no track
+step: Make it, then, while the video is made, a line that it shows on the card when ready and what
+comes next; once made, each hook's video playing with Post to Instagram, Save video, Change and Finish
+in Edits. Post to Instagram shows the caption, which the person can change there, and only their tap
+on Post now posts it; never say it is posted until `piece_make` shows it posted. Switching to Edits keeps the
 uploaded clips; switching to CMOKit asks for any clip not uploaded yet. When the person asks in words
 for one Reel to be made the other way, call `piece_maker`; when they change the brand's default, call
 `brand_maker`; either way confirm in one line. When they ask you to make the video, call
 `piece_render`. When they ask you to change the video, change the brief as they ask (a beat's length
 or text, the order, the voiceover script) and save it with `piece_save`, which needs their Approve on
-the brief card again; approving it makes the video again. Music on a Reel CMOKit
-makes isn't there yet: they add a track in Instagram when they post, or finish it in Edits.
+the brief card again; approving it makes the video again. A Reel posted with Post now has no music:
+for a track, they save the video and post it from Instagram, or finish it in Edits.
 
 Where no card shows, give the steps from `piece_make` one message at a time, in its order: the step's
 title and what it does, then each value in its own code block so it has a copy button. Wait for the

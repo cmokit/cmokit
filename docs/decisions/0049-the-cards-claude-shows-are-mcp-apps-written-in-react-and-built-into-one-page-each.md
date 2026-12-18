@@ -66,8 +66,8 @@ difference, and the host can load a card before the tool is called.
 > The setup card changes nothing itself: Connect and Disconnect each open that connection's page on
 > the account page (ADR-0019), where the person connects or disconnects it.
 > A card opens the next step's own card in its own frame, by a tap on the tool that shows that card
-> (`OPENS` in `packages/content/src/index.ts`): Make it on the brief card opens the make card by
-> `piece_make`, and the status card's Open brief, Make it, Open boost and Open plan open the brief,
+> (`OPENS` in `packages/content/src/index.ts`): Approve on the brief card, once nothing is left waiting
+> for approval, opens the make card by `piece_make`, so the person sees what happens next there, and the status card's Open brief, Make it, Open boost and Open plan open the brief,
 > make, boost and plan cards by `piece_show`, `piece_make`, `boost_results` and `experiment_show`. The make card's Propose a boost, on a posted piece, opens a form for the budget, the end, the audience, a special ad category and, when the ad account has none, a spend limit, filled from what `boost_options` reads can be proposed; its Propose opens the boost card by `boost_propose`, where only Approve spends. When something comes first, such as the brand's audience or the Meta setup, the make card says what to ask Claude in the chat instead. The status card's Boost line opens the make card, where the form is. The
 > answer to such a tap carries the opened card's own tap address, so its buttons work in place; a
 > refused one keeps the tapping card's, as that card stays. The status card's Look opens the boost card

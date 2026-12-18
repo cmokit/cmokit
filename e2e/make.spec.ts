@@ -1,6 +1,7 @@
-// The make card (ADR-0049): an approved piece's steps listed in order, the clips step first with Got it
-// on each beat, then each step one at a time with Done, or Skip on the optional track, and Done on the
-// post step, which finds the post on the brand's Instagram and records it; then Propose a boost, whose
+// The make card (ADR-0049): an approved piece by its title, its steps listed in order, each opening in
+// place under its line, the clips step first with Got it on each beat, then each step in turn with Done,
+// or Skip on the optional track, and Done on the post step, which finds the post on the brand's
+// Instagram and records it; then Propose a boost, whose
 // form opens the boost card in place, where only Approve spends. The voiceover step shows its script whole.
 
 import { expect, test } from '@playwright/test';
@@ -12,10 +13,9 @@ test('a creator makes and posts an approved Reel, step by step', async ({ page, 
   const id = brand.seeded.approved;
   const card = await test.step('Ask Claude to make the approved Reel', async () => {
     const card = await showCard(page, brand, 'piece_make', { args: { id }, say: 'Let\'s make the wobble Reel.' });
-    await expect(card.getByRole('heading', { name: 'Make and post' })).toBeVisible();
-    await expect(card.getByText('Start here: step 1, Get your clips')).toBeVisible();
-    await expect(card.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveCount(6);
-    await expect(card.getByRole('region', { name: /^Step 1 of \d+$/ })).toBeVisible();
+    await expect(card.getByRole('heading', { name: 'Your first bowl will wobble' })).toBeVisible();
+    await expect(card.getByRole('list', { name: 'Steps' }).locator(':scope > li')).toHaveCount(6);
+    await expect(card.getByRole('region', { name: 'Get your clips' })).toBeVisible();
     await settle(page);
     return card;
   });
@@ -30,8 +30,8 @@ test('a creator makes and posts an approved Reel, step by step', async ({ page, 
       await expect(clips.getByRole('listitem', { name: beat }).getByText('Ready')).toBeVisible();
       await settle(page);
     }
-    await expect(card.getByText('Next: step 2, Put it together in Edits')).toBeVisible();
-    await card.getByRole('button', { name: 'Next' }).click();
+    // With every clip ready, the next step opens on its own.
+    await expect(card.getByRole('region', { name: 'Put it together in Edits' })).toBeVisible();
     await settle(page);
   });
 
@@ -49,8 +49,7 @@ test('a creator makes and posts an approved Reel, step by step', async ({ page, 
       const skip = card.getByRole('button', { name: 'Skip' });
       const done = card.getByRole('button', { name: 'Done', exact: true });
       if (await skip.isVisible()) await skip.click();
-      else if (await done.isVisible()) await done.click();
-      else await card.getByRole('button', { name: 'Next' }).click();
+      else await done.click();
       await settle(page);
     }
     await expect(card.getByRole('button', { name: 'Done, it\'s posted' })).toBeVisible();
@@ -58,10 +57,10 @@ test('a creator makes and posts an approved Reel, step by step', async ({ page, 
 
   await test.step('Post it, and CMOKit finds the post on Instagram', async () => {
     await card.getByRole('button', { name: 'Done, it\'s posted' }).click();
-    // The card moves on to the Story step; the post found shows on the post step, one back.
+    // The card moves on to the Story step; the post found shows on the post step, one up.
     await expect(card.getByRole('heading', { name: 'Share it to your Story' })).toBeVisible();
     await settle(page);
-    await card.getByRole('button', { name: 'Back' }).click();
+    await card.getByRole('list', { name: 'Steps' }).getByRole('button', { name: /Post it$/ }).click();
     await expect(card.getByRole('region', { name: 'Your post' })).toBeVisible();
     const made = await call<{ piece: { status: string; url: string | null } }>(request, brand, 'piece_show', { id });
     expect(made.piece.status).toBe('posted');

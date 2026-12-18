@@ -1,7 +1,9 @@
 // A Reel CMOKit makes (ADR-0060, CNT-39): the make card says who makes it and switches it in one tap; once
-// the clips are uploaded and the voiceover is done, Make it renders the video on the server, and the card
-// then offers each hook's video to save, Redo with a note, and the steps to finish it in Edits. Each clip
-// and video plays right on the card (ADR-0061, CNT-40).
+// the clips are uploaded and the voiceover is done, Make it renders the video on the server while the card
+// says the person can leave and what comes next, and the card then plays each hook's video with Post to
+// Instagram, Save video, Change and the steps to finish it in Edits. Post to Instagram shows the caption,
+// which the person can change, and only Post now posts it (ADR-0028). Each clip and video plays right on
+// the card (ADR-0061, CNT-40).
 
 import { expect, test, type Locator } from '@playwright/test';
 import { call, seed, seen, settle, showCard } from './flow.ts';
@@ -42,13 +44,19 @@ test('CMOKit makes a Reel from its uploaded clips', async ({ page, request }) =>
   });
 
   await test.step('Record the voiceover, then make the video', async () => {
-    await card.getByRole('button', { name: 'Next' }).click();
+    await card.getByRole('list', { name: 'Steps' }).getByRole('button', { name: /Record the voiceover$/ }).click();
     await expect(card.getByRole('heading', { name: 'Record the voiceover' })).toBeVisible();
     await card.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(card.getByRole('heading', { name: /^Make the videos?$/ })).toBeVisible();
     await settle(page);
     await card.getByRole('button', { name: 'Make it' }).click();
+    // While it is made, the card says so, that the person can leave, and what comes next.
+    await expect(card.getByRole('progressbar', { name: 'Making the video' })).toBeVisible();
+    await expect(card.getByRole('list', { name: 'Then' }).getByRole('listitem').first()).toHaveText('Watch it, and change it if you like');
+    await settle(page);
+    // The card checks on its own, and plays the video once it is made.
     await expect(card.getByRole('list', { name: 'Videos' }).getByRole('button', { name: 'Save video' })).toBeVisible({ timeout: 20_000 });
+    await expect(card.getByText('Video ready', { exact: true })).toBeVisible();
     await settle(page);
   });
 
@@ -67,13 +75,37 @@ test('CMOKit makes a Reel from its uploaded clips', async ({ page, request }) =>
     expect((await seen(page)).opened.filter((l) => l === link)).toHaveLength(1);
     await card.getByRole('button', { name: 'Finish in Edits' }).click();
     await expect(card.getByRole('list', { name: 'Finish in Edits' }).getByRole('listitem')).toHaveCount(3);
+    await card.getByRole('button', { name: 'Finish in Edits' }).click();
     await settle(page);
   });
 
-  await test.step('A change to the video is asked of Claude in the chat', async () => {
-    await expect(card.getByText('Ask Claude in the chat to change this video.')).toBeVisible();
-    await expect(card.getByRole('button', { name: 'Redo with this note' })).toHaveCount(0);
+  await test.step('Change shows each clip\'s text and the voiceover, each with what changes it', async () => {
+    await card.getByRole('button', { name: 'Change', exact: true }).click();
+    const clips = card.getByRole('region', { name: 'Clips' });
+    await expect(clips.getByRole('button', { name: 'Upload a new one' }).first()).toBeVisible();
+    await expect(card.getByRole('region', { name: 'Said over it' }).getByRole('button', { name: 'Record again' })).toBeVisible();
     expect((await seen(page)).messages, 'no message to Claude from the card').toEqual([]);
+    await settle(page);
+    await card.getByRole('button', { name: 'Back' }).click();
+  });
+
+  await test.step('Post to Instagram: change the caption, then Post now', async () => {
+    await card.getByRole('list', { name: 'Videos' }).getByRole('button', { name: 'Post to Instagram' }).click();
+    const post = card.getByRole('region', { name: 'Post to Instagram' });
+    await expect(post.getByText(/^Posts to @\S+ now, where anyone can see it\.$/)).toBeVisible();
+    await post.getByRole('button', { name: 'Change' }).click();
+    const caption = 'Your first bowl will wobble. Come anyway. Link in bio.';
+    await post.getByLabel('Caption').fill(caption);
+    await post.getByRole('button', { name: 'Save' }).click();
+    await expect(post.getByText(caption)).toBeVisible();
+    await settle(page);
+    await post.getByRole('button', { name: 'Post now' }).click();
+    await expect(card.getByText('Posted', { exact: true })).toBeVisible({ timeout: 20_000 });
+    const shown = await call<{ piece: { status: string } }>(request, brand, 'piece_show', { id });
+    expect(shown.piece.status).toBe('posted');
+    const { messages, calls } = await seen(page);
+    expect(messages, 'no message to Claude from the card').toEqual([]);
+    expect(calls, 'the taps went to CMOKit itself, not through the host').toEqual([]);
     await settle(page);
   });
 });

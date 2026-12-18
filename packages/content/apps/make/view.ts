@@ -2,11 +2,11 @@
 // it: which step to show first, where the person is, and how far along they are.
 import type { BoostGoal, BoostOptions } from '../../src/customer.ts';
 import { host } from '../boost/view.ts';
-import type { Making, MakeBeat, MakeStep } from '../../src/make.ts';
+import type { Making, MakeBeat, MakeRender, MakeStep } from '../../src/make.ts';
 
 export type { BoostOptions } from '../../src/customer.ts';
 
-export type { Making, MakeBeat, MakeItem, MakeRender, MakeStep } from '../../src/make.ts';
+export type { Making, MakeBeat, MakeChange, MakeItem, MakeRender, MakeStep } from '../../src/make.ts';
 
 /** What piece_make and piece_step answer, or undefined for anything else. */
 export const makingOf = (data: unknown): Making | undefined => {
@@ -20,25 +20,12 @@ export function firstShown(making: Making): number {
   return next >= 0 ? next : Math.max(making.steps.length - 1, 0);
 }
 
-/** How far along: steps done of all of them. */
-export function progress(steps: MakeStep[]): string {
-  return `${steps.filter((s) => s.done).length} of ${steps.length} done`;
-}
-
 const KINDS = { reel: 'Reel', carousel: 'Carousel', photo: 'Photo post', story: 'Story' } as const;
 
 /** The piece in a line: its kind, the offer it promotes and its experiment, if any. */
 export function about(making: Making): string {
   const { kind, offer, experiment } = making.piece;
   return `${KINDS[kind]} for ${offer}${experiment ? `, ${experiment}` : ''}`;
-}
-
-/** Where the person is, in a line: the step to start with, the next one, or that all are done. */
-export function startLine(making: Making): string {
-  const next = making.steps.findIndex((s) => !s.done);
-  if (next < 0) return 'All done.';
-  const step = making.steps[next]!;
-  return `${making.steps.some((s) => s.done) ? 'Next' : 'Start here'}: step ${next + 1}, ${step.title}`;
 }
 
 /** Each step's mark in the list: done, the first not done, or still to come. */
@@ -65,6 +52,88 @@ export function makerLine(maker: 'cmokit' | 'edits'): string {
 /** Whether the card should look again soon: while CMOKit is making a video. */
 export function rendering(making: Making): boolean {
   return making.steps.some((s) => s.render?.status === 'queued' || s.render?.status === 'rendering');
+}
+
+/** Whether a post to Instagram is under way: asked for on Post now, and not yet up or failed. */
+export function posting(making: Making): boolean {
+  return making.posting?.status === 'queued' || making.posting?.status === 'posting';
+}
+
+/** Whether the card should look again soon: while CMOKit makes the video or posts it. */
+export const working = (making: Making): boolean => rendering(making) || posting(making);
+
+/** The render step's view, on a Reel CMOKit makes. */
+export const renderOf = (making: Making): MakeRender | undefined => making.steps.find((s) => s.render)?.render;
+
+/** Where the Reel stands, in the card's badge, or null where the steps say it all. */
+export function badgeOf(making: Making, editing = false): string | null {
+  if (editing) return 'Editing';
+  if (making.piece.status === 'posted') return 'Posted';
+  const render = renderOf(making);
+  if (render?.status === 'queued' || render?.status === 'rendering') return 'Making the video';
+  if (render?.status === 'ready') return 'Video ready';
+  return null;
+}
+
+/** The line under the render step while CMOKit makes the video, so the person knows they need not wait. */
+export const WAITING = 'It shows here when it\'s ready. You can leave; it keeps going.';
+
+/** What comes once the video is made: watching it, then each step after the render step. */
+export function thenOf(making: Making): string[] {
+  const at = making.steps.findIndex((s) => s.render);
+  if (at < 0) return [];
+  return ['Watch it, and change it if you like', ...making.steps.slice(at + 1).map((s) => s.title)];
+}
+
+/**
+ * Whether the post step shows the videos to post from the card: a Reel CMOKit made, its video ready, and
+ * not yet posted. It then shows Post to Instagram once Instagram is connected, Save video, Change and
+ * Finish in Edits, and leaves the steps to paste the caption to Finish in Edits.
+ */
+export function postsHere(making: Making): boolean {
+  return renderOf(making)?.status === 'ready' && making.piece.status !== 'posted';
+}
+
+/** The caption the Reel posts with, as the brief has it, or null when it has none. */
+export function captionOf(making: Making): string | null {
+  return renderOf(making)?.items.find((i) => i.label === 'Caption')?.copy ?? null;
+}
+
+/** Instagram's limit on a caption, in characters. */
+export const CAPTION_MAX = 2200;
+
+/** What piece_caption is sent from the caption edit, or why it can't be saved yet. */
+export function captionArgs(id: string, text: string): { args: { id: string; caption: string } } | { missing: string } {
+  const caption = text.trim();
+  if (!caption) return { missing: 'Give it a caption.' };
+  if (caption.length > CAPTION_MAX) return { missing: `Keep it to ${CAPTION_MAX} characters.` };
+  return { args: { id, caption } };
+}
+
+/** The account a Reel posts to, as the card names it. */
+export const handleOf = (instagram: string): string => `@${instagram.replace(/^@/, '')}`;
+
+/**
+ * Where the Reel stands, for Claude (ADR-0049): the card says it to Claude whenever it changes, so
+ * Claude answers from it when the person writes. Plain words, no ids.
+ */
+export function contextOf(making: Making): string {
+  const name = `"${making.piece.title}"`;
+  const render = renderOf(making);
+  if (making.piece.status === 'posted') return `${name} is posted. The make card shows the post; next is any step after posting.`;
+  if (posting(making)) return `${name} is being posted to Instagram now. The make card shows it once it is up.`;
+  if (making.posting?.status === 'failed') {
+    return `Posting ${name} to Instagram did not work: ${making.posting.error ?? 'no reason given'}. The person can tap Post to Instagram again on the make card.`;
+  }
+  if (!render) return `${name} is approved. The make card lists the steps to make and post it.`;
+  switch (render.status) {
+    case 'queued':
+    case 'rendering': return `CMOKit is making the video for ${name}. It shows on the make card when it is ready.`;
+    case 'ready': return `The video for ${name} is ready on the make card. The person watches it there, then taps Post to Instagram, or Change if something is off.`;
+    case 'stale': return `The clips, text or voice of ${name} changed since its video was made. The person taps Make it again on the make card.`;
+    case 'failed': return `The video for ${name} did not render: ${render.error ?? 'no reason given'}. The person taps Make it again on the make card.`;
+    default: return `${name} is approved. The make card shows what is left before CMOKit can make the video.`;
+  }
 }
 
 

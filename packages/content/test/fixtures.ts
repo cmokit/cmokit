@@ -202,3 +202,10 @@ export function mediaStore() {
   };
   return { kept, types, uploads, store };
 }
+
+/** An Instagram app's posting, for a stand-in that never posts a Reel. */
+export const NO_POSTING = {
+  reelStart: async (): Promise<string> => { throw new Error('No posting here'); },
+  reelStatus: async () => ({ status: 'working' as const }),
+  reelPublish: async (): Promise<never> => { throw new Error('No posting here'); },
+};

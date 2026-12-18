@@ -118,7 +118,7 @@ does.
   against the live pages when written and re-checked by the skill's monthly refresh (ADR-0037).
 * Bad, because a person whose agent has no browser does the no-API steps by hand, guided one at a
   time.
-* Neutral, because boosting promotes a post the person already posted: CMOKit still posts nothing
+* Neutral, because boosting promotes a post already posted, which only the person's tap posts
   (ADR-0028).
 
 ### Confirmation
