@@ -66,7 +66,9 @@ and lets a Reel CMOKit made go up in one tap with no review for the brand's own 
 > those fields: it heads with the piece's title and where it stands, and lists every step in order, each
 > marked done, now or to do, with the step to do now open under its line: get the clips, put it together,
 > voiceover, add a track (optional, with a Skip), each hook's version, post, Story, each with its values
-> to copy and a Done that CMOKit records; a tap on any step's line opens it. The clips step
+> to copy and a Done that CMOKit records; a tap on any step's line opens it. Instagram's API can post a
+> new Story but can't reshare a post to one or add a link sticker, so once a Reel's post is on record the
+> Story step opens it in Instagram, where Share and the sticker are. The clips step
 > lists every beat with how its clip is got (recorded by CMOKit, screen recorded or filmed on the phone,
 > the person's own or stock, or a text card made in Edits) and whether it is ready, with a Got it on each
 > beat that CMOKit records; the step is done once every beat is ready. On a Reel the person makes in

@@ -213,3 +213,17 @@ test('the make card opens at the first step not done, or the last once all are',
   assert.equal(firstShown(all), 6);
   assert.equal(makingOf({ people: [] }), undefined, 'any other result is not the make card\'s');
 });
+
+test('a posted Reel\'s Story step opens the post in Instagram first, since the API adds no link sticker', async () => {
+  const { customer } = await approvedReel();
+  const before = (await customer.pieceMake('p1')).steps.find((s) => s.step === 'story')!;
+  assert.deepEqual(before.items.map((i) => i.label), ['Link sticker', 'Sticker text'], 'nothing to open before the post is on record');
+  assert.match(before.does, /^Share the post to your Story/);
+
+  const url = 'https://www.instagram.com/reel/abc/';
+  await customer.pieceSave('ada', { id: 'p1', signal: 'posted', url });
+  const story = (await customer.pieceMake('p1')).steps.find((s) => s.step === 'story')!;
+  assert.deepEqual(story.items[0], { label: 'Open your Reel in Instagram', open: url }, 'the button opens the post itself');
+  assert.deepEqual(story.items.slice(1).map((i) => i.label), ['Link sticker', 'Sticker text'], 'the values to paste stay, after it');
+  assert.match(story.does, /^Open your Reel in Instagram, tap Share, then Add to story\. Add a link sticker/);
+});

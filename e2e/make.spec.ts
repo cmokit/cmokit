@@ -59,6 +59,8 @@ test('a creator makes and posts an approved Reel, step by step', async ({ page, 
     await card.getByRole('button', { name: 'Done, it\'s posted' }).click();
     // The card moves on to the Story step; the post found shows on the post step, one up.
     await expect(card.getByRole('heading', { name: 'Share it to your Story' })).toBeVisible();
+    // The post found opens in Instagram, where Share and the link sticker are.
+    await expect(card.getByRole('button', { name: 'Open your Reel in Instagram' })).toBeVisible();
     await settle(page);
     await card.getByRole('list', { name: 'Steps' }).getByRole('button', { name: /Post it$/ }).click();
     await expect(card.getByRole('region', { name: 'Your post' })).toBeVisible();
