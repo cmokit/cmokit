@@ -83,11 +83,26 @@ Hooks: land it in the first few seconds. Lead with the viewer's benefit, say up 
 shows, or ask a question that sparks curiosity (Meta, via Social Media Today, Dec 2025). Speech in the
 first 3 seconds and a face early lifted retention in one study (Emplifi, third party).
 
-Length: 45 to 60 seconds had the best median views in one 2026 study of brand Reels, and under 30
-seconds less than half as many (Socialinsider, third party). Start at 20 to 45 seconds for a last call
-and 45 to 60 for spotlights and recaps (ours).
+Length: make the point and stop. A single tip runs 15 to 20 seconds and a demonstration longer
+(Async, third party, Aug 2026). Educational Reels of 15 to 30 seconds keep 40 to 60% of a view on
+average and those over 45 seconds rarely 30% (OpusClip, third party, from unnamed studies and the
+author's testing, Dec 2026). One study of 9.8 million brand Reels from January to June 2026 found 45 to
+60 seconds had the best median views, but it counted views, likes and comments, not watch time
+(Socialinsider, third party, read 2026-12-18). Start at 20 to 30 seconds for a single idea, a teaser
+or a last call, and up to 45 for a spotlight or recap with several beats; go longer when the person
+asks or the piece's experiment tests length (ours). Instagram ranks on sends per reach and views (Mosseri, via
+Sprout Social, Oct 2026), and Sprout lists watch time among Reels' ranking factors, so a shorter Reel
+watched through beats a longer one left early.
 
-Each layer has a job. On-screen text carries the hook and each beat's key line, one idea per screen.
+Spoken pace: social video is read at 140 to 160 words a minute (Teleprompter.com, third party, Oct
+2026), about 2.5 words a second. Give each beat the seconds its spoken line takes at that pace, plus
+a breath, and no more: a 10 word line is about 4 seconds (ours). When CMOKit makes the video, it cuts
+the voiceover's long pauses and fits the beats to the voice as read, so a beat planned too long only
+slows the teleprompter.
+
+Each layer has a job. On-screen text carries the hook and each beat's key phrase, a few words, one
+idea per screen; it names the point the voice makes, never the whole spoken line, so it is read in a
+glance.
 A voice carries the feeling and the detail. Auto captions make speech readable with sound off. The
 caption's first line repeats or answers the hook, its body adds plain searchable keywords, and it
 names where the link is. One action per piece, with its reason and deadline, said in the video and
@@ -104,6 +119,14 @@ up, pouring"), good alternatives ("any close-up of hands or the cup"), and what 
 ("a still of the room, or film 3 seconds of it empty"). For an upcoming shoot, give the same list
 ahead of filming.
 
+Ask for moving footage: a beat's clip should keep changing, since a static shot past about 4 seconds
+is where viewers scroll away (OpusClip, third party, Dec 2026). For a screen recording, name the one
+click or result to hold on; the scrolling and navigation around it can run fast, as one creator cut a
+22 second recording to 9 by speeding up the navigation and keeping only the click in real time
+(Async, third party, Aug 2026). When CMOKit makes the video, it splits each beat into shots of at most
+2.5 seconds, zooming every other one in, and speeds a long clip up to twice as fast, so a clip a
+little longer than its beat is better than one shorter.
+
 ## Finishing: the Edits checklist (step 5)
 
 * 9:16, 1080 by 1920.
@@ -111,8 +134,10 @@ ahead of filming.
   edge (a third party's summary of Meta's guidance).
 * Cover: the profile grid crops to 3:4, so keep the cover title and any face in the middle 1080 by
   1440. Carousel text also stays inside the 3:4 crop.
-* Pacing (ours): cut on each beat, most beats 1.5 to 4 seconds, hold the hook long enough to read
-  twice, one transition style, mostly straight cuts.
+* Pacing: a cut or visual change every 1.5 to 3 seconds, no static shot past 4 (OpusClip, third
+  party, Dec 2026); cut mid-sentence pauses over about 0.4 seconds (Async, third party, Aug 2026),
+  zooming in 5 to 10% on a jump cut so it reads as meant (ours); cut at the ends of phrases, not on a
+  timer; hold the hook long enough to read twice; one transition style, mostly straight cuts.
 * Text style: the brand's font and two colours from its design system, set once in Edits.
 * Captions on for any speech; check the words.
 * Music: the kind, mood and search words from the music section below, kept under the voice, or none.

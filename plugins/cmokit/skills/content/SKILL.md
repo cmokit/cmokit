@@ -265,12 +265,17 @@ Steps for a Reel; a carousel or photo post works the same with slides in place o
    chosen hook off, in one of the story structures in `references/reels.md`; by default before, turn,
    after, with one person, one tension and one turning moment in time order, taken from the week's
    harvested story where there is one. End on the payoff, with no wind-down. Each beat has its
-   seconds, on-screen text and an optional spoken line. Name the emotion the piece aims at, the
+   seconds, on-screen text and an optional spoken line, one idea a beat. Time each beat by its
+   spoken line at about 2.5 words a second, plus a breath; keep its on-screen text to the key phrase,
+   a few words; and start the whole Reel at the length `references/reels.md` gives, 20 to 30
+   seconds for one idea, or the length the person asks for. On a voice-led Reel give every beat a spoken line, so the teleprompter can
+   pace the read to the beats. Name the emotion the piece aims at, the
    brief's `emotion`: awe, delight or relief for a piece meant to be shared. Set the brief's `promote`
    to yes, the piece may be boosted or run with a partner, unless the person has said no for this
    brand or piece: it decides the music in step 5.
 3. **Shot needs.** Once a hook is chosen, turn each beat into a shot need: A-roll, B-roll or a
-   still, alternatives, and what to do if nothing fits.
+   still, alternatives, and what to do if nothing fits. Ask for footage that moves, and for a screen
+   recording name the one click or result to hold on, as `references/reels.md` describes.
 4. **Media.** Start from what CMOKit already holds for the piece and the brand (`pieces_list`:
    options the person has shown, clips CMOKit recorded). Ask what they have, photos, screenshots of
    clips from their camera roll, or a line describing each, only for a beat nothing fits; in the
