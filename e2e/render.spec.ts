@@ -95,7 +95,7 @@ test('CMOKit makes a Reel from its uploaded clips', async ({ page, request }) =>
     await expect(post.getByText(/^Posts to @\S+ now, where anyone can see it\.$/)).toBeVisible();
     await post.getByRole('button', { name: 'Change' }).click();
     const caption = 'Your first bowl will wobble. Come anyway. Link in bio.';
-    await post.getByLabel('Caption').fill(caption);
+    await post.getByRole('textbox', { name: 'Caption' }).fill(caption);
     await post.getByRole('button', { name: 'Save' }).click();
     await expect(post.getByText(caption)).toBeVisible();
     await settle(page);

@@ -25,13 +25,13 @@ test('a creator makes and posts an approved Reel, step by step', async ({ page, 
     await expect(clips.getByRole('listitem')).toHaveCount(2);
     await expect(clips.getByRole('listitem', { name: 'Beat 1' })).toContainText('Film it on your phone');
     await expect(clips.getByRole('listitem', { name: 'Beat 2' })).toContainText('Use yours, from your camera roll.');
-    for (const beat of ['Beat 1', 'Beat 2']) {
-      await clips.getByRole('listitem', { name: beat }).getByRole('button', { name: 'Got it' }).click();
-      await expect(clips.getByRole('listitem', { name: beat }).getByText('Ready')).toBeVisible();
-      await settle(page);
-    }
-    // With every clip ready, the next step opens on its own.
+    await clips.getByRole('listitem', { name: 'Beat 1' }).getByRole('button', { name: 'Got it' }).click();
+    await expect(clips.getByRole('listitem', { name: 'Beat 1' }).getByText('Ready')).toBeVisible();
+    await settle(page);
+    await clips.getByRole('listitem', { name: 'Beat 2' }).getByRole('button', { name: 'Got it' }).click();
+    // With every clip ready, the next step opens on its own, and the clips step's line counts them all ready.
     await expect(card.getByRole('region', { name: 'Put it together in Edits' })).toBeVisible();
+    await expect(card.getByRole('list', { name: 'Steps' }).getByRole('button', { name: /Get your clips/ })).toContainText('2 of 2 ready');
     await settle(page);
   });
 
