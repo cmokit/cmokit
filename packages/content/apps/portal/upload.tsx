@@ -12,7 +12,7 @@ import type { UploadView } from '../../src/pages.ts';
 import { Button, buttonVariants } from '../ui/button.tsx';
 import { Notice } from '../ui/notice.tsx';
 import { cn } from '../ui/cn.ts';
-import { SPEEDS, advance, clock, pace, type Speed } from './teleprompter.ts';
+import { SPEEDS, advance, beatAt, clock, filled, pace, paced, timeLeft, widths, windows, type Paced, type Speed } from './teleprompter.ts';
 import { FAILED, outcome, recordingType } from './recording.ts';
 
 type Uploads = Pick<UploadView, 'piece' | 'beats' | 'voice' | 'left'>;
@@ -516,6 +516,8 @@ function Voice({ view, voice, hidden, left, landed }: {
 
   const prompting = phase !== 'read';
   const taking = phase === 'countdown' || phase === 'recording';
+  // Where every beat has a spoken line and seconds, the teleprompter keeps to the beats.
+  const beats = voice.beats;
   const turn = (on: boolean) => {
     setPlaying(false);
     if (on) {
@@ -583,11 +585,17 @@ function Voice({ view, voice, hidden, left, landed }: {
                 {phase === 'countdown' ? 'Get ready' : `Recording ${clock(seconds)}`}
               </span>
             )}
-          {taking ? <span className="text-sm text-muted">{speed} speed</span> : <Switch on onChange={turn} />}
+          {taking ? <span className="text-sm text-muted">{beats ? 'Paced to the beats' : `${speed} speed`}</span> : <Switch on onChange={turn} />}
         </div>
-        <Prompter key={`${taking ? 'take' : 'practice'}-${round}`} script={voice.script} speed={speed}
-          running={phase === 'recording' || (phase === 'practice' && playing)} recording={taking}
-          count={phase === 'countdown' ? count : null} onEnd={() => { if (phase === 'practice') setPhase('practiced'); }} />
+        {beats ? (
+          <BeatPrompter key={`${taking ? 'take' : 'practice'}-${round}`} beats={beats}
+            running={phase === 'recording' || (phase === 'practice' && playing)} recording={taking}
+            count={phase === 'countdown' ? count : null} onEnd={() => { if (phase === 'practice') setPhase('practiced'); }} />
+        ) : (
+          <Prompter key={`${taking ? 'take' : 'practice'}-${round}`} script={voice.script} speed={speed}
+            running={phase === 'recording' || (phase === 'practice' && playing)} recording={taking}
+            count={phase === 'countdown' ? count : null} onEnd={() => { if (phase === 'practice') setPhase('practiced'); }} />
+        )}
         {phase === 'practice' && (
           <div className="mt-3 flex items-center gap-3">
             <button type="button" onClick={() => setPlaying(!playing)} aria-label={playing ? 'Pause' : 'Play'}
@@ -596,19 +604,21 @@ function Voice({ view, voice, hidden, left, landed }: {
                 ? <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><rect x="4" y="3" width="4" height="14" rx="1" fill="currentColor" /><rect x="12" y="3" width="4" height="14" rx="1" fill="currentColor" /></svg>
                 : <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><path d="M6 3.5v13l11-6.5z" fill="currentColor" /></svg>}
             </button>
-            <div role="group" aria-label="Speed" className="flex flex-1 gap-1 rounded-full bg-sunk p-1">
-              {(Object.keys(SPEEDS) as Speed[]).map((s) => (
-                <button key={s} type="button" aria-pressed={s === speed} onClick={() => setSpeed(s)}
-                  className={cn('h-10 flex-1 cursor-pointer rounded-full text-sm font-medium', s === speed && 'bg-surface ring-1 ring-line')}>{s}</button>
-              ))}
-            </div>
+            {beats ? <p className="m-0 text-muted">Paced to the beats</p> : (
+              <div role="group" aria-label="Speed" className="flex flex-1 gap-1 rounded-full bg-sunk p-1">
+                {(Object.keys(SPEEDS) as Speed[]).map((s) => (
+                  <button key={s} type="button" aria-pressed={s === speed} onClick={() => setSpeed(s)}
+                    className={cn('h-10 flex-1 cursor-pointer rounded-full text-sm font-medium', s === speed && 'bg-surface ring-1 ring-line')}>{s}</button>
+                ))}
+              </div>
+            )}
           </div>
         )}
         {phase === 'practiced' && (
           <div className="mt-3 space-y-3">
             {records ? (
               <>
-                <p className="text-center text-sm text-muted">Same speed: {speed}. It counts down 3, 2, 1, then scrolls.</p>
+                <p className="text-center text-sm text-muted">{beats ? 'Paced to the beats. It counts down 3, 2, 1, then follows the beats.' : `Same speed: ${speed}. It counts down 3, 2, 1, then scrolls.`}</p>
                 <Button variant="primary" size="md" className="w-full" onClick={record}>
                   <span className="h-2.5 w-2.5 rounded-full bg-on-accent" aria-hidden="true" />Record the voiceover
                 </Button>
@@ -647,6 +657,76 @@ function Switch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void
         <span className={cn('h-5 w-5 rounded-full', on ? 'bg-on-accent' : 'border border-muted bg-surface')} />
       </span>
     </button>
+  );
+}
+
+/**
+ * The script beat by beat, kept to the beats' seconds: each beat's line comes to the band as its beat
+ * starts, the one before dimmed above and the next dimmed below, with a bar under it for the time left
+ * in the beat, and under the teleprompter, the beats as segments of a bar filling as they are read. It
+ * pauses with practice, and ends as the last beat does.
+ */
+function BeatPrompter({ beats, running, recording, count, onEnd }: {
+  beats: Paced[]; running: boolean; recording: boolean; count: number | null; onEnd: () => void;
+}) {
+  const [at, setAt] = useState(0);
+  const now = useRef(0);
+  const ended = useRef(onEnd);
+  ended.current = onEnd;
+  const total = paced(beats);
+  useEffect(() => {
+    if (!running) return;
+    let last = performance.now();
+    let frame = 0;
+    const step = (time: number) => {
+      now.current = Math.min(total, now.current + (time - last) / 1000);
+      last = time;
+      setAt(now.current);
+      if (now.current >= total) return ended.current();
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [running, total]);
+  const i = beatAt(beats, at);
+  const beat = beats[i]!;
+  const share = widths(beats);
+  const fill = filled(beats, at);
+  const dim = 'text-[#f2efe8]/30';
+  return (
+    <>
+      <div className="mt-2 flex justify-between text-sm">
+        <span className="font-semibold">Beat {i + 1} of {beats.length}</span>
+        <span className="text-muted">{clock(beat.from)} to {clock(beat.to)}</span>
+      </div>
+      <div className={cn('relative mt-2 h-[min(26rem,55svh)] overflow-hidden rounded-lg font-display text-2xl leading-snug font-semibold', PROMPTER, recording && 'ring-2 ring-problem')}>
+        <div aria-hidden="true" className={cn('absolute inset-x-0 top-0 flex h-[7.5rem] flex-col justify-end overflow-hidden px-5 pb-3.5', dim)}>
+          {i > 0 && <p className="m-0 [overflow-wrap:anywhere]">{beats[i - 1]!.line}</p>}
+        </div>
+        <div aria-live="polite" className="absolute inset-x-0 top-[7.5rem] flex h-[9.25rem] flex-col justify-center overflow-hidden border-y border-[#f2efe8]/25 px-5">
+          <p className="m-0 [overflow-wrap:anywhere]">{beat.line}</p>
+          <span aria-hidden="true" className="absolute bottom-[-1px] left-0 h-[3px] bg-[#86c2a9]" style={{ width: `${timeLeft(beats, i, at) * 100}%` }} />
+        </div>
+        <span aria-hidden="true" className="absolute top-[11.6rem] left-1.5 border-y-[9px] border-l-[9px] border-y-transparent border-l-[#86c2a9]" />
+        <div aria-hidden="true" className={cn('absolute inset-x-0 top-[16.75rem] bottom-0 overflow-hidden px-5 pt-3.5', dim)}>
+          {i < beats.length - 1 && <p className="m-0 [overflow-wrap:anywhere]">{beats[i + 1]!.line}</p>}
+        </div>
+        {count !== null && count > 0 && (
+          <p aria-live="assertive" className={cn('absolute inset-0 m-0 flex items-center justify-center font-display text-7xl font-semibold', FADE)}>{count}</p>
+        )}
+      </div>
+      <div aria-hidden="true" className="mt-3 flex gap-[3px]">
+        {windows(beats).map((_, k) => (
+          <span key={k} className="h-1.5 overflow-hidden rounded-full bg-sunk" style={{ flex: `${share[k]} 1 0` }}>
+            <span className="block h-full bg-accent" style={{ width: `${fill[k]! * 100}%` }} />
+          </span>
+        ))}
+      </div>
+      <div className="mt-1 flex justify-between text-[13px] text-muted">
+        <span>{clock(at)}</span>
+        <span>{clock(total)}</span>
+      </div>
+    </>
   );
 }
 

@@ -12,7 +12,7 @@ import { PLATFORMS, destinationProblem, trackedLink, type Platform } from './lin
 import { MAKERS, MAKE_STEPS, making, uploads, type Maker, type MakeStepId, type Making, type Uploads } from './make.ts';
 import { clipLink, isUploadLink, keyOfLink, putStream, renderKey, uploadName, type MediaStore } from './media.ts';
 import { changes, type Approved, type Change } from './changes.ts';
-import { renderJobs, renderPrint, textFile, type RenderFile, type Renderer, type RenderState } from './render.ts';
+import { paced, renderJobs, renderPrint, textFile, type RenderFile, type Renderer, type RenderState } from './render.ts';
 import {
   COUNTS, PERS, RATES, countWords, designWords, fromWritten, goalResult, judge, readOn, resolveWeek, weekDays,
   type Metric, type Read, type WinBar,
@@ -2008,7 +2008,10 @@ export class Customer {
           })),
           ...job.texts.map((t) => textFile(t.name, t.text)),
         ];
-        const video = await renderer.render({ id: `${piece.id}-${job.hook}-${uploadName()}`, files, args: job.args });
+        // The files are measured first, and the beats cut to the voice and its clips from that (pace.ts).
+        const id = `${piece.id}-${job.hook}-${uploadName()}`;
+        const probe = await renderer.probe({ id, files, lengths: job.plan.beats.flatMap((b) => (b.clip ? [b.clip] : [])), voice: job.plan.voice });
+        const video = await renderer.render({ id, files: [], args: paced(job, probe).args });
         const key = renderKey(asked.where.brand, piece.id, job.hook, uploadName());
         const bytes = await putStream(media, key, video, 'video/mp4');
         made.push({ hook: job.hook, link: clipLink(asked.where.origin, key), bytes, key });

@@ -1,6 +1,7 @@
 // The renderer's server (ADR-0060), run in its container image as `node server.ts`: it takes a job's
-// files, one request each, into a folder of the job's own with the font, runs FFmpeg there with the
-// arguments posted, answers the MP4 it made, and clears the folder. It is reached only by the content
+// files, one request each, into a folder of the job's own with the font, measures them when asked (each
+// file's length, the voice's silences), runs FFmpeg there with the arguments posted, answers the MP4 it
+// made, and clears the folder. It is reached only by the content
 // server, so it runs the arguments it is given, but it keeps every file inside the job's folder and
 // stops FFmpeg after RENDER_MS. Folders left by a job cut short are cleared after an hour.
 
@@ -25,6 +26,39 @@ export interface RendererOptions {
   font: string;
   /** The FFmpeg to run. */
   ffmpeg?: string;
+  /** The ffprobe to run. */
+  ffprobe?: string;
+}
+
+/** How quiet, and for how long, the voice is before FFmpeg's silencedetect calls it a silence. */
+const SILENCE = 'silencedetect=noise=-35dB:d=0.15';
+
+/** Runs a program in a folder and answers what it wrote, or null when it failed or ran too long. */
+function output(program: string, args: string[], cwd: string, from: 'stdout' | 'stderr'): Promise<string | null> {
+  return new Promise((resolve) => {
+    const child = spawn(program, args, { cwd, stdio: ['ignore', from === 'stdout' ? 'pipe' : 'ignore', from === 'stderr' ? 'pipe' : 'ignore'] });
+    let said = '';
+    child[from]!.on('data', (chunk: Buffer) => { said += chunk.toString(); });
+    const timer = setTimeout(() => child.kill('SIGKILL'), RENDER_MS);
+    child.on('error', () => { clearTimeout(timer); resolve(null); });
+    child.on('close', (code) => { clearTimeout(timer); resolve(code === 0 ? said : null); });
+  });
+}
+
+/** The last time= FFmpeg reported as it read a file through, in seconds. */
+const lastTime = (said: string) => {
+  const last = [...said.matchAll(/time=(\d+):(\d+):([\d.]+)/g)].at(-1);
+  return last ? Number(last[1]) * 3600 + Number(last[2]) * 60 + Number(last[3]) : null;
+};
+
+/** How long a file runs: its container's length, or, where the container does not say (a browser's recording), how long it reads for. */
+async function lengthOf(options: RendererOptions, file: string, folder: string): Promise<number | null> {
+  const said = await output(options.ffprobe ?? 'ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file], folder, 'stdout');
+  const seconds = Number(said?.trim());
+  if (said && Number.isFinite(seconds) && seconds > 0) return seconds;
+  const read = await output(options.ffmpeg ?? 'ffmpeg', ['-hide_banner', '-nostdin', '-i', file, '-f', 'null', '-'], folder, 'stderr');
+  const time = read ? lastTime(read) : null;
+  return time && time > 0 ? time : null;
 }
 
 const text = (out: ServerResponse, status: number, body: string) => {
@@ -58,6 +92,22 @@ async function handle(options: RendererOptions, request: IncomingMessage, out: S
     await mkdir(folder, { recursive: true });
     await pipeline(request, createWriteStream(join(folder, name)));
     return text(out, 200, 'kept');
+  }
+
+  if (request.method === 'POST' && what === 'probe' && !name) {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk as Buffer);
+    const { lengths, voice } = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { lengths?: unknown; voice?: unknown };
+    if (!Array.isArray(lengths) || !lengths.every((n) => typeof n === 'string' && FILE.test(n))) return text(out, 400, 'Give the files to measure.');
+    if (voice !== null && voice !== undefined && (typeof voice !== 'string' || !FILE.test(voice))) return text(out, 400, 'Give the voice as a file.');
+    await mkdir(folder, { recursive: true });
+    const measured: Record<string, number | null> = {};
+    for (const file of new Set([...lengths as string[], ...(voice ? [voice] : [])])) measured[file] = await lengthOf(options, file, folder);
+    // What silencedetect says of the voice, and the last progress line, which says how long it read, for the content server to read.
+    const said = voice ? (await output(options.ffmpeg ?? 'ffmpeg', ['-hide_banner', '-nostdin', '-i', voice, '-vn', '-af', SILENCE, '-f', 'null', '-'], folder, 'stderr') ?? '').split(/[\r\n]+/) : [];
+    const silence = [...said.filter((line) => line.includes('silence_')), ...said.filter((line) => line.includes('time=')).slice(-1)].join('\n');
+    out.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ lengths: measured, silence }));
+    return;
   }
 
   if (request.method === 'POST' && what === 'render' && !name) {

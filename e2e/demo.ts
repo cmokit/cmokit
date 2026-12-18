@@ -8,7 +8,7 @@ import { Customer, aesGcmVault, tally, type AdAccount, type EventSummary, type E
 import type { DirectMessage, DirectThread, InstagramPage } from '../packages/content/src/instagram.ts';
 import { KEY, approvePiece, brandSave, sqlite } from '../packages/content/test/fixtures.ts';
 import type { MediaStore } from '../packages/content/src/media.ts';
-import type { Renderer } from '../packages/content/src/render.ts';
+import type { RenderFile, Renderer } from '../packages/content/src/render.ts';
 import { APP_ORIGIN, CAPTIONS, MCP_ORIGIN, POSTED_LINK, type Seeded } from './names.ts';
 
 const DAY = 86_400_000;
@@ -161,11 +161,17 @@ export function metaStandIn(copied?: { adAccount: string; page: string; handle: 
  * `meta` is false, its brand context, a piece at each stage, an experiment designed for next week's
  * Reels, and a waitlist with people on it.
  */
-/** A renderer that stands in for FFmpeg's container: its video is the first clip it is sent, as it was. */
+/** A renderer that stands in for FFmpeg's container: it measures nothing, and its video is the first clip it is sent, as it was. */
 export function rendererStandIn(): Renderer {
+  const sent = new Map<string, RenderFile[]>();
   return {
-    async render({ files }) {
-      const first = files.find((f) => !f.name.endsWith('.txt'));
+    async probe({ id, files }) {
+      sent.set(id, files);
+      return { lengths: {}, silence: '' };
+    },
+    async render({ id, files }) {
+      const first = [...(sent.get(id) ?? []), ...files].find((f) => !f.name.endsWith('.txt'));
+      sent.delete(id);
       return first ? await first.open() : new Response(new Uint8Array(0)).body!;
     },
   };

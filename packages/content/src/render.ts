@@ -1,13 +1,16 @@
 // Rendering a Reel on the server (ADR-0060). From an approved Reel's beats, CMOKit makes one 1080 by
-// 1920 MP4 for each hook: each beat's clip, as uploaded or recorded, cut to the beat's length and
-// filled to the frame, with its on-screen text over it, or a text card where the beat is one; the
-// beats joined in order; the voiceover under them, or silence; no music, which is added when posting.
-// Beat 1 shows the hook's text, so the versions differ only in the hook. The arguments are FFmpeg's,
-// worked out here, so a test runs them on the FFmpeg it has; a renderer runs them on files sent to it.
+// 1920 MP4 for each hook: each beat's clip, as uploaded or recorded, fitted to the beat's length and
+// split into short shots, filled to the frame, with its on-screen text over it, or a text card where the
+// beat is one; the beats joined in order; the voiceover under them, its long pauses cut, or silence; no
+// music, which is added when posting. Beat 1 shows the hook's text, so the versions differ only in the
+// hook. The renderer first measures the files (each clip's length, the voice's silences), and the beats
+// are cut to the voice from that (pace.ts). The arguments are FFmpeg's, worked out here, so a test runs
+// them on the FFmpeg it has; a renderer runs them on files sent to it.
 
 import type { Piece } from './customer.ts';
 import { chosen } from './make.ts';
 import { keyOfLink } from './media.ts';
+import { beatLengths, kept, pauses, readLength, shotSpans, silences, speedOf, spoken, zoomOf, type Span } from './pace.ts';
 
 export const WIDTH = 1080;
 export const HEIGHT = 1920;
@@ -30,16 +33,37 @@ export interface RenderFile {
   open(): Promise<ReadableStream<Uint8Array>>;
 }
 
-/** Runs FFmpeg with the arguments on the files sent, in a folder of their own with the font, and answers the MP4 it made. */
+/** What a renderer measured of a job's files: each file's length in seconds, where it could tell, and what FFmpeg's silencedetect said of the voice. */
+export interface Probe {
+  lengths: Record<string, number | null>;
+  silence: string;
+}
+
+/**
+ * Runs FFmpeg on a job's files, in a folder of their own with the font. probe takes the files and
+ * measures them; render, with the same id, runs the arguments on what the job has been sent (and any
+ * files sent with it), and answers the MP4 it made.
+ */
 export interface Renderer {
+  probe(job: { id: string; files: RenderFile[]; lengths: string[]; voice: string | null }): Promise<Probe>;
   render(job: { id: string; files: RenderFile[]; args: string[] }): Promise<ReadableStream<Uint8Array>>;
 }
 
-/** One beat as the arguments take it: its clip's file, or none for a text card; how long it lasts; and its text's lines, each a file. */
+/**
+ * One beat as the arguments take it: its clip's file, or none for a text card; how long it lasts; its
+ * text's lines, each a file; and how fast its clip plays, 1 when left out.
+ */
 export interface BeatSpec {
   clip: string | null;
   seconds: number;
   lines: string[];
+  speed?: number;
+}
+
+/** The voice as the arguments take it: its file, and the parts of it kept, or all of it when left out. */
+export interface VoiceSpec {
+  file: string;
+  keep?: Span[];
 }
 
 /** A job worked out from a piece, for one hook: the files to send from the media store, the text files, and the arguments. */
@@ -49,8 +73,11 @@ export interface RenderJob {
   inputs: { name: string; key: string }[];
   /** Each line of on-screen text, as a file, so no text is ever written into the arguments. */
   texts: { name: string; text: string }[];
+  /** The arguments as planned, before the files are measured. */
   args: string[];
   seconds: number;
+  /** The beats and voice the arguments are worked out from, for paced to work them out again once measured. */
+  plan: { beats: BeatSpec[]; voice: string | null };
 }
 
 /** Text as lines of at most LINE letters, breaking between words where it can. */
@@ -115,11 +142,23 @@ export function layout(lines: number, card: boolean): Layout {
   return { size, tops, clip: { top, height: HEIGHT - top } };
 }
 
-/** A beat's clip as FFmpeg places it in the frame: filling it, or fitted whole into its band. */
-function placed(clip: Layout['clip']): string {
-  if (!clip) return `scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase,crop=${WIDTH}:${HEIGHT}`;
-  return `scale=${WIDTH}:${clip.height}:force_original_aspect_ratio=decrease:force_divisible_by=2,`
-    + `pad=${WIDTH}:${HEIGHT}:(ow-iw)/2:${clip.top}+(${clip.height}-ih)/2:color=${BACKGROUND}`;
+/** Where a clip is fitted before its shots are cut: the whole frame, or its band, and how it is fitted there. */
+function region(clip: Layout['clip']): { width: number; height: number; fit: string; frame: string } {
+  if (!clip) {
+    return { width: WIDTH, height: HEIGHT, fit: `scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase,crop=${WIDTH}:${HEIGHT}`, frame: '' };
+  }
+  return {
+    width: WIDTH, height: clip.height,
+    fit: `scale=${WIDTH}:${clip.height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${WIDTH}:${clip.height}:(ow-iw)/2:(oh-ih)/2:color=${BACKGROUND}`,
+    frame: `,pad=${WIDTH}:${HEIGHT}:0:${clip.top}:color=${BACKGROUND}`,
+  };
+}
+
+const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
+
+/** A shot zoomed into the middle of its region by zoom, and scaled back to the region's size. */
+function zoomed(zoom: number, width: number, height: number): string {
+  return zoom === 1 ? '' : `,crop=${even(width / zoom)}:${even(height / zoom)},scale=${width}:${height},setsar=1`;
 }
 
 /** Each line of text drawn over a beat, at its place in the layout. */
@@ -128,12 +167,17 @@ function drawn(lines: string[], { size, tops }: Layout): string {
     + `:x=(w-text_w)/2:y=${tops[i]}`).join('');
 }
 
+/** The parts of the voice kept, as FFmpeg's aselect picks them. */
+const picked = (keep: Span[]) => `aselect='${keep.map((s) => `between(t\\,${s.from}\\,${s.to})`).join('+')}',asetpts=N/SR/TB,`;
+
 /**
- * FFmpeg's arguments for a Reel: each beat placed as layout says and cut to its length, with its text,
- * joined in order, over the voiceover cut or padded to the Reel's length, or silence. Clips' own sound
- * is not kept. The output is OUTPUT, an H.264 and AAC MP4 that starts playing before it has all loaded.
+ * FFmpeg's arguments for a Reel: each beat's clip played at its speed and fitted to its length (looped
+ * if it runs short), placed as layout says, split into shots that alternate between
+ * the clip as filmed and a punch-in, with its text; or a text card. The beats joined in order, over the
+ * voice's kept parts, padded or cut to the Reel's length, or silence. Clips' own sound is not kept. The
+ * output is OUTPUT, an H.264 and AAC MP4 that starts playing before it has all loaded.
  */
-export function ffmpegArgs(beats: BeatSpec[], voice: string | null): string[] {
+export function ffmpegArgs(beats: BeatSpec[], voice: string | VoiceSpec | null): string[] {
   if (!beats.length) throw new Error('A Reel needs at least one beat to render.');
   const inputs: string[] = [];
   const filters: string[] = [];
@@ -141,10 +185,24 @@ export function ffmpegArgs(beats: BeatSpec[], voice: string | null): string[] {
   for (const [i, beat] of beats.entries()) {
     const seconds = round(beat.seconds);
     if (beat.clip) {
-      inputs.push('-i', beat.clip);
+      // Looped, so a clip shorter than its beat plays again rather than freezing.
+      inputs.push('-stream_loop', '-1', '-i', beat.clip);
       const place = layout(beat.lines.length, false);
-      filters.push(`[${index}:v]${placed(place.clip)},setsar=1,fps=${FPS},`
-        + `tpad=stop_mode=clone:stop_duration=${seconds},trim=duration=${seconds},setpts=PTS-STARTPTS,format=yuv420p${drawn(beat.lines, place)}[v${i}]`);
+      const { width, height, fit, frame } = region(place.clip);
+      const speed = beat.speed && beat.speed > 0 ? round(beat.speed) : 1;
+      const played = `[${index}:v]setpts=(PTS-STARTPTS)/${speed},fps=${FPS},${fit},setsar=1,`
+        + `tpad=stop_mode=clone:stop_duration=${seconds},trim=duration=${seconds},setpts=PTS-STARTPTS`;
+      const finish = `${frame},format=yuv420p${drawn(beat.lines, place)}[v${i}]`;
+      const spans = shotSpans(seconds);
+      if (spans.length === 1) {
+        filters.push(`${played}${finish}`);
+      } else {
+        filters.push(`${played},split=${spans.length}${spans.map((_, k) => `[b${i}s${k}]`).join('')}`);
+        for (const [k, span] of spans.entries()) {
+          filters.push(`[b${i}s${k}]trim=start=${span.from}:end=${span.to},setpts=PTS-STARTPTS${zoomed(zoomOf(k), width, height)}[b${i}p${k}]`);
+        }
+        filters.push(`${spans.map((_, k) => `[b${i}p${k}]`).join('')}concat=n=${spans.length}:v=1:a=0${finish}`);
+      }
     } else {
       inputs.push('-f', 'lavfi', '-i', `color=c=${BACKGROUND}:s=${WIDTH}x${HEIGHT}:r=${FPS}:d=${seconds}`);
       filters.push(`[${index}:v]setsar=1,format=yuv420p${drawn(beat.lines, layout(beat.lines.length, true))}[v${i}]`);
@@ -153,9 +211,10 @@ export function ffmpegArgs(beats: BeatSpec[], voice: string | null): string[] {
   }
   const total = round(beats.reduce((sum, b) => sum + round(b.seconds), 0));
   filters.push(`${beats.map((_, i) => `[v${i}]`).join('')}concat=n=${beats.length}:v=1:a=0[v]`);
-  if (voice) {
-    inputs.push('-i', voice);
-    filters.push(`[${index}:a]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration=${total}[a]`);
+  const spoken = typeof voice === 'string' ? { file: voice } : voice;
+  if (spoken) {
+    inputs.push('-i', spoken.file);
+    filters.push(`[${index}:a]${spoken.keep?.length ? picked(spoken.keep) : ''}aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration=${total}[a]`);
   } else {
     inputs.push('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo');
     filters.push(`[${index}:a]atrim=duration=${total}[a]`);
@@ -168,6 +227,31 @@ export function ffmpegArgs(beats: BeatSpec[], voice: string | null): string[] {
     '-c:a', 'aac', '-b:a', '128k', '-ar', '48000',
     '-movflags', '+faststart', '-t', String(total), OUTPUT,
   ];
+}
+
+/**
+ * A job's arguments once its files are measured: the voice's long pauses cut, each beat cut to the
+ * voice (pace.ts), and each clip sped up or slowed to fill its beat. Without a voice the planned
+ * seconds stand; a file the renderer could not measure plays as it is.
+ */
+export function paced(job: Pick<RenderJob, 'plan'>, probe: Probe): { args: string[]; seconds: number } {
+  const { beats, voice } = job.plan;
+  let keep: Span[] | undefined;
+  let lengths = beats.map((b) => b.seconds);
+  if (voice) {
+    const length = probe.lengths[voice] ?? readLength(probe.silence);
+    if (length) {
+      const silent = silences(probe.silence, length);
+      const spans = kept(silent, length);
+      const said = spoken(spans);
+      if (said > 0) {
+        keep = spans;
+        lengths = beatLengths(lengths, said, pauses(silent, spans));
+      }
+    }
+  }
+  const specs = beats.map((b, i) => ({ ...b, seconds: lengths[i]!, speed: b.clip ? speedOf(probe.lengths[b.clip] ?? null, lengths[i]!) : 1 }));
+  return { args: ffmpegArgs(specs, voice ? { file: voice, ...(keep ? { keep } : {}) } : null), seconds: round(lengths.reduce((a, b) => a + b, 0)) };
 }
 
 const ending = (key: string) => key.slice(key.lastIndexOf('.') + 1);
@@ -219,7 +303,7 @@ export function renderJobs(piece: Piece): RenderJob[] | { problem: string } {
         }),
       };
     });
-    return { hook: h + 1, inputs, texts, args: ffmpegArgs(beatSpecs, voice), seconds };
+    return { hook: h + 1, inputs, texts, args: ffmpegArgs(beatSpecs, voice), seconds, plan: { beats: beatSpecs, voice } };
   });
 }
 
@@ -258,8 +342,9 @@ export class RenderFailure extends Error {
 
 /**
  * A renderer reached over HTTP, as the container's server answers: each file put to the job's folder,
- * then the arguments posted, which answers the MP4. send is given the job each request is for, so all of
- * a job's requests reach the one renderer. The server clears the job's folder once it has answered.
+ * then the files measured, then the arguments posted, which answers the MP4. send is given the job each
+ * request is for, so all of a job's requests reach the one renderer. The server keeps the job's folder
+ * between the measuring and the render, and clears it once the render has answered.
  */
 export function httpRenderer(send: (job: string, path: string, init: RequestInit) => Promise<Response>): Renderer {
   const answered = async (job: string, path: string, init: RequestInit) => {
@@ -273,14 +358,23 @@ export function httpRenderer(send: (job: string, path: string, init: RequestInit
     const said = `${what}: ${response.status} ${(await response.text().catch(() => '')).slice(0, 500)}`;
     return new RenderFailure(response.status === FFMPEG_FAILED ? 'ffmpeg' : response.status === FFMPEG_TIMED_OUT ? 'timeout' : 'unreachable', said);
   };
+  const put = async (id: string, files: RenderFile[]) => {
+    if (!/^[a-z0-9-]{1,80}$/.test(id)) throw new Error(`${id} is not a job's id.`);
+    for (const file of files) {
+      // A stream body is sent as it is read; Node's fetch asks to be told so.
+      const response = await answered(id, `/jobs/${id}/files/${encodeURIComponent(file.name)}`, { method: 'PUT', body: await file.open(), duplex: 'half' } as RequestInit);
+      if (!response.ok) throw await failed(`The renderer did not take ${file.name}`, response);
+    }
+  };
   return {
+    async probe({ id, files, lengths, voice }) {
+      await put(id, files);
+      const response = await answered(id, `/jobs/${id}/probe`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lengths, voice }) });
+      if (!response.ok) throw await failed('The renderer did not measure it', response);
+      return await response.json() as Probe;
+    },
     async render({ id, files, args }) {
-      if (!/^[a-z0-9-]{1,80}$/.test(id)) throw new Error(`${id} is not a job's id.`);
-      for (const file of files) {
-        // A stream body is sent as it is read; Node's fetch asks to be told so.
-        const response = await answered(id, `/jobs/${id}/files/${encodeURIComponent(file.name)}`, { method: 'PUT', body: await file.open(), duplex: 'half' } as RequestInit);
-        if (!response.ok) throw await failed(`The renderer did not take ${file.name}`, response);
-      }
+      await put(id, files);
       const response = await answered(id, `/jobs/${id}/render`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ args }) });
       if (!response.ok || !response.body) throw await failed('The renderer did not render it', response);
       return response.body;
