@@ -269,7 +269,10 @@ Steps for a Reel; a carousel or photo post works the same with slides in place o
    spoken line at about 2.5 words a second, plus a breath; keep its on-screen text to the key phrase,
    a few words; and start the whole Reel at the length `references/reels.md` gives, 20 to 30
    seconds for one idea, or the length the person asks for. On a voice-led Reel give every beat a spoken line, so the teleprompter can
-   pace the read to the beats. Name the emotion the piece aims at, the
+   pace the read to the beats. Where CMOKit makes the Reel, it is cut tight unless the brief says
+   otherwise: long pauses cut and a new shot every 2 to 3 seconds. Set the brief's `cut` to `natural`,
+   which keeps the voice's pauses and gives each beat one shot, only when the person asks for that; they
+   can also switch it themselves under How this Reel is cut on the brief card. Name the emotion the piece aims at, the
    brief's `emotion`: awe, delight or relief for a piece meant to be shared. Set the brief's `promote`
    to yes, the piece may be boosted or run with a partner, unless the person has said no for this
    brand or piece: it decides the music in step 5.

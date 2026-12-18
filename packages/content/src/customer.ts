@@ -13,6 +13,7 @@ import { MAKERS, MAKE_STEPS, making, uploads, type Maker, type MakeStepId, type 
 import { clipLink, isUploadLink, keyOfLink, putStream, renderKey, uploadName, type MediaStore } from './media.ts';
 import { changes, type Approved, type Change } from './changes.ts';
 import { paced, renderJobs, renderPrint, textFile, type RenderFile, type Renderer, type RenderState } from './render.ts';
+import { CUT, CUTS, type Cut } from './pace.ts';
 import {
   COUNTS, PERS, RATES, countWords, designWords, fromWritten, goalResult, judge, readOn, resolveWeek, weekDays,
   type Metric, type Read, type WinBar,
@@ -330,6 +331,11 @@ export interface Brief {
   structure: string | null;
   /** How long it runs, in seconds, for a Reel or Story. */
   seconds: number | null;
+  /**
+   * How a Reel CMOKit makes is cut (ADR-0060): tight cuts the voice's long pauses and changes the shot
+   * every few seconds; natural keeps the pauses and gives each beat one shot. Absent, it is tight.
+   */
+  cut?: Cut;
   /** Whether it may be boosted or run with a partner, which decides what music it may use. */
   promote: boolean | null;
   /** Its AI asset level, and the AI check's requirement and action for each platform it targets. */
@@ -443,7 +449,7 @@ export interface MediaOption {
 
 /** The brief as `piece_save` takes it, with its beat sheet. */
 export interface BriefInput {
-  title?: unknown; emotion?: unknown; structure?: unknown; seconds?: unknown; promote?: unknown;
+  title?: unknown; emotion?: unknown; structure?: unknown; seconds?: unknown; cut?: unknown; promote?: unknown;
   ai?: { level?: unknown; check?: unknown }; flags?: unknown; notes?: unknown;
   beats?: { beat?: unknown; from?: unknown; to?: unknown; text?: unknown; line?: unknown; need?: unknown; shot?: unknown }[];
 }
@@ -453,6 +459,8 @@ export interface BriefShown {
   piece: {
     id: string; kind: Piece['kind']; format: Piece['format']; audience: Piece['audience']; offer: string; destination: string;
     status: Piece['status']; brand_version: number | null; link: string | null;
+    /** Who makes it: where CMOKit makes a Reel, the brief says how it is cut. */
+    maker: Maker;
     /** When it was last saved: Approve approves the brief as it stood then, and nothing saved after. */
     updated_at: string;
   };
@@ -1581,7 +1589,10 @@ export class Customer {
           // A saved brief needs the person's Approve on the brief card again, unless nothing the audience
           // sees or hears changed since they last approved it (changes.ts): then that approval stands.
           const { brief, sheet } = briefOf(input.brief);
-          piece.brief = brief;
+          // How the Reel is cut is kept from the brief before unless this one says, as the person may
+          // have picked it on the card.
+          const cut = brief.cut ?? piece.brief?.cut;
+          piece.brief = { ...brief, ...(cut ? { cut } : {}) };
           piece.beats = mergeSheet(piece.beats, sheet, true);
           if (input.handoff !== undefined) withHandoff(piece, input.handoff);
           piece.brand_version = (await this.brandRead()).version || null;
@@ -1683,16 +1694,16 @@ export class Customer {
 
   /**
    * The person's own edit of a brief on the brief card (ADR-0049, CNT-34): a beat's on-screen text or
-   * what is said over it, or the caption, saved as an edited brief, which waits for their Approve again like any edit. Refused if the
+   * what is said over it, the caption, or how a Reel is cut, saved as an edited brief, which waits for their Approve again like any edit. Refused if the
    * brief was saved after the card showed it, so an edit never overwrites one it did not see.
    */
-  async pieceEdit(person: string, id: string, seen: string, edit: { beats?: { beat: number; text?: string; line?: string }[]; caption?: string }): Promise<BriefShown> {
+  async pieceEdit(person: string, id: string, seen: string, edit: { beats?: { beat: number; text?: string; line?: string }[]; caption?: string; cut?: Cut }): Promise<BriefShown> {
     const piece = this.#piece(id);
     if (!piece.brief || (piece.status !== 'drafted' && piece.status !== 'approved')) {
       throw new Refusal(`Piece ${piece.id}'s brief can be edited only while it is drafted or approved, before it is posted.`);
     }
     if (seen !== piece.updated_at) throw new Refusal('The brief changed after this card showed it. Ask Claude to show it again, and edit what you see.');
-    const said: { beats?: { beat: number; text?: string | null; line?: string | null }[]; caption?: string | null } = {};
+    const said: { beats?: { beat: number; text?: string | null; line?: string | null }[]; caption?: string | null; cut?: Cut } = {};
     for (const given of edit.beats ?? []) {
       const beat = piece.beats.find((b) => b.beat === given.beat);
       if (!beat) throw new Refusal(`Piece ${piece.id} has no beat ${given.beat}.`);
@@ -1718,7 +1729,12 @@ export class Customer {
         said.caption = caption;
       }
     }
-    if (!said.beats && said.caption === undefined) return this.pieceShow(id);
+    if (edit.cut !== undefined) {
+      if (piece.kind !== 'reel') throw new Refusal(`Piece ${piece.id} is a ${piece.kind}; only a Reel has cuts to choose.`);
+      const cut = oneOf(edit.cut, CUTS, 'cut');
+      if (cut !== (piece.brief.cut ?? CUT)) said.cut = piece.brief.cut = cut;
+    }
+    if (!said.beats && said.caption === undefined && said.cut === undefined) return this.pieceShow(id);
     const now = this.#now();
     this.#redrafted(piece);
     piece.updated_at = iso(now);
@@ -1737,7 +1753,8 @@ export class Customer {
     return {
       piece: {
         id: piece.id, kind: piece.kind, format: piece.format, audience: piece.audience, offer: piece.offer, destination: piece.destination,
-        status: piece.status, brand_version: piece.brand_version, link: piece.links.instagram ?? Object.values(piece.links)[0] ?? null, updated_at: piece.updated_at,
+        status: piece.status, brand_version: piece.brand_version, link: piece.links.instagram ?? Object.values(piece.links)[0] ?? null,
+        maker: this.#makerOf(piece), updated_at: piece.updated_at,
       },
       brief: piece.brief, approved: piece.approved, changes: this.#changes(piece), accepted: piece.accepted ?? [],
       render: piece.render?.status ?? null, beats: piece.beats, handoff: piece.handoff,
@@ -3974,7 +3991,7 @@ const TABLE = /^\s*\|.*\|\s*$\n^\s*\|?\s*:?-{3,}/m;
 
 /** The brief as `piece_save` gives it on drafted and edited: its fields, and its beat sheet. */
 function briefOf(given: BriefInput | undefined): { brief: Brief; sheet: SheetLine[] } {
-  if (!given || typeof given !== 'object' || Array.isArray(given)) throw new Refusal('Give the brief as its fields: title, emotion, structure, seconds, promote, ai, flags, notes and beats.');
+  if (!given || typeof given !== 'object' || Array.isArray(given)) throw new Refusal('Give the brief as its fields: title, emotion, structure, seconds, cut, promote, ai, flags, notes and beats.');
   const line = (value: unknown, name: string): string | null => {
     if (value === undefined || value === null) return null;
     if (typeof value !== 'string') throw new Refusal(`The brief's ${name} must be text.`);
@@ -3999,8 +4016,10 @@ function briefOf(given: BriefInput | undefined): { brief: Brief; sheet: SheetLin
     throw new Refusal('Give the light check\'s flags as a list of text, empty for none.');
   }
   const seconds = number(given.seconds, 'seconds');
+  const cut = given.cut === undefined || given.cut === null ? null : oneOf(given.cut as string, CUTS, 'cut');
   const brief: Brief = {
     title, emotion: line(given.emotion, 'emotion'), structure: line(given.structure, 'structure'), seconds: seconds || null,
+    ...(cut ? { cut } : {}),
     promote: typeof given.promote === 'boolean' ? given.promote : null, ai, flags: ((given.flags ?? []) as string[]).map((f) => f.trim()), notes,
   };
   const beats = given.beats ?? [];

@@ -1,10 +1,10 @@
-// The brief card (ADR-0049): a drafted piece's brief as a storyboard, Change to edit its words on the
-// card, a line that says to ask Claude in the chat for a bigger change, and Approve, which only the
+// The brief card (ADR-0049): a drafted piece's brief as a storyboard, Change to edit its words or how a
+// Reel is cut (ADR-0060) on the card, a line that says to ask Claude in the chat for a bigger change, and Approve, which only the
 // person's tap records, and which turns the card into the make card in place, so the person sees the
 // video being made and what comes next (ADR-0060). Each beat's clip CMOKit keeps plays beside its words
 // (ADR-0061).
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type FrameLocator } from '@playwright/test';
 import { call, seed, seen, settle, showCard } from './flow.ts';
 
 test('a creator reads a brief, sees where to ask for a change, approves it and the card goes on to making it', async ({ page, request }) => {
@@ -97,6 +97,46 @@ test('a creator approves only what changed since they last approved the brief, a
     await expect(card.getByRole('list', { name: 'Steps' })).toBeVisible();
     const shown = await call<{ piece: { status: string } }>(request, brand, 'piece_show', { id });
     expect(shown.piece.status).toBe('approved');
+    await settle(page);
+  });
+});
+
+test('a creator picks how the Reel is cut on the card, and approves the change', async ({ page, request }) => {
+  const brand = await seed(request, 'brief-cut', { render: true });
+  const id = brand.seeded.drafted;
+  const cut = (card: FrameLocator) => card.getByRole('region', { name: 'How this Reel is cut' });
+  const card = await test.step('The brief shows its cut, tight, and is approved', async () => {
+    const card = await showCard(page, brand, 'piece_show', { args: { id }, say: 'Show me the brief for the calm one.' });
+    // Beats of 7 and 8 seconds, each split into shots of at most 2.5 seconds: 3 and 4.
+    await expect(cut(card).getByText('Tight', { exact: true })).toBeVisible();
+    await expect(cut(card).getByText('2 beats, 7 shots, 15 seconds')).toBeVisible();
+    await card.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(card.getByRole('list', { name: 'Steps' })).toBeVisible();
+    await settle(page);
+    return card;
+  });
+
+  await test.step('Change, and pick Natural', async () => {
+    await showCard(page, brand, 'piece_show', { args: { id }, say: 'Show me the brief again.' });
+    await card.getByRole('button', { name: 'Change' }).click();
+    await expect(card.getByRole('radio', { name: /^Tight/ })).toBeChecked();
+    await card.getByRole('radio', { name: /^Natural/ }).check();
+    await settle(page);
+  });
+
+  await test.step('Save, and the cut waits as a change to approve', async () => {
+    await card.getByRole('button', { name: 'Save' }).click();
+    await expect(card.getByRole('region', { name: 'Changes' }).getByRole('heading', { name: '1 change since you approved' })).toBeVisible();
+    await expect(cut(card).getByText('2 beats, 2 shots, longer by your pauses')).toBeVisible();
+    await settle(page);
+  });
+
+  await test.step('Approve all', async () => {
+    await card.getByRole('button', { name: 'Approve all' }).click();
+    await expect(card.getByRole('list', { name: 'Steps' })).toBeVisible();
+    const shown = await call<{ piece: { status: string }; brief: { cut?: string } }>(request, brand, 'piece_show', { id });
+    expect(shown.piece.status).toBe('approved');
+    expect(shown.brief.cut).toBe('natural');
     await settle(page);
   });
 });

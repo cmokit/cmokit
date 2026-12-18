@@ -10,7 +10,7 @@
 import type { Piece } from './customer.ts';
 import { chosen } from './make.ts';
 import { keyOfLink } from './media.ts';
-import { beatLengths, kept, pauses, readLength, shotSpans, silences, speedOf, spoken, zoomOf, type Span } from './pace.ts';
+import { CUT, beatLengths, kept, pauses, readLength, shotSpans, silences, speedOf, spoken, zoomOf, type Cut, type Span } from './pace.ts';
 
 export const WIDTH = 1080;
 export const HEIGHT = 1920;
@@ -76,8 +76,8 @@ export interface RenderJob {
   /** The arguments as planned, before the files are measured. */
   args: string[];
   seconds: number;
-  /** The beats and voice the arguments are worked out from, for paced to work them out again once measured. */
-  plan: { beats: BeatSpec[]; voice: string | null };
+  /** The beats, voice and cut the arguments are worked out from, for paced to work them out again once measured. */
+  plan: { beats: BeatSpec[]; voice: string | null; cut: Cut };
 }
 
 /** Text as lines of at most LINE letters, breaking between words where it can. */
@@ -173,11 +173,11 @@ const picked = (keep: Span[]) => `aselect='${keep.map((s) => `between(t\\,${s.fr
 /**
  * FFmpeg's arguments for a Reel: each beat's clip played at its speed and fitted to its length (looped
  * if it runs short), placed as layout says, split into shots that alternate between
- * the clip as filmed and a punch-in, with its text; or a text card. The beats joined in order, over the
+ * the clip as filmed and a punch-in for a tight cut, or one shot for a natural cut, with its text; or a text card. The beats joined in order, over the
  * voice's kept parts, padded or cut to the Reel's length, or silence. Clips' own sound is not kept. The
  * output is OUTPUT, an H.264 and AAC MP4 that starts playing before it has all loaded.
  */
-export function ffmpegArgs(beats: BeatSpec[], voice: string | VoiceSpec | null): string[] {
+export function ffmpegArgs(beats: BeatSpec[], voice: string | VoiceSpec | null, cut: Cut = CUT): string[] {
   if (!beats.length) throw new Error('A Reel needs at least one beat to render.');
   const inputs: string[] = [];
   const filters: string[] = [];
@@ -193,7 +193,7 @@ export function ffmpegArgs(beats: BeatSpec[], voice: string | VoiceSpec | null):
       const played = `[${index}:v]setpts=(PTS-STARTPTS)/${speed},fps=${FPS},${fit},setsar=1,`
         + `tpad=stop_mode=clone:stop_duration=${seconds},trim=duration=${seconds},setpts=PTS-STARTPTS`;
       const finish = `${frame},format=yuv420p${drawn(beat.lines, place)}[v${i}]`;
-      const spans = shotSpans(seconds);
+      const spans = shotSpans(seconds, cut);
       if (spans.length === 1) {
         filters.push(`${played}${finish}`);
       } else {
@@ -230,19 +230,19 @@ export function ffmpegArgs(beats: BeatSpec[], voice: string | VoiceSpec | null):
 }
 
 /**
- * A job's arguments once its files are measured: the voice's long pauses cut, each beat cut to the
- * voice (pace.ts), and each clip sped up or slowed to fill its beat. Without a voice the planned
+ * A job's arguments once its files are measured: the voice's long pauses cut (kept, for a natural cut),
+ * each beat cut to the voice (pace.ts), and each clip sped up or slowed to fill its beat. Without a voice the planned
  * seconds stand; a file the renderer could not measure plays as it is.
  */
 export function paced(job: Pick<RenderJob, 'plan'>, probe: Probe): { args: string[]; seconds: number } {
-  const { beats, voice } = job.plan;
+  const { beats, voice, cut } = job.plan;
   let keep: Span[] | undefined;
   let lengths = beats.map((b) => b.seconds);
   if (voice) {
     const length = probe.lengths[voice] ?? readLength(probe.silence);
     if (length) {
       const silent = silences(probe.silence, length);
-      const spans = kept(silent, length);
+      const spans = kept(silent, length, cut);
       const said = spoken(spans);
       if (said > 0) {
         keep = spans;
@@ -251,7 +251,7 @@ export function paced(job: Pick<RenderJob, 'plan'>, probe: Probe): { args: strin
     }
   }
   const specs = beats.map((b, i) => ({ ...b, seconds: lengths[i]!, speed: b.clip ? speedOf(probe.lengths[b.clip] ?? null, lengths[i]!) : 1 }));
-  return { args: ffmpegArgs(specs, voice ? { file: voice, ...(keep ? { keep } : {}) } : null), seconds: round(lengths.reduce((a, b) => a + b, 0)) };
+  return { args: ffmpegArgs(specs, voice ? { file: voice, ...(keep ? { keep } : {}) } : null, cut), seconds: round(lengths.reduce((a, b) => a + b, 0)) };
 }
 
 const ending = (key: string) => key.slice(key.lastIndexOf('.') + 1);
@@ -289,6 +289,7 @@ export function renderJobs(piece: Piece): RenderJob[] | { problem: string } {
   const voice = voiceKey ? `voice.${ending(voiceKey)}` : null;
   if (voiceKey) inputs.push({ name: voice!, key: voiceKey });
   const hooks = piece.handoff?.hooks.length ? piece.handoff.hooks.map((h) => h.text) : [null];
+  const cut = piece.brief?.cut ?? CUT;
   return hooks.map((hook, h) => {
     const texts: RenderJob['texts'] = [];
     const beatSpecs: BeatSpec[] = specs.map((s, i) => {
@@ -303,7 +304,7 @@ export function renderJobs(piece: Piece): RenderJob[] | { problem: string } {
         }),
       };
     });
-    return { hook: h + 1, inputs, texts, args: ffmpegArgs(beatSpecs, voice), seconds, plan: { beats: beatSpecs, voice } };
+    return { hook: h + 1, inputs, texts, args: ffmpegArgs(beatSpecs, voice, cut), seconds, plan: { beats: beatSpecs, voice, cut } };
   });
 }
 

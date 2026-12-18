@@ -61,7 +61,12 @@ clips and videos in the bucket ADR-0058 and ADR-0059 already use.
 > cut to a tenth of a second and any pause longer than 0.4 seconds to a fifth; the beats' planned
 > seconds are scaled to the trimmed voice, each cut moved to the pause nearest it, and the last beat
 > holds 0.6 seconds after the last word. Each beat is split into shots of at most 2.5 seconds, every
-> other one zoomed in 8%, so the picture changes as Reels' does; a clip longer than its beat is sped up
+> other one zoomed in 8%, so the picture changes as Reels' does. That is the brief's tight cut, its
+> default; a brief may say natural instead, which keeps the voice's pauses as recorded and plays each
+> beat as one shot with no zoom, and the skill says natural only when the person asks. The brief card
+> shows a Reel CMOKit makes as "How this Reel is cut", Tight or Natural, with its beats drawn as the
+> shots the cut gives them, worked out by the same measures, and the person changes it on the card's
+> change form, as a change that waits for their Approve (CNT-34); a clip longer than its beat is sped up
 > to fit, at most twice as fast, and one shorter plays at no less than three-quarter speed and loops
 > rather than freezing; a beat with text shows its text
 > on a dark band just below the top seventh of the frame, which Instagram covers, and its clip fitted
@@ -104,7 +109,10 @@ clips and videos in the bucket ADR-0058 and ADR-0059 already use.
 
 `packages/content/test/pace.test.ts` checks, against generated takes, beats and clips, that silences
 are read, long pauses cut, beats cut at pauses and fitted to the voice, shots split, and clips sped up
-or looped within their limits. `packages/content/test/render.test.ts` checks the text wrapping, where
+or looped within their limits, and that a natural cut keeps the pauses and one shot a beat.
+`packages/content/test/reel-cut.test.ts` checks the brief's cut, its section and choice on the brief
+card, the person's pick waiting for Approve and kept when the brief is saved again, and the video made
+as the brief says. `packages/content/test/render.test.ts` checks the text wrapping, where
 each beat's text and clip go (worked out and, where FFmpeg is installed, rendered), FFmpeg's arguments
 with their shots, speeds and the voice's cuts, the container measuring a job's files and refusing a
 bad name, a large video

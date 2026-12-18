@@ -2,9 +2,13 @@
 // it: the piece in a line, its state, and the brief's facts as labelled lines.
 import type { Change, Edit } from '../../src/changes.ts';
 import type { Beat, BriefShown } from '../../src/customer.ts';
+import { CUT_NAMES } from '../../src/changes.ts';
+import { CUT, shots, type Cut } from '../../src/pace.ts';
 
 export type { Change, Edit } from '../../src/changes.ts';
 export type { Beat, BriefShown } from '../../src/customer.ts';
+export type { Cut } from '../../src/pace.ts';
+export { CUTS } from '../../src/pace.ts';
 
 /** What piece_show and piece_approve answer, or undefined for anything else. */
 export const briefOf = (data: unknown): BriefShown | undefined => {
@@ -195,17 +199,60 @@ export const making = (shown: BriefShown): boolean => shown.render === 'queued' 
 export const editable = (shown: BriefShown): boolean =>
   (shown.piece.status === 'drafted' || shown.piece.status === 'approved') && !making(shown);
 
-/** The brief's words as the edit form holds them: each beat's on-screen text and spoken line, and the caption. */
-export interface Draft { beats: { beat: number; text: string; line: string | null }[]; caption: string | null }
+/** How this Reel is cut, as the brief says: tight when it says nothing. */
+export const cutOf = (shown: BriefShown): Cut => shown.brief.cut ?? CUT;
+
+/** Each cut as the card names and describes it. */
+export const CUT_TEXT: Record<Cut, { name: string; line: string }> = {
+  tight: { name: CUT_NAMES.tight, line: 'Long pauses cut, a new shot every 2 to 3 seconds' },
+  natural: { name: CUT_NAMES.natural, line: 'Your pauses kept, one shot a beat' },
+};
+
+/** One beat of the Reel as it would be cut: how long the brief gives it and the shots it plays in. */
+export interface CutBeat { beat: number; seconds: number; shots: number }
+
+/**
+ * The Reel's timed beats as a cut would play them, with the shots each gets, worked out the way the video
+ * is made (pace.ts); null where the card has no cut to show: a piece other than a Reel CMOKit makes, or
+ * one with no timed beat.
+ */
+export function timeline(shown: BriefShown, cut: Cut): CutBeat[] | null {
+  if (shown.piece.kind !== 'reel' || shown.piece.maker !== 'cmokit') return null;
+  const timed = shown.beats.filter((b) => b.seconds && b.seconds.to > b.seconds.from);
+  if (!timed.length) return null;
+  return timed.map((b) => {
+    const seconds = b.seconds!.to - b.seconds!.from;
+    return { beat: b.beat, seconds, shots: shots(seconds, cut) };
+  });
+}
+
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/**
+ * What a cut comes to, in a line: its shots and, for tight, its length from the brief. A natural cut keeps
+ * the voice's pauses, so how much longer it runs is known only once the voiceover is recorded.
+ */
+export function cutNote(beats: CutBeat[], cut: Cut): string {
+  const shotCount = count(beats.reduce((sum, b) => sum + b.shots, 0), 'shot');
+  if (cut === 'natural') return `${shotCount}, longer by your pauses`;
+  return `${shotCount}, ${count(Math.round(beats.reduce((sum, b) => sum + b.seconds, 0)), 'second')}`;
+}
+
+/** The cut's summary under its timeline on the card: the beats, then what the cut comes to. */
+export const cutSummary = (beats: CutBeat[], cut: Cut): string => `${count(beats.length, 'beat')}, ${cutNote(beats, cut)}`;
+
+/** The brief's words as the edit form holds them: each beat's on-screen text and spoken line, the caption, and how the Reel is cut. */
+export interface Draft { beats: { beat: number; text: string; line: string | null }[]; caption: string | null; cut: Cut }
 
 /** The form's starting words, from the brief as shown. A beat's spoken line is offered only where it has one. */
 export const draftOf = (shown: BriefShown): Draft => ({
   beats: shown.beats.map((b) => ({ beat: b.beat, text: b.text ?? '', line: b.line })),
   caption: shown.handoff?.caption ?? (shown.handoff ? '' : null),
+  cut: cutOf(shown),
 });
 
-/** What piece_edit is sent: only the words the person changed, or null when they changed none. */
-export function editOf(shown: BriefShown, draft: Draft): { beats?: { beat: number; text?: string; line?: string }[]; caption?: string } | null {
+/** What piece_edit is sent: only what the person changed, or null when they changed nothing. */
+export function editOf(shown: BriefShown, draft: Draft): { beats?: { beat: number; text?: string; line?: string }[]; caption?: string; cut?: Cut } | null {
   const beats: { beat: number; text?: string; line?: string }[] = [];
   for (const given of draft.beats) {
     const was = shown.beats.find((b) => b.beat === given.beat);
@@ -216,6 +263,7 @@ export function editOf(shown: BriefShown, draft: Draft): { beats?: { beat: numbe
     if ('text' in edit || 'line' in edit) beats.push(edit);
   }
   const caption = draft.caption !== null && draft.caption.trim() !== (shown.handoff?.caption ?? '').trim() ? draft.caption : undefined;
-  if (!beats.length && caption === undefined) return null;
-  return { ...(beats.length ? { beats } : {}), ...(caption !== undefined ? { caption } : {}) };
+  const cut = draft.cut !== cutOf(shown) ? draft.cut : undefined;
+  if (!beats.length && caption === undefined && cut === undefined) return null;
+  return { ...(beats.length ? { beats } : {}), ...(caption !== undefined ? { caption } : {}), ...(cut ? { cut } : {}) };
 }

@@ -94,6 +94,23 @@ test('the take keeps every word, a little either side, every short pause whole a
   }
 });
 
+test('a natural cut keeps every word and every pause between them, trimming only before the first word and after the last', () => {
+  const next = random(11);
+  for (let run = 0; run < 200; run++) {
+    const edges = run % 4 !== 0;
+    const { silent, said, length } = take(next, 1 + Math.floor(next() * 6), edges);
+    const spans = kept(silent, length, 'natural');
+    const between = edges ? silent.slice(1, -1) : silent;
+    assert.equal(spans.length, 1, `run ${run}: one span, nothing cut inside it`);
+    // Worked out from the take: what was said, every pause between, and an edge either side.
+    close(spoken(spans), said.reduce((a, b) => a + b, 0) + total(between) + (edges ? 2 * EDGE : 0), `run ${run}`);
+    assert.deepEqual(pauses(silent, spans).length, between.length, `run ${run}: every pause is still there to cut a beat at`);
+  }
+  // A tight cut is what a brief that says nothing gets.
+  const { silent, length } = take(random(3), 4, true);
+  assert.deepEqual(kept(silent, length), kept(silent, length, 'tight'));
+});
+
 test('a take that is silent end to end keeps nothing, and one with no silence keeps all of it', () => {
   assert.deepEqual(kept([{ from: 0, to: 5 }], 5), []);
   assert.deepEqual(kept([], 5), [{ from: 0, to: 5 }]);
@@ -169,6 +186,18 @@ test('a beat splits into shots none longer than the most, end to end, each after
     }
   }
   assert.deepEqual([0, 1, 2, 3].map(zoomOf), [1, PUNCH, 1, PUNCH]);
+});
+
+test('a natural cut plays each beat as one shot, end to end, however long the beat', () => {
+  for (let tenths = 1; tenths <= 200; tenths++) {
+    const seconds = tenths / 10;
+    assert.equal(shots(seconds, 'natural'), 1, `${seconds} s`);
+    const [only, ...rest] = shotSpans(seconds, 'natural');
+    assert.deepEqual(rest, []);
+    assert.equal(only!.from, 0);
+    close(only!.to, seconds, `${seconds} s`);
+    assert.deepEqual(shotSpans(seconds), shotSpans(seconds, 'tight'), `${seconds} s: tight when the brief says nothing`);
+  }
 });
 
 test('a clip plays as fast as fills its beat, within the most and least, and a clip of unknown length as it is', () => {
