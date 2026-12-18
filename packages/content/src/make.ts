@@ -366,7 +366,12 @@ export function makeSteps(piece: Piece, upload?: string, maker: Maker = 'edits',
       items: posting,
     });
     if (sticker.length) {
-      steps.push({ step: 'story', title: 'Share it to your Story', does: 'Share the post to your Story and add a link sticker: paste the link, then the sticker\'s text.', items: sticker });
+      // Instagram's API can't reshare a post to a Story or add a link sticker (ADR-0028), so a posted
+      // Reel opens in Instagram, where Share and the sticker are.
+      const post = piece.kind === 'reel' ? piece.posts.findLast((p) => p.platform === 'instagram' && p.url)?.url : undefined;
+      steps.push(post
+        ? { step: 'story', title: 'Share it to your Story', does: 'Open your Reel in Instagram, tap Share, then Add to story. Add a link sticker: paste the link, then the sticker\'s text.', items: [{ label: 'Open your Reel in Instagram', open: post }, ...sticker] }
+        : { step: 'story', title: 'Share it to your Story', does: 'Share the post to your Story and add a link sticker: paste the link, then the sticker\'s text.', items: sticker });
     }
   }
 

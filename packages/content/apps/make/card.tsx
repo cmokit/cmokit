@@ -485,6 +485,10 @@ function PostIt({ video, label, instagram, caption, busy, said, save, post, back
 }
 
 function Item({ item, open }: { item: MakeItem; open(url: string): void }) {
+  // A page to open with nothing to read beside it is the button itself, named by its label.
+  if (item.open && item.copy === undefined && item.text === undefined) {
+    return <Button variant="outline" size="md" onClick={() => open(item.open!)}>{item.label}</Button>;
+  }
   if (item.copy !== undefined) {
     return (
       <div className="flex flex-col gap-1">
