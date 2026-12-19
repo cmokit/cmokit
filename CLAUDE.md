@@ -128,3 +128,12 @@ a package exists. (ADR-0002)
 
 Supplied by the deploying environment only. Never committed, logged, or sent to a browser. Never
 passed through a model.
+In a workflow, a secret goes to the steps that use it, never to a whole job. (ADR-0067)
+
+## Dependencies and security
+
+Every action is pinned to a commit SHA with its version in a comment; npm dependencies by the
+lockfile; a tool a workflow installs by its exact version. Dependabot proposes updates. (ADR-0067)
+A high or critical advisory in a dependency fails CI until fixed. A zizmor finding is fixed, or
+ignored in `.github/zizmor.yml` with its reason. A new dependency's license must be on the allow
+list in `ci.yml`. (ADR-0068)

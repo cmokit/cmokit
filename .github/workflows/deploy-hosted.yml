@@ -10,7 +10,9 @@
 name: deploy-hosted
 
 on:
-  workflow_run:
+  # Only a push to main, after CI passed on it, deploys that commit (the job's condition); a pull
+  # request's run, a fork's or another branch's never does.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [CI]
     types: [completed]
     branches: [main]
@@ -31,19 +33,23 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
-       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     environment: production
+    # The Cloudflare token goes only to the steps that call Cloudflare, never to installing or building,
+    # where a dependency's own scripts run.
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       # The commit CI passed on; a run by hand deploys main as it is.
       DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
+          persist-credentials: false
           ref: ${{ env.DEPLOY_SHA }}
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
           cache: npm
@@ -58,12 +64,14 @@ jobs:
           [ -n "$CREDENTIAL_KEY" ] || missing="$missing CREDENTIAL_KEY (secret)"
           if [ -n "$missing" ]; then echo "::error::Not set:$missing"; exit 1; fi
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CREDENTIAL_KEY: ${{ secrets.CREDENTIAL_KEY }}
 
       # The issuer first, since the content server's service binding names it.
       - name: Deploy the issuer
         run: |
           secrets="$RUNNER_TEMP/issuer-secrets.json"
+          trap 'rm -f "$secrets"' EXIT
           node -e '
             const names = ["CREDENTIAL_KEY", "SENDGRID_API_KEY", "GOOGLE_CLIENT_SECRET", "GITHUB_CLIENT_SECRET", "META_APP_SECRET", "INSTAGRAM_APP_SECRET"];
             const set = Object.fromEntries(names.filter((n) => process.env[n]).map((n) => [n, process.env[n]]));
@@ -77,13 +85,13 @@ jobs:
           # the sign-in's own, whose redirect is the issuer's callback (ADR-0048).
           { [ -n "$INSTAGRAM_APP_ID" ] && [ -n "$INSTAGRAM_APP_SECRET" ] && [ -n "$INSTAGRAM_CONFIG_ID" ]; } && vars+=(--var "INSTAGRAM_APP_ID:$INSTAGRAM_APP_ID" --var "INSTAGRAM_CONFIG_ID:$INSTAGRAM_CONFIG_ID")
           npx wrangler deploy --config hosted/issuer/wrangler.jsonc --secrets-file "$secrets" --tag "${DEPLOY_SHA::12}" --message "Commit $DEPLOY_SHA, run $GITHUB_RUN_ID" "${vars[@]}"
-          rm "$secrets"
           [ -n "$SENDGRID_API_KEY" ] || echo "::notice::Sign-in by email code is off; set the secret SENDGRID_API_KEY."
           { [ -n "$GOOGLE_CLIENT_ID" ] && [ -n "$GOOGLE_CLIENT_SECRET" ]; } || echo "::notice::Sign-in with Google is off; set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET."
           { [ -n "$GITHUB_CLIENT_ID" ] && [ -n "$GITHUB_CLIENT_SECRET" ]; } || echo "::notice::Sign-in with GitHub is off; set GH_CLIENT_ID and GH_CLIENT_SECRET."
           { [ -n "$META_APP_ID" ] && [ -n "$META_APP_SECRET" ]; } || echo "::notice::Sign-in with Facebook is off; set META_APP_ID and META_APP_SECRET."
           { [ -n "$INSTAGRAM_APP_ID" ] && [ -n "$INSTAGRAM_APP_SECRET" ] && [ -n "$INSTAGRAM_CONFIG_ID" ]; } || echo "::notice::Sign-in with Instagram is off; set INSTAGRAM_APP_ID, INSTAGRAM_SIGN_IN_CONFIG_ID and INSTAGRAM_APP_SECRET."
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           # Better Auth's secret and the copy's token are derived from it (worker.ts).
           CREDENTIAL_KEY: ${{ secrets.CREDENTIAL_KEY }}
           SENDGRID_API_KEY: ${{ secrets.SENDGRID_API_KEY }}
@@ -115,10 +123,14 @@ jobs:
           npx wrangler r2 bucket info "$bucket" > /dev/null 2>&1 || npx wrangler r2 bucket create "$bucket"
           npx wrangler r2 bucket lock list "$bucket" | grep -qw nightly || npx wrangler r2 bucket lock add "$bucket" nightly "" --retention-days 90 --force
           npx wrangler r2 bucket lifecycle list "$bucket" | grep -q backups-expire || npx wrangler r2 bucket lifecycle add "$bucket" backups-expire "" --expire-days 91 --force
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
       # The private bucket that keeps brands' marketing clips, served only to their users (ADR-0058).
       - name: Make the media bucket
         run: npx wrangler r2 bucket info cmokit-media > /dev/null 2>&1 || npx wrangler r2 bucket create cmokit-media
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
       # Before the content server changes, every brand's place in its store's history is recorded as a
       # restore point, so a deploy that harms records can be undone (docs/how-to/restore-a-brand.md).
@@ -134,10 +146,12 @@ jobs:
           if grep -q 'Unknown action' mark.json; then echo "::warning::The deployed content server has no restore points yet; this deploy adds them."; exit 0; fi
           echo "::error::Marking restore points answered $status, so the deploy stops."
           exit 1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
       # Wrangler builds the renderer's image from its Dockerfile, which starts from CMOKit's own copy of
       # its base in GitHub's container registry (ADR-0063).
-      - uses: docker/login-action@v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -146,6 +160,7 @@ jobs:
       - name: Deploy the content server
         run: |
           secrets="$RUNNER_TEMP/content-secrets.json"
+          trap 'rm -f "$secrets"' EXIT
           node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify(Object.fromEntries(["CREDENTIAL_KEY", "INSTAGRAM_APP_SECRET"].filter((n) => process.env[n]).map((n) => [n, process.env[n]]))))' "$secrets"
           config=hosted/content/wrangler.jsonc
           if ! npx wrangler deployments list --name cmokit-site-lifecycle > /dev/null 2>&1; then
@@ -170,11 +185,11 @@ jobs:
           node scripts/customers-snapshot.ts save "$snapshot"
           npx wrangler deploy --config "$config" --secrets-file "$secrets" --tag "${DEPLOY_SHA::12}" --message "Commit $DEPLOY_SHA, run $GITHUB_RUN_ID" "${vars[@]}"
           node scripts/customers-snapshot.ts check "$snapshot"
-          rm "$secrets"
           [ -n "$ACTIVATED_EMAILS" ] || echo "::notice::Nobody is activated without a checkout; set the variable ACTIVATED_EMAILS."
           instagram || echo "::notice::Connect Instagram is off; set INSTAGRAM_APP_ID, INSTAGRAM_CONFIG_ID and INSTAGRAM_APP_SECRET."
           { instagram && [ -n "$META_ADS_CONFIG_ID" ]; } || echo "::notice::Connect Meta ads is off; set META_ADS_CONFIG_ID with the Instagram app's variables."
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CREDENTIAL_KEY: ${{ secrets.CREDENTIAL_KEY }}
           ACTIVATED_EMAILS: ${{ vars.ACTIVATED_EMAILS }}
           WAITLIST_CUSTOMER: ${{ vars.WAITLIST_CUSTOMER }}

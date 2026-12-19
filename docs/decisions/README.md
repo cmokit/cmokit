@@ -71,3 +71,5 @@ from [adr-template.md](adr-template.md).
 | [0064](0064-logic-is-unit-tested-in-plain-functions-and-each-areas-coverage-is-held-to-a-floor-that-only-rises.md) | Logic is unit tested in plain functions, and each area's coverage is held to a floor that only rises | Proposed |
 | [0065](0065-main-changes-only-through-a-pull-request-that-passes-one-required-check.md) | `main` changes only through a pull request that passes one required check, All gates | Proposed |
 | [0066](0066-hosted-cmokit-deploys-each-merge-after-all-gates-pass-on-it-tagged-with-its-commit.md) | Hosted CMOKit deploys each merge to `main` once All gates pass on it, and each Worker version carries its commit | Proposed |
+| [0067](0067-dependencies-and-actions-are-pinned-exactly-and-updated-monthly-after-a-cooldown.md) | Dependencies and actions are pinned exactly, and updated monthly after a cooldown | Proposed |
+| [0068](0068-ci-checks-vulnerabilities-and-the-workflows-security-and-repository-settings-guard-the-rest.md) | CI checks vulnerabilities and the workflows' security, and repository settings guard the rest | Proposed |

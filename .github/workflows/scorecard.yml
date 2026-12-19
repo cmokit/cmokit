@@ -1,0 +1,37 @@
+# OpenSSF Scorecard (ADR-0068): each week it scores how the repository is kept, from branch rules and
+# pinned dependencies to how workflows use tokens, publishes the score for the README's badge, and
+# adds what it finds to the repository's code scanning alerts.
+name: Scorecard
+
+on:
+  schedule:
+    - cron: '41 5 * * 1'
+  # A change to the branch rules changes the score.
+  branch_protection_rule:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analysis:
+    name: Scorecard
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      # To add its findings to code scanning, and to publish the score under the repository's own identity.
+      security-events: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: results.sarif

@@ -1,0 +1,8 @@
+# zizmor checks the workflows in CI (ADR-0068). A finding is fixed, never ignored, except here,
+# where each ignore says why.
+rules:
+  artipacked:
+    ignore:
+      # The refresh's second job pushes the branch it opens a pull request from, so its checkout keeps
+      # its credentials. It runs no dependency's code.
+      - policy-refresh.yml
