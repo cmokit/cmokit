@@ -1,0 +1,39 @@
+# Every dependency is pinned exactly: package-lock.json, action commit SHAs, and the renderer's base
+# image by digest (ADR-0067). This file keeps the pins from going stale: each month it proposes the
+# updates, and CI tests them like any other change.
+#
+# Minor and patch updates are grouped into one pull request per ecosystem. Major updates arrive one
+# at a time, because a major version is where behavior changes and each deserves its own review.
+#
+# A release is not proposed until it has been public for a week, a month for a major npm package,
+# because a compromised release is usually caught and yanked inside that window, before any
+# advisory exists to flag it. Security updates ignore both the schedule and the cooldown.
+#
+# The renderer's base image is CMOKit's own copy in GitHub's container registry, which
+# base-image.yml refreshes (ADR-0063), so it has no entry here.
+
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+    open-pull-requests-limit: 5
+    groups:
+      npm:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        update-types: [minor, patch]

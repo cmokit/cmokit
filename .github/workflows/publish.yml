@@ -19,12 +19,17 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
-      # Staged publishing needs npm 11.15.0 or later.
-      - run: npm install -g npm@latest
+          # A release builds from a clean install, never a cache another workflow wrote.
+          package-manager-cache: false
+      # Staged publishing needs npm 11.15.0 or later. The version is exact, so a new npm release
+      # changes nothing here until a pull request moves it.
+      - run: npm install -g npm@12.2.3 # zizmor: ignore[adhoc-packages]
       - run: npm ci
       # Packages publish what this commit builds (ADR-0011).
       - run: npm run build

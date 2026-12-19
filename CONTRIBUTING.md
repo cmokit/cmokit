@@ -19,7 +19,8 @@ and lifecycle Workers, the site on its host, and the tools behind them.
 Open an issue. Include what you did, what you expected, what happened instead, and the versions of
 the `@cmokit` packages, Node and Wrangler you were running.
 
-**Do not open a public issue for a security vulnerability.** Contact the maintainers privately.
+**Do not open a public issue for a security vulnerability.** Report it privately, as
+[`SECURITY.md`](SECURITY.md) says.
 
 ## Suggesting a change
 

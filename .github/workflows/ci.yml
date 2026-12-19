@@ -5,8 +5,10 @@
 # renderer's base image pin (`npm run check`); the tests and each area's coverage floor (`npm test`,
 # ADR-0064); a Reel rendered in the renderer's own image (ADR-0060, ADR-0063); every package and the
 # starter built, and hosted CMOKit's Workers bundled without deploying (ADR-0011, ADR-0016); and the
-# recorded browser flows (ADR-0057, ADR-0058). Hosted CMOKit deploys only after this workflow passes on
-# a push to main (ADR-0066).
+# recorded browser flows (ADR-0057, ADR-0058); no high or critical advisory in a dependency, the
+# workflows' own security, and, on a pull request, no vulnerable or wrongly licensed dependency added
+# (ADR-0068). Every action is pinned to a commit (ADR-0067). Hosted CMOKit deploys only after this
+# workflow passes on a push to main (ADR-0066).
 name: CI
 
 on:
@@ -38,7 +40,7 @@ jobs:
     steps:
       # A pull request checks out its merge commit, whose first parent is the base it merges into, so
       # the diff between them is exactly what the pull request changes.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 2
           persist-credentials: false
@@ -70,8 +72,10 @@ jobs:
     name: types, records and boundaries
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
           cache: npm
@@ -82,13 +86,54 @@ jobs:
     name: tests and coverage
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
           cache: npm
       - run: npm ci
       - run: npm test
+
+  # Known vulnerabilities and the workflows' own security (ADR-0068). npm audit reads the lockfile and
+  # fails on any high or critical advisory; zizmor checks every workflow's permissions, credentials,
+  # triggers and pins, with what it may ignore, and why, in .github/zizmor.yml.
+  security:
+    name: vulnerabilities and workflows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: No high or critical advisory in any dependency
+        run: npm audit --audit-level=high
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          version: 1.33.1
+          advanced-security: false
+
+  # What a pull request adds to the dependencies (ADR-0068): no new dependency with a known high or
+  # critical vulnerability, and none under a license outside those CMOKit's dependencies already
+  # use, all of which allow its Apache-2.0 release.
+  dependencies:
+    name: new dependencies
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4.9.0
+        with:
+          fail-on-severity: high
+          allow-licenses: MIT, Apache-2.0, MPL-2.0, LGPL-3.0-or-later, ISC, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, CC0-1.0, OFL-1.1, 0BSD, Unlicense
+          comment-summary-in-pr: never
 
   # The renderer's image starts from CMOKit's own copy of its base in GitHub's container registry.
   renderer:
@@ -100,13 +145,15 @@ jobs:
       contents: read
       packages: read
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - uses: docker/login-action@v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -124,8 +171,10 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
           cache: npm
@@ -141,29 +190,35 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     permissions:
       contents: write
-    uses: ./.github/workflows/record.yml
+    uses: ./.github/workflows/record.yml # zizmor: ignore[self-repository]
 
   # The one required check, so the ruleset doesn't need editing each time a gate is added.
   gates:
     name: All gates
     if: always()
-    needs: [changes, check, test, renderer, build, flows]
+    needs: [changes, check, test, security, dependencies, renderer, build, flows]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any gate failed
         # Each result is compared exactly. Every job must succeed; `skipped` is accepted only for the
-        # renderer, build and flows jobs, and only when `what changed` succeeded and found no code. A
-        # skip for any other reason, a failure and a cancellation all fail here.
+        # renderer, build and flows jobs, and only when `what changed` succeeded and found no code, and
+        # for the new dependencies job outside a pull request, which has nothing to compare. A skip
+        # for any other reason, a failure and a cancellation all fail here.
         env:
           NEEDS: ${{ toJSON(needs) }}
           CHANGES_CODE: ${{ needs.changes.outputs.code }}
           CHANGES_RESULT: ${{ needs.changes.result }}
+          EVENT: ${{ github.event_name }}
         run: |
           failed=0
           for job in $(jq -r 'keys[]' <<< "$NEEDS"); do
             result=$(jq -r --arg job "$job" '.[$job].result' <<< "$NEEDS")
             echo "gate $job: $result"
             if [ "$result" = "success" ]; then continue; fi
+            if [ "$result" = "skipped" ] && [ "$job" = "dependencies" ] && [ "$EVENT" != "pull_request" ]; then
+              echo "  skipped: only a pull request adds dependencies to review"
+              continue
+            fi
             if [ "$result" = "skipped" ] && [ "$CHANGES_RESULT" = "success" ] && [ "$CHANGES_CODE" = "false" ]; then
               case "$job" in
                 renderer|build|flows)
