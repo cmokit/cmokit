@@ -140,13 +140,31 @@ export async function undoRestore(deps: RestoreDeps, slug: string, bookmark: str
   return { undo };
 }
 
-/** Rebuilds a brand, or with `into` another store, from the night's copy of it. */
+/**
+ * What a brand's copy holds that belongs to that brand alone: its connections, with their credentials
+ * sealed, and the one-time links, invites and Instagram sign-ins that name it.
+ */
+const BOUND_TO_BRAND = ['connections', 'links', 'invites', 'instagram_starts'];
+
+/**
+ * A brand's copy as another store may hold it: without what belongs to that brand alone. A store that
+ * held a brand's credentials could post or spend as that brand, and erasing it would revoke them at Meta.
+ */
+export function forAnotherStore(copy: StoreBackup): StoreBackup {
+  return { ...copy, tables: Object.fromEntries(Object.entries(copy.tables).map(([table, rows]) => [table, BOUND_TO_BRAND.includes(table) ? [] : rows])) };
+}
+
+/**
+ * Rebuilds a brand, or with `into` another store, from the night's copy of it. Another store gets the
+ * copy without what belongs to the brand alone.
+ */
 export async function restoreFromCopy(deps: RestoreDeps, slug: string, day: string, into = slug): Promise<{ copiedAt: string; rows: Record<string, number>; deletionsRedone: number }> {
   const manifest = await deps.bucket.get(`${day}/manifest.json`);
   const copy = await deps.bucket.get(`${day}/brands/${slug}.json`);
   if (!manifest || !copy) throw new Error(`There is no copy of ${slug} from ${day}.`);
   const { at } = JSON.parse(await manifest.text()) as Manifest;
-  const { rows } = await deps.brand(into).restore(JSON.parse(await copy.text()) as StoreBackup);
+  const copied = JSON.parse(await copy.text()) as StoreBackup;
+  const { rows } = await deps.brand(into).restore(into === slug ? copied : forAnotherStore(copied));
   return { copiedAt: at, rows, deletionsRedone: await forgetAgain(deps, slug, Date.parse(at), into) };
 }
 
@@ -180,8 +198,8 @@ export interface DrillDeps extends RestoreDeps {
 
 /**
  * The restore drill (NFR-07): in a store of its own, it restores to a restore point and undoes it, then
- * rebuilds the latest nightly copy of the waitlist brand and checks every row came back. It empties
- * its store after.
+ * rebuilds the latest nightly copy of the waitlist brand, less what belongs to that brand alone, and
+ * checks every row came back. It empties its store after, which so revokes nothing of the brand's.
  */
 export async function drill(deps: DrillDeps): Promise<DrillResult> {
   const checks: DrillResult['checks'] = [];
@@ -203,7 +221,7 @@ export async function drill(deps: DrillDeps): Promise<DrillResult> {
     if (!source || !day) {
       check('Rebuild from the nightly copy', false, 'no nightly copy found');
     } else {
-      const copy = JSON.parse(await (await deps.bucket.get(`${day}/brands/${source}.json`))!.text()) as StoreBackup;
+      const copy = forAnotherStore(JSON.parse(await (await deps.bucket.get(`${day}/brands/${source}.json`))!.text()) as StoreBackup);
       const { rows } = await deps.brand(deps.drill).restore(copy);
       const expected = Object.fromEntries(Object.entries(copy.tables).filter(([t]) => t !== 'migrations').map(([t, r]) => [t, r.length]));
       const same = JSON.stringify(Object.entries(rows).sort()) === JSON.stringify(Object.entries(expected).sort());

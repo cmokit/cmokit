@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { MIGRATIONS, drill, markPoint, recordDeletion, restoreFromCopy, restorePoints, restoreToPoint, type BrandStore, type RestoreBucket, type StoreBackup } from '../src/index.ts';
 import { migrate, schemaVersion } from '../src/migrations.ts';
 import { newCustomer } from './fixtures.ts';
+import type { InstagramApp } from '../src/instagram.ts';
+import type { MetaAdsApp } from '../src/meta.ts';
 
 /** A bucket kept in memory, listed in key order as R2 lists it. */
 function bucket(): RestoreBucket & { kept: Map<string, string> } {
@@ -95,13 +97,23 @@ test('a restore goes to a recorded restore point, returns the bookmark that undo
   await assert.rejects(restoreToPoint(deps, 'acme', '1970-01-01T00:00:02.000Z'), /acme has no restore point at 1970-01-01T00:00:02.000Z/);
 });
 
-test('the drill restores to a point, undoes it and rebuilds the nightly copy, then empties its store', async () => {
+/** Instagram and Meta ads stand-ins that only hear which tokens CMOKit revokes at Meta. */
+function revokes() {
+  const revoked: string[] = [];
+  const revoke = async (token: string) => { revoked.push(token); };
+  return { revoked, more: { instagram: { revoke } as unknown as InstagramApp, meta: { revoke } as unknown as MetaAdsApp } };
+}
+
+test('the drill restores to a point, undoes it and rebuilds the nightly copy, then empties its store, revoking none of the brand\'s tokens', async () => {
   const b = bucket();
   const source = newCustomer();
   await source.customer.addUser('ada');
   await source.customer.waitlistJoin('lin@example.com');
+  await source.customer.instagramSave('ada', '999', 'cmokitbrand', 'ig-token', { id: 'page-1', name: 'CMOKit', token: 'page-token' });
+  await source.customer.metaSave('ada', 'su-1', 'ads-token', []);
   await b.put('2026-12-04/brands/cmokit.json', JSON.stringify(await source.customer.backup()));
-  const { customer } = newCustomer();
+  const { revoked, more } = revokes();
+  const { customer, sql } = newCustomer({}, more);
   // Point-in-time recovery stood in by the users after each write, a bookmark being the write's number.
   const history: string[][] = [];
   let pending: string[] | undefined;
@@ -132,4 +144,31 @@ test('the drill restores to a point, undoes it and rebuilds the nightly copy, th
   assert.equal(result.passed, true);
   assert.ok(b.kept.has('points/restore-drill/2026-12-04T10:00:00.000Z.json'));
   assert.deepEqual(await customer.users(), [], 'the drill empties its store');
+  assert.deepEqual(revoked, [], 'the brand\'s Instagram and Meta tokens keep working');
+  assert.deepEqual(sql.all('SELECT vendor FROM connections'), []);
+});
+
+test('a copy rebuilt into another store leaves behind what belongs to its brand alone, and its own store keeps it', async () => {
+  const b = bucket();
+  const source = newCustomer();
+  await source.customer.addUser('ada');
+  await source.customer.waitlistJoin('lin@example.com');
+  await source.customer.instagramSave('ada', '999', 'acmebrand', 'ig-token');
+  const copy = await source.customer.backup();
+  const bound = ['connections', 'links', 'invites', 'instagram_starts'];
+  assert.ok(copy.tables.connections!.length > 0);
+  await b.put('2026-12-04/manifest.json', JSON.stringify({ at: '2026-12-04T07:00:00.000Z' }));
+  await b.put('2026-12-04/brands/acme.json', JSON.stringify(copy));
+  const stores = { acme: newCustomer(), other: newCustomer() };
+  const store = (slug: string) => ({ restore: (c: StoreBackup) => stores[slug as keyof typeof stores].customer.restore(c), forgetAgain: async () => {} }) as unknown as BrandStore;
+  const deps = { bucket: b, brand: store };
+
+  const elsewhere = await restoreFromCopy(deps, 'acme', '2026-12-04', 'other');
+  for (const table of bound) assert.equal(elsewhere.rows[table] ?? 0, 0, table);
+  assert.deepEqual(stores.other.sql.all('SELECT vendor FROM connections'), []);
+  assert.deepEqual(await stores.other.customer.users(), ['ada'], 'everything else comes back');
+
+  const home = await restoreFromCopy(deps, 'acme', '2026-12-04');
+  assert.equal(home.rows.connections, copy.tables.connections!.length);
+  assert.deepEqual(stores.acme.sql.all('SELECT vendor FROM connections').length, copy.tables.connections!.length);
 });

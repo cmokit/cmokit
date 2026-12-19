@@ -56,7 +56,9 @@ Everyone signed in after that moment signs in again. Older than 30 days, the iss
 The drill runs by itself at 12:00 UTC on the first day of each quarter, and any time from **Run
 workflow** with `drill`. In a store of its own, `restore-drill`, it takes a restore point between two
 writes, restores to it and undoes it, then rebuilds the latest nightly copy of CMOKit's own brand and
-checks every row came back. It empties that store after. The run fails if any check fails.
+checks every row came back. The copy comes without the brand's connections and one-time links, which
+belong to the brand alone, so emptying the store after leaves CMOKit's Instagram and Meta connections
+working. The run fails if any check fails.
 
 Each run's result is kept with the run, as the evidence of a tested restore. A failed drill is an
 incident: fix the cause and run it again.
