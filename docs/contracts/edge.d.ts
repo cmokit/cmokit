@@ -1,4 +1,4 @@
-// The published types of @cmokit/edge, written by scripts/write-contracts.ts. Do not edit.
+// The published types of @cmokit/edge, written by scripts/contracts.ts. Do not edit.
 
 // dist/agents.d.ts
 export declare function isAgent(request: Request): boolean;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { declarations, shape, toolsContract, typesContract } from '../contracts.ts';
+import { contracts, declarations, shape, staleContracts, toolsContract, typesContract } from '../contracts.ts';
 
 test('a tool keeps its shape and loses its prose, except arguments named like prose', () => {
   const tool = {
@@ -47,4 +47,17 @@ test('a package\'s types contract names each file, in path order', () => {
   const contract = typesContract('@x/y', [{ path: 'dist/b.d.ts', text: 'export type B = 2;' }, { path: 'dist/a.d.ts', text: 'export type A = 1;' }]);
   assert.ok(contract.indexOf('// dist/a.d.ts\nexport type A = 1;') < contract.indexOf('// dist/b.d.ts\nexport type B = 2;'));
   assert.ok(contract.startsWith('// The published types of @x/y'));
+});
+
+test('every contract is named by its file, and a package with no declarations is refused', () => {
+  const wanted = contracts([{ name: 'a_tool' }], [{ dir: 'cli', name: '@x/cli', files: [{ path: 'dist/index.d.ts', text: 'export type A = 1;' }] }]);
+  assert.deepEqual([...wanted.keys()], ['mcp-tools.json', 'cli.d.ts']);
+  assert.throws(() => contracts([], [{ dir: 'edge', name: '@x/edge', files: [] }]), /packages\/edge has no declarations/);
+});
+
+test('a contract that differs, or a file that is no contract, is stale; the README is neither', () => {
+  const wanted = new Map([['mcp-tools.json', '[]\n'], ['cli.d.ts', 'A']]);
+  assert.deepEqual(staleContracts(wanted, new Map([['mcp-tools.json', '[]\n'], ['cli.d.ts', 'A'], ['README.md', 'x']])), []);
+  assert.deepEqual(staleContracts(wanted, new Map([['mcp-tools.json', '[]\n'], ['old.d.ts', 'B']])),
+    ['docs/contracts/cli.d.ts is not current', 'docs/contracts/old.d.ts is no contract']);
 });

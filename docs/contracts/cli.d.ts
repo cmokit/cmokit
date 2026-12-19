@@ -1,4 +1,4 @@
-// The published types of @cmokit/cli, written by scripts/write-contracts.ts. Do not edit.
+// The published types of @cmokit/cli, written by scripts/contracts.ts. Do not edit.
 
 // dist/bin.d.ts
 #!/usr/bin/env node

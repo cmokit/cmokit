@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lostLines, parseChangeset, releaseNotes, releaseProblems, ships, type Change } from '../releases.ts';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { gatherChange, lostLines, notesFor, parseChangeset, releaseNotes, releaseProblems, ships, type Change } from '../releases.ts';
 
 const cli = { dir: 'cli', name: '@cmokit/cli', version: '0.4.1' };
 const edge = { dir: 'edge', name: '@cmokit/edge', version: '0.4.0' };
@@ -34,6 +37,7 @@ test('a contract that loses a line needs a minor or major changeset; one that on
   assert.ok(lostLines(before, before.replace('a: string', 'a: number')));
   assert.ok(lostLines(before, 'export type T = 1;'));
   assert.ok(!lostLines(before, `${before}\nexport type U = 2;`));
+  assert.ok(!lostLines(`// written by an old script\n${before}`, `// written by a new one\n${before}`), 'a contract\'s own comment is no declaration');
 
   const changed = ['packages/cli/src/index.ts', 'docs/contracts/cli.d.ts'];
   const broken = new Map([['cli', { before, after: 'export type T = 1;' }]]);
@@ -68,4 +72,32 @@ test('a release\'s notes are its version\'s section of the changelog', () => {
   assert.equal(releaseNotes(changelog, '0.5.0'), '### Minor Changes\n\n- abc1234: Sites set their own consent banner.');
   assert.equal(releaseNotes(changelog, '0.4.1'), '- Older.');
   assert.equal(releaseNotes(changelog, '0.6.0'), undefined);
+});
+
+test('the change is read from the diff and both sides of each file, leaving private packages out', () => {
+  const files: Record<string, [string | undefined, string | undefined]> = {
+    'packages/cli/package.json': [JSON.stringify({ name: '@cmokit/cli', version: '0.4.1' }), JSON.stringify({ name: '@cmokit/cli', version: '0.4.1' })],
+    'packages/content/package.json': [JSON.stringify({ name: '@cmokit/content', version: '0.1.0' }), JSON.stringify({ name: '@cmokit/content', version: '0.1.0', private: true })],
+    'docs/contracts/cli.d.ts': ['export type A = 1;', 'export type B = 2;'],
+    '.changeset/new.md': [undefined, changeset(['"@cmokit/cli": minor'])],
+  };
+  const change = gatherChange({
+    dirs: ['cli', 'content'],
+    status: [['M', 'packages/cli/src/index.ts'], ['A', '.changeset/new.md'], ['D', '.changeset/old.md'], ['A', '.changeset/README.md'], ['R100', 'a.md', 'b.md']],
+    read: (path, atBase) => files[path]?.[atBase ? 0 : 1],
+  });
+  assert.deepEqual(change.base.map((p) => p.dir), ['cli', 'content']);
+  assert.deepEqual(change.head.map((p) => p.dir), ['cli'], 'content is private in the change');
+  assert.deepEqual(change.changed, ['packages/cli/src/index.ts', '.changeset/new.md', '.changeset/old.md', '.changeset/README.md', 'b.md']);
+  assert.deepEqual([...change.added.keys()], ['.changeset/new.md'], 'the changesets README is no changeset');
+  assert.equal(change.deleted, 1);
+  assert.deepEqual(change.contracts.get('cli'), { before: 'export type A = 1;', after: 'export type B = 2;' });
+});
+
+test('a package\'s notes are its changelog section for its version, or a line naming the version', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'notes-'));
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: '@x/y', version: '0.2.0' }));
+  assert.equal(notesFor(dir), 'Version 0.2.0.');
+  writeFileSync(join(dir, 'CHANGELOG.md'), '# @x/y\n\n## 0.2.0\n\n- Faster.\n');
+  assert.equal(notesFor(dir), '- Faster.');
 });

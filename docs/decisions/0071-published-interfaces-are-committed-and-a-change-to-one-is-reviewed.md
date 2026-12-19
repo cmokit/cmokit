@@ -33,7 +33,7 @@ merging unnoticed.
 Chosen option: **Generated contract files in `docs/contracts/`, checked against the code and owned by
 a code owner.**
 
-> `scripts/write-contracts.ts` writes `docs/contracts/mcp-tools.json`, each MCP tool's name, input shape and
+> `scripts/contracts.ts` writes `docs/contracts/mcp-tools.json`, each MCP tool's name, input shape and
 > hints as the content server lists them, and `docs/contracts/<package>.d.ts`, each published
 > package's declarations, with descriptions, titles and comments left out. CI fails when the committed
 > files are not what the script writes, and a changed contract is a diff a code owner reviews.
