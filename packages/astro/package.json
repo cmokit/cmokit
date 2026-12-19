@@ -33,7 +33,7 @@
   },
   "dependencies": {
     "@cmokit/cli": "^0.4.0",
-    "posthog-js": "^1.438.21"
+    "posthog-js": "^1.458.9"
   },
   "peerDependencies": {
     "astro": ">=7"
