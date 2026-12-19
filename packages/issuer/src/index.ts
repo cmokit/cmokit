@@ -18,6 +18,8 @@
 // the beta terms when the account has not accepted the current version, and has them pick the brand
 // this connection serves when they have more than one; /consent finishes
 // the authorization and ends the sign-in's session, so the next connection starts at /sign-in again.
+// A sign-in the account page started to add a way in ends at /choose instead: it goes back to the
+// account page, which joins the two accounts only once it knows the browser is the one that asked.
 
 import { oauthProviderAuthServerMetadata } from '@better-auth/oauth-provider';
 import { createAuth, sha256, type Adapter, type AuthOptions } from './auth.ts';
@@ -100,6 +102,17 @@ const ADDRESS = /^[^\s@<>()",;:\\[\]]+@[^\s@<>()",;:\\[\]]+\.[^\s@<>()",;:\\[\]]
 const WAY_COOKIE = '__Host-cmokit-way';
 /** Holds, through a second sign-in, the link of a new account its person said joins the one they already use. */
 const JOIN_COOKIE = '__Host-cmokit-join';
+/**
+ * Marks a sign-in the account page started to add a way in (ADR-0018). It carries nothing secret: the
+ * sign-in ends at the account page, which alone holds the link that names the person.
+ */
+export const ADD_WAY = 'add_way';
+
+/**
+ * What adding a way in came to: joined into the account that asked; joined the other way, so the
+ * person goes on signed in to the account they already use; or not joined, and why.
+ */
+export type WayJoined = { done: 'joined' | 'signedIn' } | { problem: string };
 /** How close a session's start is to its account's for the account to count as made by that sign-in. */
 const NEW_ACCOUNT = 60_000;
 
@@ -257,7 +270,7 @@ export function createIssuer(options: IssuerOptions) {
       client: client.facts, own, query: query.toString(),
       ways: ways.filter((w) => !(w.name === 'google' && inAppBrowser(from))),
       email: Boolean(options.mail), problem,
-      ...(own && query.get('link') ? { link: true } : {}),
+      ...(own && query.get(ADD_WAY) ? { link: true } : {}),
       ...(joining ? { joining: true } : {}),
       headers,
     });
@@ -361,8 +374,7 @@ export function createIssuer(options: IssuerOptions) {
     const signedIn = await session(request);
     if (!signedIn) return problemPage('This page expired.');
     const query = new URL(request.url).searchParams;
-    const link = query.get('link');
-    if (link && redirects.includes(query.get('redirect_uri') ?? '')) return addWay(request, signedIn, link, query.toString());
+    if (query.get(ADD_WAY) && redirects.includes(query.get('redirect_uri') ?? '')) return wayAdded(signedIn, query);
     const joining = readCookie(request, JOIN_COOKIE);
     if (joining) return joinNew(request, signedIn, joining, query);
     if (await isNew(signedIn)) return newPage({ query: query.toString() });
@@ -482,27 +494,50 @@ export function createIssuer(options: IssuerOptions) {
   }
 
   /**
-   * Joins the account a person signed in to with the account that asked to add a way in (ADR-0018):
-   * one person, one account. Whichever of the two has no brands gives up its ways in to the other and
-   * is deleted. When the account page asked, the person goes back to it; when the account that asked
-   * is the one with no brands, as when someone new to a way in already uses CMOKit another way, the
-   * sign-in goes on as the account it joined. Two accounts that both have brands are not joined.
+   * The way in just signed in with, sent back to the account page that asked to add it (ADR-0018). The
+   * issuer joins nothing here: the account page holds the link that names its person in a cookie of
+   * its own, and joins the two with joinWay after its callback checks that this is the browser that
+   * asked. A link in an address joins nothing, so one sent to someone else cannot join their account.
+   * The sign-in stays under way, in case the person goes on signed in to the account they already use.
    */
-  async function addWay(request: Request, signedIn: { session: SessionRow; user: UserRow }, link: string, query: string): Promise<Response> {
+  async function wayAdded(signedIn: { session: SessionRow; user: UserRow }, query: URLSearchParams): Promise<Response> {
+    const back = new URL(query.get('redirect_uri')!);
+    back.searchParams.set('state', query.get('state') ?? '');
+    back.searchParams.set('way', await makeLink(signedIn.user.id));
+    return redirect(back.toString(), new Headers());
+  }
+
+  /**
+   * Joins the account that asked to add a way in, named by its link, with the account the way just
+   * signed in to, named by the value wayAdded sent back (ADR-0018): one person, one account. Whichever
+   * of the two has no brands gives up its ways in to the other and is deleted. When the way in reaches
+   * an account with no brands, or the same account, the person goes back to the account page; when the
+   * account that asked has no brands, as when someone new to a way in already uses CMOKit another way,
+   * the person goes on signed in to the account they already use. Two accounts that both have brands
+   * are not joined. The sign-in under way ends unless the person goes on with it.
+   */
+  async function joinWay(link: string, way: string): Promise<WayJoined> {
     const owner = await redeemLink(link);
-    if (!owner || !(await user(owner))) return problemPage('This page expired. Go back to your account page and add the way in again.', 400, await signOut(request));
-    const kept = (await user(owner))!;
-    if (signedIn.user.id === owner || (await brands(signedIn.user.id)).length === 0) {
-      // The account page asked: the browser forgets this sign-in before it is joined, and goes back there.
-      const headers = await signOut(request);
-      const refused = signedIn.user.id === owner ? undefined : await join(signedIn.user, kept);
-      if (refused) return problemPage(refused, 409, headers);
-      return redirect(options.appUrl ? new URL('/', options.appUrl).toString() : `${issuer}/sign-in`, headers);
+    const reached = await redeemLink(way);
+    const kept = owner ? await user(owner) : null;
+    const added = reached ? await user(reached) : null;
+    if (!kept || !added) return { problem: 'This page expired. Go back to your account page and add the way in again.' };
+    const endSignIn = async () => { await (await adapter()).deleteMany({ model: 'session', where: [{ field: 'userId', value: added.id }] }); };
+    if (added.id === kept.id || (await brands(added.id)).length === 0) {
+      await endSignIn();
+      const refused = added.id === kept.id ? undefined : await join(added, kept);
+      return refused ? { problem: refused } : { done: 'joined' };
     }
-    if ((await brands(owner)).length > 0) return problemPage('That sign-in already reaches another CMOKit account that has brands, so the two were not joined.', 409, await signOut(request));
-    const refused = await join(kept, signedIn.user);
-    if (refused) return problemPage(refused, 409, await signOut(request));
-    return goOn(request, signedIn, query);
+    if ((await brands(kept.id)).length > 0) {
+      await endSignIn();
+      return { problem: 'That sign-in already reaches another CMOKit account that has brands, so the two were not joined.' };
+    }
+    const refused = await join(kept, added);
+    if (refused) {
+      await endSignIn();
+      return { problem: refused };
+    }
+    return { done: 'signedIn' };
   }
 
   /**
@@ -647,6 +682,12 @@ export function createIssuer(options: IssuerOptions) {
      * keeps only its hash, with the person.
      */
     startLink: makeLink,
+
+    /**
+     * Finishes adding a way in, for the account page, once its callback has checked that the browser
+     * coming back is the one that asked (ADR-0018). Each value works once.
+     */
+    joinWay,
 
     /** Forgets a person's sign-in records and every token issued to them (ADR-0053). Safe to repeat. */
     deletePerson: forget,

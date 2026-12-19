@@ -28,6 +28,7 @@ async function server(options: { terms?: boolean; brands?: boolean; cmokit?: str
   const renamed: [string, string, string][] = [];
   const deleted: string[] = [];
   const links: string[] = [];
+  const ways: [string, string][] = [];
   const names: Record<string, string> = { 'cfo-kit-0a1b2c': 'CFO Kit' };
   const handle = createContentServer({
     issuer: ISSUER, audience: ORIGIN, tokens, portal,
@@ -56,7 +57,12 @@ async function server(options: { terms?: boolean; brands?: boolean; cmokit?: str
       ...(options.ways ? {
         handle: async (person: string) => (person === 'ada' ? 'ada.makes' : null),
         waysIn: async (person: string) => (person === 'ada' ? ['email:ada@example.com', 'github:42', 'instagram:meta-ada'] : []),
-        addWay: async (person: string) => { links.push(person); return `link-for-${person}`; },
+        addWay: async (person: string) => { links.push(person); return `1.link-for-${person}`; },
+        // The issuer's answer depends on whose sign-in came back: a new one joins, a known one goes on as it, another is refused.
+        joinWay: async (link: string, way: string) => {
+          ways.push([link, way]);
+          return way === 'way-new' ? { done: 'joined' as const } : way === 'way-known' ? { done: 'signedIn' as const } : { problem: 'That sign-in already reaches another CMOKit account that has brands, so the two were not joined.' };
+        },
       } : {}),
       ...(options.deletable ? {
         deleteAccount: async (person: string) => {
@@ -70,7 +76,7 @@ async function server(options: { terms?: boolean; brands?: boolean; cmokit?: str
   const post = (path: string, form: Record<string, string>, cookie: string, origin = APP) => handle(new Request(`${APP}${path}`, {
     method: 'POST', body: new URLSearchParams(form), headers: { cookie, origin, 'content-type': 'application/x-www-form-urlencoded' },
   }));
-  return { handle, get, post, exchanged, added, renamed, deleted, links, joined, dropped, acme: acme.customer, other };
+  return { handle, get, post, exchanged, added, renamed, deleted, links, ways, joined, dropped, acme: acme.customer, other };
 }
 
 const session = (token: string) => `__Host-cmokit-session=${token}`;
@@ -372,7 +378,10 @@ test('there is no delete where the account page is not given one', async () => {
   assert.equal((await post('/account/delete', { confirm: 'delete' }, session('ada-token'))).status, 404);
 });
 
-test('Account lists the ways in to this account, and adding one goes to the sign-in with a link to this person', async () => {
+/** The cookie a response sets, as a browser sends it back. */
+const sent = (response: Response, name: string) => response.headers.getSetCookie().find((c) => c.startsWith(`${name}=`))!.split(';')[0]!;
+
+test('Account lists the ways in to this account, and adding one goes to the sign-in, with the link that names this person kept in this browser alone', async () => {
   const { get, post, links } = await server({ ways: true });
   const account = words(await (await get('/account', session('ada-token'))).text());
   assert.match(account, /Ways in Each of these signs you in to this same account\. ada@example\.com GitHub Instagram \(@ada\.makes\) Add a way in/);
@@ -385,20 +394,61 @@ test('Account lists the ways in to this account, and adding one goes to the sign
   assert.equal(away.status, 302);
   const authorize = new URL(away.headers.get('location')!);
   assert.equal(`${authorize.origin}${authorize.pathname}`, `${ISSUER}/oauth2/authorize`);
-  assert.equal(authorize.searchParams.get('link'), 'link-for-ada');
+  assert.equal(authorize.searchParams.get('add_way'), '1');
+  assert.ok(!authorize.search.includes('link-for-ada'), 'the sign-in\'s address carries no link, so it cannot be sent to someone else');
   assert.equal(authorize.searchParams.get('code_challenge_method'), 'S256');
-  assert.match(away.headers.get('set-cookie')!, /^__Host-cmokit-signin=/);
+  assert.match(away.headers.getSetCookie().find((c) => c.startsWith('__Host-cmokit-addway='))!, /^__Host-cmokit-addway=1\.link-for-ada; .*HttpOnly/);
+  assert.match(sent(away, '__Host-cmokit-signin'), /^__Host-cmokit-signin=/);
   assert.deepEqual(links, ['ada']);
 });
 
-test('a new sign-in nobody activated can join the account its person already uses, through the same link', async () => {
+test('the sign-in that adds a way in finishes only in the browser that asked, and goes where joining leads', async () => {
+  const { get, post, ways, exchanged } = await server({ ways: true });
+  const start = async () => {
+    const away = await post('/ways', {}, session('ada-token'));
+    const state = new URL(away.headers.get('location')!).searchParams.get('state')!;
+    return { state, cookies: `${session('ada-token')}; ${sent(away, '__Host-cmokit-signin')}; ${sent(away, '__Host-cmokit-addway')}` };
+  };
+
+  // A browser that holds no link, as when the sign-in's address was opened by someone else, joins nothing.
+  const asked = await start();
+  const elsewhere = await get(`/callback?state=${asked.state}&way=way-new`, `${session('bea-token')}; ${asked.cookies.split('; ')[1]}`);
+  assert.equal(elsewhere.headers.get('location'), '/signin');
+  const strange = await get(`/callback?state=other&way=way-new`, asked.cookies);
+  assert.equal(strange.headers.get('location'), '/signin', 'nor does a state this browser did not start');
+  assert.deepEqual(ways, []);
+
+  // The browser that asked: the new way in joins, the cookies end, and the person goes back to their account.
+  const joined = await get(`/callback?state=${asked.state}&way=way-new`, asked.cookies);
+  assert.equal(joined.headers.get('location'), '/');
+  assert.deepEqual(ways, [['1.link-for-ada', 'way-new']]);
+  assert.match(sent(joined, '__Host-cmokit-addway'), /^__Host-cmokit-addway=$/);
+  assert.equal(exchanged.length, 0, 'adding a way in trades no code');
+
+  // A sign-in that reaches the account its person already uses goes on as it: the account page signs in again.
+  const known = await start();
+  const goOn = await get(`/callback?state=${known.state}&way=way-known`, known.cookies);
+  const authorize = new URL(goOn.headers.get('location')!);
+  assert.equal(`${authorize.origin}${authorize.pathname}`, `${ISSUER}/oauth2/authorize`);
+  assert.equal(authorize.searchParams.get('add_way'), null);
+  assert.notEqual(authorize.searchParams.get('state'), known.state);
+
+  // A sign-in that is not joined says why, in the sign-in's words, with the way back to the account.
+  const other = await start();
+  const refused = await get(`/callback?state=${other.state}&way=way-taken`, other.cookies);
+  assert.equal(refused.status, 409);
+  assert.match(words(await refused.text()), /This sign-in can't go on That sign-in already reaches another CMOKit account that has brands, so the two were not joined\. Account/);
+});
+
+test('a new sign-in nobody activated can join the account its person already uses, the same way', async () => {
   const { get, post, links } = await server({ ways: true, cmokit: 'acme' });
   const page = await (await get('/', session('new-token'))).text();
   assert.match(page, /<h1[^>]*>You&#x27;re not activated yet<\/h1>/);
   assert.match(page, /action="\/ways"/);
   assert.match(words(page), /Already use CMOKit with another way in\? Sign in with it, and this sign-in joins that account\. I already use CMOKit/);
   const away = await post('/ways', {}, session('new-token'));
-  assert.equal(new URL(away.headers.get('location')!).searchParams.get('link'), 'link-for-new');
+  assert.equal(new URL(away.headers.get('location')!).searchParams.get('add_way'), '1');
+  assert.equal(sent(away, '__Host-cmokit-addway'), '__Host-cmokit-addway=1.link-for-new');
   assert.deepEqual(links, ['new']);
 });
 

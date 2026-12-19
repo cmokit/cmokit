@@ -694,14 +694,19 @@ test('Instagram leads the sign-in screen, goes through the Unified Login configu
 const APP = 'https://app.example';
 
 /**
- * Adds a way in from the account page: the page's own client sends the link the issuer gave it to
- * the sign-in, and signing in there finishes it.
+ * Signs in by email code on a sign-in the account page started to add a way in, as far as the sign-in
+ * goes: back to the account page's callback, with the value that names the way in just used.
  */
-async function addEmail(worker: any, link: string, address: string, mail: any[]) {
-  const opened = await open(worker, undefined, `${APP}/callback`, { link });
+async function addEmail(worker: any, address: string, mail: any[], go?: Go) {
+  const opened = await open(worker, go, `${APP}/callback`, { add_way: '1' });
   const codePage = await (await opened.go('/sign-in', { form: { oauth_query: hidden(opened.html, 'oauth_query'), way: 'email', address } })).text();
   const done = await opened.go('/code', { form: { oauth_query: hidden(codePage, 'oauth_query'), address, code: mail.at(-1).subject.slice(0, 6) } });
-  return { ...opened, signIn: opened.html, done };
+  assert.equal(done.status, 302, await done.clone().text());
+  const back = new URL(done.headers.get('location')!);
+  assert.equal(back.origin + back.pathname, `${APP}/callback`);
+  assert.equal(back.searchParams.get('state'), 'claude-state');
+  assert.equal(back.searchParams.get('code'), null, 'adding a way in issues no token');
+  return { ...opened, signIn: opened.html, way: back.searchParams.get('way')! };
 }
 
 test('a way in added from the account page reaches the same account, and an empty account that held it is deleted', async () => {
@@ -718,19 +723,20 @@ test('a way in added from the account page reaches the same account, and an empt
     await emailSignIn(worker, 'ada@example.com', net.mail);
     const empty = personBy('ada@example.com')!;
     assert.notEqual(empty, ada);
-    const added = await addEmail(worker, await worker.startLink(ada), 'ada@example.com', net.mail);
+    const link = await worker.startLink(ada);
+    const added = await addEmail(worker, 'ada@example.com', net.mail);
     assert.match(added.signIn, /Add a way in/);
-    assert.equal(added.done.status, 302);
-    assert.equal(added.done.headers.get('location'), `${APP}/`);
+    assert.equal(personBy('ada@example.com'), empty, 'the sign-in alone joins nothing');
+    assert.deepEqual(await worker.joinWay(link, added.way), { done: 'joined' });
     assert.equal(personBy('ada@example.com'), ada);
     assert.deepEqual(await worker.waysIn(empty), []);
     assert.deepEqual(await worker.waysIn(ada), ['email:ada@example.com', 'instagram:meta-ada']);
     assert.equal(await worker.email(ada), 'ada@example.com');
 
     // A second address is not added: an account keeps one.
-    const second = await addEmail(worker, await worker.startLink(ada), 'ada@work.example', net.mail);
-    assert.equal(second.done.status, 409);
-    assert.match(await second.done.text(), /already signs in with an email address/);
+    const second = await addEmail(worker, 'ada@work.example', net.mail);
+    const refused = await worker.joinWay(await worker.startLink(ada), second.way);
+    assert.match((refused as { problem: string }).problem, /already signs in with an email address/);
     assert.equal(await worker.email(ada), 'ada@example.com');
 
     // Signing in with the address now reaches the creator's account.
@@ -741,7 +747,31 @@ test('a way in added from the account page reaches the same account, and an empt
   }
 });
 
-test('two accounts that both have brands are not joined, and a link works once and not after it expires', async () => {
+test('a sign-in that adds a way in joins nothing in a browser that does not hold the link, so a link sent to someone else takes over no account', async () => {
+  const { worker, personBy } = setup({ ...META_APP, APP_URL: APP });
+  const net = outside();
+  try {
+    // Someone with no brands asks to add a way in, and the sign-in's address goes to a person who has brands.
+    const signedIn = await instagramSignIn(worker, { id: '17841400000000001', username: 'someone.else' }, 'meta-other');
+    const other = (await worker.validateToken(AUDIENCE, await tokenFor(worker, signedIn.back.headers.get('location')!, signedIn.clientId, signedIn.verifier)))!.userId;
+    await worker.startLink(other);
+    await emailSignIn(worker, 'ada@example.com', net.mail);
+    const ada = personBy('ada@example.com')!;
+    await worker.addCustomer(ada, 'acme');
+
+    // The person signs in on that address. The sign-in goes back to the account page and joins nothing:
+    // only the browser holding the link can finish it, and this one holds none.
+    const opened = await addEmail(worker, 'ada@example.com', net.mail);
+    assert.ok(opened.way);
+    assert.deepEqual(await worker.waysIn(ada), ['email:ada@example.com']);
+    assert.deepEqual(await worker.waysIn(other), ['instagram:meta-other']);
+    assert.deepEqual(await worker.brands(ada), [{ slug: 'acme', name: null }]);
+  } finally {
+    net.restore();
+  }
+});
+
+test('two accounts that both have brands are not joined, and a link or a way in works once and not after it expires', async () => {
   const { worker, personBy, db } = setup({ ...META_APP, APP_URL: APP });
   const net = outside();
   try {
@@ -752,22 +782,24 @@ test('two accounts that both have brands are not joined, and a link works once a
     const bea = personBy('bea@example.com')!;
     await worker.addCustomer(bea, 'globex');
 
-    const refused = await addEmail(worker, await worker.startLink(ada), 'bea@example.com', net.mail);
-    assert.equal(refused.done.status, 409);
-    assert.match(await refused.done.text(), /already reaches another CMOKit account that has brands, so the two were not joined/);
+    const refused = await worker.joinWay(await worker.startLink(ada), (await addEmail(worker, 'bea@example.com', net.mail)).way);
+    assert.match((refused as { problem: string }).problem, /already reaches another CMOKit account that has brands, so the two were not joined/);
     assert.equal(personBy('bea@example.com'), bea);
     assert.deepEqual(await worker.waysIn(ada), ['instagram:meta-ada']);
 
+    const expired = /This page expired/;
     const link = await worker.startLink(ada);
-    await addEmail(worker, link, 'ada@example.com', net.mail);
-    const reused = await addEmail(worker, link, 'ada@other.example', net.mail);
-    assert.match(await reused.done.text(), /This page expired/);
+    const first = await addEmail(worker, 'ada@example.com', net.mail);
+    assert.deepEqual(await worker.joinWay(link, first.way), { done: 'joined' });
+    const reused = await worker.joinWay(link, (await addEmail(worker, 'ada@other.example', net.mail)).way);
+    assert.match((reused as { problem: string }).problem, expired);
     assert.notEqual(personBy('ada@other.example'), ada);
+    assert.match((await worker.joinWay(await worker.startLink(ada), first.way) as { problem: string }).problem, expired, 'a way in sent back works once');
 
     const stale = await worker.startLink(ada);
+    const late = await addEmail(worker, 'ada@late.example', net.mail);
     db.prepare('UPDATE "wayLink" SET "expiresAt" = ?').run(Date.now() - 1);
-    const expired = await addEmail(worker, stale, 'ada@late.example', net.mail);
-    assert.match(await expired.done.text(), /This page expired/);
+    assert.match((await worker.joinWay(stale, late.way) as { problem: string }).problem, expired);
     assert.notEqual(personBy('ada@late.example'), ada);
   } finally {
     net.restore();
@@ -792,13 +824,18 @@ test('a new sign-in that asks to join the account its person already uses joins 
     assert.notEqual(stray, ada);
 
     // From its page she signs in the way she already uses; the new account joins hers.
-    const joined = await addEmail(worker, await worker.startLink(stray), 'ada@example.com', net.mail);
-    assert.equal(joined.done.status, 302, await joined.done.clone().text());
-    const token = await tokenFor(worker, joined.done.headers.get('location')!, joined.clientId, joined.verifier, `${APP}/callback`);
-    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, { person: ada, customer: 'acme', terms: '2026-11-11' });
+    const link = await worker.startLink(stray);
+    const joining = await addEmail(worker, 'ada@example.com', net.mail);
+    assert.deepEqual(await worker.joinWay(link, joining.way), { done: 'signedIn' });
     assert.deepEqual(await worker.waysIn(ada), ['email:ada@example.com', 'instagram:meta-ada']);
     assert.deepEqual(await worker.waysIn(stray), []);
     assert.deepEqual(await worker.instagram(ada), { id: '17841400000000001', handle: 'ada.makes' });
+
+    // The account page signs her in again in the same browser, which goes on as her account, with no second sign-in.
+    const goOn = await open(worker, joining.go, `${APP}/callback`);
+    assert.equal(goOn.page.status, 302, goOn.html);
+    const token = await tokenFor(worker, goOn.page.headers.get('location')!, goOn.clientId, goOn.verifier, `${APP}/callback`);
+    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, { person: ada, customer: 'acme', terms: '2026-11-11' });
 
     // Instagram now signs in to her account and its brand.
     const again = await instagramSignIn(worker, { id: '17841400000000001', username: 'ada.makes' });
@@ -808,7 +845,7 @@ test('a new sign-in that asks to join the account its person already uses joins 
   }
 });
 
-test('an account asked for the terms while joining accepts them and goes on, with the link already used', async () => {
+test('an account asked for the terms while joining accepts them and goes on', async () => {
   const { worker, personBy, db } = setup({ ...META_APP, ...TERMS, APP_URL: APP });
   const net = outside(TERMS_PAGE);
   try {
@@ -821,12 +858,15 @@ test('an account asked for the terms while joining accepts them and goes on, wit
     await instagramSignIn(worker, { id: '17841400000000001', username: 'ada.makes' });
     const stray = (db.prepare(`SELECT "userId" FROM "account" WHERE "providerId" = 'instagram'`).get() as { userId: string }).userId;
 
-    const joining = await addEmail(worker, await worker.startLink(stray), 'ada@example.com', net.mail);
-    const terms = await joining.done.text();
+    const link = await worker.startLink(stray);
+    const joining = await addEmail(worker, 'ada@example.com', net.mail);
+    assert.deepEqual(await worker.joinWay(link, joining.way), { done: 'signedIn' });
+    const goOn = await open(worker, joining.go, `${APP}/callback`);
+    const terms = goOn.html;
     assert.match(terms, /name="terms" value="yes" required/);
-    const accepted = await joining.go('/terms', { form: { oauth_query: hidden(terms, 'oauth_query'), version: hidden(terms, 'version'), terms: 'yes' } });
+    const accepted = await goOn.go('/terms', { form: { oauth_query: hidden(terms, 'oauth_query'), version: hidden(terms, 'version'), terms: 'yes' } });
     assert.equal(accepted.status, 302, await accepted.clone().text());
-    const token = await tokenFor(worker, accepted.headers.get('location')!, joining.clientId, joining.verifier, `${APP}/callback`);
+    const token = await tokenFor(worker, accepted.headers.get('location')!, goOn.clientId, goOn.verifier, `${APP}/callback`);
     assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, { person: ada, customer: 'acme', terms: '2026-11-11' });
     assert.deepEqual(await worker.waysIn(ada), ['email:ada@example.com', 'instagram:meta-ada']);
   } finally {

@@ -11,7 +11,7 @@
 // their account. `Issuer` serves the sign-in pages and the OAuth endpoints, and gives the content
 // server's Worker `validateToken`, `customers`, `brands`, `addCustomer`, `nameCustomer` and
 // `removeCustomer` over a service binding (ADR-0029, ADR-0017), `email` and `instagram` for
-// activation without a checkout (CUS-03, ADR-0048), `waysIn` and `startLink` for the ways in a person
+// activation without a checkout (CUS-03, ADR-0048), `waysIn`, `startLink` and `joinWay` for the ways in a person
 // has and adds on the account page (ADR-0018), `deletePerson` when a person deletes their account
 // (ADR-0053), and `backup` for the nightly backup (NFR-07). Every variable and secret it reads is in
 // the deployment reference. The only host-specific code in the issuer lives here.
@@ -20,7 +20,7 @@ import { WorkerEntrypoint } from 'cloudflare:workers';
 import { issuerBackup } from './backup.ts';
 import { Identity as IdentityLogic, Person as PersonLogic } from './accounts.ts';
 import { copyPeople, type OldPerson } from './copy.ts';
-import { createIssuer, type Brand, type InstagramAccount, type Issuer as IssuerLogic, type ValidatedToken } from './index.ts';
+import { createIssuer, type Brand, type InstagramAccount, type Issuer as IssuerLogic, type ValidatedToken, type WayJoined } from './index.ts';
 import { fontResponse, type Fonts } from './look.ts';
 import type { ProviderSettings } from './providers.ts';
 import { sendgridCodes } from './sendgrid.ts';
@@ -101,6 +101,7 @@ export interface IssuerEntrypoint {
     instagram(person: string): Promise<InstagramAccount | null>;
     waysIn(person: string): Promise<string[]>;
     startLink(person: string): Promise<string>;
+    joinWay(link: string, way: string): Promise<WayJoined>;
     deletePerson(person: string): Promise<void>;
     pruneSessions(): Promise<void>;
   };
@@ -297,6 +298,11 @@ export function createIssuerWorker(options: { fonts?: Fonts } = {}): { Issuer: I
     /** A one-time value the account page sends a person to the sign-in with, to add a way in to their account (ADR-0018). */
     async startLink(person: string): Promise<string> {
       return (await issuerFor(this.env)).startLink(person);
+    }
+
+    /** Finishes adding a way in, once the account page has checked the browser that came back is the one that asked (ADR-0018). */
+    async joinWay(link: string, way: string): Promise<WayJoined> {
+      return (await issuerFor(this.env)).joinWay(link, way);
     }
 
     /**
