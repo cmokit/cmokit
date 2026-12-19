@@ -60,17 +60,24 @@ passed. A new gate is a job in `.github/workflows/ci.yml` listed in All gates' `
 
 ## Packages
 
-`packages/*` are npm workspaces, each published on its own: `@cmokit/cli` (configuration and the
-`cmokit` command), `@cmokit/astro` (the Astro integration), `@cmokit/edge` (the Worker),
-`@cmokit/lifecycle` (the lifecycle), `@cmokit/content` (the content server, the content plugin's
-connector), `@cmokit/issuer` (the issuer, sign-in) and `create-cmokit` (the starter). `@cmokit/edge` never depends on `@cmokit/lifecycle`.
+`packages/*` are npm workspaces: `@cmokit/cli` (configuration and the `cmokit` command),
+`@cmokit/astro` (the Astro integration), `@cmokit/edge` (the Worker), `@cmokit/lifecycle` (the
+lifecycle) and `create-cmokit` (the starter), each published on its own, and `@cmokit/content` (the
+content server, the content plugin's connector) and `@cmokit/issuer` (the issuer, sign-in), private
+and run only as hosted CMOKit. `@cmokit/edge` never depends on `@cmokit/lifecycle`.
 Each package's source is `src/`, built to `dist/` for publishing. Its exports name `src/` first under
 the `cmokit-source` condition, which the repository's type check and tests use, so nothing is built
 to be tested; CI builds the starter site against the built packages. (ADR-0011)
-A GitHub release stages every package whose version is not yet on npm, by trusted publishing from
-`.github/workflows/publish.yml`, and a maintainer approves each staged version under two-factor
+When CI passes on `main`, `.github/workflows/publish.yml` stages each new package version by trusted
+publishing, then tags and releases it, and a maintainer approves each staged version under two-factor
 authentication; the trusted publisher cannot publish directly. Nothing publishes from a laptop once
 a package exists. (ADR-0002)
+A change to what a published package ships adds a changeset (`npx changeset`; `--empty` when it needs
+no release), and a breaking one is a minor while the packages are 0.x. A version moves only in a
+release pull request that `npm run release` writes and that changes nothing else. (ADR-0070)
+A change to an MCP tool or a published package's types regenerates `docs/contracts/` with
+`npm run build && npm run contracts`, in the same pull request. (ADR-0071)
+The cmokit plugin's manifest pins no version. (ADR-0022)
 
 ## Boundaries
 

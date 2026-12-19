@@ -17,6 +17,9 @@ CLAUDE.md                                 @geoffscott
 /docs/decisions/                          @geoffscott
 /docs/product/                            @geoffscott
 
+# The published interfaces. A diff here is a change someone outside depends on (ADR-0071).
+/docs/contracts/                          @geoffscott
+
 # Sign-in, accounts and the ways in (ADR-0018).
 /packages/issuer/                         @geoffscott
 

@@ -7,7 +7,7 @@
 // reaches nothing of
 // the command line's but its configuration, so it never holds the experiments tool's administrative
 // key. Also ADR-0022's: the cmokit plugin declares no local MCP server, so everything in it works in
-// chat. Run with `npm run check:boundaries`.
+// chat, and pins no version, so every install follows the commits. Run with `npm run check:boundaries`.
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -92,6 +92,9 @@ for (const file of [join('.claude-plugin', 'plugin.json'), '.mcp.json']) {
     if (server.command) errors.push(`plugins/cmokit/${file} declares ${name}, a local MCP server`);
   }
 }
+// It carries no version, so every install, Claude Code's included, follows the commits (ADR-0022).
+const manifest = JSON.parse(readFileSync(join(plugin, '.claude-plugin', 'plugin.json'), 'utf8'));
+if ('version' in manifest) errors.push('plugins/cmokit/.claude-plugin/plugin.json pins a version, so a Claude Code install would stay on its first copy');
 
 if (errors.length > 0) {
   console.error(errors.join('\n'));

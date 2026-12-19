@@ -1,27 +1,55 @@
-# Stages every package whose version is not yet on npm, when a GitHub release is published.
-# Authenticates by npm trusted publishing (OIDC): no npm token is stored anywhere. The trusted
+# Releases every published package whose version is new, once CI passes on main (ADR-0070). A release
+# pull request, written by `npm run release` from the changesets, moves the versions; when it merges and
+# CI passes on that commit, this stages each new version on npm, then tags it (`@cmokit/cli@0.5.0`) and
+# creates its GitHub release from its changelog. A version already tagged is skipped, so every other
+# merge does nothing here. A maintainer can also start it from the Actions tab.
+#
+# Authenticates to npm by trusted publishing (OIDC): no npm token is stored anywhere. The trusted
 # publisher may only stage, so nothing goes live until a maintainer approves each staged version on
 # npmjs.com (Staged Packages) or with `npm stage approve <stage-id>`, under two-factor authentication.
-# A staged version is not yet on npm, so running this again stages it again; reject the duplicate.
-# A package never published is skipped: trusted publishing is set up on a package that already
-# exists, so its first version is published by a maintainer by hand.
+# A version already on npm with no tag of its own was published before this workflow, and is skipped.
+# A package never published is skipped: trusted publishing is set
+# up on a package that already exists, so its first version is published by a maintainer by hand.
 name: publish
 
 on:
-  release:
-    types: [published]
+  # Only a push to main, after CI passed on it (the job's condition); a pull request's run, a fork's or
+  # another branch's never does.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
-  id-token: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
 
 jobs:
   publish:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
+    permissions:
+      # Tags and releases.
+      contents: write
+      # npm trusted publishing.
+      id-token: write
+    env:
+      # The commit CI passed on; a run by hand releases main as it is.
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
+          ref: ${{ env.RELEASE_SHA }}
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
@@ -33,16 +61,32 @@ jobs:
       - run: npm ci
       # Packages publish what this commit builds (ADR-0011).
       - run: npm run build
-      - name: Stage new versions
+      - name: Stage, tag and release new versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
+          set -euo pipefail
           for dir in packages/*/; do
-            name=$(node -p "require('./${dir}package.json').name")
-            version=$(node -p "require('./${dir}package.json').version")
+            dir=${dir%/}; dir=${dir#packages/}
+            [ "$(node -p "Boolean(require('./packages/${dir}/package.json').private)")" = false ] || continue
+            name=$(node -p "require('./packages/${dir}/package.json').name")
+            version=$(node -p "require('./packages/${dir}/package.json').version")
+            tag="${name}@${version}"
+            if gh api "repos/${REPO}/git/ref/tags/${tag}" >/dev/null 2>&1; then
+              echo "${tag} is already released"
+              continue
+            fi
             if ! npm view "${name}" name >/dev/null 2>&1; then
               echo "::notice::${name} has never been published, so it is skipped"
-            elif npm view "${name}@${version}" version >/dev/null 2>&1; then
-              echo "${name}@${version} is already published"
-            else
-              (cd "$dir" && npm stage publish)
+              continue
             fi
+            if npm view "${tag}" version >/dev/null 2>&1; then
+              echo "${tag} was published before releases were tagged per package"
+              continue
+            fi
+            (cd "packages/${dir}" && npm stage publish)
+            gh api "repos/${REPO}/git/refs" -f "ref=refs/tags/${tag}" -f "sha=${RELEASE_SHA}" >/dev/null
+            node scripts/check-releases.ts notes "${dir}" | gh release create "${tag}" --repo "${REPO}" --verify-tag --title "${tag}" --notes-file -
+            echo "::notice::${tag} is staged on npm for a maintainer's approval, and released"
           done

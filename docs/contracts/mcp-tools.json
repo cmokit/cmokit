@@ -1,0 +1,2212 @@
+[
+  {
+    "name": "account_status",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "boost_approve",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "boost_change",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "pause",
+            "restart",
+            "stop"
+          ]
+        },
+        "budget": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "end": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "boost_options",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "piece": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "piece"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "boost_propose",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "platform": {
+          "type": "string",
+          "enum": [
+            "meta"
+          ]
+        },
+        "goal": {
+          "type": "string",
+          "enum": [
+            "engagement",
+            "visits",
+            "messages"
+          ]
+        },
+        "post": {
+          "type": "string"
+        },
+        "ad_code": {
+          "type": "string"
+        },
+        "piece": {
+          "type": "string"
+        },
+        "experiment": {
+          "type": "string"
+        },
+        "budget": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "per": {
+          "type": "string",
+          "enum": [
+            "day",
+            "total"
+          ]
+        },
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "audience": {
+          "type": "string",
+          "enum": [
+            "primary",
+            "secondary"
+          ]
+        },
+        "countries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "age_min": {
+          "type": "integer",
+          "minimum": 18,
+          "maximum": 65
+        },
+        "age_max": {
+          "type": "integer",
+          "minimum": 18,
+          "maximum": 65
+        },
+        "payor": {
+          "type": "string"
+        },
+        "beneficiary": {
+          "type": "string"
+        },
+        "special_ad_categories": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "HOUSING",
+              "EMPLOYMENT",
+              "FINANCIAL_PRODUCTS_SERVICES",
+              "ISSUES_ELECTIONS_POLITICS"
+            ]
+          }
+        },
+        "spend_limit": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "platform",
+        "budget",
+        "per",
+        "end"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "boost_results",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "piece": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "boost_show",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "brand_approve",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "brand_change",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "base_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reason": {
+          "type": "string"
+        },
+        "signals": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sections": {
+          "type": "object",
+          "properties": {
+            "positioning": {
+              "type": "string"
+            },
+            "audiences": {
+              "type": "string"
+            },
+            "values": {
+              "type": "string"
+            },
+            "voice": {
+              "type": "string"
+            },
+            "examples": {
+              "type": "string"
+            },
+            "ai_tells": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "offers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "pattern": {
+                "type": "string",
+                "enum": [
+                  "launch",
+                  "series",
+                  "event",
+                  "format",
+                  "product"
+                ]
+              },
+              "destination": {
+                "type": "string"
+              },
+              "aliases": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "promote": {
+                "type": "boolean"
+              },
+              "notes": {
+                "type": "string"
+              },
+              "goal": {
+                "type": "object",
+                "properties": {
+                  "result": {
+                    "type": "string",
+                    "enum": [
+                      "joins",
+                      "registrations",
+                      "ticket_revenue",
+                      "conversions",
+                      "revenue",
+                      "follows"
+                    ]
+                  },
+                  "target": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "result"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "pattern"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "targeting": {
+          "type": "object",
+          "properties": {
+            "primary": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "countries": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "place": {
+                  "type": "object",
+                  "properties": {
+                    "address": {
+                      "type": "string"
+                    },
+                    "country": {
+                      "type": "string"
+                    },
+                    "radius_km": {
+                      "type": "number",
+                      "minimum": 1,
+                      "maximum": 80
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "country",
+                    "radius_km"
+                  ],
+                  "additionalProperties": false
+                },
+                "age_min": {
+                  "type": "integer",
+                  "minimum": 18,
+                  "maximum": 65
+                },
+                "age_max": {
+                  "type": "integer",
+                  "minimum": 18,
+                  "maximum": 65
+                },
+                "languages": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "secondary": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "countries": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "place": {
+                  "type": "object",
+                  "properties": {
+                    "address": {
+                      "type": "string"
+                    },
+                    "country": {
+                      "type": "string"
+                    },
+                    "radius_km": {
+                      "type": "number",
+                      "minimum": 1,
+                      "maximum": 80
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "country",
+                    "radius_km"
+                  ],
+                  "additionalProperties": false
+                },
+                "age_min": {
+                  "type": "integer",
+                  "minimum": 18,
+                  "maximum": 65
+                },
+                "age_max": {
+                  "type": "integer",
+                  "minimum": 18,
+                  "maximum": 65
+                },
+                "languages": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "restore": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "base_version",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "brand_history",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "brand_maker",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "maker": {
+          "type": "string",
+          "enum": [
+            "cmokit",
+            "edits"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "brand_proposal_show",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "brand_read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "brands_list",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "card_trace",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "since": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "experiment_save",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "step": {
+          "type": "string",
+          "enum": [
+            "proposed",
+            "designed",
+            "analyzed",
+            "concluded",
+            "abandoned"
+          ]
+        },
+        "hypothesis": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "option": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "option",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "offer": {
+          "type": "string"
+        },
+        "supersedes": {
+          "type": "string"
+        },
+        "design": {
+          "type": "object",
+          "properties": {
+            "variable": {
+              "type": "string"
+            },
+            "held": {
+              "type": "string"
+            },
+            "metric": {
+              "type": "object",
+              "properties": {
+                "count": {
+                  "type": "string",
+                  "enum": [
+                    "goal",
+                    "shares",
+                    "saves",
+                    "likes",
+                    "comments",
+                    "follows",
+                    "link_clicks",
+                    "hook_rate",
+                    "completion_rate"
+                  ]
+                },
+                "per": {
+                  "type": "string",
+                  "enum": [
+                    "reach",
+                    "dollar",
+                    "piece"
+                  ]
+                }
+              },
+              "required": [
+                "count",
+                "per"
+              ],
+              "additionalProperties": false
+            },
+            "prediction": {
+              "type": "string"
+            },
+            "vehicle": {
+              "type": "string",
+              "enum": [
+                "trial_reels",
+                "tracked_link",
+                "page_change",
+                "paid"
+              ]
+            },
+            "detects": {
+              "type": "string"
+            },
+            "win_bar": {
+              "type": "object",
+              "properties": {
+                "at_least": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "times": {
+                  "type": "number",
+                  "exclusiveMinimum": 1
+                }
+              },
+              "required": [
+                "at_least",
+                "times"
+              ],
+              "additionalProperties": false
+            },
+            "tiebreakers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "string",
+                    "enum": [
+                      "goal",
+                      "shares",
+                      "saves",
+                      "likes",
+                      "comments",
+                      "follows",
+                      "link_clicks",
+                      "hook_rate",
+                      "completion_rate"
+                    ]
+                  },
+                  "per": {
+                    "type": "string",
+                    "enum": [
+                      "reach",
+                      "dollar",
+                      "piece"
+                    ]
+                  }
+                },
+                "required": [
+                  "count",
+                  "per"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "certainty": {
+              "type": "string",
+              "enum": [
+                "directional",
+                "finding"
+              ]
+            }
+          },
+          "required": [
+            "variable",
+            "held",
+            "metric",
+            "prediction",
+            "vehicle",
+            "detects",
+            "win_bar",
+            "certainty"
+          ],
+          "additionalProperties": false
+        },
+        "against_prediction": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string",
+          "enum": [
+            "finding",
+            "lean",
+            "too_early"
+          ]
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "refine",
+            "adopt",
+            "new_hypothesis"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "step"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "experiment_show",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "experiments_list",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "proposed",
+            "running",
+            "concluded",
+            "abandoned"
+          ]
+        },
+        "offer": {
+          "type": "string"
+        },
+        "variable": {
+          "type": "string"
+        },
+        "metric": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "experiments_start",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "seen": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ids",
+        "seen"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "funnel_read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "media_play",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "links"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "message_send",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "conversation": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "answers": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation",
+        "text",
+        "answers"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "messages_inbox",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "messages_read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "messages_show",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "drafts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "conversation": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "conversation",
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "offers_list",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "past_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 730
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "piece_approve",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "seen": {
+          "type": "string"
+        },
+        "accept": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "seen"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "piece_caption",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "caption": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "caption"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "piece_edit",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "seen": {
+          "type": "string"
+        },
+        "beats": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "beat": {
+                "type": "integer"
+              },
+              "text": {
+                "type": "string"
+              },
+              "line": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "beat"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "caption": {
+          "type": "string"
+        },
+        "cut": {
+          "type": "string",
+          "enum": [
+            "tight",
+            "natural"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "seen"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "piece_make",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "piece_maker",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "maker": {
+          "type": "string",
+          "enum": [
+            "cmokit",
+            "edits"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "maker"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "piece_post",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "hook": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "id",
+        "hook"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "piece_render",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "piece_save",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "signal": {
+          "type": "string",
+          "enum": [
+            "planned",
+            "drafted",
+            "shown",
+            "edited",
+            "rejected",
+            "posted",
+            "reported",
+            "media",
+            "linked",
+            "answered"
+          ]
+        },
+        "week": {
+          "type": "string"
+        },
+        "offer": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "teaser",
+            "spotlight",
+            "recap",
+            "community_question"
+          ]
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "reel",
+            "carousel",
+            "photo",
+            "story"
+          ]
+        },
+        "audience": {
+          "type": "string",
+          "enum": [
+            "primary",
+            "secondary"
+          ]
+        },
+        "destination": {
+          "type": "string"
+        },
+        "platforms": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "instagram",
+              "tiktok",
+              "linkedin"
+            ]
+          }
+        },
+        "experiment": {
+          "type": "string"
+        },
+        "brief": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "emotion": {
+              "type": "string"
+            },
+            "structure": {
+              "type": "string"
+            },
+            "seconds": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "promote": {
+              "type": "boolean"
+            },
+            "cut": {
+              "type": "string",
+              "enum": [
+                "tight",
+                "natural"
+              ]
+            },
+            "ai": {
+              "type": "object",
+              "properties": {
+                "level": {
+                  "type": "string",
+                  "enum": [
+                    "L0",
+                    "L1",
+                    "L2",
+                    "L3",
+                    "L4",
+                    "L5",
+                    "L6"
+                  ]
+                },
+                "check": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "level"
+              ],
+              "additionalProperties": false
+            },
+            "flags": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "notes": {
+              "type": "string"
+            },
+            "beats": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "beat": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "from": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "to": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "line": {
+                    "type": "string"
+                  },
+                  "need": {
+                    "type": "string"
+                  },
+                  "shot": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "beat"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "additionalProperties": false
+        },
+        "handoff": {
+          "type": "object",
+          "properties": {
+            "hooks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "line": {
+                    "type": "string"
+                  },
+                  "frame": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "script": {
+              "type": "string"
+            },
+            "cover": {
+              "type": "string"
+            },
+            "caption": {
+              "type": "string"
+            },
+            "alt_text": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 100
+              }
+            },
+            "story": {
+              "type": "string"
+            },
+            "comment_word": {
+              "type": "string"
+            },
+            "music": {
+              "type": "object",
+              "properties": {
+                "search": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "artist": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "search"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "beats": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "beat": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "need": {
+                "type": "string"
+              },
+              "shot": {
+                "type": "string"
+              },
+              "chat": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "asked": {
+                    "type": "string"
+                  },
+                  "answer": {
+                    "type": "string"
+                  },
+                  "tap": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "asked"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "type": "object",
+                "properties": {
+                  "boosts": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "proposed",
+                            "running"
+                          ]
+                        },
+                        "budget": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "days": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "caption": {
+                          "type": "string"
+                        },
+                        "results": {
+                          "type": "object",
+                          "properties": {
+                            "spend": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "reach": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "impressions": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "link_clicks": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "spend",
+                            "reach",
+                            "impressions",
+                            "link_clicks"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "change": {
+                          "type": "number"
+                        },
+                        "ring": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "budget",
+                        "days"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "boosts"
+                ],
+                "additionalProperties": false
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "media": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "own",
+                        "stock",
+                        "film",
+                        "card",
+                        "screen"
+                      ]
+                    },
+                    "watched": {
+                      "type": "boolean"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "option",
+                        "picked",
+                        "dropped"
+                      ]
+                    },
+                    "why": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "media",
+                    "source",
+                    "state"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "beat",
+              "options"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "off_voice",
+            "wrong_offer",
+            "wrong_audience",
+            "weak_hook",
+            "inaccurate",
+            "other"
+          ]
+        },
+        "note": {
+          "type": "string"
+        },
+        "platform": {
+          "type": "string",
+          "enum": [
+            "instagram",
+            "tiktok",
+            "linkedin"
+          ]
+        },
+        "posted_at": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "trial": {
+          "type": "boolean"
+        },
+        "numbers": {
+          "type": "object",
+          "properties": {
+            "views": {
+              "type": "number",
+              "minimum": 0
+            },
+            "reach": {
+              "type": "number",
+              "minimum": 0
+            },
+            "likes": {
+              "type": "number",
+              "minimum": 0
+            },
+            "comments": {
+              "type": "number",
+              "minimum": 0
+            },
+            "shares": {
+              "type": "number",
+              "minimum": 0
+            },
+            "saves": {
+              "type": "number",
+              "minimum": 0
+            },
+            "follows": {
+              "type": "number",
+              "minimum": 0
+            },
+            "profile_visits": {
+              "type": "number",
+              "minimum": 0
+            },
+            "link_clicks": {
+              "type": "number",
+              "minimum": 0
+            },
+            "sticker_taps": {
+              "type": "number",
+              "minimum": 0
+            },
+            "skip_rate": {
+              "type": "number",
+              "minimum": 0
+            },
+            "average_watch_seconds": {
+              "type": "number",
+              "minimum": 0
+            },
+            "conversions": {
+              "type": "number",
+              "minimum": 0
+            },
+            "revenue": {
+              "type": "number",
+              "minimum": 0
+            },
+            "non_follower_reach": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "currency": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "signal"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "piece_show",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "piece_step",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "step": {
+          "type": "string",
+          "enum": [
+            "clips",
+            "build",
+            "voice",
+            "render",
+            "music",
+            "hooks",
+            "post",
+            "story"
+          ]
+        },
+        "beat": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "id",
+        "step"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "pieces_list",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "week": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "planned",
+            "drafted",
+            "approved",
+            "rejected",
+            "posted"
+          ]
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "teaser",
+            "spotlight",
+            "recap",
+            "community_question"
+          ]
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "reel",
+            "carousel",
+            "photo",
+            "story"
+          ]
+        },
+        "audience": {
+          "type": "string",
+          "enum": [
+            "primary",
+            "secondary"
+          ]
+        },
+        "offer": {
+          "type": "string"
+        },
+        "experiment": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "plan_approve",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "week": {
+          "type": "string"
+        },
+        "seen": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "week",
+        "seen"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "plan_show",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "week": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "posts_find",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "results_read",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "setup_check",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "platform": {
+          "type": "string",
+          "enum": [
+            "meta"
+          ]
+        }
+      },
+      "required": [
+        "platform"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "waitlist_activate",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "email"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "waitlist_decline",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "restore": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "email"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "waitlist_list",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "work_status",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "brand": {
+          "type": "string"
+        },
+        "experiment": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": true
+    }
+  }
+]

@@ -503,6 +503,9 @@ const listed = (tool: Tool, apps?: Apps) => {
 /** The tools a server lists: those only a card calls only where it has the cards, and the upload probe only with its card. */
 const offered = (apps?: Apps) => TOOLS.filter((t) => (apps || !t.cardOnly) && (t.card !== 'probe' || apps?.probe));
 
+/** The tools as tools/list gives them to a person who has accepted the terms (ADR-0071's contract). */
+export const listTools = (apps?: Apps) => offered(apps).map((t) => listed(t, apps));
+
 /**
  * A card's page, with the look's two fonts loaded from this server's own origin, which the card's
  * content security policy names as its one other source.
@@ -598,7 +601,7 @@ async function respond(
   const { id = null, method, params = {} } = message;
   if (method === 'initialize') return initialized(id, params, apps);
   if (method === 'ping') return success(id, {});
-  if (method === 'tools/list') return success(id, { tools: (unaccepted ? TOOLS.filter((t) => t.name === 'account_status') : offered(apps)).map((t) => listed(t, apps)) });
+  if (method === 'tools/list') return success(id, { tools: (unaccepted ? TOOLS.filter((t) => t.name === 'account_status').map((t) => listed(t, apps)) : listTools(apps)) });
   if (method === 'resources/list' || method === 'resources/read') {
     // A card reports to the trace at its tap address's twin, sealed the same way (ADR-0049).
     const trace = tap ? async (card: string) => (await tap(card)).replace(/\/tap\/([^/]+)$/, `${TRACE_PATH}/$1`) : undefined;
