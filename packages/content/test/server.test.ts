@@ -490,6 +490,14 @@ test('every tool has a title and read-only and destructive hints, and no input t
   }
 });
 
+test("an experiment's metrics each say what they are", () => {
+  type Schema = { description?: string; properties?: Record<string, Schema>; items?: Schema };
+  const save: Schema | undefined = TOOLS.find((t) => t.name === 'experiment_save')?.inputSchema;
+  const design = save?.properties?.design?.properties;
+  assert.match(design?.metric?.description ?? '', /primary metric/);
+  assert.match(design?.tiebreakers?.items?.description ?? '', /tiebreaker/);
+});
+
 test("a tool call reaches only its customer's records, and a refusal is a tool error", async () => {
   const { call } = await server();
   const brand = await call('acme', 'ada-token', 'brand_read');
