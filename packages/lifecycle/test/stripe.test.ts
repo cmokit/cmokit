@@ -16,7 +16,7 @@ function signed(body: string, at = NOW / 1000, secret = SECRET) {
 }
 
 function standIn(answers: Record<string, unknown>) {
-  const calls: { url: string; init?: RequestInit }[] = [];
+  const calls: { url: string; init?: RequestInit | undefined }[] = [];
   const fetch = (async (url: string, init?: RequestInit) => {
     calls.push({ url, init });
     const answer = answers[url.split('?')[0]];

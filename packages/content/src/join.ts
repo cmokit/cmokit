@@ -28,7 +28,7 @@ export const VISIT = 'visit';
 
 export interface JoinOptions {
   /** Whether a visitor may join now; false slows a flood of joins from one place. Absent, every join is let through. */
-  allow?(key: string): Promise<boolean>;
+  allow?: ((key: string) => Promise<boolean>) | undefined;
 }
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]+$/;

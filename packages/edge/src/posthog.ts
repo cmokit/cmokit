@@ -62,7 +62,7 @@ export function posthog(options: PostHogOptions): Tools {
       const response = await send(target, {
         method: request.method,
         headers,
-        body: hasBody ? await request.arrayBuffer() : undefined,
+        ...(hasBody ? { body: await request.arrayBuffer() } : {}),
       });
       const out = new Response(response.body, response);
       out.headers.delete('set-cookie');

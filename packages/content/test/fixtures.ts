@@ -230,7 +230,10 @@ export const portal: Portal = { render: renderPortal, script: 'export {};', styl
 export function mediaStore() {
   const kept = new Map<string, Uint8Array>();
   const types = new Map<string, string>();
-  const uploads = new Map<string, { key: string; type?: string; parts: Map<number, Uint8Array> }>();
+  const uploads = new Map<
+    string,
+    { key: string; type?: string | undefined; parts: Map<number, Uint8Array> }
+  >();
   let made = 0;
   const resume = (key: string, uploadId: string): MultipartUpload => ({
     key,

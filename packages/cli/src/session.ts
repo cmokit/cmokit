@@ -29,7 +29,10 @@ export async function connect(
     throw new Error('analytics.posthog.project is missing from the configuration');
   const key = io.env[KEY_VARIABLE];
   if (!key) throw new Error(`${KEY_VARIABLE} is not set`);
-  return { config, admin: posthogAdmin({ app, project, key, fetch: io.fetch }) };
+  return {
+    config,
+    admin: posthogAdmin({ app, project, key, ...(io.fetch ? { fetch: io.fetch } : {}) }),
+  };
 }
 
 export function describeSync({ steps, problems }: Plan, dryRun: boolean): string[] {

@@ -39,7 +39,7 @@ async function cmokit(tool: ReturnType<typeof standIn>, c: Config, ...args: stri
 
 /** A tool holding `landing` launched, answering its results query with `results`. */
 async function launched(results: Analytics['results']) {
-  const tool = standIn([], { results });
+  const tool = standIn([], results ? { results } : {});
   await cmokit(tool, config(landing('running')), 'sync');
   tool.asked.length = 0;
   return tool;

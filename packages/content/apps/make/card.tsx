@@ -450,7 +450,7 @@ function Clip({
   busy: boolean;
   got(): void;
   open(url: string): void;
-  upload?: string;
+  upload?: string | undefined;
 }) {
   // A clip CMOKit keeps plays here, and its Open saves it to the phone.
   const kept = useContext(PlaysContext);
@@ -567,7 +567,7 @@ function Videos({
   post(hook: number): void;
   change(): void;
   /** Done once it is posted from Edits, on the post step only. */
-  posted?: () => void;
+  posted?: (() => void) | undefined;
 }) {
   const [edits, setEdits] = useState(false);
   const plays = useContext(PlaysContext);

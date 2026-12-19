@@ -120,7 +120,7 @@ function browser(
         new Request(url, {
           method: form ? 'POST' : 'GET',
           headers,
-          body: form ? new URLSearchParams(form) : undefined,
+          ...(form ? { body: new URLSearchParams(form) } : {}),
         }),
       );
       for (const cookie of response.headers.getSetCookie()) {
@@ -197,7 +197,7 @@ function setup(extra: Partial<Env> = {}) {
 /** Records SendGrid's mail and stands in for the providers and Claude's metadata, behind the global fetch. */
 function outside(answers: Record<string, unknown> = {}) {
   const mail: any[] = [];
-  const calls: { url: string; init?: RequestInit }[] = [];
+  const calls: { url: string; init?: RequestInit | undefined }[] = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);

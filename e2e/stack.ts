@@ -255,7 +255,11 @@ async function toRequest(message: IncomingMessage, origin: string): Promise<Requ
     chunks.length && message.method !== 'GET' && message.method !== 'HEAD'
       ? Buffer.concat(chunks)
       : undefined;
-  return new Request(`${origin}${message.url}`, { method: message.method, headers, body });
+  return new Request(`${origin}${message.url}`, {
+    ...(message.method ? { method: message.method } : {}),
+    headers,
+    ...(body ? { body } : {}),
+  });
 }
 
 async function send(response: Response, out: ServerResponse): Promise<void> {

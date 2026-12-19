@@ -360,14 +360,14 @@ export interface Offer {
  */
 export interface Targeting {
   /** Two-letter country codes, such as US. */
-  countries?: string[];
+  countries?: string[] | undefined;
   /** A street address, its country and the kilometres around it, for an audience near one place. */
-  place?: Place;
-  age_min?: number;
+  place?: Place | undefined;
+  age_min?: number | undefined;
   /** 65 means 65 and over. */
-  age_max?: number;
+  age_max?: number | undefined;
   /** Languages by the ad platform's own names, such as English (US); any language when absent. */
-  languages?: string[];
+  languages?: string[] | undefined;
 }
 
 /** A place an audience lives near, for the brand's ads. */
@@ -2416,7 +2416,11 @@ export class Customer {
     person: string,
     id: string,
     seen: string,
-    edit: { beats?: { beat: number; text?: string; line?: string }[]; caption?: string; cut?: Cut },
+    edit: {
+      beats?: { beat: number; text?: string; line?: string }[] | undefined;
+      caption?: string | undefined;
+      cut?: Cut | undefined;
+    },
   ): Promise<BriefShown> {
     const piece = this.#piece(id);
     if (!piece.brief || (piece.status !== 'drafted' && piece.status !== 'approved')) {
@@ -3336,7 +3340,6 @@ export class Customer {
       pieces,
       boosts,
       setup,
-      today: now.slice(0, 10),
       now,
       named,
       stepsOf: (p) => this.#making(p).steps,
@@ -5319,7 +5322,7 @@ export class Customer {
    * answered, or when Instagram's 24 hours have passed, nothing is sent.
    */
   async messageSend(
-    person: string,
+    _person: string,
     input: { conversation?: unknown; text?: unknown; answers?: unknown },
   ): Promise<{ sent: { to: string }; inbox: Inbox }> {
     const { instagram, page, account, handle } = await this.#messaging();

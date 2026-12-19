@@ -195,13 +195,13 @@ interface UserRow {
   email: string;
   emailVerified: boolean;
   name: string;
-  terms?: string | null;
+  terms?: string | null | undefined;
   createdAt: Date | string;
 }
 interface SessionRow {
   token: string;
   userId: string;
-  brand?: string | null;
+  brand?: string | null | undefined;
   createdAt: Date | string;
 }
 interface AccountRow {

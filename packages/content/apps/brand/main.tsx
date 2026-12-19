@@ -9,15 +9,9 @@ import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { keepBrand, withBrand } from '../ui/brand.ts';
 import { shownNow } from '../ui/host.ts';
-import { callTool, keepTap } from '../ui/call.ts';
+import { callTool, keepTap, type Result } from '../ui/call.ts';
 import { BrandCard, type Outcome } from './card.tsx';
 import { proposedOf, type BrandProposed } from './view.ts';
-
-type Result = {
-  structuredContent?: unknown;
-  content?: { type: string; text?: string }[];
-  isError?: boolean;
-};
 
 const textOf = (result: Result): string =>
   result.content?.find((c) => c.type === 'text')?.text ?? 'That did not work.';
@@ -37,7 +31,7 @@ function Root() {
         keepTap(result);
         // What the card shows as it stands now, not as it was when the host first handed it (ADR-0049).
         void shownNow(created, result).then((result) => {
-          const read = proposedOf((result as Result).structuredContent);
+          const read = proposedOf(result.structuredContent);
           if (read) setProposed(read);
         });
       };
@@ -51,10 +45,10 @@ function Root() {
   const approve = async (change: BrandProposed): Promise<Outcome | null> => {
     if (!app) return NOT_YET;
     try {
-      const result = (await callTool(
+      const result = await callTool(
         app,
         withBrand({ name: 'brand_approve', arguments: { id: change.proposal.id } }),
-      )) as Result;
+      );
       if (result.isError) return { tone: 'error', text: textOf(result) };
       const fresh = proposedOf(result.structuredContent);
       if (fresh) setProposed(fresh);

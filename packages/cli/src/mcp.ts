@@ -70,9 +70,11 @@ const TOOLS: Tool[] = [
     },
     async call(args, file, io) {
       const { config, admin } = await connect(file, io);
+      const only = optionalString(args.flag, 'flag');
+      const least = effect(args.effect);
       const found = await estimate(config, admin, {
-        only: optionalString(args.flag, 'flag'),
-        effect: effect(args.effect),
+        ...(only === undefined ? {} : { only }),
+        ...(least === undefined ? {} : { effect: least }),
       });
       return { text: describePlans(found), data: { experiments: found } };
     },
@@ -87,7 +89,8 @@ const TOOLS: Tool[] = [
     inputSchema: { type: 'object', properties: flagInput, additionalProperties: false },
     async call(args, file, io) {
       const { config, admin } = await connect(file, io);
-      const found = await results(config, admin, { only: optionalString(args.flag, 'flag') });
+      const only = optionalString(args.flag, 'flag');
+      const found = await results(config, admin, only === undefined ? {} : { only });
       return { text: describeReports(found), data: { experiments: found } };
     },
   },

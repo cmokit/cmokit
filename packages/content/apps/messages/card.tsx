@@ -269,7 +269,7 @@ function Conversation({
   now: number;
   busy: boolean;
   back(): void;
-  position?: { at: number; of: number; next?: () => void };
+  position?: { at: number; of: number; next?: (() => void) | undefined } | undefined;
   edit(): void;
   skip(): void;
   send(): void;

@@ -29,13 +29,13 @@ export interface Played {
   /** The copy the brand was loaded from; none for the demo. */
   copy: BrandCopy | undefined;
   /** The conversation a chat moment replays: the beat's own, or the demo's. */
-  chat?: Chat;
+  chat?: Chat | undefined;
   /** The week the plan moment shows; the coming week's otherwise. */
-  week?: string;
+  week?: string | undefined;
   /** The made-up records the boosts moment shows: the beat's own example, or the demo's. */
-  example?: Example;
+  example?: Example | undefined;
   /** How long the beat runs; the clip holds its last screen until then. */
-  seconds?: number;
+  seconds?: number | undefined;
 }
 
 /** The demo's piece for each moment that shows one. */

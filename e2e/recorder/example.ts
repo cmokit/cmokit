@@ -90,6 +90,7 @@ export function withExample(
             results: {
               delivery: 'ACTIVE',
               clicks: given.results.link_clicks,
+              conversations: 0,
               read_at: new Date(now).toISOString(),
               ...given.results,
             },
@@ -108,7 +109,7 @@ export function withExample(
         : {}),
       // Made-up numbers test nothing, so an example boost claims no part in the brand's experiments.
       experiment: null,
-    } as Boost;
+    };
   });
   const rows = boosts.map((boost, i) => ({
     id: boost.id,

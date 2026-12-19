@@ -114,7 +114,10 @@ export function createLifecycleWorker(
 
   const messagingFor = (env: LifecycleEnv): Messaging => {
     if (env.SENDGRID_API_KEY)
-      return sendgrid({ key: env.SENDGRID_API_KEY, webhookKey: env.SENDGRID_WEBHOOK_KEY });
+      return sendgrid({
+        key: env.SENDGRID_API_KEY,
+        ...(env.SENDGRID_WEBHOOK_KEY ? { webhookKey: env.SENDGRID_WEBHOOK_KEY } : {}),
+      });
     const missing = async () => {
       throw new Error('SENDGRID_API_KEY is not set');
     };
@@ -244,7 +247,7 @@ export function createLifecycleWorker(
               config: resolved,
               payments: stripe({
                 key: env.STRIPE_SECRET_KEY,
-                webhookSecret: env.STRIPE_WEBHOOK_SECRET,
+                ...(env.STRIPE_WEBHOOK_SECRET ? { webhookSecret: env.STRIPE_WEBHOOK_SECRET } : {}),
               }),
               product: env.PRODUCT,
             })
@@ -255,7 +258,7 @@ export function createLifecycleWorker(
         leads: leadsFor(env),
         messaging: messagingFor(env),
         analytics,
-        subscriptions,
+        ...(subscriptions ? { subscriptions } : {}),
         templates,
         sending: Boolean(env.SENDGRID_API_KEY),
         ...(resolved.waitlist

@@ -53,7 +53,7 @@ export interface IssuerEnv {
   /** The content server's address, the one audience the issuer issues tokens for. A variable. */
   AUDIENCE: string;
   /** A SendGrid key with Mail Send access, and the address codes come from. Email codes need both. */
-  SENDGRID_API_KEY?: string;
+  SENDGRID_API_KEY?: string | undefined;
   MAIL_FROM?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;

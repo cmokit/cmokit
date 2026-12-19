@@ -111,7 +111,7 @@ function parseWaitlist(
     else return undefined;
   }
   if (!site || (activating && !email)) return undefined;
-  return { site, json, ...(activating ? { activate: email } : {}) };
+  return { site, json, ...(activating && email !== undefined ? { activate: email } : {}) };
 }
 
 async function waitlist(args: string[], io: CommandIo): Promise<number> {
@@ -156,13 +156,13 @@ export async function run(args: string[], io: CommandIo): Promise<number> {
   try {
     const { config, admin } = await connect(parsed.file, io);
     if (parsed.command === 'plan') {
-      const found = await estimate(config, admin, { only: parsed.only, effect: parsed.effect });
+      const found = await estimate(config, admin, parsed);
       for (const line of parsed.json ? [JSON.stringify(found, null, 2)] : describePlans(found))
         io.out(line);
       return 0;
     }
     if (parsed.command === 'results') {
-      const found = await results(config, admin, { only: parsed.only });
+      const found = await results(config, admin, parsed);
       for (const line of parsed.json ? [JSON.stringify(found, null, 2)] : describeReports(found))
         io.out(line);
       return 0;

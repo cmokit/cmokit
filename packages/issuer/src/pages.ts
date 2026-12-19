@@ -45,12 +45,12 @@ export function signInPage(options: {
   query: string;
   ways: { name: string; label: string }[];
   email: boolean;
-  problem?: string;
+  problem?: string | undefined;
   /** Set when a signed-in person is adding a way in, or joining this account to the one they already use (ADR-0018). */
   link?: boolean;
   /** Set when a person whose sign-in just made an account said they already use CMOKit another way. */
   joining?: boolean;
-  headers?: Headers;
+  headers?: Headers | undefined;
 }): Response {
   const { client } = options;
   const who = client.clientDomain

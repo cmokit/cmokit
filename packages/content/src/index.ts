@@ -175,7 +175,9 @@ export interface Tokens {
    */
   check(
     token: string,
-  ): Promise<{ person: string; audience: string; customer?: string; terms?: string } | undefined>;
+  ): Promise<
+    { person: string; audience: string; customer?: string | undefined; terms?: string } | undefined
+  >;
 }
 
 /** What the one-time pages call on a customer's records. */
@@ -278,23 +280,23 @@ export interface ContentServerOptions {
   /** The records of the customer whose slug the address names. */
   customer(slug: string): CustomerCalls & CustomerPages;
   /** The customers a person is a user of, for a token that names none. */
-  customersOf?(person: string): Promise<string[]>;
+  customersOf?: ((person: string) => Promise<string[]>) | undefined;
   /**
    * The brands a person is a user of, each with the name they gave it, which a call at the hosted
    * address names (HST-21); absent, the brands are customersOf's, named by their slugs.
    */
-  brandsOf?(person: string): Promise<{ slug: string; name: string | null }[]>;
+  brandsOf?: ((person: string) => Promise<{ slug: string; name: string | null }[]>) | undefined;
   /** Absent when this server sells no subscription, as when it is self-hosted. */
-  billing?: Billing;
+  billing?: Billing | undefined;
   /**
    * Makes a customer, with the person as its first user, for a person activated without a checkout,
    * and returns its slug; undefined for anyone else. Safe to repeat for the same person.
    */
-  activate?(person: string): Promise<string | undefined>;
+  activate?: ((person: string) => Promise<string | undefined>) | undefined;
   /** Absent when users accept no terms on this server, as when it is self-hosted. */
   terms?: Terms;
   /** The account page, at an origin of its own; absent when this server serves none (ADR-0041). */
-  account?: AccountOptions;
+  account?: AccountOptions | undefined;
   /** How joins to a brand's waitlist are slowed; absent, none are (ADR-0043). */
   join?: JoinOptions;
   /**
@@ -302,14 +304,14 @@ export interface ContentServerOptions {
    * brand connects Instagram and the waitlist form offers no Instagram step (ADR-0045). It needs the
    * account page.
    */
-  instagram?: InstagramApp;
+  instagram?: InstagramApp | undefined;
   /**
    * The Meta app's ads configuration, which comes back to the same /instagram/callback; absent, no brand
    * connects Meta ads for paid promotion (ADR-0054). It needs the Instagram app.
    */
-  meta?: MetaAdsApp;
+  meta?: MetaAdsApp | undefined;
   /** The built cards Claude shows beside tools' results; absent, tools answer in text alone (ADR-0049). */
-  apps?: Apps;
+  apps?: Apps | undefined;
   /** The built account page, in React (ADR-0051); absent, the account origin serves no page. */
   portal?: Portal;
   /** Where brands' marketing clips are kept, which the account page serves to their users (ADR-0058). */
@@ -399,7 +401,7 @@ export function createContentServer(options: ContentServerOptions) {
     // or, when they had none then, the one they have now, or one made for them when activated.
     const served = async (checked: {
       person: string;
-      customer?: string;
+      customer?: string | undefined;
     }): Promise<string | undefined> => {
       if (checked.customer !== undefined) return checked.customer;
       const customers = options.customersOf ? await options.customersOf(checked.person) : [];
@@ -410,7 +412,10 @@ export function createContentServer(options: ContentServerOptions) {
     };
 
     // The brands a person is a user of, each with its name, or the one made for them when activated.
-    const brandsFor = async (checked: { person: string; customer?: string }): Promise<Brand[]> => {
+    const brandsFor = async (checked: {
+      person: string;
+      customer?: string | undefined;
+    }): Promise<Brand[]> => {
       const listed = options.brandsOf
         ? await options.brandsOf(checked.person)
         : (options.customersOf ? await options.customersOf(checked.person) : []).map((slug) => ({
@@ -443,7 +448,7 @@ export function createContentServer(options: ContentServerOptions) {
     // A user's call, by a token the issuer issued them or by a tap on a card (ADR-0049): the brand
     // it acts on, checked as theirs, and the answer.
     const serve = async (
-      checked: { person: string; customer?: string; terms?: string },
+      checked: { person: string; customer?: string | undefined; terms?: string },
       slug: string | undefined,
       message: Message,
       tapping?: string,
