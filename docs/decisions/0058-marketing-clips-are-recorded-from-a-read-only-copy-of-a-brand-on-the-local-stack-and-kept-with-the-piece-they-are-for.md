@@ -91,7 +91,7 @@ written in production but the clip and its link.
 * Good, because nothing in production is written but one object in the media bucket and one option's link.
 * Good, because a clip shows the brand as it is at the run, so moments named during the day are recorded.
 * Good, because the clips of every moment, against the demo brand, are recorded on every pull request
-  that changes what the cards show, so a broken moment fails before a real run.
+  that changes code, so a broken moment fails before a real run.
 * Bad, because the copy leaves the content server for a GitHub runner, held only for the run, and the
   run's log shows the brand's records as the moments do.
 * Bad, because the stand-ins answer for Instagram, Meta and the event platform, so a moment that shows

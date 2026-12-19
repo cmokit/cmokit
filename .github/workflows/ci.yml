@@ -1,0 +1,180 @@
+# CMOKit's CI: every gate a change must pass, as parallel jobs, and one job, All gates, that the
+# `main` branch's ruleset requires (ADR-0065). It runs on every pull request and every push to main.
+#
+# The gates: types, the decision records, the package boundaries, the generated pages and the
+# renderer's base image pin (`npm run check`); the tests and each area's coverage floor (`npm test`,
+# ADR-0064); a Reel rendered in the renderer's own image (ADR-0060, ADR-0063); every package and the
+# starter built, and hosted CMOKit's Workers bundled without deploying (ADR-0011, ADR-0016); and the
+# recorded browser flows (ADR-0057, ADR-0058). Hosted CMOKit deploys only after this workflow passes on
+# a push to main (ADR-0066).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A newer push to a pull request replaces its run; every push to main keeps its own, since each
+  # one's success is what deploys it.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Whether a pull request changes anything the heavy jobs build or run. When it changes only prose
+  # nothing builds from, the renderer, build and flows jobs are skipped, and every gate a document
+  # can break still runs. Prose here is Markdown at the repository's root, `docs/` and `.claude/`;
+  # every other path, including the skills' Markdown and each package's README, counts as code. A
+  # push to main and a manual run always count as code, so main is always fully proved.
+  changes:
+    name: what changed
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
+    steps:
+      # A pull request checks out its merge commit, whose first parent is the base it merges into, so
+      # the diff between them is exactly what the pull request changes.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: classify
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "A $EVENT run checks everything."
+            exit 0
+          fi
+          code=false
+          while IFS= read -r path; do
+            [ -n "$path" ] || continue
+            case "$path" in
+              */*.md) case "$path" in docs/*|.claude/*) kind=prose ;; *) kind=code ;; esac ;;
+              *.md|docs/*|.claude/*) kind=prose ;;
+              *) kind=code ;;
+            esac
+            echo "$kind: $path"
+            if [ "$kind" = code ]; then code=true; fi
+          done <<< "$(git diff --name-only HEAD^1 HEAD)"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Changes code: $code"
+
+  check:
+    name: types, records and boundaries
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+
+  test:
+    name: tests and coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  # The renderer's image starts from CMOKit's own copy of its base in GitHub's container registry.
+  renderer:
+    name: a Reel rendered in the renderer's image
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Render a Reel in the renderer's image
+        run: |
+          docker build -t cmokit-renderer -f packages/content/renderer/Dockerfile packages/content/renderer
+          docker run -d --name renderer -p 8080:8080 cmokit-renderer
+          for i in $(seq 1 30); do curl -s -o /dev/null http://localhost:8080 && break; sleep 1; done
+          RENDERER_URL=http://localhost:8080 node --conditions=cmokit-source --import ./scripts/tsx.ts --test packages/content/test/render.test.ts
+
+  build:
+    name: packages, starter and hosted bundles
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run build:starter
+      - run: npm run check:hosted
+
+  # The recorded flows; on a push to main they also publish the recordings, which is the only write.
+  flows:
+    name: recorded flows
+    needs: [changes]
+    if: needs.changes.outputs.code == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/record.yml
+
+  # The one required check, so the ruleset doesn't need editing each time a gate is added.
+  gates:
+    name: All gates
+    if: always()
+    needs: [changes, check, test, renderer, build, flows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if any gate failed
+        # Each result is compared exactly. Every job must succeed; `skipped` is accepted only for the
+        # renderer, build and flows jobs, and only when `what changed` succeeded and found no code. A
+        # skip for any other reason, a failure and a cancellation all fail here.
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          CHANGES_CODE: ${{ needs.changes.outputs.code }}
+          CHANGES_RESULT: ${{ needs.changes.result }}
+        run: |
+          failed=0
+          for job in $(jq -r 'keys[]' <<< "$NEEDS"); do
+            result=$(jq -r --arg job "$job" '.[$job].result' <<< "$NEEDS")
+            echo "gate $job: $result"
+            if [ "$result" = "success" ]; then continue; fi
+            if [ "$result" = "skipped" ] && [ "$CHANGES_RESULT" = "success" ] && [ "$CHANGES_CODE" = "false" ]; then
+              case "$job" in
+                renderer|build|flows)
+                  echo "  skipped: the pull request changes no code this job builds or runs"
+                  continue ;;
+              esac
+            fi
+            failed=1
+          done
+          if [ "$failed" -ne 0 ]; then
+            echo "::error::One or more CI gates did not succeed."
+            exit 1
+          fi
+          echo "All gates passed."

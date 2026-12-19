@@ -244,8 +244,8 @@ Meta grants Advanced Access to these permissions through App Review.
 
 ## 8. Deploy
 
-Every merge to `main` deploys: GitHub runs **deploy-hosted**, which deploys the issuer, then the
-content server. Its summary notes any sign-in way that's still off, and whether subscriptions are on.
+Every merge to `main` deploys once CI passes on it: GitHub then runs **deploy-hosted**, which deploys
+the issuer, then the content server. Its summary notes any sign-in way that's still off, and whether subscriptions are on.
 Enter the values above before the first merge, or that run stops and names what's missing.
 
 After you change a value above, open **Actions > deploy-hosted > Run workflow**, leave the branch on
