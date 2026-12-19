@@ -72,15 +72,20 @@ jobs:
     name: types, records and boundaries
     runs-on: ubuntu-latest
     steps:
+      # Two commits deep, so a pull request's records can be compared with the base it merges into.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 24
           cache: npm
       - run: npm ci
+      # On a pull request, the records' statuses are checked against its base (ADR-0001).
       - run: npm run check
+        env:
+          DECISIONS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
 
   test:
     name: tests and coverage

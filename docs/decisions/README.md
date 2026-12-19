@@ -73,3 +73,17 @@ from [adr-template.md](adr-template.md).
 | [0066](0066-hosted-cmokit-deploys-each-merge-after-all-gates-pass-on-it-tagged-with-its-commit.md) | Hosted CMOKit deploys each merge to `main` once All gates pass on it, and each Worker version carries its commit | Proposed |
 | [0067](0067-dependencies-and-actions-are-pinned-exactly-and-updated-monthly-after-a-cooldown.md) | Dependencies and actions are pinned exactly, and updated monthly after a cooldown | Proposed |
 | [0068](0068-ci-checks-vulnerabilities-and-the-workflows-security-and-repository-settings-guard-the-rest.md) | CI checks vulnerabilities and the workflows' security, and repository settings guard the rest | Proposed |
+| [0069](0069-apache-2-0-is-the-license-and-contributions-come-in-under-it-with-no-cla-or-sign-off.md) | Apache 2.0 is the license, and contributions come in under it with no CLA or sign-off | Proposed |
+
+## Status of this corpus
+
+**Every record is `proposed`, apart from one superseded record.** None is `accepted` yet.
+
+Acceptance is the maintainer's call alone, and it is not a claim that a record was reviewed. It
+means what the record decides is built, has been evaluated, and has run in production for a while,
+so a changed mind from then on becomes a superseding record that leaves the old reasoning in place.
+
+So a new record starts `proposed`, and a session or contributor never moves it. When the maintainer
+accepts records, the change is a pull request of its own that touches nothing but statuses: the
+records' `status` lines and this index's Status column. CI fails any other pull request that
+changes a status, and any new record that does not start `proposed` (ADR-0001).

@@ -61,6 +61,11 @@ the Options` are mandatory; a `Revisit when` section names concrete triggers; an
 decision, tested by whether one clause could be superseded without reopening the others. Records are
 numbered sequentially, carry a `status` and a `kind`, and are corrected in place when wrong.
 
+A new record starts `proposed`. Only the maintainer accepts a record, once what it decides is built,
+evaluated and run in production for a while, and a record's status changes only in a pull request
+that changes nothing but statuses, made at the maintainer's request. No contributor or agent changes a
+status on its own.
+
 A record's `kind` is `requirement-driven` when it would change if the requirements changed, and cites
 the requirement ids it serves; otherwise it is `substrate` and cites none.
 
@@ -77,7 +82,8 @@ never cites a decision record, and the vision cites nothing.
 
 A check in CI verifies that every record has a valid `status` and `kind`, that a requirement-driven
 record cites only live requirement ids, that requirements cite no record, and that the index matches
-the files.
+the files. On a pull request it also verifies that every new record is `proposed`, and that a pull
+request changing an existing record's status changes nothing but statuses.
 
 ## Pros and Cons of the Options
 
