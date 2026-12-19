@@ -251,11 +251,13 @@ test('the voiceover goes up the same way, and an upload left unfinished is dropp
   const started = await (await json(ada)('/upload/start', { b: 'acme', p: id, voice: true, type: 'audio/mp4', size: 4 })).json() as { key: string; upload: string };
   assert.match(started.key, /\/voice-[a-z0-9]{8}\.m4a$/);
   const one = await (await ada('PUT', `/upload/part?k=${encodeURIComponent(started.key)}&u=${started.upload}&n=1`, new Uint8Array([1, 2, 3, 4]))).json();
-  const done = await json(ada)('/upload/done', { k: started.key, u: started.upload, parts: [one] });
+  // A take read to the beats sends when each beat's line came to the teleprompter's band.
+  const done = await json(ada)('/upload/done', { k: started.key, u: started.upload, parts: [one], starts: [0, 4.5, 7] });
   assert.equal((await done.json() as { uploads: { voice: { link: string } } }).uploads.voice.link, `${ORIGIN}/media/${started.key}`);
   assert.equal(media.types.get(started.key), 'audio/mp4');
-  const [piece] = await call('acme', 'piecesList') as { voice: { link: string; by: string } }[];
+  const [piece] = await call('acme', 'piecesList') as { voice: { link: string; by: string; starts?: number[] } }[];
   assert.equal(piece.voice.by, 'ada');
+  assert.deepEqual(piece.voice.starts, [0, 4.5, 7]);
 
   const left = await (await json(ada)('/upload/start', { b: 'acme', p: id, beat: 1, type: 'video/mp4', size: 4 })).json() as { key: string; upload: string };
   assert.equal(media.uploads.size, 1);

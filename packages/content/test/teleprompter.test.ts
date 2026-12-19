@@ -1,16 +1,27 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SPEEDS, advance, beatAt, clock, filled, pace, paced, reading, timeLeft, widths, windows, words, type Paced } from '../apps/portal/teleprompter.ts';
+import { SPEED, WORDS_A_MINUTE, advance, atSpeed, beatAt, clock, filled, pace, paced, reading, speedOf, starts, timeLeft, widths, windows, words, type Paced } from '../apps/portal/teleprompter.ts';
 
-test('the teleprompter reads at a steady pace in words a minute', () => {
+test('the teleprompter reads at a steady pace, set as a share of the planned pace', () => {
   const script = 'one two three\nfour  five six';
   assert.equal(words(script), 6);
   assert.equal(words('  '), 0);
-  assert.equal(reading(script, 'Normal'), (6 / SPEEDS.Normal) * 60);
-  assert.ok(reading(script, 'Slow') > reading(script, 'Normal') && reading(script, 'Normal') > reading(script, 'Fast'), 'slower takes longer');
-  assert.equal(pace(script, 'Normal', 600), 600 / reading(script, 'Normal'), 'the last line reaches the band as the last word is read');
-  assert.equal(pace('', 'Normal', 600), 600 / reading('x', 'Normal'), 'an empty script still moves');
-  assert.equal(pace(script, 'Fast', -10), 0);
+  assert.equal(reading(script, SPEED.normal), (6 / WORDS_A_MINUTE) * 60, 'at 100%, the planned words a minute');
+  assert.equal(reading(script, 80), (6 / (WORDS_A_MINUTE * 0.8)) * 60, 'at 80%, four-fifths as many words a minute');
+  assert.ok(reading(script, SPEED.least) > reading(script, SPEED.normal) && reading(script, SPEED.normal) > reading(script, SPEED.most), 'slower takes longer');
+  assert.equal(pace(script, SPEED.normal, 600), 600 / reading(script, SPEED.normal), 'the last line reaches the band as the last word is read');
+  assert.equal(pace('', SPEED.normal, 600), 600 / reading('x', SPEED.normal), 'an empty script still moves');
+  assert.equal(pace(script, SPEED.most, -10), 0);
+});
+
+test('the speed stands within its range, on a step', () => {
+  for (let asked = SPEED.least - 20; asked <= SPEED.most + 20; asked += 1) {
+    const speed = speedOf(asked);
+    assert.ok(speed >= SPEED.least && speed <= SPEED.most, `${asked} stays in range`);
+    assert.equal(speed % SPEED.step, 0, `${asked} lands on a step`);
+    if (asked >= SPEED.least && asked <= SPEED.most) assert.ok(Math.abs(speed - asked) <= SPEED.step / 2, `${asked} goes to its nearest step`);
+  }
+  assert.equal(speedOf(Number.NaN), SPEED.normal, 'anything not a number is normal');
 });
 
 test('the script advances with time and stops at its end', () => {
@@ -98,4 +109,30 @@ test('read to the beats, no beats show nothing, and a beat of no length has no t
   const flat = [{ line: 'a', from: 0, to: 0 }];
   assert.deepEqual(widths(flat), [1]);
   assert.equal(timeLeft(flat, 0, 0), 0);
+});
+
+test('read at a speed, every beat stretches or shrinks by it, and its line still comes to the band at its own start', () => {
+  const next = random(11);
+  for (let run = 0; run < 200; run++) {
+    const beats = planned(next, 1 + Math.floor(next() * 7), run % 2 === 1);
+    const speed = speedOf(SPEED.least + next() * (SPEED.most - SPEED.least));
+    const fast = atSpeed(beats, speed);
+    const share = speed / 100;
+    for (const [i, b] of fast.entries()) {
+      assert.equal(b.line, beats[i]!.line);
+      assert.deepEqual([b.from, b.to], [beats[i]!.from / share, beats[i]!.to / share], `run ${run}: beat ${i + 1} scaled by ${speed}%`);
+    }
+    assert.ok(Math.abs(paced(fast) - paced(beats) / share) < 1e-9, `run ${run}: the whole read takes 100/${speed} as long`);
+  }
+  assert.deepEqual(atSpeed([{ line: 'A', from: 0, to: 4 }], SPEED.normal), [{ line: 'A', from: 0, to: 4 }], 'at 100% nothing moves');
+});
+
+test('where each beat starts in a take: its time, and its share of the take until the next one', () => {
+  // Beats came to the band at 0, 4.5 and 10 seconds into a 16 second take.
+  const shown = starts([0, 4.5, 10], 16);
+  assert.deepEqual(shown.map((s) => [s.beat, s.at]), [[1, 0], [2, 4.5], [3, 10]]);
+  assert.deepEqual(shown.map((s) => s.share), [4.5 / 16, 5.5 / 16, 6 / 16]);
+  assert.equal(shown.reduce((sum, s) => sum + s.share, 0), 1, 'the shares fill the bar');
+  assert.equal(starts([0, 3], 2).at(-1)!.share, 0, 'a take that ended as the last line came up gives it nothing');
+  assert.deepEqual(starts([0], 0).map((s) => s.share), [1], 'with no length, the beats share the bar evenly');
 });

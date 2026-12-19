@@ -488,7 +488,7 @@ test('once measured, the beats are cut to the voice and each clip sped to fill i
   const beats = [{ clip: 'b1.mp4', seconds: 3, lines: [] }, { clip: null, seconds: 4, lines: [] }, { clip: 'b3.mov', seconds: 2, lines: [] }];
   const silence = ['silence_start: 0', 'silence_end: 0.5', 'silence_start: 2.5', 'silence_end: 3.7', 'silence_start: 6.4', 'size=N/A time=00:00:06.90'].join('\n');
   const probe = { lengths: { 'b1.mp4': 9, 'b3.mov': 0.8, 'voice.m4a': 6.9 }, silence };
-  const made = paced({ plan: { beats, voice: 'voice.m4a' } }, probe);
+  const made = paced({ plan: { beats, voice: 'voice.m4a', cut: 'tight', starts: null } }, probe);
   // Worked out from the measures the way pace.ts says.
   const silent = silences(silence, 6.9);
   const keep = kept(silent, 6.9);
@@ -503,10 +503,30 @@ test('once measured, the beats are cut to the voice and each clip sped to fill i
   assert.deepEqual(made.args.slice(-3), ['-t', String(total), 'out.mp4']);
   // Nothing measured, no voice, or a voice that is silent throughout: the planned seconds, each clip as it is.
   const planned = ffmpegArgs(beats.map((b) => ({ ...b, speed: 1 })), null);
-  assert.deepEqual(paced({ plan: { beats, voice: null } }, { lengths: {}, silence: '' }).args, planned);
-  assert.deepEqual(paced({ plan: { beats, voice: 'voice.m4a' } }, { lengths: {}, silence: '' }).args, ffmpegArgs(beats.map((b) => ({ ...b, speed: 1 })), { file: 'voice.m4a' }));
-  const hushed = paced({ plan: { beats, voice: 'voice.m4a' } }, { lengths: { 'voice.m4a': 5 }, silence: 'silence_start: 0' });
+  assert.deepEqual(paced({ plan: { beats, voice: null, cut: 'tight', starts: null } }, { lengths: {}, silence: '' }).args, planned);
+  assert.deepEqual(paced({ plan: { beats, voice: 'voice.m4a', cut: 'tight', starts: null } }, { lengths: {}, silence: '' }).args, ffmpegArgs(beats.map((b) => ({ ...b, speed: 1 })), { file: 'voice.m4a' }));
+  const hushed = paced({ plan: { beats, voice: 'voice.m4a', cut: 'tight', starts: null } }, { lengths: { 'voice.m4a': 5 }, silence: 'silence_start: 0' });
   assert.equal(hushed.seconds, 9);
+});
+
+test('a natural cut keeps the voice\'s pauses and plays each beat as one shot', () => {
+  const beats = [{ clip: 'b1.mp4', seconds: 6, lines: [] }, { clip: 'b2.mp4', seconds: 5, lines: [] }];
+  const silence = ['silence_start: 0', 'silence_end: 0.5', 'silence_start: 3', 'silence_end: 4.2', 'silence_start: 9.6', 'size=N/A time=00:00:10.00'].join('\n');
+  const probe = { lengths: { 'b1.mp4': 8, 'b2.mp4': 8, 'voice.m4a': 10 }, silence };
+  const natural = paced({ plan: { beats, voice: 'voice.m4a', cut: 'natural', starts: null } }, probe);
+  const tight = paced({ plan: { beats, voice: 'voice.m4a', cut: 'tight', starts: null } }, probe);
+  // The 1.2 s pause stays in a natural cut, so its voice runs that much longer than a tight one's.
+  const silent = silences(silence, 10);
+  const keep = kept(silent, 10, 'natural');
+  assert.deepEqual(keep, [{ from: 0.4, to: 9.7 }]);
+  const lengths = beatLengths(beats.map((b) => b.seconds), spoken(keep), pauses(silent, keep));
+  assert.deepEqual(natural.args, ffmpegArgs(beats.map((b, i) => ({ ...b, seconds: lengths[i]!, speed: speedOf(8, lengths[i]!) })), { file: 'voice.m4a', keep }, 'natural'));
+  assert.ok(natural.seconds > tight.seconds);
+  // One shot a beat: no beat's clip is split or zoomed.
+  const filters = natural.args[natural.args.indexOf('-filter_complex') + 1]!;
+  assert.doesNotMatch(filters, /split=/);
+  assert.equal(filters.split('crop=').length - 1, beats.length, 'each clip cropped once to fit its frame, and never punched in');
+  assert.match(tight.args[tight.args.indexOf('-filter_complex') + 1]!, /split=/);
 });
 
 test('the renderer measures each clip\'s length and where the voice is silent', { skip: !remote && !(ffmpeg && font) && 'no FFmpeg and font here, and no RENDERER_URL' }, async () => {

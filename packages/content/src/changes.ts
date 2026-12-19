@@ -1,11 +1,12 @@
 // What changed in a piece's brief since the person last approved it (CNT-34), worked out from the brief,
 // beats and hand-off values the approval recorded. Only what the audience sees or hears is a change to
 // approve: a beat's on-screen text and spoken line, the hooks, the caption, the voiceover, the cover, alt
-// text, the Story sticker, the comment word and the music. A beat's timing, shot need and recording steps,
+// text, the Story sticker, the comment word, the music and how a Reel is cut. A beat's timing, shot need and recording steps,
 // the brief's notes and its checks follow from those, so a save that changes only them keeps the approval.
 // An edit that carries the same new words into another part, such as a beat's new line and the caption
 // line that repeats it, is one change, approved once.
 import type { Beat, Brief, Handoff } from './customer.ts';
+import { CUT, type Cut } from './pace.ts';
 
 /** What the person approved: the brief, beats and hand-off values as they stood at their tap. */
 export interface Approved {
@@ -32,6 +33,9 @@ export interface Change extends Edit {
   with: Edit[];
 }
 
+/** How a cut reads on the brief card. */
+export const CUT_NAMES: Record<Cut, string> = { tight: 'Tight', natural: 'Natural' };
+
 const blank = (text: string | null | undefined): string | null => (text?.trim() ? text.trim() : null);
 
 /** Words long enough to tell an edit apart, lower-cased. */
@@ -56,7 +60,7 @@ function paragraphs(label: string, before: string | null, after: string | null):
 }
 
 /** Each change to the brief since it was approved, in the order the piece runs, linked edits counted once. */
-export function changes(approved: Approved, now: { beats: Beat[]; handoff: Handoff | null }): Change[] {
+export function changes(approved: Approved, now: { brief?: Brief | null; beats: Beat[]; handoff: Handoff | null }): Change[] {
   const beatChanges: Change[] = [];
   const numbers = [...new Set([...approved.beats, ...now.beats].map((b) => b.beat))].sort((x, y) => x - y);
   for (const n of numbers) {
@@ -92,6 +96,8 @@ export function changes(approved: Approved, now: { beats: Beat[]; handoff: Hando
   other('comment', { label: 'Comment word', before: blank(was?.comment_word), after: blank(is?.comment_word) });
   const track = (h: Handoff | null) => (h?.music ? (h.music.title ? `${h.music.title}${h.music.artist ? ` by ${h.music.artist}` : ''}` : `Search for ${h.music.search}`) : null);
   other('music', { label: 'Music', before: track(was), after: track(is) });
+  const cut = (brief: Brief | null | undefined) => CUT_NAMES[brief?.cut ?? CUT];
+  other('cut', { label: 'How this Reel is cut', before: cut(approved.brief), after: cut(now.brief) });
 
   // A change elsewhere that adds the same words as a beat's change came with it: it joins that beat's change.
   const standalone: Change[] = [];
@@ -104,7 +110,7 @@ export function changes(approved: Approved, now: { beats: Beat[]; handoff: Hando
       const shared = [...mine].filter((w) => theirs.has(w)).length;
       if (shared > most) { best = beat; most = shared; }
     }
-    if (best && change.id !== 'music') best.with.push({ label: change.label, before: change.before, after: change.after });
+    if (best && change.id !== 'music' && change.id !== 'cut') best.with.push({ label: change.label, before: change.before, after: change.after });
     else standalone.push(change);
   }
   const hooksFirst = standalone.filter((c) => c.id.startsWith('hook-'));

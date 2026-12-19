@@ -11,6 +11,7 @@ import { COUNTS, PERS } from './experiments.ts';
 import { PLATFORMS } from './links.ts';
 import { MAKERS, MAKE_STEPS } from './make.ts';
 import type { Play } from './media.ts';
+import { CUTS, type Cut } from './pace.ts';
 
 /** The calls a tool makes on its customer's records, whether held here or in a Durable Object. */
 export type CustomerCalls = {
@@ -511,6 +512,8 @@ export const TOOLS: Tool[] = [
         structure: string('Its story structure, with its one person, tension and turning moment.'),
         seconds: { type: 'number', exclusiveMinimum: 0, description: 'How long it runs, for a Reel or Story.' },
         promote: { type: 'boolean', description: 'Whether it may be boosted or run with a partner, which decides what music it may use.' },
+        cut: choice(CUTS, 'How a Reel CMOKit makes is cut. tight, the default when absent: long pauses cut and a new shot every 2 to 3 seconds. '
+          + 'natural: the voice\'s pauses kept and one shot a beat. Set natural only when the person asks for it; left out on edited, the cut the brief had stays.'),
         ai: object({
           level: choice(AI_LEVELS, 'Its AI asset level, as the content skill\'s AI content rules define them.'),
           check: string('The AI check for each platform it targets: the requirement, the action and each rule\'s id.'),
@@ -655,7 +658,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'piece_edit',
     title: 'Edit a brief on its card',
-    description: 'Saves the person\'s own edit of a brief\'s on-screen text, spoken lines or caption, by the piece\'s id and when the brief shown was saved. '
+    description: 'Saves the person\'s own edit of a brief\'s on-screen text, spoken lines, caption or how a Reel is cut, by the piece\'s id and when the brief shown was saved. '
       + 'The edit shows on the brief card as changes waiting for their Approve, and approving them starts the new video where CMOKit makes it. '
       + 'Only the brief card calls it, when the person taps Save there.',
     inputSchema: object({
@@ -663,6 +666,7 @@ export const TOOLS: Tool[] = [
       seen: string('When the brief the card showed was saved, as piece_show gave it.'),
       beats: { type: 'array', items: object({ beat: { type: 'integer', description: 'The beat\'s number.' }, text: string('Its on-screen text; empty takes it away.'), line: string('What is said over it; empty takes it away.') }, ['beat']), description: 'The beats whose on-screen text or spoken line the person edited.' },
       caption: string('The caption as the person edited it.'),
+      cut: choice(CUTS, 'How the Reel is cut, as the person picked it: tight or natural.'),
     }, ['id', 'seen']),
     annotations: { title: 'Edit a brief on its card', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     card: 'brief',
@@ -680,7 +684,10 @@ export const TOOLS: Tool[] = [
         throw new Refusal('beats is a list of each edited beat\'s number, with its on-screen text or spoken line as text.');
       }
       if (args.caption !== undefined && typeof args.caption !== 'string') throw new Refusal('The caption is text.');
-      const shown = await customer.pieceEdit(person, args.id, args.seen, { beats: args.beats as { beat: number; text?: string; line?: string }[] | undefined, caption: args.caption as string | undefined });
+      if (args.cut !== undefined && !CUTS.includes(args.cut as Cut)) throw new Refusal(`cut must be one of ${CUTS.join(', ')}.`);
+      const shown = await customer.pieceEdit(person, args.id, args.seen, {
+        beats: args.beats as { beat: number; text?: string; line?: string }[] | undefined, caption: args.caption as string | undefined, cut: args.cut as Cut | undefined,
+      });
       return briefNamed(shown, namer(context));
     },
   },

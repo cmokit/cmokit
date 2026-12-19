@@ -13,6 +13,7 @@ import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
 import { Notice } from '../ui/notice.tsx';
 import { Details, type Outcome } from './body.tsx';
+import { CutSection } from './cut.tsx';
 import { EditForm } from './edit.tsx';
 import { BeatView, Caption, ChangesPanel, Flip, StatusGrid, Storyboard, type Acts, type View } from './storyboard.tsx';
 import { about, approvable, approval, changeChat, editable, state, waiting, type BriefShown, type editOf } from './view.ts';
@@ -92,6 +93,7 @@ export function BriefCard({ shown, approve, edit, open }: {
           {approvable(shown) && left.length > 0 && <ChangesPanel shown={shown} acts={acts} />}
           <Storyboard shown={shown} acts={acts} />
           <Caption shown={shown} />
+          <CutSection shown={shown} />
           <Details shown={shown} open={open} told={told('details')} summary="The test, shots, values to paste and notes" />
           {said('details')}
         </>

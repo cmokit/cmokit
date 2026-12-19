@@ -247,7 +247,10 @@ export async function demoBrand(person: string, options: { meta?: boolean; rende
     id: drafted.id, signal: 'drafted',
     brief: {
       title: 'Clay under the nails', emotion: 'calm', seconds: 15,
-      beats: [{ beat: 1, text: 'Ten minutes in', need: 'the wheel starting' }, { beat: 2, text: 'Nobody checked their phone', need: 'a table of four, laughing' }],
+      beats: [
+        { beat: 1, from: 0, to: 7, text: 'Ten minutes in', need: 'the wheel starting' },
+        { beat: 2, from: 7, to: 15, text: 'Nobody checked their phone', need: 'a table of four, laughing' },
+      ],
     },
     handoff: { hooks: [{ text: 'Ten minutes in, nobody checked their phone' }], caption: 'Thursday wheel night. Phones in the basket. Link in bio.' },
   });

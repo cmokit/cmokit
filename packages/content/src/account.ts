@@ -776,7 +776,9 @@ async function uploadCall(request: Request, url: URL, route: string, person: str
   const [slug, id] = key.split('/') as [string, string];
   const link = clipLink(origin, key);
   const customer = context.customer(slug);
-  const saved = await ('voice' in target ? customer.pieceVoice(person, id, link) : customer.pieceUpload(person, id, target.beat, link)).catch(async (error) => {
+  // A take read to the beats on the teleprompter says when each beat's line came to the band.
+  const starts = 'voice' in target ? (named as { starts?: unknown }).starts : undefined;
+  const saved = await ('voice' in target ? customer.pieceVoice(person, id, link, starts) : customer.pieceUpload(person, id, target.beat, link)).catch(async (error) => {
     // A file no beat or voiceover takes is not kept.
     await media.delete(key);
     return refused(error);

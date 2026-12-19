@@ -58,7 +58,7 @@ export function Diffed({ edit, plain }: { edit: Edit; plain?: boolean }) {
 }
 
 /** A change's chip, as "Change 1", or "Part of change 1" on what comes with it. */
-function Chip({ children }: { children: ReactNode }) {
+export function Chip({ children }: { children: ReactNode }) {
   return <span className="rounded-full bg-accent/15 px-2 text-[11px] font-semibold text-accent-strong">{children}</span>;
 }
 

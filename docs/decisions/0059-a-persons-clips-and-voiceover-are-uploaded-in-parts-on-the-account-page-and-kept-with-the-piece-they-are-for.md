@@ -57,11 +57,17 @@ request's size limit.
 > reading band with a bar for the time it has left, the line before and the line after it dimmed,
 > Beat N of M with the beat's seconds, and a bar of the beats in their lengths filling as they pass, so
 > each line is read in the time its beat has. On any other script it shows the script a few lines at a
-> time, scrolling through a reading band at a steady pace in words a minute (Slow 120, Normal 150,
-> Fast 180, with pause), so its last line reaches the band as its last word is read.
+> time, scrolling through a reading band at a steady pace, 150 words a minute at 100%, so its last line
+> reaches the band as its last word is read. Either way a Speed slider under it, from Slower to Faster,
+> 75% to 125% of that pace in steps of 5%, sets how fast it goes while the person practices (with
+> pause), so they find their own cadence.
 > Practice records nothing; when it ends, Record the voiceover asks for the microphone, counts down
 > 3, 2, 1, and records (`MediaRecorder`, a phone's own `audio/mp4` first) while the teleprompter
-> follows the beats or scrolls at the speed practiced, and the take is listened back before it is saved. A take is gathered
+> follows the beats or scrolls at the speed practiced, and the take is listened back before it is saved.
+> A take read to the beats keeps when each beat's line came to the band, which shows under its player
+> as Where each beat starts, a bar of the beats with each one's number and time, and is sent with the
+> take, kept with the voiceover, for the video to cut each beat where its line was read (ADR-0060);
+> a recording chosen as a file has none. A take is gathered
 > whole when it stops, with no timeslice, since WebKit can drop a recording's end when it stops during
 > a timeslice; each take records afresh, as many as the person likes. A take that failed, holds
 > nothing or won't play back is not kept and the card says so; one the microphone cut short is kept
@@ -113,9 +119,12 @@ deletes its file, that a Reel alone takes a voiceover, that the page and its cal
 brand's users from the page's origin, that a clip goes up in parts and comes back with its type, and
 that an unfinished upload is dropped. `packages/content/test/migrations.test.ts` checks that pieces
 kept before have no voiceover and no question waiting. `packages/content/test/teleprompter.test.ts`
-checks that the teleprompter's pace follows its words a minute and stops at the script's end, and
-that paced to the beats it shows each line for its beat's time, in order, with each beat's share of
-the bar, `packages/content/test/upload.test.ts` that the beats are given only when every one has a
+checks that the teleprompter's pace follows its speed and stops at the script's end, that the speed
+stays within its range on a step, that paced to the beats it shows each line for its beat's time, in
+order, with each beat's share of the bar, each beat stretched or shrunk by the speed, and that a
+take's starts give each beat its time and share of the take,
+`packages/content/test/take-starts.test.ts` that a take's starts are kept with the voiceover only
+as one a beat in order, `packages/content/test/upload.test.ts` that the beats are given only when every one has a
 line and its seconds,
 `packages/content/test/recording.test.ts` that a take is recorded in the best type the browser makes
 and is kept, kept as cut short, or dropped with its reason by how it ended, and
