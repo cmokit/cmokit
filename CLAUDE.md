@@ -55,6 +55,10 @@ change to a card keeps every moment that shows it passing. (ADR-0058)
 
 Open a pull request ready for review, never as a draft, once `npm run check` and `npm test` pass,
 and stop. Merge only when a maintainer tells you to. (ADR-0038)
+The reviewer (`.github/workflows/review.yml`) runs when the maintainer adds the `merge` label, and
+weekly on Dependabot's updates. `REVIEW.md` is its procedure; `scripts/review-policy.ts` decides,
+without reading any prose, whether a pull request may merge on its approval. It stays in shadow mode,
+commenting only, until the maintainer sets `REVIEW_MODE` to `enforce`. (ADR-0038)
 A change reaches `main` only through a pull request on which the one required check, All gates,
 passed. A new gate is a job in `.github/workflows/ci.yml` listed in All gates' `needs`. (ADR-0065)
 
