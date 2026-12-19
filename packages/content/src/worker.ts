@@ -122,6 +122,8 @@ export interface IssuerBinding {
   waysIn?(person: string): Promise<string[]>;
   /** A one-time value that lets the sign-in add a way in to this person's account (ADR-0018). */
   startLink?(person: string): Promise<string>;
+  /** Finishes adding a way in, once the account page has checked the browser that came back is the one that asked (ADR-0018). */
+  joinWay?(link: string, way: string): Promise<{ done: 'joined' | 'signedIn' } | { problem: string }>;
 }
 
 // The lifecycle's own routes, as @cmokit/cli names them; the content server does not depend on it.
@@ -273,7 +275,10 @@ export function accountFor(env: ContentEnv): AccountOptions | undefined {
     email: (person) => issuer.email(person),
     ...(issuer.instagram ? { handle: async (person: string) => (await issuer.instagram!(person))?.handle ?? null } : {}),
     ...(issuer.waysIn ? { waysIn: (person: string) => issuer.waysIn!(person) } : {}),
-    ...(issuer.startLink ? { addWay: (person: string) => issuer.startLink!(person) } : {}),
+    ...(issuer.startLink && issuer.joinWay ? {
+      addWay: (person: string) => issuer.startLink!(person),
+      joinWay: (link: string, way: string) => issuer.joinWay!(link, way),
+    } : {}),
   };
 }
 

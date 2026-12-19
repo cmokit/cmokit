@@ -98,7 +98,11 @@ no password, and leaves accounts, ways in, codes, sessions and the protocol to a
 > the account that already proved that address, and adds the provider to it; Facebook's and
 > Instagram's addresses are never taken as verified, so they join no account by themselves. Otherwise
 > a signed-in person adds another way in themselves, on the account page, and from then on it signs
-> them in to that same account. A sign-in that just made an account asks the person, before anything
+> them in to that same account. Adding a way in finishes only in the browser that asked: the account
+> page keeps the one-time link that names the person in a cookie of its own, the sign-in it starts
+> carries no link, and the issuer sends the way in just used back to the account page's callback,
+> which joins the two only when the state shows it is that same browser. A sign-in opened from an
+> address sent to someone else so joins nothing. A sign-in that just made an account asks the person, before anything
 > else, whether they are new to CMOKit; one who already uses it signs in the way they did before, and
 > the new account joins that one. A person whose new sign-in made an account nobody activated can also
 > join it, from that account's page, to the account they already use, by signing in with one of its ways in.
@@ -161,7 +165,8 @@ sequenceDiagram
   codes and on redirects, and adding a way in. Better Auth owns the codes, the provider callbacks,
   sessions, linking and the protocol. It is tested against a written list of attacks: guessing codes,
   flooding an inbox, finding out who has an account, forging a sign-in, redirecting it elsewhere, and
-  taking over an account by linking.
+  taking over an account by linking, including by sending someone the address of a sign-in that adds
+  a way in.
 * Bad, because an email code is as safe as the person's mailbox, and CMOKit offers no second factor
   of its own; Google, GitHub and Meta offer theirs.
 * Bad, because a sign-in at an address a provider verifies joins the account that proved it, so the

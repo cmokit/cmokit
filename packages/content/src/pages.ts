@@ -280,6 +280,13 @@ export function signedOutPage(): Response {
   return html('<h1>You are signed out</h1><p><a href="/">Sign in again</a></p>', 200);
 }
 
+/** Why a way in was not added to the account, in the sign-in's own words, with the way back (ADR-0018). */
+export function wayProblemPage(message: string, setCookies: string[] = []): Response {
+  const response = html(`<h1>This sign-in can't go on</h1><p>${escape(message)}</p><p><a href="/account">Account</a></p>`, 409);
+  for (const value of setCookies) response.headers.append('set-cookie', value);
+  return response;
+}
+
 /** What a person sees once their account is deleted (ADR-0053). */
 export function deletedPage(): Response {
   return html('<h1>Your account is deleted</h1><p>CMOKit no longer holds your brands, their content or your sign-in. '

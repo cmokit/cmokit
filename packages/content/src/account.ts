@@ -22,7 +22,7 @@ import type { Uploads } from './make.ts';
 import { MetaError, type MetaAdsApp } from './meta.ts';
 import { joinSnippet } from './join.ts';
 import { MAX_CLIP, MAX_VOICE, UPLOAD_PART, clipLink, clipPath, isPlayPath, mediaType, playKey, playOf, rangeBytes, rangeOf, uploadFile, uploadKey, uploadName, uploadOf, type MediaStore, type UploadFor } from './media.ts';
-import { connectPage, deletedPage, invitePage, portalPage, portalScript, signedOutPage, watchPage, type AccountTab, type AccountView, type Portal, type UploadView } from './pages.ts';
+import { connectPage, deletedPage, invitePage, portalPage, portalScript, signedOutPage, watchPage, wayProblemPage, type AccountTab, type AccountView, type Portal, type UploadView } from './pages.ts';
 import { accepted, type Billing, type CustomerPages, type Terms, type Tokens } from './index.ts';
 import type { CustomerCalls } from './tools.ts';
 
@@ -45,6 +45,12 @@ export interface AccountOptions {
    * (ADR-0018). Absent when ways in cannot be added here.
    */
   addWay?(person: string): Promise<string>;
+  /**
+   * Joins the account a link from addWay names with the account the way in just signed in to, named by
+   * the value the sign-in sent back: into the account that asked, the other way round so the person
+   * goes on signed in to the account they already use, or not, and why (ADR-0018). Each value works once.
+   */
+  joinWay?(link: string, way: string): Promise<{ done: 'joined' | 'signedIn' } | { problem: string }>;
   /**
    * Makes another brand, a customer of its own with the person as its first user, and returns its
    * slug (ADR-0042). Absent when users cannot add brands here.
@@ -102,6 +108,11 @@ const RENEW = '__Host-cmokit-renew';
 const RENEW_SECONDS = 30 * 86_400;
 const SIGNIN = '__Host-cmokit-signin';
 const SIGNIN_SECONDS = 600;
+/**
+ * Holds, through the sign-in, the link that names the person adding a way in (ADR-0018). It stays in
+ * this browser: the sign-in's address carries none, so only the browser that asked can finish it.
+ */
+const WAY = '__Host-cmokit-addway';
 /** The brand the page shows, as the person last switched to it; checked against their brands each time. */
 const BRAND = '__Host-cmokit-brand';
 const BRAND_SECONDS = 365 * 86_400;
@@ -184,18 +195,21 @@ async function serveAccount(request: Request, url: URL, account: AccountOptions,
     return new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } });
   }
 
-  /** Sends the browser to the issuer's sign-in; `link` makes the way in chosen there one more into the person's account. */
-  const signIn = async (link?: string, also?: string): Promise<Response> => {
+  /**
+   * Sends the browser to the issuer's sign-in; `addWay` makes it a sign-in that adds the way in chosen
+   * there to the person's account, which the callback finishes (ADR-0018).
+   */
+  const signIn = async (addWay = false, ...also: string[]): Promise<Response> => {
     const state = random(16);
     const verifier = random(32);
     const authorize = new URL(`${context.issuer.replace(/\/$/, '')}/oauth2/authorize`);
     for (const [name, value] of Object.entries({
       response_type: 'code', client_id: clientId, redirect_uri: redirectUri, state,
       code_challenge: await challenge(verifier), code_challenge_method: 'S256', resource: context.audience,
-      ...(link ? { link } : {}),
+      ...(addWay ? { add_way: '1' } : {}),
     })) authorize.searchParams.set(name, value);
     const response = redirect(authorize.toString(), cookie(SIGNIN, `${state}.${verifier}`, SIGNIN_SECONDS));
-    if (also) response.headers.append('set-cookie', also);
+    for (const value of also) response.headers.append('set-cookie', value);
     return response;
   };
 
@@ -203,6 +217,19 @@ async function serveAccount(request: Request, url: URL, account: AccountOptions,
 
   if (route === 'GET /callback') {
     const [state, verifier] = (readCookie(request, SIGNIN) ?? '').split('.');
+    // A way in added from the account page: joined only here, where the state shows this is the browser
+    // that asked, with the link this browser alone kept (ADR-0018).
+    const way = url.searchParams.get('way');
+    if (way !== null) {
+      const link = readCookie(request, WAY);
+      const ended = [cookie(SIGNIN, '', 0), cookie(WAY, '', 0)];
+      if (!state || !link || !account.joinWay || url.searchParams.get('state') !== state) return redirect('/signin', ...ended);
+      const joined = await account.joinWay(link, way);
+      if ('problem' in joined) return wayProblemPage(joined.problem, ended);
+      // Joined the other way round: the person goes on signed in to the account they already use.
+      if (joined.done === 'signedIn') return signIn(false, cookie(WAY, '', 0));
+      return redirect('/', ...ended);
+    }
     const code = url.searchParams.get('code');
     if (!state || !verifier || !code || url.searchParams.get('state') !== state) return redirect('/signin', cookie(SIGNIN, '', 0));
     const token = await account.exchange(new URLSearchParams({
@@ -271,7 +298,7 @@ async function serveAccount(request: Request, url: URL, account: AccountOptions,
     // A connect step or an upload page opened before signing in is kept, so that signing in comes back to it.
     const b = url.searchParams.get('b') ?? '';
     const kept = connecting ? `${connecting}.${b}` : uploading ? `upload.${b}.${url.searchParams.get('p') ?? ''}` : '';
-    if (keptPath(kept)) return signIn(undefined, cookie(CONNECT, kept, SIGNIN_SECONDS));
+    if (keptPath(kept)) return signIn(false, cookie(CONNECT, kept, SIGNIN_SECONDS));
     return redirect('/signin', cookie(SESSION, '', 0));
   }
 
@@ -298,8 +325,8 @@ async function serveAccount(request: Request, url: URL, account: AccountOptions,
 
   // Adding a way in goes through the sign-in, which adds the way chosen to this person's account (ADR-0018).
   if (route === 'POST /ways') {
-    if (!account.addWay) return new Response('Not found', { status: 404 });
-    return signIn(await account.addWay(checked.person));
+    if (!account.addWay || !account.joinWay) return new Response('Not found', { status: 404 });
+    return signIn(true, cookie(WAY, await account.addWay(checked.person), SIGNIN_SECONDS));
   }
 
   // Deleting the account comes before finding the brand to show, which could make one (ADR-0053).
@@ -491,7 +518,7 @@ async function serveAccount(request: Request, url: URL, account: AccountOptions,
   if (account.waysIn) {
     const instagram = account.handle ? await account.handle(checked.person) : null;
     view.ways = (await account.waysIn(checked.person)).map((name) => wayLabel(name, instagram));
-    view.addWay = Boolean(account.addWay);
+    view.addWay = Boolean(account.addWay && account.joinWay);
   }
   // A user of CMOKit's own brand cannot delete it from here, so the page offers them no delete.
   if (account.deleteAccount && !(slug !== undefined && slug === account.cmokitWaitlist)) view.deletable = true;
@@ -879,6 +906,8 @@ function seeOther(location: string): Response {
   return new Response(null, { status: 303, headers: { location } });
 }
 
-function redirect(location: string, setCookie: string): Response {
-  return new Response(null, { status: 302, headers: { location, 'set-cookie': setCookie } });
+function redirect(location: string, ...setCookies: string[]): Response {
+  const headers = new Headers({ location });
+  for (const value of setCookies) headers.append('set-cookie', value);
+  return new Response(null, { status: 302, headers });
 }
