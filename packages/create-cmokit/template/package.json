@@ -15,7 +15,7 @@
     "@cmokit/cli": "^0.4.1",
     "@cmokit/edge": "^0.4.0",
     "@cmokit/lifecycle": "^0.3.0",
-    "astro": "^7.4.2"
+    "astro": "^7.4.7"
   },
   "devDependencies": {
     "wrangler": "^4.152.0"
