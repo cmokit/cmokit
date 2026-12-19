@@ -107,6 +107,10 @@ already relies on, and keeps the least.
 > point, from the deletion records ADR-0053 writes to the same bucket. A drill, quarterly and on
 > demand, restores a store of its own to a point, undoes it and rebuilds the latest copy of CMOKit's
 > own brand into it, checks each step, then empties it; its result is kept with the workflow run.
+> A copy rebuilt into a store other than its brand's own leaves behind what belongs to that brand
+> alone: its connections with their sealed credentials, and its one-time links, invites and Instagram
+> sign-ins. So no other store can post or spend as the brand, and emptying one revokes nothing of the
+> brand's at Meta.
 > A restore point is the object's exact bookmark, recorded in the locked bucket at
 > `points/<slug>/<at>.json` each night before the copy and before each deploy. Restores go to
 > recorded points, not to a time, because the store's lookup of a time can land minutes before it.
