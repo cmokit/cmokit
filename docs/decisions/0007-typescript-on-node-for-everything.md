@@ -42,6 +42,8 @@ language every runtime CMOKit targets already runs, and it types the interfaces 
 > Only TypeScript that Node can run by stripping types is written — no enums, namespaces or
 > parameter properties — so scripts and checks run directly with `node`, with no build step, and
 > the compiler only checks. A second language arrives only with a record of its own.
+> The compiler checks strictly: `strict`, and with it exact optional properties, no unused locals or
+> parameters, an explicit `override`, a return on every path and no fallthrough between cases.
 
 ### Consequences
 
@@ -49,11 +51,14 @@ language every runtime CMOKit targets already runs, and it types the interfaces 
 * Good, because a script is a `.ts` file Node runs as it is.
 * Bad, because the few TypeScript features that need emitting code are unavailable.
 * Neutral, because packages still choose for themselves how they are built for publishing.
+* Bad, because exact optional properties make code say `| undefined` where a value may be absent,
+  or leave the key out, which is more to write than letting `undefined` stand for absent.
 
 ### Confirmation
 
-CI runs `tsc` over the repository with `erasableSyntaxOnly`, so any syntax Node cannot strip fails
-the build. The repository holds no manifest for another language's package manager.
+CI runs `tsc` over the repository with `erasableSyntaxOnly` and the strict options above, all set
+in the root `tsconfig.json` that every package's build extends, so any syntax Node cannot strip, and
+any code those options reject, fails the build. The repository holds no manifest for another language's package manager.
 
 ## Pros and Cons of the Options
 

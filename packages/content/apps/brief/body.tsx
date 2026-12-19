@@ -80,7 +80,7 @@ export function Details({
   shown: BriefShown;
   open(url: string): Promise<Outcome | null>;
   told(outcome: Outcome | null): void;
-  name?: string;
+  name?: string | undefined;
   /** What the fold says while closed. */
   summary?: string;
 }) {

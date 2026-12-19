@@ -131,7 +131,7 @@ async function setup(
       assert.equal(id, 'act_1');
       asked.caps.push(limit);
     },
-    async boost(token, plan, made) {
+    async boost(_token, plan, made) {
       asked.plans.push(plan);
       if (held.boost) {
         held.boost.reached();

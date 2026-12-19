@@ -21,7 +21,7 @@ async function setup(options: { allow?: (key: string) => Promise<boolean> } = {}
   });
   const join = (
     fields: Record<string, string>,
-    init: { origin?: string | null; json?: boolean; ip?: string; slug?: string } = {},
+    init: { origin?: string | null | undefined; json?: boolean; ip?: string; slug?: string } = {},
   ) => {
     const headers: Record<string, string> = { 'content-type': 'application/x-www-form-urlencoded' };
     if (init.origin !== null) headers.origin = init.origin ?? SITE;

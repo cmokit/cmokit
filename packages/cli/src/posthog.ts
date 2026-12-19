@@ -211,7 +211,7 @@ export function posthogAdmin(options: PostHogAdminOptions): ExperimentsAdmin {
       return {
         ...estimate,
         sampleSize,
-        days: slowest > 0 ? Math.ceil(sampleSize / shares.length / slowest) : undefined,
+        ...(slowest > 0 ? { days: Math.ceil(sampleSize / shares.length / slowest) } : {}),
       };
     },
 

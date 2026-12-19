@@ -274,7 +274,7 @@ test('connecting Instagram again without the Page, or disconnecting it, forgets 
 });
 
 test('the Instagram client reads the Page linked to the account, its conversations, and replies through it', async () => {
-  const asked: { url: URL; body?: string }[] = [];
+  const asked: { url: URL; body?: string | undefined }[] = [];
   const answers: Record<string, unknown> = {
     'https://graph.facebook.com/v27.0/oauth/access_token': { access_token: 'portfolio' },
     'https://graph.facebook.com/v27.0/me/assigned_instagram_accounts': {

@@ -8,9 +8,9 @@ import { trace, traceHost } from './trace.ts';
 /** A tool's result as a card reads it. */
 export type Result = {
   structuredContent?: unknown;
-  content?: { type: string; text?: string }[];
-  isError?: boolean;
-  _meta?: Record<string, unknown>;
+  content?: { type: string; text?: string | undefined }[] | undefined;
+  isError?: boolean | undefined;
+  _meta?: Record<string, unknown> | undefined;
 };
 type Call = { name: string; arguments?: Record<string, unknown> };
 
@@ -74,7 +74,7 @@ export async function callTool(app: App, call: Call): Promise<Result> {
   if (!result) {
     trace('call', { tool: call.name, path: 'host' });
     try {
-      result = (await app.callServerTool(call)) as Result;
+      result = await app.callServerTool(call);
       trace('answer', {
         tool: call.name,
         path: 'host',

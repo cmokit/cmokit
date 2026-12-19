@@ -99,7 +99,12 @@ export function timeline<T>(
  * Each target is there only when the card shows it.
  */
 export function briefMoves<T>(
-  to: { approve?: T; beats?: T; last?: T; px?: number },
+  to: {
+    approve?: T | undefined;
+    beats?: T | undefined;
+    last?: T | undefined;
+    px?: number | undefined;
+  },
   pace: Pace,
 ): Move<T>[] {
   const end: Move<T> = { kind: 'read', share: 1, min: pace.settle };

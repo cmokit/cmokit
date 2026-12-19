@@ -246,8 +246,8 @@ const object = (properties: Record<string, unknown>, required: string[] = []) =>
   additionalProperties: false,
 });
 
-const metric = (description: string) =>
-  object(
+const metric = (description: string) => ({
+  ...object(
     {
       count: choice(
         COUNTS,
@@ -261,7 +261,9 @@ const metric = (description: string) =>
       ),
     },
     ['count', 'per'],
-  );
+  ),
+  description,
+});
 const week = string('this or next, from today, or an ISO week such as 2026-W46.');
 
 const offer = object(

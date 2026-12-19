@@ -160,7 +160,7 @@ export interface AccountView {
       offers: string[];
     };
     terms?: { accepted: boolean; version: string; url: string; link?: string };
-    manage?: string;
+    manage?: string | undefined;
     /**
      * What the brand's setup shows as done beyond the brand context: Claude connected, a visit counted
      * on a page with the brand's form (ADR-0050), and a first piece planned; with the address Claude

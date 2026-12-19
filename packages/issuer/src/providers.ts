@@ -91,7 +91,7 @@ export function instagramProvider(
       if (typeof token.access_token !== 'string') throw new Error('Instagram sent no token');
       return { accessToken: token.access_token as string, tokenType: 'bearer' };
     },
-    async getUserInfo(tokens: { accessToken?: string }) {
+    async getUserInfo(tokens: { accessToken?: string | undefined }) {
       const headers = { authorization: `Bearer ${tokens.accessToken}` };
       const user = await json(await send(`${GRAPH}/me?fields=id`, { headers }), 'Meta user');
       if ((typeof user.id !== 'string' && typeof user.id !== 'number') || !user.id)

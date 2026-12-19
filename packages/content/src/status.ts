@@ -30,7 +30,7 @@ export interface StatusAction {
  */
 export interface StatusLine {
   what: string;
-  detail?: string;
+  detail?: string | undefined;
   action?: StatusAction;
   chat?: string;
   /** A piece's make steps in order, each with whether it is done, for the line that makes it. */
@@ -193,7 +193,6 @@ export function experimentSection(
   experiment: ExperimentShown,
   pieces: Piece[],
   boosts: Boost[],
-  today: string,
   stepsOf: StepsOf = byTheirTools,
 ): StatusSection {
   const promoted = experiment.design?.vehicle === 'paid';
@@ -282,18 +281,16 @@ export function workStatus(input: {
   pieces: Piece[];
   boosts: Boost[];
   setup: SetupRead;
-  today: string;
   now: string;
   named: boolean;
   stepsOf?: StepsOf;
 }): WorkStatus {
-  const { experiments, pieces, boosts, today, stepsOf = byTheirTools } = input;
+  const { experiments, pieces, boosts, stepsOf = byTheirTools } = input;
   const sections = experiments.map((e) =>
     experimentSection(
       e,
       pieces.filter((p) => p.experiment === e.id),
       boosts,
-      today,
       stepsOf,
     ),
   );

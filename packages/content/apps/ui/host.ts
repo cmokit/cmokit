@@ -3,19 +3,14 @@
 // person, so a step that needs Claude says to ask in the chat instead (ui/ask-in-chat.tsx).
 import { type App } from '@modelcontextprotocol/ext-apps';
 import { withBrand } from './brand.ts';
-import { callTool } from './call.ts';
+import { callTool, type Result } from './call.ts';
 import { current } from './fresh.ts';
 import { openLink } from './open.ts';
 import { keepPlays } from './player.tsx';
 import { trace } from './trace.ts';
 
 export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
-export type Result = {
-  structuredContent?: unknown;
-  content?: { type: string; text?: string }[];
-  isError?: boolean;
-  _meta?: Record<string, unknown>;
-};
+export type { Result };
 
 export const NOT_YET: Outcome = {
   tone: 'error',

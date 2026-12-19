@@ -357,7 +357,8 @@ test('experiments list by status, offer, variable and metric, with their pieces,
   };
   await customer.pieceSave('ada', planned);
   await customer.pieceSave('ada', planned);
-  await customer.pieceSave('ada', { ...planned, experiment: undefined });
+  const { experiment: _experiment, ...unlinked } = planned;
+  await customer.pieceSave('ada', unlinked);
   await assert.rejects(
     customer.pieceSave('ada', { ...planned, experiment: 'EXP-404' }),
     /no experiment EXP-404/,

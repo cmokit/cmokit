@@ -54,7 +54,7 @@ function paragraphs(label: string, before: string | null, after: string | null):
   const a = before?.split(/\n\s*\n/) ?? [];
   const b = after?.split(/\n\s*\n/) ?? [];
   if (a.length > 1 && a.length === b.length) {
-    const changed = a.map((p, i) => i).filter((i) => a[i]!.trim() !== b[i]!.trim());
+    const changed = a.map((_, i) => i).filter((i) => a[i]!.trim() !== b[i]!.trim());
     return {
       label,
       before: changed.map((i) => a[i]!.trim()).join('\n\n'),

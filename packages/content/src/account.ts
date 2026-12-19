@@ -122,12 +122,12 @@ export interface AccountContext {
   audience: string;
   tokens: Tokens;
   /** The customer a person's sign-in serves, as at the hosted MCP address, or undefined for none. */
-  served(checked: { person: string; customer?: string }): Promise<string | undefined>;
+  served(checked: { person: string; customer?: string | undefined }): Promise<string | undefined>;
   customer(
     slug: string,
   ): CustomerCalls & CustomerPages & { exportAll(): Promise<{ json: string; markdown: string }> };
-  billing?: Billing;
-  terms?: Terms;
+  billing?: Billing | undefined;
+  terms?: Terms | undefined;
   /** The Instagram app and the slug-carrying value Meta hands back, when one is set up (ADR-0045). */
   instagram?: { app: InstagramApp; state(slug: string, token: string): string };
   /** The Meta app's ads configuration, which uses the Instagram app's callback and state (ADR-0054). */

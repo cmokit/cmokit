@@ -184,18 +184,18 @@ test('an experiment is started when proposed and read when its read is due', () 
       read: null,
     }) as unknown as ExperimentShown;
 
-  const proposed = experimentSection(experiment('proposed'), [], [], '2026-12-04');
+  const proposed = experimentSection(experiment('proposed'), [], []);
   assert.equal(proposed.title, 'EXP-001: Tension hook');
   assert.deepEqual(
     proposed.left.map((l) => l.action!.show),
     [{ name: 'experiment_show', arguments: { id: 'EXP-001' } }],
   );
 
-  const early = experimentSection(experiment('running', '2026-12-10'), [], [], '2026-12-04');
+  const early = experimentSection(experiment('running', '2026-12-10'), [], []);
   assert.equal(early.about, 'Read on Dec 10');
   assert.deepEqual(early.left, []);
 
-  const due = experimentSection(experiment('running', '2026-12-01', true), [], [], '2026-12-04');
+  const due = experimentSection(experiment('running', '2026-12-01', true), [], []);
   assert.equal(due.about, 'Read due since Dec 1');
   assert.deepEqual(
     due.left.map((l) => [l.action, l.chat]),
@@ -291,7 +291,6 @@ test('a section with nothing left still counts what is done, and nothing in flig
     pieces: [] as Piece[],
     boosts: [],
     setup: null,
-    today: '2026-12-04',
     now: '2026-12-04T12:00:00Z',
     named: false,
   });
