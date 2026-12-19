@@ -2,22 +2,40 @@
 
 import { DatabaseSync } from 'node:sqlite';
 import { resolve, type Config } from '@cmokit/cli';
-import { Lead, type AnalyticsEvent, type Messaging, type Outgoing, type Report, type Sql } from '../src/index.ts';
+import {
+  Lead,
+  type AnalyticsEvent,
+  type Messaging,
+  type Outgoing,
+  type Report,
+  type Sql,
+} from '../src/index.ts';
 
 export const CONFIG: Config = {
   analytics: { posthog: { key: 'phc_test', project: 7 } },
-  messaging: { from: 'hello@site.example', fromName: 'Site', address: '1 Main St, Springfield', sendgrid: { unsubscribeGroup: 42 } },
+  messaging: {
+    from: 'hello@site.example',
+    fromName: 'Site',
+    address: '1 Main St, Springfield',
+    sendgrid: { unsubscribeGroup: 42 },
+  },
   sequences: [
     {
-      name: 'welcome', start: 'signup', stop: ['trial_started'],
-      messages: [{ template: 'welcome', after: '0m' }, { template: 'follow-up', after: '3d' }],
+      name: 'welcome',
+      start: 'signup',
+      stop: ['trial_started'],
+      messages: [
+        { template: 'welcome', after: '0m' },
+        { template: 'follow-up', after: '3d' },
+      ],
     },
     { name: 'webinar', start: 'webinar', messages: [{ template: 'welcome', after: '1h' }] },
   ],
 };
 
 export const TEMPLATES: Record<string, string> = {
-  welcome: '---\nsubject: Welcome aboard\n---\nThanks for signing up. Read [the guide](https://site.example/guide?a=1&b=2).',
+  welcome:
+    '---\nsubject: Welcome aboard\n---\nThanks for signing up. Read [the guide](https://site.example/guide?a=1&b=2).',
   'follow-up': '---\nsubject: "Three days in"\n---\nHow is it **going**?',
 };
 
@@ -46,7 +64,14 @@ export function messagingStandIn(reports: Report[] = []) {
       return request.headers.get('x-genuine') === 'yes' ? reports : undefined;
     },
   };
-  return { messaging, sent, suppressed, fail: (on: boolean) => { failing = on; } };
+  return {
+    messaging,
+    sent,
+    suppressed,
+    fail: (on: boolean) => {
+      failing = on;
+    },
+  };
 }
 
 export function analyticsStandIn() {
@@ -55,11 +80,21 @@ export function analyticsStandIn() {
 }
 
 export function newLead(m = messagingStandIn(), a = analyticsStandIn()) {
-  const lead = new Lead(sqlite(), { config: resolved, templates: TEMPLATES, messaging: m.messaging, analytics: a.analytics, newToken: () => 'tok' });
+  const lead = new Lead(sqlite(), {
+    config: resolved,
+    templates: TEMPLATES,
+    messaging: m.messaging,
+    analytics: a.analytics,
+    newToken: () => 'tok',
+  });
   return { lead, ...m, ...a };
 }
 
 export const CAPTURE = {
-  key: 'k1', email: 'ada@example.com', visitor: 'v1', sequence: 'welcome', origin: 'https://site.example',
+  key: 'k1',
+  email: 'ada@example.com',
+  visitor: 'v1',
+  sequence: 'welcome',
+  origin: 'https://site.example',
   properties: { '$feature/landing': 'b', utm_source: 'news' },
 };

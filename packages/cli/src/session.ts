@@ -19,10 +19,14 @@ export interface Io {
 }
 
 /** Reads the configuration and opens the experiments tool it names. */
-export async function connect(file: string, io: Io): Promise<{ config: Resolved; admin: ExperimentsAdmin }> {
+export async function connect(
+  file: string,
+  io: Io,
+): Promise<{ config: Resolved; admin: ExperimentsAdmin }> {
   const config = resolve(defineConfig(await (io.load ?? load)(file)));
   const { app, project } = config.analytics.posthog;
-  if (project === undefined) throw new Error('analytics.posthog.project is missing from the configuration');
+  if (project === undefined)
+    throw new Error('analytics.posthog.project is missing from the configuration');
   const key = io.env[KEY_VARIABLE];
   if (!key) throw new Error(`${KEY_VARIABLE} is not set`);
   return { config, admin: posthogAdmin({ app, project, key, fetch: io.fetch }) };
@@ -35,11 +39,15 @@ export function describeSync({ steps, problems }: Plan, dryRun: boolean): string
 }
 
 export function describePlans(found: Planned[]): string[] {
-  return found.length === 0 ? ['No experiment is a draft or running.'] : found.flatMap(describeEstimate);
+  return found.length === 0
+    ? ['No experiment is a draft or running.']
+    : found.flatMap(describeEstimate);
 }
 
 export function describeReports(found: Report[]): string[] {
-  return found.length === 0 ? ['The configuration has no experiments.'] : found.flatMap(describeReport);
+  return found.length === 0
+    ? ['The configuration has no experiments.']
+    : found.flatMap(describeReport);
 }
 
 const count = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -49,14 +57,21 @@ const signed = (fraction: number) => `${fraction >= 0 ? '+' : ''}${(fraction * 1
 function describeEstimate({ flag, path, goal, variants, estimate: e }: Planned): string[] {
   const head = `${flag}, on ${path}:`;
   const window = `the last ${e.windowDays} days`;
-  if (e.reached === 0) return [`${head} no visitor reached the page in ${window}, so there is no baseline to plan from.`];
+  if (e.reached === 0)
+    return [
+      `${head} no visitor reached the page in ${window}, so there is no baseline to plan from.`,
+    ];
   const traffic = `${count(e.reached / e.windowDays)} visitors a day over ${window}`;
-  if (e.converted === 0) return [`${head} ${traffic}, none of whom sent ${goal}, so there is no baseline to plan from.`];
+  if (e.converted === 0)
+    return [`${head} ${traffic}, none of whom sent ${goal}, so there is no baseline to plan from.`];
   const lines = [`${head} ${traffic}, ${percent(e.converted / e.reached)} of whom sent ${goal}.`];
-  if (e.sampleSize === undefined) lines.push(`  PostHog could not size an experiment to detect a ${e.effect}% lift.`);
+  if (e.sampleSize === undefined)
+    lines.push(`  PostHog could not size an experiment to detect a ${e.effect}% lift.`);
   else {
     const time = e.days === undefined ? '' : `: about ${count(e.days)} days`;
-    lines.push(`  Detecting a ${e.effect}% lift needs ${count(e.sampleSize)} visitors across ${variants} variants${time}.`);
+    lines.push(
+      `  Detecting a ${e.effect}% lift needs ${count(e.sampleSize)} visitors across ${variants} variants${time}.`,
+    );
   }
   return lines;
 }
@@ -65,10 +80,13 @@ function describeReport(r: Report): string[] {
   const head = `${r.flag}, on ${r.path}:`;
   if (r.state === 'draft' || !r.results) return [`${head} not started.`];
   const since = r.started ? ` since ${r.started.slice(0, 10)}` : '';
-  const state = r.state === 'ended' ? `ended${r.ended ? ` ${r.ended.slice(0, 10)}` : ''}` : `running${since}`;
+  const state =
+    r.state === 'ended' ? `ended${r.ended ? ` ${r.ended.slice(0, 10)}` : ''}` : `running${since}`;
   if ('waiting' in r.results) return [`${head} ${state}. No results yet: ${r.results.waiting}`];
   const width = Math.max(...r.results.variants.map((v) => v.key.length));
-  const lines = [`${head} ${state}, judged ${r.results.method === 'bayesian' ? 'by Bayesian' : 'by frequentist'} statistics.`];
+  const lines = [
+    `${head} ${state}, judged ${r.results.method === 'bayesian' ? 'by Bayesian' : 'by frequentist'} statistics.`,
+  ];
   for (const v of r.results.variants) {
     const rate = v.exposed > 0 ? ` (${percent(v.converted / v.exposed)})` : '';
     let line = `  ${v.key.padEnd(width)}  ${count(v.exposed)} exposed, ${count(v.converted)} converted${rate}`;
@@ -76,7 +94,8 @@ function describeReport(r: Report): string[] {
     if (v.interval) verdict.push(`lift ${signed(v.interval[0])} to ${signed(v.interval[1])}`);
     if (v.chanceToWin !== undefined) verdict.push(`chance to win ${percent(v.chanceToWin, 0)}`);
     if (v.pValue !== undefined) verdict.push(`p = ${v.pValue.toFixed(3)}`);
-    if (v.significant !== undefined) verdict.push(v.significant ? 'significant' : 'not significant yet');
+    if (v.significant !== undefined)
+      verdict.push(v.significant ? 'significant' : 'not significant yet');
     if (verdict.length > 0) line += `: ${verdict.join(', ')}`;
     lines.push(line);
   }

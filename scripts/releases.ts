@@ -24,13 +24,16 @@ export function parseChangeset(text: string): Map<string, Bump> {
 
 /** Whether a path inside a package is something it ships: its source, its template, its manifest or its README. */
 export const ships = (inPackage: string) =>
-  /^(src|template)\//.test(inPackage) && !inPackage.startsWith('template/node_modules/')
-  || inPackage === 'package.json' || inPackage === 'README.md';
+  (/^(src|template)\//.test(inPackage) && !inPackage.startsWith('template/node_modules/')) ||
+  inPackage === 'package.json' ||
+  inPackage === 'README.md';
 
 /** Whether a contract lost a line: a removed or changed declaration, which breaks someone. Its own comments are no declaration. */
 export function lostLines(before: string, after: string): boolean {
   const kept = new Set(after.split('\n'));
-  return before.split('\n').some((line) => line.trim() !== '' && !line.startsWith('//') && !kept.has(line));
+  return before
+    .split('\n')
+    .some((line) => line.trim() !== '' && !line.startsWith('//') && !kept.has(line));
 }
 
 export interface Package {
@@ -52,20 +55,25 @@ export interface Change {
   contracts: Map<string, { before: string; after: string }>;
 }
 
-const RELEASE_FILE = /^(packages\/.+\/(package\.json|CHANGELOG\.md)|package-lock\.json|\.changeset\/[^/]+\.md)$/;
+const RELEASE_FILE =
+  /^(packages\/.+\/(package\.json|CHANGELOG\.md)|package-lock\.json|\.changeset\/[^/]+\.md)$/;
 
 export function releaseProblems(change: Change): string[] {
   const problems: string[] = [];
   const baseVersion = new Map(change.base.map((p) => [p.dir, p.version]));
-  const moved = change.head.filter((p) => baseVersion.has(p.dir) && baseVersion.get(p.dir) !== p.version);
+  const moved = change.head.filter(
+    (p) => baseVersion.has(p.dir) && baseVersion.get(p.dir) !== p.version,
+  );
 
   // A release pull request: versions move, the changesets that moved them go, and nothing else changes.
   if (moved.length > 0) {
     const others = change.changed.filter((path) => !RELEASE_FILE.test(path));
     if (others.length || change.added.size || change.deleted === 0) {
       for (const p of moved) {
-        problems.push(`${p.name} moves from ${baseVersion.get(p.dir)} to ${p.version}: a version moves only in a release pull request, `
-          + 'which `npm run release` writes from the changesets and which changes nothing else');
+        problems.push(
+          `${p.name} moves from ${baseVersion.get(p.dir)} to ${p.version}: a version moves only in a release pull request, ` +
+            'which `npm run release` writes from the changesets and which changes nothing else',
+        );
       }
     }
     return problems;
@@ -83,16 +91,23 @@ export function releaseProblems(change: Change): string[] {
   }
 
   for (const p of change.head) {
-    const shipped = change.changed.some((path) => path.startsWith(`packages/${p.dir}/`) && ships(path.slice(`packages/${p.dir}/`.length)));
+    const shipped = change.changed.some(
+      (path) =>
+        path.startsWith(`packages/${p.dir}/`) && ships(path.slice(`packages/${p.dir}/`.length)),
+    );
     if (shipped && !bumps.has(p.name) && !empty) {
-      problems.push(`${p.name} changes what it ships with no changeset: run \`npx changeset\`, or \`npx changeset --empty\` if it needs no release`);
+      problems.push(
+        `${p.name} changes what it ships with no changeset: run \`npx changeset\`, or \`npx changeset --empty\` if it needs no release`,
+      );
     }
     const contract = change.contracts.get(p.dir);
     if (contract && lostLines(contract.before, contract.after)) {
       const bump = bumps.get(p.name);
       if (bump !== 'minor' && bump !== 'major') {
-        problems.push(`${p.name}'s published types lose or change a declaration (docs/contracts/${p.dir}.d.ts), which breaks its users: `
-          + `its changeset needs a minor bump${bump ? `, not ${bump}` : ''}`);
+        problems.push(
+          `${p.name}'s published types lose or change a declaration (docs/contracts/${p.dir}.d.ts), which breaks its users: ` +
+            `its changeset needs a minor bump${bump ? `, not ${bump}` : ''}`,
+        );
       }
     }
   }
@@ -105,7 +120,12 @@ export function releaseNotes(changelog: string, version: string): string | undef
   const start = lines.findIndex((line) => line.trim() === `## ${version}`);
   if (start < 0) return undefined;
   const end = lines.findIndex((line, i) => i > start && line.startsWith('## '));
-  return lines.slice(start + 1, end < 0 ? undefined : end).join('\n').trim() || undefined;
+  return (
+    lines
+      .slice(start + 1, end < 0 ? undefined : end)
+      .join('\n')
+      .trim() || undefined
+  );
 }
 
 /** What gatherChange reads of the repository. */
@@ -118,30 +138,39 @@ export interface Repository {
   read(path: string, atBase: boolean): string | undefined;
 }
 
-const isChangeset = (path: string) => /^\.changeset\/[^/]+\.md$/.test(path) && path !== '.changeset/README.md';
+const isChangeset = (path: string) =>
+  /^\.changeset\/[^/]+\.md$/.test(path) && path !== '.changeset/README.md';
 
 /** The change a pull request makes, as releaseProblems reads it. */
 export function gatherChange(repo: Repository): Change {
-  const packages = (atBase: boolean) => repo.dirs.flatMap((dir) => {
-    const text = repo.read(`packages/${dir}/package.json`, atBase);
-    if (!text) return [];
-    const manifest = JSON.parse(text);
-    return manifest.private ? [] : [{ dir, name: manifest.name as string, version: manifest.version as string }];
-  });
+  const packages = (atBase: boolean) =>
+    repo.dirs.flatMap((dir) => {
+      const text = repo.read(`packages/${dir}/package.json`, atBase);
+      if (!text) return [];
+      const manifest = JSON.parse(text);
+      return manifest.private
+        ? []
+        : [{ dir, name: manifest.name as string, version: manifest.version as string }];
+    });
   const head = packages(false);
   return {
     base: packages(true),
     head,
     changed: repo.status.map((parts) => parts.at(-1)!),
-    added: new Map(repo.status.filter(([s, path]) => s === 'A' && isChangeset(path!))
-      .map(([, path]) => [path!, repo.read(path!, false) ?? ''])),
+    added: new Map(
+      repo.status
+        .filter(([s, path]) => s === 'A' && isChangeset(path!))
+        .map(([, path]) => [path!, repo.read(path!, false) ?? '']),
+    ),
     deleted: repo.status.filter(([s, path]) => s === 'D' && isChangeset(path!)).length,
-    contracts: new Map(head.flatMap((p) => {
-      const path = `docs/contracts/${p.dir}.d.ts`;
-      const before = repo.read(path, true);
-      const after = repo.read(path, false);
-      return before && after ? [[p.dir, { before, after }] as const] : [];
-    })),
+    contracts: new Map(
+      head.flatMap((p) => {
+        const path = `docs/contracts/${p.dir}.d.ts`;
+        const before = repo.read(path, true);
+        const after = repo.read(path, false);
+        return before && after ? [[p.dir, { before, after }] as const] : [];
+      }),
+    ),
   };
 }
 
@@ -151,7 +180,11 @@ const root = join(import.meta.dirname, '..');
 export function notesFor(dir: string): string {
   const { version } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
   let changelog = '';
-  try { changelog = readFileSync(join(dir, 'CHANGELOG.md'), 'utf8'); } catch { /* none yet */ }
+  try {
+    changelog = readFileSync(join(dir, 'CHANGELOG.md'), 'utf8');
+  } catch {
+    /* none yet */
+  }
   return releaseNotes(changelog, version) ?? `Version ${version}.`;
 }
 
@@ -163,14 +196,24 @@ if (import.meta.main && process.argv[2] === 'notes') {
     console.log('PR_BASE is not set, so the release rules are not checked.');
     process.exit(0);
   }
-  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-  const problems = releaseProblems(gatherChange({
-    dirs: readdirSync(join(root, 'packages')),
-    status: git('diff', '--name-status', base).split('\n').filter(Boolean).map((line) => line.split('\t')),
-    read(path, atBase) {
-      try { return atBase ? git('show', `${base}:${path}`) : readFileSync(join(root, path), 'utf8'); } catch { return undefined; }
-    },
-  }));
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const problems = releaseProblems(
+    gatherChange({
+      dirs: readdirSync(join(root, 'packages')),
+      status: git('diff', '--name-status', base)
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => line.split('\t')),
+      read(path, atBase) {
+        try {
+          return atBase ? git('show', `${base}:${path}`) : readFileSync(join(root, path), 'utf8');
+        } catch {
+          return undefined;
+        }
+      },
+    }),
+  );
   if (problems.length) {
     console.error(problems.join('\n'));
     process.exit(1);

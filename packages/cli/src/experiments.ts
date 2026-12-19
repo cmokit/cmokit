@@ -65,8 +65,7 @@ export interface VariantResult {
 
 /** An experiment's results on its goal, as the tool computes them, or why there are none yet. */
 export type Results =
-  | { method: 'bayesian' | 'frequentist'; variants: VariantResult[] }
-  | { waiting: string };
+  { method: 'bayesian' | 'frequentist'; variants: VariantResult[] } | { waiting: string };
 
 /** The administrative half of the experiments interface. */
 export interface ExperimentsAdmin {
@@ -110,11 +109,15 @@ export function plan(config: Resolved, held: ToolExperiment[]): Plan {
     const where = `experiment "${e.flag}"`;
     const same = held.filter((h) => h.flag === e.flag);
     if (same.some((h) => !h.managed)) {
-      problems.push(`${where}: the tool holds an experiment on this flag that CMOKit did not create; use another flag`);
+      problems.push(
+        `${where}: the tool holds an experiment on this flag that CMOKit did not create; use another flag`,
+      );
       continue;
     }
     if (same.length > 1) {
-      problems.push(`${where}: the tool holds ${same.length} experiments on this flag; archive all but one in the tool`);
+      problems.push(
+        `${where}: the tool holds ${same.length} experiments on this flag; archive all but one in the tool`,
+      );
       continue;
     }
     const h = same[0];
@@ -132,11 +135,17 @@ export function plan(config: Resolved, held: ToolExperiment[]): Plan {
       if (drifted) step('update', e.flag);
       if (e.status === 'running') step('launch', e.flag);
     } else if (h.state === 'running') {
-      if (e.status === 'draft') problems.push(`${where}: is already running, and cannot return to draft`);
-      else if (drifted) problems.push(`${where}: its variants, split or goal cannot change while it runs; end it and start a new one under a new flag`);
+      if (e.status === 'draft')
+        problems.push(`${where}: is already running, and cannot return to draft`);
+      else if (drifted)
+        problems.push(
+          `${where}: its variants, split or goal cannot change while it runs; end it and start a new one under a new flag`,
+        );
       else if (e.status === 'ended') step('end', e.flag);
     } else if (e.status !== 'ended') {
-      problems.push(`${where}: has ended, and cannot start again; start a new one under a new flag`);
+      problems.push(
+        `${where}: has ended, and cannot start again; start a new one under a new flag`,
+      );
     }
   }
 
@@ -159,7 +168,8 @@ export async function apply(
   { steps, problems }: Plan,
   admin: ExperimentsAdmin,
 ): Promise<void> {
-  if (problems.length > 0) throw new Error(`The experiments tool was not changed:\n  ${problems.join('\n  ')}`);
+  if (problems.length > 0)
+    throw new Error(`The experiments tool was not changed:\n  ${problems.join('\n  ')}`);
   const ids = new Map(held.map((h) => [h.flag, h.id]));
   const declared = new Map(config.experiments.map((e) => [e.flag, declaration(e)]));
   for (const { action, flag } of steps) {
@@ -174,7 +184,11 @@ export async function apply(
 }
 
 /** Reads what the tool holds, plans, and applies unless `dryRun`. Returns the plan. */
-export async function sync(config: Resolved, admin: ExperimentsAdmin, { dryRun = false } = {}): Promise<Plan> {
+export async function sync(
+  config: Resolved,
+  admin: ExperimentsAdmin,
+  { dryRun = false } = {},
+): Promise<Plan> {
   const held = await admin.list();
   const planned = plan(config, held);
   if (!dryRun) await apply(config, held, planned, admin);
@@ -216,7 +230,13 @@ export async function estimate(
   const found: Planned[] = [];
   for (const e of chosen) {
     const variants = Object.keys(e.split).length;
-    found.push({ flag: e.flag, path: e.path, goal: e.goal, variants, estimate: await admin.estimate(declaration(e), effect) });
+    found.push({
+      flag: e.flag,
+      path: e.path,
+      goal: e.goal,
+      variants,
+      estimate: await admin.estimate(declaration(e), effect),
+    });
   }
   return found;
 }
@@ -247,7 +267,9 @@ export async function results(
       continue;
     }
     found.push({
-      flag: e.flag, path: e.path, state: h.state,
+      flag: e.flag,
+      path: e.path,
+      state: h.state,
       ...(h.started ? { started: h.started } : {}),
       ...(h.ended ? { ended: h.ended } : {}),
       results: await admin.results(h.id, declaration(e)),

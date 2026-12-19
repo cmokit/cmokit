@@ -30,7 +30,10 @@ const NOT_SOURCE = ['**/*.d.ts', '**/node_modules/**'];
  * only runs FFmpeg, by the render test against its own image in CI (ADR-0060), not here. */
 export function areas(packages: string[]): Area[] {
   return [
-    ...packages.map((name) => ({ name, include: [`packages/${name}/src/**/*.ts`, `packages/${name}/scripts/**/*.ts`] })),
+    ...packages.map((name) => ({
+      name,
+      include: [`packages/${name}/src/**/*.ts`, `packages/${name}/scripts/**/*.ts`],
+    })),
     { name: 'cards', include: ['packages/content/apps/**/*.ts'] },
     { name: 'scripts', include: ['scripts/**/*.ts'], exclude: ['scripts/test/**'] },
     { name: 'hosted', include: ['hosted/**/*.ts'] },
@@ -41,15 +44,23 @@ export function areas(packages: string[]): Area[] {
 /** Whether TypeScript source runs anything once its types are gone. A file of types alone is never
  * loaded, so it needs no test. */
 export function hasCode(source: string): boolean {
-  return stripTypeScriptTypes(source).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').trim() !== '';
+  return (
+    stripTypeScriptTypes(source)
+      .replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
+      .trim() !== ''
+  );
 }
 
 /** Every source file that runs anything, by its path from the root with forward slashes, and the area it belongs to. */
 export function sources(root: string, list: Area[]): Map<string, string> {
   const found = new Map<string, string>();
   for (const area of list) {
-    for (const path of globSync(area.include, { cwd: root, exclude: [...NOT_SOURCE, ...(area.exclude ?? [])] })) {
-      if (hasCode(readFileSync(join(root, path), 'utf8'))) found.set(path.split(sep).join('/'), area.name);
+    for (const path of globSync(area.include, {
+      cwd: root,
+      exclude: [...NOT_SOURCE, ...(area.exclude ?? [])],
+    })) {
+      if (hasCode(readFileSync(join(root, path), 'utf8')))
+        found.set(path.split(sep).join('/'), area.name);
     }
   }
   return found;
@@ -63,7 +74,11 @@ export function parseLcov(text: string, root: string): FileCoverage[] {
     const [key, value = ''] = line.trim().split(/:(.*)/s);
     if (key === 'SF') {
       const path = isAbsolute(value) ? relative(root, value) : value;
-      file = { path: path.split(sep).join('/'), lines: { found: 0, hit: 0 }, branches: { found: 0, hit: 0 } };
+      file = {
+        path: path.split(sep).join('/'),
+        lines: { found: 0, hit: 0 },
+        branches: { found: 0, hit: 0 },
+      };
       files.push(file);
     } else if (file && key === 'LF') file.lines.found = Number(value);
     else if (file && key === 'LH') file.lines.hit = Number(value);
@@ -78,7 +93,8 @@ const percent = ({ found, hit }: Counts) => (found === 0 ? 100 : (100 * hit) / f
 /** Each area's coverage over the files the tests loaded, and the source files they did not load. */
 export function measure(files: FileCoverage[], source: Map<string, string>): Measure {
   const totals = new Map<string, { lines: Counts; branches: Counts }>();
-  for (const area of new Set(source.values())) totals.set(area, { lines: { found: 0, hit: 0 }, branches: { found: 0, hit: 0 } });
+  for (const area of new Set(source.values()))
+    totals.set(area, { lines: { found: 0, hit: 0 }, branches: { found: 0, hit: 0 } });
   const loaded = new Set<string>();
   for (const file of files) {
     const area = source.get(file.path);
@@ -120,8 +136,12 @@ export function problems(measured: Measure, floor: Measure): string[] {
     }
     for (const kind of KINDS) {
       const at = now[kind].toFixed(1);
-      if (now[kind] < least[kind]) found.push(`${area}: ${kind} are at ${at}%, below the floor of ${least[kind]}%. Add tests.`);
-      else if (pastFloor(now[kind], least[kind])) found.push(`${area}: ${kind} are at ${at}%, past the floor of ${least[kind]}%: ${update}.`);
+      if (now[kind] < least[kind])
+        found.push(
+          `${area}: ${kind} are at ${at}%, below the floor of ${least[kind]}%. Add tests.`,
+        );
+      else if (pastFloor(now[kind], least[kind]))
+        found.push(`${area}: ${kind} are at ${at}%, past the floor of ${least[kind]}%: ${update}.`);
     }
   }
   for (const area of Object.keys(floor.areas)) {
@@ -129,7 +149,10 @@ export function problems(measured: Measure, floor: Measure): string[] {
   }
   const listed = new Set(floor.untested);
   for (const path of measured.untested) {
-    if (!listed.has(path)) found.push(`${path} is loaded by no test. Move its logic into plain functions and test them.`);
+    if (!listed.has(path))
+      found.push(
+        `${path} is loaded by no test. Move its logic into plain functions and test them.`,
+      );
   }
   const untested = new Set(measured.untested);
   for (const path of floor.untested) {
@@ -149,7 +172,9 @@ export function raised(measured: Measure, floor?: Measure): Measure {
       branches: Math.max(least?.branches ?? 0, floorOf(now.branches)),
     };
   }
-  const untested = floor ? floor.untested.filter((path) => measured.untested.includes(path)) : measured.untested;
+  const untested = floor
+    ? floor.untested.filter((path) => measured.untested.includes(path))
+    : measured.untested;
   return { areas, untested: [...untested].sort() };
 }
 
@@ -157,10 +182,14 @@ export function raised(measured: Measure, floor?: Measure): Measure {
 export function table(measured: Measure, floor?: Measure): string {
   const rows = Object.entries(measured.areas).map(([area, now]) => {
     const least = floor?.areas[area];
-    const cell = (kind: (typeof KINDS)[number]) => `${now[kind].toFixed(1).padStart(5)}% (floor ${least ? `${least[kind]}%` : 'none'})`;
+    const cell = (kind: (typeof KINDS)[number]) =>
+      `${now[kind].toFixed(1).padStart(5)}% (floor ${least ? `${least[kind]}%` : 'none'})`;
     return `${area.padEnd(14)} lines ${cell('lines')}   branches ${cell('branches')}`;
   });
-  return [`coverage by area (${measured.untested.length} source files loaded by no test):`, ...rows].join('\n');
+  return [
+    `coverage by area (${measured.untested.length} source files loaded by no test):`,
+    ...rows,
+  ].join('\n');
 }
 
 if (import.meta.main) {
@@ -169,7 +198,8 @@ if (import.meta.main) {
   const updating = args.includes('--update');
   const files = args.filter((arg) => arg !== '--update');
   const node = ['--conditions=cmokit-source', '--import', './scripts/tsx.ts', '--test'];
-  const run = (extra: string[]) => spawnSync(process.execPath, [...node, ...extra], { cwd: root, stdio: 'inherit' }).status ?? 1;
+  const run = (extra: string[]) =>
+    spawnSync(process.execPath, [...node, ...extra], { cwd: root, stdio: 'inherit' }).status ?? 1;
 
   if (files.length > 0) process.exit(run(files));
 
@@ -186,16 +216,25 @@ if (import.meta.main) {
   ]);
   if (status !== 0) process.exit(status);
 
-  const packages = readdirSync(join(root, 'packages'), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
-  const measured = measure(parseLcov(readFileSync(lcov, 'utf8'), root), sources(root, areas(packages)));
+  const packages = readdirSync(join(root, 'packages'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+  const measured = measure(
+    parseLcov(readFileSync(lcov, 'utf8'), root),
+    sources(root, areas(packages)),
+  );
   const floorPath = join(root, 'scripts/coverage-floor.json');
-  let floor: Measure | undefined = existsSync(floorPath) ? JSON.parse(readFileSync(floorPath, 'utf8')) : undefined;
+  let floor: Measure | undefined = existsSync(floorPath)
+    ? JSON.parse(readFileSync(floorPath, 'utf8'))
+    : undefined;
   if (updating) {
     floor = raised(measured, floor);
     writeFileSync(floorPath, `${JSON.stringify(floor, null, 2)}\n`);
   }
   console.log(`\n${table(measured, floor)}`);
-  const found = floor ? problems(measured, floor) : ['scripts/coverage-floor.json is missing: run `npm run test:update`.'];
+  const found = floor
+    ? problems(measured, floor)
+    : ['scripts/coverage-floor.json is missing: run `npm run test:update`.'];
   if (found.length > 0) {
     console.error(`\ncoverage (ADR-0064):\n${found.map((line) => `  ${line}`).join('\n')}`);
     process.exit(1);

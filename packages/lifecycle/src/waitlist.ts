@@ -56,24 +56,37 @@ export class Waitlist {
   /** Puts the person on the list, once; a person cannot refer themselves. */
   async join(joining: Joining, now: number): Promise<void> {
     const code = await referralCode(joining.key);
-    const referredBy = joining.referredBy && joining.referredBy !== code ? joining.referredBy : null;
+    const referredBy =
+      joining.referredBy && joining.referredBy !== code ? joining.referredBy : null;
     this.#sql.all(
       'INSERT OR IGNORE INTO waitlist VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, 0)',
-      joining.key, joining.email.trim(), joining.visitor, joining.origin, code, referredBy, now, this.#newToken(),
+      joining.key,
+      joining.email.trim(),
+      joining.visitor,
+      joining.origin,
+      code,
+      referredBy,
+      now,
+      this.#newToken(),
     );
   }
 
   /** Everyone on the list, those who referred the most people first, then the earliest to join. */
   list(): Waitlisted[] {
-    return this.#sql.all(`SELECT w.*, (SELECT COUNT(*) FROM waitlist r WHERE r.referred_by = w.code) AS referrals
-      FROM waitlist w ORDER BY referrals DESC, joined_at ASC`).map((row) => ({
-      email: row.email as string,
-      joined: new Date(row.joined_at as number).toISOString(),
-      code: row.code as string,
-      referredBy: row.referred_by as string | null,
-      referrals: Number(row.referrals),
-      activated: row.activated_at === null ? null : new Date(row.activated_at as number).toISOString(),
-    }));
+    return this.#sql
+      .all(
+        `SELECT w.*, (SELECT COUNT(*) FROM waitlist r WHERE r.referred_by = w.code) AS referrals
+      FROM waitlist w ORDER BY referrals DESC, joined_at ASC`,
+      )
+      .map((row) => ({
+        email: row.email as string,
+        joined: new Date(row.joined_at as number).toISOString(),
+        code: row.code as string,
+        referredBy: row.referred_by as string | null,
+        referrals: Number(row.referrals),
+        activated:
+          row.activated_at === null ? null : new Date(row.activated_at as number).toISOString(),
+      }));
   }
 
   /**
@@ -85,7 +98,13 @@ export class Waitlist {
     if (!row || row.activated_at !== null) return undefined;
     this.#sql.all('UPDATE waitlist SET activated_at = ? WHERE key = ?', now, row.key);
     if (row.unsubscribed) return undefined;
-    return { key: row.key as string, email: row.email as string, visitor: row.visitor as string, origin: row.origin as string, token: row.token as string };
+    return {
+      key: row.key as string,
+      email: row.email as string,
+      visitor: row.visitor as string,
+      origin: row.origin as string,
+      token: row.token as string,
+    };
   }
 
   has(email: string): boolean {

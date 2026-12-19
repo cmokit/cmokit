@@ -23,8 +23,27 @@ import { Notice } from '../ui/notice.tsx';
 import { Player, PlaysContext } from '../ui/player.tsx';
 import { BoostForm } from './boost-form.tsx';
 import {
-  about, badgeOf, CAPTION_MAX, captionArgs, captionOf, firstShown, handleOf, makerLine, markOf, postsHere, readyOf, renderOf, thenOf, WAITING,
-  type MakeBeat, type MakeChange, type MakeItem, type MakeRender, type MakeStep, type Making, type BoostOptions,
+  about,
+  badgeOf,
+  CAPTION_MAX,
+  captionArgs,
+  captionOf,
+  firstShown,
+  handleOf,
+  makerLine,
+  markOf,
+  postsHere,
+  readyOf,
+  renderOf,
+  thenOf,
+  WAITING,
+  type MakeBeat,
+  type MakeChange,
+  type MakeItem,
+  type MakeRender,
+  type MakeStep,
+  type Making,
+  type BoostOptions,
 } from './view.ts';
 
 export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
@@ -32,7 +51,13 @@ export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
 /** What the card shows: the steps, Change, or Post to Instagram for one hook's video. */
 type View = { kind: 'steps' } | { kind: 'change' } | { kind: 'post'; hook: number };
 
-export function MakeCard({ making, done, act, open, boost }: {
+export function MakeCard({
+  making,
+  done,
+  act,
+  open,
+  boost,
+}: {
   making: Making | null;
   /** Marks the step done on the piece, or on the clips step one beat's clip got, and answers what to tell the person if it did not work. */
   done(step: MakeStep, beat?: number): Promise<Outcome | null>;
@@ -40,7 +65,10 @@ export function MakeCard({ making, done, act, open, boost }: {
    * Switches who makes the Reel, asks CMOKit to make its video, posts one hook's video to Instagram, or
    * saves the caption, and answers what to tell the person if it did not work.
    */
-  act(action: { maker: 'cmokit' | 'edits' } | { render: true } | { post: number } | { caption: string }): Promise<Outcome | null>;
+  act(
+    action:
+      { maker: 'cmokit' | 'edits' } | { render: true } | { post: number } | { caption: string },
+  ): Promise<Outcome | null>;
   /** Opens a page outside Claude, which Claude confirms with the person. */
   open(url: string): Promise<Outcome | null>;
   /**
@@ -121,13 +149,19 @@ export function MakeCard({ making, done, act, open, boost }: {
   const header = (
     <header className="flex items-start gap-2">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <h2 className="m-0 font-display text-lg font-semibold tracking-tight [overflow-wrap:anywhere]">{making.piece.title}</h2>
+        <h2 className="m-0 font-display text-lg font-semibold tracking-tight [overflow-wrap:anywhere]">
+          {making.piece.title}
+        </h2>
         <p className="m-0 text-xs text-muted">{about(making)}</p>
       </div>
       {badge && <Badge variant={badge === 'Editing' ? 'quiet' : 'accent'}>{badge}</Badge>}
     </header>
   );
-  const said = notice && <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.text}</Notice>;
+  const said = notice && (
+    <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>
+      {notice.text}
+    </Notice>
+  );
   const render = renderOf(making);
 
   if (view.kind === 'change' && making.change && render) {
@@ -135,9 +169,22 @@ export function MakeCard({ making, done, act, open, boost }: {
       <div className="flex flex-col gap-3 p-3 sm:p-4">
         {header}
         {said}
-        <Change change={making.change} render={render} does={steps.find((s) => s.render)?.does ?? ''} busy={busy} open={opens}
-          make={() => { void run({ render: true }).then((failed) => { if (!failed) setView({ kind: 'steps' }); }); }}
-          back={() => { setNotice(null); setView({ kind: 'steps' }); }} />
+        <Change
+          change={making.change}
+          render={render}
+          does={steps.find((s) => s.render)?.does ?? ''}
+          busy={busy}
+          open={opens}
+          make={() => {
+            void run({ render: true }).then((failed) => {
+              if (!failed) setView({ kind: 'steps' });
+            });
+          }}
+          back={() => {
+            setNotice(null);
+            setView({ kind: 'steps' });
+          }}
+        />
       </div>
     );
   }
@@ -146,27 +193,47 @@ export function MakeCard({ making, done, act, open, boost }: {
     return (
       <div className="flex flex-col gap-3 p-3 sm:p-4">
         {header}
-        <PostIt video={video} label={labelOf(render!, video)} instagram={making.instagram} caption={captionOf(making)} busy={busy} said={said}
+        <PostIt
+          video={video}
+          label={labelOf(render!, video)}
+          instagram={making.instagram}
+          caption={captionOf(making)}
+          busy={busy}
+          said={said}
           save={async (text) => {
             const sent = captionArgs(making.piece.id, text);
             if ('missing' in sent) return { tone: 'warning', text: sent.missing };
             return run({ caption: sent.args.caption });
           }}
-          post={() => { void run({ post: video.hook }).then((failed) => { if (!failed) setView({ kind: 'steps' }); }); }}
-          back={() => { setNotice(null); setView({ kind: 'steps' }); }} open={opens} />
+          post={() => {
+            void run({ post: video.hook }).then((failed) => {
+              if (!failed) setView({ kind: 'steps' });
+            });
+          }}
+          back={() => {
+            setNotice(null);
+            setView({ kind: 'steps' });
+          }}
+          open={opens}
+        />
       </div>
     );
   }
 
   // The videos show on the post step until the Reel is posted, and on the render step once made.
-  const here = (step.step === 'post' && postsHere(making)) || (!!step.render && step.render.status === 'ready');
+  const here =
+    (step.step === 'post' && postsHere(making)) ||
+    (!!step.render && step.render.status === 'ready');
   return (
     <div className="flex flex-col gap-3 p-3 sm:p-4">
       {header}
       {making.maker && (
         <div className="flex items-center gap-2 rounded-md bg-sunk px-3 py-2">
           <p className="m-0 min-w-0 flex-1 text-sm">{makerLine(making.maker)}</p>
-          <Button disabled={busy} onClick={() => run({ maker: making.maker === 'cmokit' ? 'edits' : 'cmokit' })}>
+          <Button
+            disabled={busy}
+            onClick={() => run({ maker: making.maker === 'cmokit' ? 'edits' : 'cmokit' })}
+          >
             {making.maker === 'cmokit' ? 'Make this one in Edits' : 'Have CMOKit make this one'}
           </Button>
         </div>
@@ -174,56 +241,132 @@ export function MakeCard({ making, done, act, open, boost }: {
       <ol aria-label="Steps" className="m-0 flex list-none flex-col gap-0.5 p-0">
         {steps.map((s, i) => (
           <li key={s.step} className="flex flex-col gap-1">
-            <button type="button" aria-current={i === index ? 'step' : undefined} aria-expanded={i === index} disabled={busy} onClick={() => go(i)}
-              className={`flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${i === index ? 'bg-sunk font-medium' : 'hover:bg-sunk'}`}>
+            <button
+              type="button"
+              aria-current={i === index ? 'step' : undefined}
+              aria-expanded={i === index}
+              disabled={busy}
+              onClick={() => go(i)}
+              className={`flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${i === index ? 'bg-sunk font-medium' : 'hover:bg-sunk'}`}
+            >
               <Mark mark={markOf(making, i)} />
               <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{s.title}</span>
               {s.beats && <span className="text-xs text-muted">{readyOf(s.beats)}</span>}
             </button>
             {i === index && (
-              <section aria-label={s.title} className="flex flex-col gap-2 rounded-md border border-line bg-surface px-3 py-3">
+              <section
+                aria-label={s.title}
+                className="flex flex-col gap-2 rounded-md border border-line bg-surface px-3 py-3"
+              >
                 <h3 className="sr-only">{s.title}</h3>
                 {!here && <p className="m-0 text-sm">{s.does}</p>}
                 {said}
-                {!here && s.items.map((item, k) => <Item key={`${item.label}-${k}`} item={item} open={opens} />)}
+                {!here &&
+                  s.items.map((item, k) => (
+                    <Item key={`${item.label}-${k}`} item={item} open={opens} />
+                  ))}
                 {s.beats && (
                   <ul aria-label="Clips" className="m-0 flex list-none flex-col gap-2 p-0">
                     {s.beats.map((beat) => (
-                      <Clip key={beat.beat} beat={beat} busy={busy} got={() => gotIt(beat.beat)} open={opens}
-                        upload={making.upload ? `${making.upload}&beat=${beat.beat}` : undefined} />
+                      <Clip
+                        key={beat.beat}
+                        beat={beat}
+                        busy={busy}
+                        got={() => gotIt(beat.beat)}
+                        open={opens}
+                        upload={making.upload ? `${making.upload}&beat=${beat.beat}` : undefined}
+                      />
                     ))}
                   </ul>
                 )}
-                {s.render && !here && <Render render={s.render} busy={busy} then={thenOf(making)} make={() => run({ render: true })} open={opens} />}
+                {s.render && !here && (
+                  <Render
+                    render={s.render}
+                    busy={busy}
+                    then={thenOf(making)}
+                    make={() => run({ render: true })}
+                    open={opens}
+                  />
+                )}
                 {here && render && (
-                  <Videos render={render} making={making} busy={busy} open={opens}
-                    post={(hook) => { setNotice(null); setView({ kind: 'post', hook }); }}
-                    change={() => { setNotice(null); setView({ kind: 'change' }); }}
-                    posted={s.step === 'post' ? markDone : undefined} />
+                  <Videos
+                    render={render}
+                    making={making}
+                    busy={busy}
+                    open={opens}
+                    post={(hook) => {
+                      setNotice(null);
+                      setView({ kind: 'post', hook });
+                    }}
+                    change={() => {
+                      setNotice(null);
+                      setView({ kind: 'change' });
+                    }}
+                    posted={s.step === 'post' ? markDone : undefined}
+                  />
                 )}
                 {s.step === 'post' && s.done && making.piece.post && (
                   <Posted post={making.piece.post} at={making.piece.posted} open={opens}>
                     {making.piece.kind !== 'story' && boosting === null && (
                       <>
-                        <div><Button disabled={busy} onClick={offerBoost}>{busy ? 'Checking…' : 'Propose a boost'}</Button></div>
-                        {boostSaid && <Notice tone={boostSaid.tone} onDismiss={() => setBoostSaid(null)}>{boostSaid.text}</Notice>}
+                        <div>
+                          <Button disabled={busy} onClick={offerBoost}>
+                            {busy ? 'Checking…' : 'Propose a boost'}
+                          </Button>
+                        </div>
+                        {boostSaid && (
+                          <Notice tone={boostSaid.tone} onDismiss={() => setBoostSaid(null)}>
+                            {boostSaid.text}
+                          </Notice>
+                        )}
                       </>
                     )}
-                    {boosting && !boosting.ready && <AskInChat to={boosting.chat} className="text-xs" />}
+                    {boosting && !boosting.ready && (
+                      <AskInChat to={boosting.chat} className="text-xs" />
+                    )}
                   </Posted>
                 )}
                 {s.step === 'post' && s.done && making.piece.post && boosting?.ready && (
-                  <BoostForm options={boosting} busy={busy} propose={(args) => { void proposeBoost(args); }}
-                    cancel={() => { setBoosting(null); setBoostSaid(null); }}
-                    said={boostSaid && <Notice tone={boostSaid.tone} onDismiss={() => setBoostSaid(null)}>{boostSaid.text}</Notice>} />
+                  <BoostForm
+                    options={boosting}
+                    busy={busy}
+                    propose={(args) => {
+                      void proposeBoost(args);
+                    }}
+                    cancel={() => {
+                      setBoosting(null);
+                      setBoostSaid(null);
+                    }}
+                    said={
+                      boostSaid && (
+                        <Notice tone={boostSaid.tone} onDismiss={() => setBoostSaid(null)}>
+                          {boostSaid.text}
+                        </Notice>
+                      )
+                    }
+                  />
                 )}
                 {s.step === 'post' && s.done && !making.piece.post && making.piece.posted && (
-                  <p className="m-0 text-xs text-muted">Recorded as posted on {day(making.piece.posted)}.</p>
+                  <p className="m-0 text-xs text-muted">
+                    Recorded as posted on {day(making.piece.posted)}.
+                  </p>
                 )}
                 {!s.done && !s.beats && !s.render && !here && (
                   <div className="flex gap-2">
-                    {s.optional && <Button variant="outline" size="md" disabled={busy} onClick={markDone}>Skip</Button>}
-                    <Button variant="primary" size="md" className="flex-1" disabled={busy} onClick={markDone}>{busy ? 'Saving…' : s.step === 'post' ? 'Done, it\'s posted' : 'Done'}</Button>
+                    {s.optional && (
+                      <Button variant="outline" size="md" disabled={busy} onClick={markDone}>
+                        Skip
+                      </Button>
+                    )}
+                    <Button
+                      variant="primary"
+                      size="md"
+                      className="flex-1"
+                      disabled={busy}
+                      onClick={markDone}
+                    >
+                      {busy ? 'Saving…' : s.step === 'post' ? "Done, it's posted" : 'Done'}
+                    </Button>
                   </div>
                 )}
               </section>
@@ -235,17 +378,36 @@ export function MakeCard({ making, done, act, open, boost }: {
   );
 }
 
-const day = (at: string) => new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric' });
+const day = (at: string) =>
+  new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric' });
 
 /** The post CMOKit found on the brand's Instagram: its cover, when it went up, a link to it, and the boost. */
-function Posted({ post, at, open, children }: {
-  post: { link: string; cover: string | null }; at: string | null; open(url: string): void; children?: ReactNode;
+function Posted({
+  post,
+  at,
+  open,
+  children,
+}: {
+  post: { link: string; cover: string | null };
+  at: string | null;
+  open(url: string): void;
+  children?: ReactNode;
 }) {
   // Instagram stops serving a cover's address after a while, and the card shows none then.
   const [cover, setCover] = useState(post.cover);
   return (
-    <section aria-label="Your post" className="flex items-center gap-3 rounded-md border border-line bg-surface p-2">
-      {cover && <img src={cover} alt="" onError={() => setCover(null)} className="h-20 w-[45px] shrink-0 rounded object-cover" />}
+    <section
+      aria-label="Your post"
+      className="flex items-center gap-3 rounded-md border border-line bg-surface p-2"
+    >
+      {cover && (
+        <img
+          src={cover}
+          alt=""
+          onError={() => setCover(null)}
+          className="h-20 w-[45px] shrink-0 rounded object-cover"
+        />
+      )}
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <p className="m-0 text-sm">Found on your Instagram{at ? `, posted ${day(at)}` : ''}.</p>
         <div className="flex flex-wrap gap-2">
@@ -260,32 +422,69 @@ function Posted({ post, at, open, children }: {
 /** A step's mark in the list: done, the one to do now, or still to come. */
 function Mark({ mark }: { mark: 'done' | 'next' | 'todo' }) {
   const label = { done: 'Done', next: 'Now', todo: 'To do' }[mark];
-  const look = { done: 'bg-accent text-on-accent', next: 'border-2 border-accent', todo: 'border border-line' }[mark];
+  const look = {
+    done: 'bg-accent text-on-accent',
+    next: 'border-2 border-accent',
+    todo: 'border border-line',
+  }[mark];
   return (
-    <span role="img" aria-label={label} className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs ${look}`}>
+    <span
+      role="img"
+      aria-label={label}
+      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs ${look}`}
+    >
       {mark === 'done' ? '✓' : ''}
     </span>
   );
 }
 
 /** One beat on the clips step: what it shows, how its clip is got, Open where there is one, and Ready or Got it. */
-function Clip({ beat, busy, got, open, upload }: { beat: MakeBeat; busy: boolean; got(): void; open(url: string): void; upload?: string }) {
+function Clip({
+  beat,
+  busy,
+  got,
+  open,
+  upload,
+}: {
+  beat: MakeBeat;
+  busy: boolean;
+  got(): void;
+  open(url: string): void;
+  upload?: string;
+}) {
   // A clip CMOKit keeps plays here, and its Open saves it to the phone.
   const kept = useContext(PlaysContext);
   const plays = !!beat.open && !!kept[beat.open];
   return (
-    <li aria-label={`Beat ${beat.beat}`} className="flex flex-col gap-1.5 rounded-md border border-line px-3 py-2">
+    <li
+      aria-label={`Beat ${beat.beat}`}
+      className="flex flex-col gap-1.5 rounded-md border border-line px-3 py-2"
+    >
       <div className="flex items-center gap-2">
         <p className="m-0 min-w-0 flex-1 text-xs font-medium text-muted">Beat {beat.beat}</p>
         {beat.ready ? <Badge variant="accent">Ready</Badge> : <Badge>To get</Badge>}
       </div>
-      {plays ? <Player link={beat.open!} label={beat.need} open={open} /> : <p className="m-0 text-sm [overflow-wrap:anywhere]">{beat.need}</p>}
+      {plays ? (
+        <Player link={beat.open!} label={beat.need} open={open} />
+      ) : (
+        <p className="m-0 text-sm [overflow-wrap:anywhere]">{beat.need}</p>
+      )}
       <p className="m-0 text-xs text-muted">{beat.does}</p>
       {(beat.open || !beat.ready) && (
         <div className="flex flex-wrap gap-2">
-          {beat.open && <Button onClick={() => open(beat.open!)}>{plays ? 'Save video' : 'Open'}</Button>}
-          {beat.upload && upload && <Button variant="primary" onClick={() => open(upload)}>Upload it</Button>}
-          {!beat.ready && !beat.upload && <Button variant="primary" disabled={busy} onClick={got}>Got it</Button>}
+          {beat.open && (
+            <Button onClick={() => open(beat.open!)}>{plays ? 'Save video' : 'Open'}</Button>
+          )}
+          {beat.upload && upload && (
+            <Button variant="primary" onClick={() => open(upload)}>
+              Upload it
+            </Button>
+          )}
+          {!beat.ready && !beat.upload && (
+            <Button variant="primary" disabled={busy} onClick={got}>
+              Got it
+            </Button>
+          )}
         </div>
       )}
     </li>
@@ -297,21 +496,38 @@ function Clip({ beat, busy, got, open, upload }: { beat: MakeBeat; busy: boolean
  * changed or it failed; while it is being made, that the person can leave and what comes next; once it
  * is made, nothing more, as the post step shows the video.
  */
-function Render({ render, busy, then, make }: {
-  render: MakeRender; busy: boolean; then: string[]; make(): void; open(url: string): void;
+function Render({
+  render,
+  busy,
+  then,
+  make,
+}: {
+  render: MakeRender;
+  busy: boolean;
+  then: string[];
+  make(): void;
+  open(url: string): void;
 }) {
   if (render.status === 'queued' || render.status === 'rendering') {
     return (
       <div className="flex flex-col gap-2">
-        <div role="progressbar" aria-label="Making the video" className="h-1.5 overflow-hidden rounded-full bg-sunk">
+        <div
+          role="progressbar"
+          aria-label="Making the video"
+          className="h-1.5 overflow-hidden rounded-full bg-sunk"
+        >
           <div className="h-full w-1/3 animate-pulse rounded-full bg-accent" />
         </div>
-        <p role="status" className="m-0 text-sm text-muted">{WAITING}</p>
+        <p role="status" className="m-0 text-sm text-muted">
+          {WAITING}
+        </p>
         {then.length > 0 && (
           <div className="flex flex-col gap-1">
             <p className="m-0 text-xs font-medium text-muted">Then:</p>
             <ul aria-label="Then" className="m-0 flex flex-col gap-0.5 pl-5 text-sm">
-              {then.map((line) => <li key={line}>{line}</li>)}
+              {then.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
             </ul>
           </div>
         )}
@@ -335,9 +551,21 @@ const labelOf = (render: MakeRender, video: MakeRender['videos'][number]) =>
  * is connected, and Save video; then Change, and Finish in Edits with its steps, what to paste, and
  * Done once it is posted from Edits. While a post is under way it says so in place of Post to Instagram.
  */
-function Videos({ render, making, busy, open, post, change, posted }: {
-  render: MakeRender; making: Making; busy: boolean; open(url: string): void;
-  post(hook: number): void; change(): void;
+function Videos({
+  render,
+  making,
+  busy,
+  open,
+  post,
+  change,
+  posted,
+}: {
+  render: MakeRender;
+  making: Making;
+  busy: boolean;
+  open(url: string): void;
+  post(hook: number): void;
+  change(): void;
   /** Done once it is posted from Edits, on the post step only. */
   posted?: () => void;
 }) {
@@ -346,19 +574,35 @@ function Videos({ render, making, busy, open, post, change, posted }: {
   const sending = making.posting?.status === 'queued' || making.posting?.status === 'posting';
   return (
     <div className="flex flex-col gap-3">
-      {making.posting?.status === 'failed' && <Notice tone="error">{making.posting.error ?? 'Something went wrong while posting it.'}</Notice>}
+      {making.posting?.status === 'failed' && (
+        <Notice tone="error">
+          {making.posting.error ?? 'Something went wrong while posting it.'}
+        </Notice>
+      )}
       <ul aria-label="Videos" className="m-0 flex list-none flex-col gap-2 p-0">
         {render.videos.map((video) => {
           const label = labelOf(render, video);
           return (
-            <li key={video.hook} aria-label={label} className="flex flex-col gap-2 rounded-md border border-line px-3 py-2">
-              {plays[video.link]
-                ? <Player link={video.link} label={label} big open={open} />
-                : <p className="m-0 text-sm [overflow-wrap:anywhere]">{label}</p>}
-              {sending && making.posting?.hook === video.hook && <p role="status" className="m-0 text-sm text-muted">Posting it now…</p>}
+            <li
+              key={video.hook}
+              aria-label={label}
+              className="flex flex-col gap-2 rounded-md border border-line px-3 py-2"
+            >
+              {plays[video.link] ? (
+                <Player link={video.link} label={label} big open={open} />
+              ) : (
+                <p className="m-0 text-sm [overflow-wrap:anywhere]">{label}</p>
+              )}
+              {sending && making.posting?.hook === video.hook && (
+                <p role="status" className="m-0 text-sm text-muted">
+                  Posting it now…
+                </p>
+              )}
               <div className="flex flex-wrap gap-2">
                 {making.instagram && !sending && postsHere(making) && (
-                  <Button variant="primary" disabled={busy} onClick={() => post(video.hook)}>Post to Instagram</Button>
+                  <Button variant="primary" disabled={busy} onClick={() => post(video.hook)}>
+                    Post to Instagram
+                  </Button>
                 )}
                 <Button onClick={() => open(video.link)}>Save video</Button>
               </div>
@@ -367,16 +611,30 @@ function Videos({ render, making, busy, open, post, change, posted }: {
         })}
       </ul>
       <div className="flex flex-wrap gap-2">
-        {making.change && postsHere(making) && <Button variant="outline" disabled={busy || sending} onClick={change}>Change</Button>}
-        <Button variant="outline" aria-expanded={edits} onClick={() => setEdits(!edits)}>Finish in Edits</Button>
+        {making.change && postsHere(making) && (
+          <Button variant="outline" disabled={busy || sending} onClick={change}>
+            Change
+          </Button>
+        )}
+        <Button variant="outline" aria-expanded={edits} onClick={() => setEdits(!edits)}>
+          Finish in Edits
+        </Button>
       </div>
       {edits && (
         <div className="flex flex-col gap-2">
           <ol aria-label="Finish in Edits" className="m-0 flex flex-col gap-1 pl-5 text-sm">
-            {render.edits.map((line) => <li key={line}>{line}</li>)}
+            {render.edits.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
           </ol>
-          {render.items.map((item, i) => <Item key={`${item.label}-${i}`} item={item} open={open} />)}
-          {posted && postsHere(making) && <Button variant="primary" size="md" disabled={busy || sending} onClick={posted}>{busy ? 'Saving…' : 'Done, it\'s posted'}</Button>}
+          {render.items.map((item, i) => (
+            <Item key={`${item.label}-${i}`} item={item} open={open} />
+          ))}
+          {posted && postsHere(making) && (
+            <Button variant="primary" size="md" disabled={busy || sending} onClick={posted}>
+              {busy ? 'Saving…' : "Done, it's posted"}
+            </Button>
+          )}
         </div>
       )}
     </div>
@@ -388,8 +646,22 @@ function Videos({ render, making, busy, open, post, change, posted }: {
  * upload page's card that changes it; once any changed since the video was made, or it failed, Make it
  * again; and Back to the steps.
  */
-function Change({ change, render, does, busy, open, make, back }: {
-  change: MakeChange; render: MakeRender; does: string; busy: boolean; open(url: string): void; make(): void; back(): void;
+function Change({
+  change,
+  render,
+  does,
+  busy,
+  open,
+  make,
+  back,
+}: {
+  change: MakeChange;
+  render: MakeRender;
+  does: string;
+  busy: boolean;
+  open(url: string): void;
+  make(): void;
+  back(): void;
 }) {
   const plays = useContext(PlaysContext);
   return (
@@ -398,20 +670,33 @@ function Change({ change, render, does, busy, open, make, back }: {
         <h3 className="m-0 text-sm font-semibold">Clips</h3>
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {change.beats.map((beat) => (
-            <li key={beat.beat} aria-label={`Beat ${beat.beat}`} className="flex flex-col gap-2 rounded-md border border-line px-3 py-2">
+            <li
+              key={beat.beat}
+              aria-label={`Beat ${beat.beat}`}
+              className="flex flex-col gap-2 rounded-md border border-line px-3 py-2"
+            >
               {beat.text !== null && (
                 <div className="flex items-center gap-2">
-                  <p className="m-0 min-w-0 flex-1 text-sm [overflow-wrap:anywhere]"><span className="text-muted">{beat.beat} · On screen: </span>{beat.text}</p>
+                  <p className="m-0 min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">
+                    <span className="text-muted">{beat.beat} · On screen: </span>
+                    {beat.text}
+                  </p>
                   {beat.change && <Button onClick={() => open(beat.change!)}>Change</Button>}
                 </div>
               )}
               {beat.clip && (
                 <div className="flex flex-col gap-2">
-                  {plays[beat.clip] && <Player link={beat.clip} label={`Beat ${beat.beat}`} open={open} />}
+                  {plays[beat.clip] && (
+                    <Player link={beat.clip} label={`Beat ${beat.beat}`} open={open} />
+                  )}
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm text-muted">{beat.beat} ·</span>
-                    {!plays[beat.clip] && <Button onClick={() => open(beat.clip!)}>Open the clip</Button>}
-                    {beat.change && <Button onClick={() => open(beat.change!)}>Upload a new one</Button>}
+                    {!plays[beat.clip] && (
+                      <Button onClick={() => open(beat.clip!)}>Open the clip</Button>
+                    )}
+                    {beat.change && (
+                      <Button onClick={() => open(beat.change!)}>Upload a new one</Button>
+                    )}
                   </div>
                 </div>
               )}
@@ -423,18 +708,26 @@ function Change({ change, render, does, busy, open, make, back }: {
         <section aria-label="Said over it" className="flex flex-col gap-2">
           <h3 className="m-0 text-sm font-semibold">Said over it</h3>
           <div className="flex flex-wrap gap-2">
-            {change.voice.link && <Button onClick={() => open(change.voice!.link!)}>Play your recording</Button>}
-            {change.voice.change && <Button onClick={() => open(change.voice!.change!)}>Record again</Button>}
+            {change.voice.link && (
+              <Button onClick={() => open(change.voice!.link!)}>Play your recording</Button>
+            )}
+            {change.voice.change && (
+              <Button onClick={() => open(change.voice!.change!)}>Record again</Button>
+            )}
           </div>
         </section>
       )}
       {(render.status === 'stale' || render.status === 'failed') && (
         <>
           <p className="m-0 text-sm">{does}</p>
-          <Button variant="primary" size="md" disabled={busy || !render.can} onClick={make}>Make it again</Button>
+          <Button variant="primary" size="md" disabled={busy || !render.can} onClick={make}>
+            Make it again
+          </Button>
         </>
       )}
-      <Button variant="outline" size="md" disabled={busy} onClick={back}>Back</Button>
+      <Button variant="outline" size="md" disabled={busy} onClick={back}>
+        Back
+      </Button>
     </div>
   );
 }
@@ -443,9 +736,28 @@ function Change({ change, render, does, busy, open, make, back }: {
  * Post to Instagram: the video, the caption, which Change edits in place, the account it posts to and
  * that anyone can see it, and Post now, the person's tap that posts it (ADR-0028); Back returns.
  */
-function PostIt({ video, label, instagram, caption, busy, said, save, post, back, open }: {
-  video: MakeRender['videos'][number]; label: string; instagram: string; caption: string | null; busy: boolean; said: ReactNode;
-  save(text: string): Promise<Outcome | null>; post(): void; back(): void; open(url: string): void;
+function PostIt({
+  video,
+  label,
+  instagram,
+  caption,
+  busy,
+  said,
+  save,
+  post,
+  back,
+  open,
+}: {
+  video: MakeRender['videos'][number];
+  label: string;
+  instagram: string;
+  caption: string | null;
+  busy: boolean;
+  said: ReactNode;
+  save(text: string): Promise<Outcome | null>;
+  post(): void;
+  back(): void;
+  open(url: string): void;
 }) {
   const plays = useContext(PlaysContext);
   const [editing, setEditing] = useState<string | null>(null);
@@ -453,33 +765,91 @@ function PostIt({ video, label, instagram, caption, busy, said, save, post, back
   return (
     <section aria-label="Post to Instagram" className="flex flex-col gap-3">
       <h3 className="m-0 text-base font-semibold">Post to Instagram</h3>
-      {plays[video.link] ? <Player link={video.link} label={label} open={open} /> : <p className="m-0 text-sm [overflow-wrap:anywhere]">{label}</p>}
+      {plays[video.link] ? (
+        <Player link={video.link} label={label} open={open} />
+      ) : (
+        <p className="m-0 text-sm [overflow-wrap:anywhere]">{label}</p>
+      )}
       {editing === null ? (
         <div className="flex flex-col gap-1">
           <p className="m-0 text-xs font-medium text-muted">Caption</p>
           <div className="flex items-start gap-2">
-            <p className="m-0 min-w-0 flex-1 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{caption ?? ''}</p>
-            <Button disabled={busy} onClick={() => { setTold(null); setEditing(caption ?? ''); }}>Change</Button>
+            <p className="m-0 min-w-0 flex-1 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">
+              {caption ?? ''}
+            </p>
+            <Button
+              disabled={busy}
+              onClick={() => {
+                setTold(null);
+                setEditing(caption ?? '');
+              }}
+            >
+              Change
+            </Button>
           </div>
         </div>
       ) : (
-        <form aria-label="Change the caption" className="flex flex-col gap-1.5"
-          onSubmit={(event) => { event.preventDefault(); void save(editing).then((failed) => { setTold(failed); if (!failed) setEditing(null); }); }}>
-          <Label htmlFor="post-caption" className="text-xs font-medium text-muted">Caption</Label>
-          <Textarea id="post-caption" value={editing} rows={5} maxLength={CAPTION_MAX} disabled={busy}
-            onChange={(event) => setEditing(event.currentTarget.value)} />
-          {told && <Notice tone={told.tone} onDismiss={() => setTold(null)}>{told.text}</Notice>}
+        <form
+          aria-label="Change the caption"
+          className="flex flex-col gap-1.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save(editing).then((failed) => {
+              setTold(failed);
+              if (!failed) setEditing(null);
+            });
+          }}
+        >
+          <Label htmlFor="post-caption" className="text-xs font-medium text-muted">
+            Caption
+          </Label>
+          <Textarea
+            id="post-caption"
+            value={editing}
+            rows={5}
+            maxLength={CAPTION_MAX}
+            disabled={busy}
+            onChange={(event) => setEditing(event.currentTarget.value)}
+          />
+          {told && (
+            <Notice tone={told.tone} onDismiss={() => setTold(null)}>
+              {told.text}
+            </Notice>
+          )}
           <div className="flex gap-2">
-            <Button type="submit" variant="primary" className="flex-1" disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>
-            <Button variant="outline" className="flex-1" disabled={busy} onClick={() => { setTold(null); setEditing(null); }}>Cancel</Button>
+            <Button type="submit" variant="primary" className="flex-1" disabled={busy}>
+              {busy ? 'Saving…' : 'Save'}
+            </Button>
+            <Button
+              variant="outline"
+              className="flex-1"
+              disabled={busy}
+              onClick={() => {
+                setTold(null);
+                setEditing(null);
+              }}
+            >
+              Cancel
+            </Button>
           </div>
         </form>
       )}
       <p className="m-0 text-sm">Posts to {handleOf(instagram)} now, where anyone can see it.</p>
-      <p className="m-0 text-xs text-muted">Posts the video as made. To add Instagram's music, use Finish in Edits.</p>
+      <p className="m-0 text-xs text-muted">
+        Posts the video as made. To add Instagram's music, use Finish in Edits.
+      </p>
       {said}
-      <Button variant="primary" size="md" disabled={busy || editing !== null || !caption} onClick={post}>Post now</Button>
-      <Button variant="outline" size="md" disabled={busy} onClick={back}>Back</Button>
+      <Button
+        variant="primary"
+        size="md"
+        disabled={busy || editing !== null || !caption}
+        onClick={post}
+      >
+        Post now
+      </Button>
+      <Button variant="outline" size="md" disabled={busy} onClick={back}>
+        Back
+      </Button>
     </section>
   );
 }
@@ -487,19 +857,29 @@ function PostIt({ video, label, instagram, caption, busy, said, save, post, back
 function Item({ item, open }: { item: MakeItem; open(url: string): void }) {
   // A page to open with nothing to read beside it is the button itself, named by its label.
   if (item.open && item.copy === undefined && item.text === undefined) {
-    return <Button variant="outline" size="md" onClick={() => open(item.open!)}>{item.label}</Button>;
+    return (
+      <Button variant="outline" size="md" onClick={() => open(item.open!)}>
+        {item.label}
+      </Button>
+    );
   }
   if (item.copy !== undefined) {
     return (
       <div className="flex flex-col gap-1">
-        <p className="m-0 text-xs font-medium text-muted">{item.label}{item.text ? ` · ${item.text}` : ''}</p>
+        <p className="m-0 text-xs font-medium text-muted">
+          {item.label}
+          {item.text ? ` · ${item.text}` : ''}
+        </p>
         <CopyBlock text={item.copy} whole />
       </div>
     );
   }
   return (
     <div className="flex items-center gap-2 text-sm">
-      <p className="m-0 min-w-0 flex-1 [overflow-wrap:anywhere]"><span className="text-muted">{item.label}: </span>{item.text}</p>
+      <p className="m-0 min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <span className="text-muted">{item.label}: </span>
+        {item.text}
+      </p>
       {item.open && <Button onClick={() => open(item.open!)}>Open</Button>}
     </div>
   );

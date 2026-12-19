@@ -22,7 +22,11 @@ type Waitlist = NonNullable<Customer['waitlist']>;
 /** What a person sees for a brand they never named, such as the first one made when they were activated. */
 export const UNNAMED_BRAND = 'Unnamed brand';
 
-const ACCESS: Record<string, string> = { trial: 'Free trial', active: 'Active', lapsed: 'Lapsed: pay to reopen your records' };
+const ACCESS: Record<string, string> = {
+  trial: 'Free trial',
+  active: 'Active',
+  lapsed: 'Lapsed: pay to reopen your records',
+};
 
 const TABS: { tab: AccountTab; path: string; label: string }[] = [
   { tab: 'home', path: '/', label: 'Home' },
@@ -31,11 +35,19 @@ const TABS: { tab: AccountTab; path: string; label: string }[] = [
 ];
 
 /** A new creator's setup: two steps here, the rest in Claude Desktop (ADR-0024, ADR-0029), and the page their Reels send people to (ADR-0050). */
-export const SETUP = ['Sign in', 'Name your brand', 'Add CMOKit to Claude Desktop', 'Sign in from Claude', 'Set up your brand', 'Measure your page', 'Plan your first Reel'];
+export const SETUP = [
+  'Sign in',
+  'Name your brand',
+  'Add CMOKit to Claude Desktop',
+  'Sign in from Claude',
+  'Set up your brand',
+  'Measure your page',
+  'Plan your first Reel',
+];
 
 export const CLAUDE_STEPS = [
   'Open Claude Desktop and go to Customize, then Plugins. It needs Claude Pro or higher.',
-  'Add CMOKit\'s marketplace, cmokit/cmokit on GitHub, then add the cmokit plugin.',
+  "Add CMOKit's marketplace, cmokit/cmokit on GitHub, then add the cmokit plugin.",
   'Turn on "Code execution and file creation" in Claude\'s settings.',
   'Ask Claude to set up your brand with CMOKit. Sign in when it asks, the same way you signed in here.',
 ];
@@ -51,19 +63,48 @@ export function Portal({ view, tab }: { view: AccountView; tab: AccountTab }) {
     if (view.notice && location.search) history.replaceState(null, '', location.pathname);
   }, [view.notice]);
   const shownNotice = notice && (
-    <Notice tone={notice.tone} onDismiss={() => setNotice(undefined)} className="mb-5">{notice.text}</Notice>
+    <Notice tone={notice.tone} onDismiss={() => setNotice(undefined)} className="mb-5">
+      {notice.text}
+    </Notice>
   );
   // A piece's upload page stands alone, with no tab bar; a piece it can't show leaves the notice alone.
   if (tab === 'upload') {
-    return <Shell>{shownNotice}{view.upload ? <UploadPage view={view.upload} /> : <Note><Link href="/">Your account</Link></Note>}</Shell>;
+    return (
+      <Shell>
+        {shownNotice}
+        {view.upload ? (
+          <UploadPage view={view.upload} />
+        ) : (
+          <Note>
+            <Link href="/">Your account</Link>
+          </Note>
+        )}
+      </Shell>
+    );
   }
   // A brand's new invite link stands alone too, in a block with a button that copies it.
   if (tab === 'invite') {
-    return <Shell>{shownNotice}{view.invite ? <InviteLink invite={view.invite} /> : <Note><Link href="/account">Your account</Link></Note>}</Shell>;
+    return (
+      <Shell>
+        {shownNotice}
+        {view.invite ? (
+          <InviteLink invite={view.invite} />
+        ) : (
+          <Note>
+            <Link href="/account">Your account</Link>
+          </Note>
+        )}
+      </Shell>
+    );
   }
   const c = view.customer;
   if (!c) {
-    return <Shell>{shownNotice}{view.join !== undefined ? <NotActivated view={view} /> : <NoCustomer view={view} />}</Shell>;
+    return (
+      <Shell>
+        {shownNotice}
+        {view.join !== undefined ? <NotActivated view={view} /> : <NoCustomer view={view} />}
+      </Shell>
+    );
   }
   const tabs = TABS.filter((t) => t.tab !== 'waitlist' || c.waitlist);
   const shown = tabs.some((t) => t.tab === tab) ? tab : 'home';
@@ -71,7 +112,13 @@ export function Portal({ view, tab }: { view: AccountView; tab: AccountTab }) {
   return (
     <Shell tabs={<TabBar tabs={tabs} shown={shown} />}>
       {shownNotice}
-      {shown === 'waitlist' ? <WaitlistTab w={c.waitlist!} /> : shown === 'account' ? <AccountTabView c={c} name={name} view={view} /> : <HomeTab c={c} name={name} email={view.email} />}
+      {shown === 'waitlist' ? (
+        <WaitlistTab w={c.waitlist!} />
+      ) : shown === 'account' ? (
+        <AccountTabView c={c} name={name} view={view} />
+      ) : (
+        <HomeTab c={c} name={name} email={view.email} />
+      )}
     </Shell>
   );
 }
@@ -81,8 +128,22 @@ function Shell({ children, tabs }: { children: ReactNode; tabs?: ReactNode }) {
     <div className={cn('min-h-dvh', tabs && 'pb-[calc(5.5rem+env(safe-area-inset-bottom))]')}>
       <header className="flex min-h-16 items-center border-b border-line px-4 pt-[env(safe-area-inset-top)]">
         <span className="inline-flex items-center gap-2 font-display text-lg font-semibold tracking-tight">
-          <svg className="h-[1.375rem] w-[1.375rem] text-accent" viewBox="0 0 32 32" aria-hidden="true">
-            <circle cx="16" cy="16" r="10.5" fill="none" stroke="currentColor" strokeWidth="5" strokeDasharray="52 14" strokeLinecap="round" transform="rotate(-50 16 16)" />
+          <svg
+            className="h-[1.375rem] w-[1.375rem] text-accent"
+            viewBox="0 0 32 32"
+            aria-hidden="true"
+          >
+            <circle
+              cx="16"
+              cy="16"
+              r="10.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="5"
+              strokeDasharray="52 14"
+              strokeLinecap="round"
+              transform="rotate(-50 16 16)"
+            />
           </svg>
           CMOKit
         </span>
@@ -95,12 +156,23 @@ function Shell({ children, tabs }: { children: ReactNode; tabs?: ReactNode }) {
 
 function TabBar({ tabs, shown }: { tabs: typeof TABS; shown: AccountTab }) {
   return (
-    <nav aria-label="Account" className="fixed inset-x-0 bottom-0 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
+    <nav
+      aria-label="Account"
+      className="fixed inset-x-0 bottom-0 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]"
+    >
       <div className="mx-auto grid max-w-lg auto-cols-fr grid-flow-col px-4">
         {tabs.map((t) => (
-          <a key={t.tab} href={t.path} aria-current={t.tab === shown ? 'page' : undefined}
-            className={cn('-mt-px flex min-h-14 items-center justify-center border-t-2 text-sm font-semibold no-underline',
-              t.tab === shown ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-ink')}>
+          <a
+            key={t.tab}
+            href={t.path}
+            aria-current={t.tab === shown ? 'page' : undefined}
+            className={cn(
+              '-mt-px flex min-h-14 items-center justify-center border-t-2 text-sm font-semibold no-underline',
+              t.tab === shown
+                ? 'border-accent text-accent'
+                : 'border-transparent text-muted hover:text-ink',
+            )}
+          >
             {t.label}
           </a>
         ))}
@@ -110,22 +182,41 @@ function TabBar({ tabs, shown }: { tabs: typeof TABS; shown: AccountTab }) {
 }
 
 function H1({ children }: { children: ReactNode }) {
-  return <h1 className="mb-4 font-display text-[1.625rem] leading-tight font-semibold tracking-tight text-balance">{children}</h1>;
+  return (
+    <h1 className="mb-4 font-display text-[1.625rem] leading-tight font-semibold tracking-tight text-balance">
+      {children}
+    </h1>
+  );
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mt-10 border-t border-line pt-6">
-      <h2 className="mb-3 font-display text-lg leading-tight font-semibold tracking-tight">{title}</h2>
+      <h2 className="mb-3 font-display text-lg leading-tight font-semibold tracking-tight">
+        {title}
+      </h2>
       <div className="space-y-4">{children}</div>
     </section>
   );
 }
 
-function Link({ href, children, external }: { href: string; children: ReactNode; external?: boolean }) {
+function Link({
+  href,
+  children,
+  external,
+}: {
+  href: string;
+  children: ReactNode;
+  external?: boolean;
+}) {
   return (
-    <a href={href} className="text-accent underline decoration-1 underline-offset-[.18em] hover:text-accent-strong"
-      {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{children}</a>
+    <a
+      href={href}
+      className="text-accent underline decoration-1 underline-offset-[.18em] hover:text-accent-strong"
+      {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+    >
+      {children}
+    </a>
   );
 }
 
@@ -134,34 +225,71 @@ function Note({ children }: { children: ReactNode }) {
 }
 
 function Rows({ label, children }: { label?: string; children: ReactNode }) {
-  return <ul aria-label={label} className="m-0 list-none border-t border-line p-0">{children}</ul>;
+  return (
+    <ul aria-label={label} className="m-0 list-none border-t border-line p-0">
+      {children}
+    </ul>
+  );
 }
 
 function Row({ children, end }: { children: ReactNode; end?: ReactNode }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line py-3">
-      <div className="flex min-w-0 flex-[1_1_14rem] flex-col [overflow-wrap:anywhere]">{children}</div>
+      <div className="flex min-w-0 flex-[1_1_14rem] flex-col [overflow-wrap:anywhere]">
+        {children}
+      </div>
       {end}
     </li>
   );
 }
 
 /** A form that posts to the server, which answers with the tab it was made on. */
-function Post({ action, children, className }: { action: string; children: ReactNode; className?: string }) {
-  return <form method="post" action={action} className={cn('space-y-3', className)}>{children}</form>;
+function Post({
+  action,
+  children,
+  className,
+}: {
+  action: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <form method="post" action={action} className={cn('space-y-3', className)}>
+      {children}
+    </form>
+  );
 }
 
 function Wide({ children, primary }: { children: ReactNode; primary?: boolean }) {
-  return <Button type="submit" variant={primary ? 'primary' : 'outline'} size="md" className="w-full">{children}</Button>;
+  return (
+    <Button type="submit" variant={primary ? 'primary' : 'outline'} size="md" className="w-full">
+      {children}
+    </Button>
+  );
 }
 
 function SignedIn({ view }: { view: AccountView }) {
   const as = view.email ?? (view.handle ? `@${view.handle}` : null);
-  return <p>Signed in{as ? <> as <strong className="font-semibold">{as}</strong></> : null}.</p>;
+  return (
+    <p>
+      Signed in
+      {as ? (
+        <>
+          {' '}
+          as <strong className="font-semibold">{as}</strong>
+        </>
+      ) : null}
+      .
+    </p>
+  );
 }
 
 function SignOut() {
-  return <Post action="/signout"><Wide>Sign out</Wide></Post>;
+  return (
+    <Post action="/signout">
+      <Wide>Sign out</Wide>
+    </Post>
+  );
 }
 
 /**
@@ -171,13 +299,25 @@ function SignOut() {
 function DeleteAccount({ from }: { from: 'home' | 'account' }) {
   return (
     <Section title="Delete your account">
-      <p>Deleting your account deletes every brand you're the only member of. Brands you share stay with their other members. It cannot be undone.</p>
+      <p>
+        Deleting your account deletes every brand you're the only member of. Brands you share stay
+        with their other members. It cannot be undone.
+      </p>
       {from === 'account' && <Note>Download your data above first if you want to keep it.</Note>}
       <Post action="/account/delete">
         <input type="hidden" name="from" value={from} />
         <Label htmlFor="delete-confirm">Type delete to confirm</Label>
-        <Input id="delete-confirm" name="confirm" required autoComplete="off" autoCapitalize="none" spellCheck={false} />
-        <Button type="submit" variant="danger" size="md" className="w-full">Delete my account</Button>
+        <Input
+          id="delete-confirm"
+          name="confirm"
+          required
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+        />
+        <Button type="submit" variant="danger" size="md" className="w-full">
+          Delete my account
+        </Button>
       </Post>
     </Section>
   );
@@ -188,15 +328,29 @@ function NotActivated({ view }: { view: AccountView }) {
     <div className="space-y-4">
       <H1>You're not activated yet</H1>
       <p>CMOKit is in a closed beta, and you can use it once you're activated from its waitlist.</p>
-      {view.join && <p><Link href={view.join}>Join the waitlist</Link></p>}
+      {view.join && (
+        <p>
+          <Link href={view.join}>Join the waitlist</Link>
+        </p>
+      )}
       <SignedIn view={view} />
-      {view.handle && <p>To use CMOKit with Instagram, comment your waitlist code on one of CMOKit's Reels from @{view.handle}. Once you're activated, signing in with Instagram lets you in.</p>}
+      {view.handle && (
+        <p>
+          To use CMOKit with Instagram, comment your waitlist code on one of CMOKit's Reels from @
+          {view.handle}. Once you're activated, signing in with Instagram lets you in.
+        </p>
+      )}
       {view.addWay ? (
         <Post action="/ways">
-          <p>Already use CMOKit with another way in? Sign in with it, and this sign-in joins that account.</p>
+          <p>
+            Already use CMOKit with another way in? Sign in with it, and this sign-in joins that
+            account.
+          </p>
           <Wide primary>I already use CMOKit</Wide>
         </Post>
-      ) : <p>If you joined with another account, sign out and sign in with that one.</p>}
+      ) : (
+        <p>If you joined with another account, sign out and sign in with that one.</p>
+      )}
       <SignOut />
       {view.deletable && <DeleteAccount from="home" />}
     </div>
@@ -208,7 +362,10 @@ function NoCustomer({ view }: { view: AccountView }) {
     <div className="space-y-4">
       <H1>Your CMOKit account</H1>
       <SignedIn view={view} />
-      <p>This account has no CMOKit subscription yet. Ask Claude to set CMOKit up, and come back here afterwards.</p>
+      <p>
+        This account has no CMOKit subscription yet. Ask Claude to set CMOKit up, and come back here
+        afterwards.
+      </p>
       <SignOut />
       {view.deletable && <DeleteAccount from="home" />}
     </div>
@@ -218,17 +375,40 @@ function NoCustomer({ view }: { view: AccountView }) {
 /** Where the brand's setup stands, from what the server holds, and the one step to take next; nothing once it is done. */
 function Setup({ c, named, email }: { c: Customer; named: boolean; email: string | null }) {
   const setup = c.setup ?? { claude: true, measured: true, planned: true, home: '', connector: '' };
-  const done = [true, named, setup.claude, setup.claude, c.brand.version > 0, setup.measured, setup.planned];
+  const done = [
+    true,
+    named,
+    setup.claude,
+    setup.claude,
+    c.brand.version > 0,
+    setup.measured,
+    setup.planned,
+  ];
   const next = done.indexOf(false);
   if (next === -1) return null;
   return (
     <div className="space-y-4">
-      <Note>Setup: step {next + 1} of {SETUP.length}</Note>
+      <Note>
+        Setup: step {next + 1} of {SETUP.length}
+      </Note>
       <NextStep next={next} home={setup.home} connector={setup.connector} email={email} />
       <Rows label="Setup">
         {SETUP.map((label, i) => (
-          <Row key={label} end={done[i] ? <Badge>Done</Badge> : i === next || (i === 3 && next === 2) ? <Badge variant="accent">Next</Badge> : <Badge>Later</Badge>}>
-            <span>{i + 1}. {label}</span>
+          <Row
+            key={label}
+            end={
+              done[i] ? (
+                <Badge>Done</Badge>
+              ) : i === next || (i === 3 && next === 2) ? (
+                <Badge variant="accent">Next</Badge>
+              ) : (
+                <Badge>Later</Badge>
+              )
+            }
+          >
+            <span>
+              {i + 1}. {label}
+            </span>
           </Row>
         ))}
       </Rows>
@@ -237,10 +417,22 @@ function Setup({ c, named, email }: { c: Customer; named: boolean; email: string
 }
 
 function StepTitle({ children }: { children: ReactNode }) {
-  return <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">{children}</h2>;
+  return (
+    <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">{children}</h2>
+  );
 }
 
-function NextStep({ next, home, connector, email }: { next: number; home: string; connector: string; email: string | null }) {
+function NextStep({
+  next,
+  home,
+  connector,
+  email,
+}: {
+  next: number;
+  home: string;
+  connector: string;
+  email: string | null;
+}) {
   if (next === 1) {
     return (
       <>
@@ -262,8 +454,14 @@ function NextStep({ next, home, connector, email }: { next: number; home: string
       <>
         <StepTitle>Finish setup on a computer</StepTitle>
         <p>The rest of setup happens in Claude Desktop.</p>
-        <ol className="list-decimal space-y-2 pl-5">{CLAUDE_STEPS.map((s) => <li key={s}>{s}</li>)}</ol>
-        <p><Link href={mail}>Email these steps to myself</Link></p>
+        <ol className="list-decimal space-y-2 pl-5">
+          {CLAUDE_STEPS.map((s) => (
+            <li key={s}>{s}</li>
+          ))}
+        </ol>
+        <p>
+          <Link href={mail}>Email these steps to myself</Link>
+        </p>
         <Note>This step is marked done once your Claude connects.</Note>
       </>
     );
@@ -272,7 +470,10 @@ function NextStep({ next, home, connector, email }: { next: number; home: string
     return (
       <>
         <StepTitle>Set up your brand in Claude</StepTitle>
-        <p>In Claude Desktop, ask Claude to set up your brand with CMOKit. It asks about your brand, and saves its context here once you approve it.</p>
+        <p>
+          In Claude Desktop, ask Claude to set up your brand with CMOKit. It asks about your brand,
+          and saves its context here once you approve it.
+        </p>
       </>
     );
   }
@@ -280,13 +481,19 @@ function NextStep({ next, home, connector, email }: { next: number; home: string
     return (
       <>
         <StepTitle>Measure your page</StepTitle>
-        <p>Put your waitlist form on the page your Reels send people to. CMOKit then counts that page's visits beside its joins, and each week Claude tells you how it converts and the one change to try next.</p>
+        <p>
+          Put your waitlist form on the page your Reels send people to. CMOKit then counts that
+          page's visits beside its joins, and each week Claude tells you how it converts and the one
+          change to try next.
+        </p>
         <ol className="list-decimal space-y-2 pl-5">
           <li>On the Waitlist tab, add your site's address.</li>
           <li>Copy the form shown there, and paste it into that page.</li>
           <li>Open the page once in your browser.</li>
         </ol>
-        <p><Link href="/waitlist">Go to the Waitlist tab</Link></p>
+        <p>
+          <Link href="/waitlist">Go to the Waitlist tab</Link>
+        </p>
         <Note>This step is marked done once a visit to your page is counted.</Note>
       </>
     );
@@ -294,7 +501,10 @@ function NextStep({ next, home, connector, email }: { next: number; home: string
   return (
     <>
       <StepTitle>Plan your first Reel</StepTitle>
-      <p>In Claude Desktop, ask Claude to plan this week's content with CMOKit. It writes your first Reel's brief.</p>
+      <p>
+        In Claude Desktop, ask Claude to plan this week's content with CMOKit. It writes your first
+        Reel's brief.
+      </p>
     </>
   );
 }
@@ -303,7 +513,10 @@ function NextStep({ next, home, connector, email }: { next: number; home: string
 function ClaudeAddress({ connector, name }: { connector: string; name: string }) {
   return (
     <>
-      <p>If Claude asks for CMOKit's address, or the plugin can't connect, add a custom connector in Claude's settings with this address. When you sign in, pick {name} at "Which brand?".</p>
+      <p>
+        If Claude asks for CMOKit's address, or the plugin can't connect, add a custom connector in
+        Claude's settings with this address. When you sign in, pick {name} at "Which brand?".
+      </p>
       <CopyBlock text={connector} label="Copy the address" />
     </>
   );
@@ -316,12 +529,37 @@ function HomeTab({ c, name, email }: { c: Customer; name: string; email: string 
     <div className="space-y-4">
       <H1>{name}</H1>
       <Setup c={c} named={named} email={email} />
-      <p>Access: {ACCESS[c.access] ?? c.access}.{c.manage && <> <Link href={c.manage}>Manage your subscription</Link>.</>}</p>
+      <p>
+        Access: {ACCESS[c.access] ?? c.access}.
+        {c.manage && (
+          <>
+            {' '}
+            <Link href={c.manage}>Manage your subscription</Link>.
+          </>
+        )}
+      </p>
       {c.terms && (
         <Section title="Beta terms">
-          <p>{c.terms.accepted
-            ? <>You accepted <Link href={c.terms.url} external>the beta terms</Link>, version {c.terms.version}.</>
-            : <>You have not accepted <Link href={c.terms.url} external>the beta terms</Link> (version {c.terms.version}) yet. <Link href={c.terms.link ?? ''}>Read and accept them</Link>.</>}</p>
+          <p>
+            {c.terms.accepted ? (
+              <>
+                You accepted{' '}
+                <Link href={c.terms.url} external>
+                  the beta terms
+                </Link>
+                , version {c.terms.version}.
+              </>
+            ) : (
+              <>
+                You have not accepted{' '}
+                <Link href={c.terms.url} external>
+                  the beta terms
+                </Link>{' '}
+                (version {c.terms.version}) yet.{' '}
+                <Link href={c.terms.link ?? ''}>Read and accept them</Link>.
+              </>
+            )}
+          </p>
         </Section>
       )}
       {c.setup && (
@@ -330,21 +568,45 @@ function HomeTab({ c, name, email }: { c: Customer; name: string; email: string 
         </Section>
       )}
       <Section title="Connections">
-        {c.connections.length
-          ? <ul className="list-disc space-y-2 pl-5">{c.connections.map((x) => <li key={`${x.vendor}:${x.name}`}>{x.vendor}: {x.name}</li>)}</ul>
-          : <p>Nothing connected yet.</p>}
+        {c.connections.length ? (
+          <ul className="list-disc space-y-2 pl-5">
+            {c.connections.map((x) => (
+              <li key={`${x.vendor}:${x.name}`}>
+                {x.vendor}: {x.name}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>Nothing connected yet.</p>
+        )}
         {c.missing.length > 0 && (
           <>
             <p>Not connected yet:</p>
-            <ul className="list-disc space-y-2 pl-5">{c.missing.map((m) => <li key={m.label}>{m.label}{m.optional ? ' (optional)' : ''}: <Link href={m.link}>connect</Link></li>)}</ul>
+            <ul className="list-disc space-y-2 pl-5">
+              {c.missing.map((m) => (
+                <li key={m.label}>
+                  {m.label}
+                  {m.optional ? ' (optional)' : ''}: <Link href={m.link}>connect</Link>
+                </li>
+              ))}
+            </ul>
           </>
         )}
       </Section>
-      {c.meta !== undefined && <Section title="Meta ads"><MetaAds ads={c.meta} /></Section>}
+      {c.meta !== undefined && (
+        <Section title="Meta ads">
+          <MetaAds ads={c.meta} />
+        </Section>
+      )}
       <Section title="Brand context">
-        {version === 0 ? <p>No brand context yet. Ask Claude to build it with you.</p> : (
+        {version === 0 ? (
+          <p>No brand context yet. Ask Claude to build it with you.</p>
+        ) : (
           <>
-            <p>Version {version}{at ? `, approved ${day(at)}` : ''}.</p>
+            <p>
+              Version {version}
+              {at ? `, approved ${day(at)}` : ''}.
+            </p>
             {sections.map((s) => (
               <div key={s.title}>
                 <h3 className="mb-1 font-semibold">{s.title}</h3>
@@ -354,7 +616,11 @@ function HomeTab({ c, name, email }: { c: Customer; name: string; email: string 
             {offers.length > 0 && (
               <div>
                 <h3 className="mb-1 font-semibold">Offers</h3>
-                <ul className="list-disc space-y-2 pl-5">{offers.map((o) => <li key={o}>{o}</li>)}</ul>
+                <ul className="list-disc space-y-2 pl-5">
+                  {offers.map((o) => (
+                    <li key={o}>{o}</li>
+                  ))}
+                </ul>
               </div>
             )}
           </>
@@ -368,24 +634,33 @@ function HomeTab({ c, name, email }: { c: Customer; name: string; email: string 
 /** Where a person on the waitlist came from, as the tracking tags of the page they joined on. */
 function cameFrom(source: Record<string, string>): string {
   const tags = Object.entries(source);
-  return tags.length ? `, came from ${tags.map(([name, value]) => `${name}=${value}`).join(' ')}` : '';
+  return tags.length
+    ? `, came from ${tags.map(([name, value]) => `${name}=${value}`).join(' ')}`
+    : '';
 }
 
 function Person({ p }: { p: WaitlistEntry }) {
-  const status = p.activated
-    ? <Badge>Activated {day(p.activated)}</Badge>
-    : p.declined ? <Badge>Declined {day(p.declined)}</Badge>
-    : (
-      <form method="post" action="/waitlist/activate">
-        <input type="hidden" name="email" value={p.email} />
-        <Button type="submit" variant="primary">Activate</Button>
-      </form>
-    );
+  const status = p.activated ? (
+    <Badge>Activated {day(p.activated)}</Badge>
+  ) : p.declined ? (
+    <Badge>Declined {day(p.declined)}</Badge>
+  ) : (
+    <form method="post" action="/waitlist/activate">
+      <input type="hidden" name="email" value={p.email} />
+      <Button type="submit" variant="primary">
+        Activate
+      </Button>
+    </form>
+  );
   return (
     <Row end={status}>
       <strong className="font-semibold">{p.email}</strong>
       <span className="text-sm text-muted">
-        {p.instagram ? `Instagram @${p.instagram}, commented on ${plural(p.engaged, 'Reel')}, ` : ''}joined {day(p.joined)}, {plural(p.referrals, 'referral')}{cameFrom(p.source)}
+        {p.instagram
+          ? `Instagram @${p.instagram}, commented on ${plural(p.engaged, 'Reel')}, `
+          : ''}
+        joined {day(p.joined)}, {plural(p.referrals, 'referral')}
+        {cameFrom(p.source)}
       </span>
     </Row>
   );
@@ -395,14 +670,31 @@ function WaitlistTab({ w }: { w: Waitlist }) {
   return (
     <div className="space-y-4">
       <H1>Waitlist</H1>
-      <p>People join from a form on your site. Joining gives no access until you activate them.{w.grantsCmokit ? ' Activating someone here lets them sign in and use CMOKit.' : ''} CMOKit sends no email yet, so tell them yourself.</p>
+      <p>
+        People join from a form on your site. Joining gives no access until you activate them.
+        {w.grantsCmokit ? ' Activating someone here lets them sign in and use CMOKit.' : ''} CMOKit
+        sends no email yet, so tell them yourself.
+      </p>
       {w.people.length ? (
         <>
-          <p>{w.people.length} on the waitlist, ranked by referrals plus Reels commented on, then who joined first.</p>
-          <Rows label="Waitlist">{w.people.map((p) => <Person key={p.email} p={p} />)}</Rows>
+          <p>
+            {w.people.length} on the waitlist, ranked by referrals plus Reels commented on, then who
+            joined first.
+          </p>
+          <Rows label="Waitlist">
+            {w.people.map((p) => (
+              <Person key={p.email} p={p} />
+            ))}
+          </Rows>
         </>
-      ) : <p>Nobody is on the waitlist yet.</p>}
-      {w.instagram !== undefined && <Section title="Instagram"><Instagram account={w.instagram} /></Section>}
+      ) : (
+        <p>Nobody is on the waitlist yet.</p>
+      )}
+      {w.instagram !== undefined && (
+        <Section title="Instagram">
+          <Instagram account={w.instagram} />
+        </Section>
+      )}
       <Section title="Your site">
         <Post action="/waitlist/sites">
           <Label htmlFor="waitlist-sites">Your site addresses, one per line</Label>
@@ -411,10 +703,16 @@ function WaitlistTab({ w }: { w: Waitlist }) {
         </Post>
         {w.sites.length ? (
           <>
-            <p>Paste this into the page your Reels send people to, on {w.sites.length === 1 ? 'that site' : 'those sites'}. It counts the page's visits too, so you can see how it converts.</p>
+            <p>
+              Paste this into the page your Reels send people to, on{' '}
+              {w.sites.length === 1 ? 'that site' : 'those sites'}. It counts the page's visits too,
+              so you can see how it converts.
+            </p>
             <CopyBlock text={w.snippet} label="Copy the form" />
           </>
-        ) : <p>Add your site's address first, and the form to paste into it shows here.</p>}
+        ) : (
+          <p>Add your site's address first, and the form to paste into it shows here.</p>
+        )}
       </Section>
     </div>
   );
@@ -425,19 +723,44 @@ function MetaAds({ ads }: { ads: Customer['meta'] }) {
   if (!ads) {
     return (
       <>
-        <p>Connect Meta to promote your posts on Instagram and Facebook. Meta asks you to pick your business portfolio, its ad accounts, Pages and Instagram accounts. No ad runs without your approval.</p>
-        <p>Use a computer: Meta connects ad accounts only in a computer's web browser, and on a phone it answers that you don't have access.</p>
-        <Post action="/meta/connect"><Wide primary>Connect Meta ads</Wide></Post>
+        <p>
+          Connect Meta to promote your posts on Instagram and Facebook. Meta asks you to pick your
+          business portfolio, its ad accounts, Pages and Instagram accounts. No ad runs without your
+          approval.
+        </p>
+        <p>
+          Use a computer: Meta connects ad accounts only in a computer's web browser, and on a phone
+          it answers that you don't have access.
+        </p>
+        <Post action="/meta/connect">
+          <Wide primary>Connect Meta ads</Wide>
+        </Post>
       </>
     );
   }
   return (
     <>
-      {ads.adAccounts.length
-        ? <ul className="list-disc space-y-2 pl-5">{ads.adAccounts.map((a) => <li key={a.id}>{a.name}: {a.status}{a.currency ? `, ${a.currency}` : ''}</li>)}</ul>
-        : <p>Connected, but Meta shared no ad account. Connect again and pick one, or ask Claude to set one up.</p>}
-      <Post action="/meta/connect"><Wide>Connect again</Wide></Post>
-      <Post action="/meta/disconnect"><Wide>Disconnect Meta ads</Wide></Post>
+      {ads.adAccounts.length ? (
+        <ul className="list-disc space-y-2 pl-5">
+          {ads.adAccounts.map((a) => (
+            <li key={a.id}>
+              {a.name}: {a.status}
+              {a.currency ? `, ${a.currency}` : ''}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>
+          Connected, but Meta shared no ad account. Connect again and pick one, or ask Claude to set
+          one up.
+        </p>
+      )}
+      <Post action="/meta/connect">
+        <Wide>Connect again</Wide>
+      </Post>
+      <Post action="/meta/disconnect">
+        <Wide>Disconnect Meta ads</Wide>
+      </Post>
     </>
   );
 }
@@ -447,8 +770,13 @@ function Instagram({ account }: { account: Waitlist['instagram'] }) {
   if (!account) {
     return (
       <>
-        <p>Connect your brand's Instagram business or creator account. People on your waitlist then comment their code on your Reels, and each Reel they comment on moves them up.</p>
-        <Post action="/instagram/connect"><Wide primary>Connect Instagram</Wide></Post>
+        <p>
+          Connect your brand's Instagram business or creator account. People on your waitlist then
+          comment their code on your Reels, and each Reel they comment on moves them up.
+        </p>
+        <Post action="/instagram/connect">
+          <Wide primary>Connect Instagram</Wide>
+        </Post>
       </>
     );
   }
@@ -458,8 +786,12 @@ function Instagram({ account }: { account: Waitlist['instagram'] }) {
   return (
     <>
       <p>{`Connected: @${account.username}. ${counted}`}</p>
-      <Post action="/instagram/count"><Wide primary>Count comments on your Reels</Wide></Post>
-      <Post action="/instagram/disconnect"><Wide>Disconnect Instagram</Wide></Post>
+      <Post action="/instagram/count">
+        <Wide primary>Count comments on your Reels</Wide>
+      </Post>
+      <Post action="/instagram/disconnect">
+        <Wide>Disconnect Instagram</Wide>
+      </Post>
     </>
   );
 }
@@ -469,13 +801,21 @@ function InviteLink({ invite }: { invite: NonNullable<AccountView['invite']> }) 
   return (
     <div className="space-y-4">
       <H1>Invite someone to {invite.name ?? 'this brand'}</H1>
-      <p>Send this link to the person you are inviting. CMOKit sends no email yet, so send it yourself. It works once, for a week.</p>
+      <p>
+        Send this link to the person you are inviting. CMOKit sends no email yet, so send it
+        yourself. It works once, for a week.
+      </p>
       <div className="space-y-2">
         <p className="text-sm font-semibold">Invite link</p>
         <CopyBlock text={invite.link} label="Copy link" />
       </div>
-      <p>They sign in with their own CMOKit account, or make one, and then become a user of this brand, as you are. Anyone with the link can accept it, so send it only to them.</p>
-      <p><Link href="/account">Back to your account</Link></p>
+      <p>
+        They sign in with their own CMOKit account, or make one, and then become a user of this
+        brand, as you are. Anyone with the link can accept it, so send it only to them.
+      </p>
+      <p>
+        <Link href="/account">Back to your account</Link>
+      </p>
     </div>
   );
 }
@@ -491,21 +831,36 @@ function AccountTabView({ c, name, view }: { c: Customer; name: string; view: Ac
         <Section title="Ways in">
           <p>Each of these signs you in to this same account.</p>
           <ul className="list-disc space-y-2 pl-5">
-            {view.ways.map((w) => <li key={w}>{w}</li>)}
+            {view.ways.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
           </ul>
-          {view.addWay && <Post action="/ways"><Wide>Add a way in</Wide></Post>}
+          {view.addWay && (
+            <Post action="/ways">
+              <Wide>Add a way in</Wide>
+            </Post>
+          )}
         </Section>
       )}
       <p>Brand: {name}.</p>
       {(c.addBrand || c.rename || c.invite || others.length > 0) && (
         <Section title="Brands">
-          <p>Each brand has its own brand context, connections and content, and after the beta its own subscription.</p>
+          <p>
+            Each brand has its own brand context, connections and content, and after the beta its
+            own subscription.
+          </p>
           <p>{name} (shown on this page)</p>
           {others.map((b) => (
-            <Post key={b.slug} action="/brands/switch" className="flex items-center justify-between gap-3 space-y-0">
+            <Post
+              key={b.slug}
+              action="/brands/switch"
+              className="flex items-center justify-between gap-3 space-y-0"
+            >
               <input type="hidden" name="brand" value={b.slug} />
               <span>{brandName(b.name)}</span>
-              <Button type="submit" variant="outline" size="md">Switch</Button>
+              <Button type="submit" variant="outline" size="md">
+                Switch
+              </Button>
             </Post>
           ))}
           {c.invite && (
@@ -532,28 +887,49 @@ function AccountTabView({ c, name, view }: { c: Customer; name: string; view: Ac
       )}
       {c.people && (
         <Section title={`People on ${name}`}>
-          {c.people.users.map((u) => u.you
-            ? <p key={u.person}>{u.label} (you)</p>
-            : (
-              <Post key={u.person} action="/brands/remove" className="flex items-center justify-between gap-3 space-y-0">
+          {c.people.users.map((u) =>
+            u.you ? (
+              <p key={u.person}>{u.label} (you)</p>
+            ) : (
+              <Post
+                key={u.person}
+                action="/brands/remove"
+                className="flex items-center justify-between gap-3 space-y-0"
+              >
                 <input type="hidden" name="person" value={u.person} />
                 <span className="min-w-0 break-words">{u.label}</span>
-                <Button type="submit" variant="outline" size="md">Remove</Button>
+                <Button type="submit" variant="outline" size="md">
+                  Remove
+                </Button>
               </Post>
-            ))}
+            ),
+          )}
           {c.people.invites.length > 0 && <p>Invites not yet accepted:</p>}
           {c.people.invites.map((i) => (
-            <Post key={i.id} action="/brands/invite/cancel" className="flex items-center justify-between gap-3 space-y-0">
+            <Post
+              key={i.id}
+              action="/brands/invite/cancel"
+              className="flex items-center justify-between gap-3 space-y-0"
+            >
               <input type="hidden" name="invite" value={i.id} />
-              <span className="min-w-0 break-words">Made by {i.by}, works until {day(i.expires)}</span>
-              <Button type="submit" variant="outline" size="md">Cancel</Button>
+              <span className="min-w-0 break-words">
+                Made by {i.by}, works until {day(i.expires)}
+              </span>
+              <Button type="submit" variant="outline" size="md">
+                Cancel
+              </Button>
             </Post>
           ))}
-          <Note>Removing someone takes this brand away from them here and in Claude at once. What the brand holds stays.</Note>
+          <Note>
+            Removing someone takes this brand away from them here and in Claude at once. What the
+            brand holds stays.
+          </Note>
         </Section>
       )}
       <Section title="Your data">
-        <p><Link href="/export">Download everything CMOKit holds for this brand</Link></p>
+        <p>
+          <Link href="/export">Download everything CMOKit holds for this brand</Link>
+        </p>
         <SignOut />
       </Section>
       {view.deletable && <DeleteAccount from="account" />}

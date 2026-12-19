@@ -17,6 +17,12 @@ test('a plain array, as the restore path sends, is taken as it is', () => {
 });
 
 test('a result of undefined comes back undefined, and null comes back null', () => {
-  assert.equal((JSON.parse(JSON.stringify(encodeResult(undefined))) as { result?: unknown }).result, undefined);
-  assert.equal((JSON.parse(JSON.stringify(encodeResult(null))) as { result?: unknown }).result, null);
+  assert.equal(
+    (JSON.parse(JSON.stringify(encodeResult(undefined))) as { result?: unknown }).result,
+    undefined,
+  );
+  assert.equal(
+    (JSON.parse(JSON.stringify(encodeResult(null))) as { result?: unknown }).result,
+    null,
+  );
 });

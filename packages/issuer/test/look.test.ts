@@ -14,28 +14,65 @@ test('each font is served as woff2, cached, and readable from another origin', a
   assert.match(response.headers.get('cache-control')!, /^public, max-age=\d+$/);
   assert.equal(response.headers.get('access-control-allow-origin'), '*');
   assert.deepEqual([...new Uint8Array(await response.arrayBuffer())], [1, 2]);
-  assert.deepEqual([...new Uint8Array(await fontResponse(new Request('https://auth.example/fonts/body.woff2'), fonts)!.arrayBuffer())], [3]);
-  const head = fontResponse(new Request('https://auth.example/fonts/body.woff2', { method: 'HEAD' }), fonts)!;
+  assert.deepEqual(
+    [
+      ...new Uint8Array(
+        await fontResponse(
+          new Request('https://auth.example/fonts/body.woff2'),
+          fonts,
+        )!.arrayBuffer(),
+      ),
+    ],
+    [3],
+  );
+  const head = fontResponse(
+    new Request('https://auth.example/fonts/body.woff2', { method: 'HEAD' }),
+    fonts,
+  )!;
   assert.equal(head.status, 200);
   assert.equal(await head.text(), '');
 });
 
 test('fonts answer nothing but their two paths, and a deployment without them falls back to the system font', () => {
   assert.equal(fontResponse(new Request('https://auth.example/authorize'), fonts), undefined);
-  assert.equal(fontResponse(new Request('https://auth.example/fonts/other.woff2'), fonts), undefined);
-  assert.equal(fontResponse(new Request('https://auth.example/fonts/body.woff2'), undefined)!.status, 404);
-  assert.equal(fontResponse(new Request('https://auth.example/fonts/body.woff2', { method: 'POST' }), fonts)!.status, 405);
+  assert.equal(
+    fontResponse(new Request('https://auth.example/fonts/other.woff2'), fonts),
+    undefined,
+  );
+  assert.equal(
+    fontResponse(new Request('https://auth.example/fonts/body.woff2'), undefined)!.status,
+    404,
+  );
+  assert.equal(
+    fontResponse(new Request('https://auth.example/fonts/body.woff2', { method: 'POST' }), fonts)!
+      .status,
+    405,
+  );
   assert.match(LOOK, /font-family:'Instrument Sans'[^}]*url\(\/fonts\/body\.woff2\)/);
   assert.match(LOOK, /--body:'Instrument Sans',system-ui/);
 });
 
 test('the sign-in pages wear the look under the wordmark, and load fonts only from their own origin', async () => {
-  const client = { clientName: 'Claude', clientDomain: 'claude.ai', redirectHost: 'claude.ai', redirectIsLoopback: false };
+  const client = {
+    clientName: 'Claude',
+    clientDomain: 'claude.ai',
+    redirectHost: 'claude.ai',
+    redirectIsLoopback: false,
+  };
   for (const response of [
-    signInPage({ client, query: 'q', ways: [{ name: 'github', label: 'GitHub' }], email: false, headers: new Headers() }),
+    signInPage({
+      client,
+      query: 'q',
+      ways: [{ name: 'github', label: 'GitHub' }],
+      email: false,
+      headers: new Headers(),
+    }),
     codePage({ address: 'ada@example.com', query: 'q', headers: new Headers() }),
   ]) {
-    assert.equal(response.headers.get('content-security-policy'), "font-src 'self'; frame-ancestors 'none'");
+    assert.equal(
+      response.headers.get('content-security-policy'),
+      "font-src 'self'; frame-ancestors 'none'",
+    );
     // An iPhone sends a form's Origin as "null" under no-referrer, which the sign-in refuses.
     assert.equal(response.headers.get('referrer-policy'), 'same-origin');
     const body = await response.text();

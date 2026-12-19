@@ -11,7 +11,9 @@ export const DEPENDABOT = 'dependabot[bot]';
  * Dependabot ecosystems whose updates may merge on approval, and the sizes that may. Everything else
  * goes to a person: `github_actions` rewrites CI itself (and `.github/` is code-owned regardless).
  */
-export const AUTO_ECOSYSTEMS: Record<string, string[]> = { npm_and_yarn: ['semver-patch', 'semver-minor'] };
+export const AUTO_ECOSYSTEMS: Record<string, string[]> = {
+  npm_and_yarn: ['semver-patch', 'semver-minor'],
+};
 
 /** The plugin, which a merge releases to every install (ADR-0022). It has no eval gate, so a person reviews it. */
 export const PLUGIN = 'plugins/';
@@ -87,9 +89,17 @@ export function parseDependabotUpdates(message: string): Update[] {
     if (!inBlock) continue;
     if (line.startsWith('- dependency-name:')) {
       if (current) updates.push(current);
-      current = { name: line.slice(line.indexOf(':') + 1).trim().replace(/^['"]|['"]$/g, '') };
+      current = {
+        name: line
+          .slice(line.indexOf(':') + 1)
+          .trim()
+          .replace(/^['"]|['"]$/g, ''),
+      };
     } else if (line.trim().startsWith('update-type:') && current) {
-      current.type = line.slice(line.indexOf(':') + 1).trim().replace(/^version-update:/, '');
+      current.type = line
+        .slice(line.indexOf(':') + 1)
+        .trim()
+        .replace(/^version-update:/, '');
     } else if (!line.startsWith(' ') && !line.startsWith('-')) {
       break;
     }
@@ -104,7 +114,12 @@ export function ecosystem(branch: string): string | undefined {
   return parts.length >= 3 && parts[0] === 'dependabot' ? parts[1] : undefined;
 }
 
-const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
+const DEPENDENCY_FIELDS = [
+  'dependencies',
+  'devDependencies',
+  'peerDependencies',
+  'optionalDependencies',
+];
 
 /**
  * A package.json with every dependency's version left out. Two manifests with the same shape differ
@@ -150,7 +165,10 @@ export function classify(pr: PullRequest): Classification {
       reasons.push('Dependabot commit carries no update metadata');
     } else {
       for (const update of pr.updates) {
-        if (!allowed.includes(update.type ?? '')) reasons.push(`\`${update.name}\` is a ${update.type ?? 'non-semver'} update of \`${eco}\``);
+        if (!allowed.includes(update.type ?? ''))
+          reasons.push(
+            `\`${update.name}\` is a ${update.type ?? 'non-semver'} update of \`${eco}\``,
+          );
       }
     }
   } else if (pr.author.endsWith('[bot]')) {
@@ -168,9 +186,15 @@ export function fixRounds(messages: string[]): number {
  * What to do with a verdict. An approval that carries an Important finding is no approval. A fix is
  * tried only on a pull request a person wrote with an agent, never Dependabot's, and only twice.
  */
-export function decide(tier: Classification['tier'], verdict: Verdict, dependabot: boolean, rounds: number): Action {
+export function decide(
+  tier: Classification['tier'],
+  verdict: Verdict,
+  dependabot: boolean,
+  rounds: number,
+): Action {
   const important = (verdict.findings ?? []).filter((f) => f.severity === 'important');
-  if (verdict.verdict === 'approve' && important.length === 0) return tier === 'auto' ? 'merge' : 'escalate';
+  if (verdict.verdict === 'approve' && important.length === 0)
+    return tier === 'auto' ? 'merge' : 'escalate';
   if (verdict.verdict === 'escalate' || dependabot || rounds >= MAX_FIX_ROUNDS) return 'escalate';
   return important.length ? 'fix' : 'escalate';
 }
@@ -181,15 +205,32 @@ const OUTCOMES: Record<Action, string> = {
   escalate: '@geoffscott, this one needs you.',
 };
 
-const cell = (text: unknown) => String(text ?? '').replaceAll('|', '\\|').replaceAll('\n', ' ');
+const cell = (text: unknown) =>
+  String(text ?? '')
+    .replaceAll('|', '\\|')
+    .replaceAll('\n', ' ');
 
 /** The review comment. Its marker makes a head commit's review final. */
-export function render(sha: string, classification: Classification, verdict: Verdict, action: Action, mode: string): string {
-  const lines = [marker(sha), `### Review of \`${sha.slice(0, 7)}\`: ${verdict.verdict}`, '', String(verdict.summary ?? '').trim()];
+export function render(
+  sha: string,
+  classification: Classification,
+  verdict: Verdict,
+  action: Action,
+  mode: string,
+): string {
+  const lines = [
+    marker(sha),
+    `### Review of \`${sha.slice(0, 7)}\`: ${verdict.verdict}`,
+    '',
+    String(verdict.summary ?? '').trim(),
+  ];
   const findings = verdict.findings ?? [];
   if (findings.length) {
     lines.push('', '| Severity | Where | Finding |', '|---|---|---|');
-    for (const f of findings) lines.push(`| ${cell(f.severity)} | \`${cell(f.file)}:${f.line ?? ''}\` | ${cell(f.title)} |`);
+    for (const f of findings)
+      lines.push(
+        `| ${cell(f.severity)} | \`${cell(f.file)}:${f.line ?? ''}\` | ${cell(f.title)} |`,
+      );
     const detailed = findings.filter((f) => f.detail);
     if (detailed.length) {
       lines.push('', '<details><summary>Detail</summary>', '');
@@ -197,8 +238,15 @@ export function render(sha: string, classification: Classification, verdict: Ver
       lines.push('</details>');
     }
   }
-  lines.push('', `**Tier:** ${classification.tier}`, ...classification.reasons.map((r) => `- ${r}`));
-  const outcome = mode === 'enforce' ? OUTCOMES[action] : `Shadow mode, so nothing was done. It would have done this: ${OUTCOMES[action]}`;
+  lines.push(
+    '',
+    `**Tier:** ${classification.tier}`,
+    ...classification.reasons.map((r) => `- ${r}`),
+  );
+  const outcome =
+    mode === 'enforce'
+      ? OUTCOMES[action]
+      : `Shadow mode, so nothing was done. It would have done this: ${OUTCOMES[action]}`;
   lines.push('', `**Outcome:** ${outcome}`);
   return `${lines.join('\n')}\n`;
 }

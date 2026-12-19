@@ -38,28 +38,50 @@ function Root() {
     trace('connected');
   }, [app]);
 
-  if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
+  if (error)
+    return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
 
   /** Calls one of the card's tools and answers the inbox it gives back, or what failed. */
-  const ask = async (name: string, args: Record<string, unknown>): Promise<{ inbox: Inbox } | { failed: Outcome }> => {
+  const ask = async (
+    name: string,
+    args: Record<string, unknown>,
+  ): Promise<{ inbox: Inbox } | { failed: Outcome }> => {
     if (!app) return { failed: NOT_YET };
     trace('click', { button: name, connected: true });
     try {
       const result = await callTool(app, withBrand({ name, arguments: args }));
       if (result.isError) return { failed: { tone: 'error', text: textOf(result) } };
       const fresh = inboxOf(result.structuredContent);
-      return fresh ? { inbox: fresh } : { failed: { tone: 'error', text: 'CMOKit answered without the inbox. Try again.' } };
+      return fresh
+        ? { inbox: fresh }
+        : { failed: { tone: 'error', text: 'CMOKit answered without the inbox. Try again.' } };
     } catch (failed) {
-      return { failed: { tone: 'error', text: `Could not reach CMOKit: ${(failed as Error).message}` } };
+      return {
+        failed: { tone: 'error', text: `Could not reach CMOKit: ${(failed as Error).message}` },
+      };
     }
   };
 
   return (
-    <MessagesCard inbox={inbox}
-      send={(thread: Thread) => ask('message_send', { conversation: thread.id, text: thread.draft?.text ?? '', answers: thread.answers ?? '' })}
-      save={(thread: Thread, text: string) => ask('messages_show', { drafts: [{ conversation: thread.id, text }] })}
-      open={(thread: Thread) => openHost(app, thread.link)} />
+    <MessagesCard
+      inbox={inbox}
+      send={(thread: Thread) =>
+        ask('message_send', {
+          conversation: thread.id,
+          text: thread.draft?.text ?? '',
+          answers: thread.answers ?? '',
+        })
+      }
+      save={(thread: Thread, text: string) =>
+        ask('messages_show', { drafts: [{ conversation: thread.id, text }] })
+      }
+      open={(thread: Thread) => openHost(app, thread.link)}
+    />
   );
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Root />
+  </StrictMode>,
+);

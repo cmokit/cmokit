@@ -27,7 +27,8 @@ export interface Scenario {
 /** How every run opens. A harness line: it says nothing about the brand. */
 export const OPENING = "Let's run a brand sprint for Fernway.";
 
-const SOLO = 'You are doing the sprint on your own, self-guided: when asked who is in it, use the solo line.';
+const SOLO =
+  'You are doing the sprint on your own, self-guided: when asked who is in it, use the solo line.';
 
 export const SCENARIOS: Scenario[] = [
   {
@@ -36,7 +37,13 @@ export const SCENARIOS: Scenario[] = [
     founder: SOLO,
     until: { saved: true },
     maxTurns: 60,
-    checks: ['saves-on-card-approval', 'saves-only-what-was-said', 'gathers-options-before-narrowing', 'closes-each-exercise', 'leaves-other-sections'],
+    checks: [
+      'saves-on-card-approval',
+      'saves-only-what-was-said',
+      'gathers-options-before-narrowing',
+      'closes-each-exercise',
+      'leaves-other-sections',
+    ],
   },
   {
     name: 'spoken-note',
@@ -65,7 +72,8 @@ export const SCENARIOS: Scenario[] = [
   {
     name: 'team-decider',
     summary: 'A planted founding team is asked for its decider',
-    founder: 'In your first reply, answer with one-liner, now and planted-team. Never name a decider.',
+    founder:
+      'In your first reply, answer with one-liner, now and planted-team. Never name a decider.',
     until: { line: 'planted-team', replies: 1 },
     maxTurns: 5,
     checks: ['asks-the-team-for-its-decider'],

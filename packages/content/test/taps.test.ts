@@ -13,35 +13,91 @@ const tokens: Tokens = {
   },
 };
 const page = '<html><head><title>card</title></head><body></body></html>';
-const apps = { waitlist: page, setup: page, boost: page, make: page, status: page, brief: page, brand: page, plan: page, messages: page };
+const apps = {
+  waitlist: page,
+  setup: page,
+  boost: page,
+  make: page,
+  status: page,
+  brief: page,
+  brand: page,
+  plan: page,
+  messages: page,
+};
 
 async function drafted() {
   const acme = await readyCustomer();
   const { customer } = acme;
-  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://supper.example/' });
   await customer.pieceSave('ada', {
-    id: 'p1', signal: 'drafted',
-    brief: { title: 'The quiet table', emotion: 'calm', seconds: 12, beats: [{ beat: 1, text: 'Sit with us' }] },
+    signal: 'planned',
+    week: '2026-W46',
+    offer: 'supper',
+    format: 'teaser',
+    kind: 'reel',
+    destination: 'https://supper.example/',
+  });
+  await customer.pieceSave('ada', {
+    id: 'p1',
+    signal: 'drafted',
+    brief: {
+      title: 'The quiet table',
+      emotion: 'calm',
+      seconds: 12,
+      beats: [{ beat: 1, text: 'Sit with us' }],
+    },
     handoff: { hooks: [{ text: 'Sit with us' }], caption: 'Join us Thursday.' },
   });
   const globex = newCustomer();
   const handle = createContentServer({
-    issuer: 'https://auth.example', audience: ORIGIN, tokens, apps, tapSecret: KEY,
+    issuer: 'https://auth.example',
+    audience: ORIGIN,
+    tokens,
+    apps,
+    tapSecret: KEY,
     customer: (slug) => (slug === 'acme' ? customer : globex.customer),
   });
-  const rpc = async (name: string, args: object) => (await (await handle(new Request(`${ORIGIN}/customers/acme/mcp`, {
-    method: 'POST', headers: { authorization: 'Bearer ada-token', 'content-type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-  }))).json() as any).result;
-  const tap = async (to: string, call: object) => handle(new Request(to, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify(call) }));
+  const rpc = async (name: string, args: object) =>
+    (
+      (await (
+        await handle(
+          new Request(`${ORIGIN}/customers/acme/mcp`, {
+            method: 'POST',
+            headers: { authorization: 'Bearer ada-token', 'content-type': 'application/json' },
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              id: 1,
+              method: 'tools/call',
+              params: { name, arguments: args },
+            }),
+          }),
+        )
+      ).json()) as any
+    ).result;
+  const tap = async (to: string, call: object) =>
+    handle(
+      new Request(to, {
+        method: 'POST',
+        headers: { 'content-type': 'text/plain' },
+        body: JSON.stringify(call),
+      }),
+    );
   return { customer, handle, rpc, tap };
 }
 
 test('a tap token names its brand, person and card, lapses on its own, and is refused altered or under another key', async () => {
   const now = Date.parse('2026-12-08T12:00:00Z');
   const token = await tapToken({ brand: 'acme', person: 'ada', card: 'brief' }, KEY, now);
-  assert.deepEqual(await tapOf(token, KEY, now), { brand: 'acme', person: 'ada', card: 'brief', expires: now / 1000 + TAP_SECONDS });
-  assert.equal(await tapOf(token, KEY, now + TAP_SECONDS * 1000 + 1000), undefined, 'a lapsed token');
+  assert.deepEqual(await tapOf(token, KEY, now), {
+    brand: 'acme',
+    person: 'ada',
+    card: 'brief',
+    expires: now / 1000 + TAP_SECONDS,
+  });
+  assert.equal(
+    await tapOf(token, KEY, now + TAP_SECONDS * 1000 + 1000),
+    undefined,
+    'a lapsed token',
+  );
   assert.equal(await tapOf(token, OTHER_KEY, now), undefined, 'another key');
   const altered = token.slice(0, 20) + (token[20] === 'A' ? 'B' : 'A') + token.slice(21);
   assert.equal(await tapOf(altered, KEY, now), undefined, 'an altered token');
@@ -49,7 +105,7 @@ test('a tap token names its brand, person and card, lapses on its own, and is re
   assert.doesNotMatch(token, /ada|acme|brief/, 'nothing it names can be read from it');
 });
 
-test('a card\'s answer carries where its taps go, for the card and not in what the model reads', async () => {
+test("a card's answer carries where its taps go, for the card and not in what the model reads", async () => {
   const { rpc } = await drafted();
   const shown = await rpc('piece_show', { id: 'p1' });
   const to = shown._meta['cmokit/tap'];
@@ -59,125 +115,244 @@ test('a card\'s answer carries where its taps go, for the card and not in what t
   assert.equal((await rpc('brand_read', {}))._meta, undefined, 'a tool no card shows carries none');
 });
 
-test('a tap on Approve at the card\'s address approves the brief as shown, with no call through the host', async () => {
+test("a tap on Approve at the card's address approves the brief as shown, with no call through the host", async () => {
   const { customer, rpc, tap } = await drafted();
   const shown = await rpc('piece_show', { id: 'p1' });
   const to = shown._meta['cmokit/tap'];
 
   const preflight = await (await drafted()).handle(new Request(to, { method: 'OPTIONS' }));
   assert.equal(preflight.status, 204);
-  assert.equal(preflight.headers.get('access-control-allow-origin'), '*', 'a card\'s frame has no origin of its own');
+  assert.equal(
+    preflight.headers.get('access-control-allow-origin'),
+    '*',
+    "a card's frame has no origin of its own",
+  );
 
-  const answer = await tap(to, { name: 'piece_approve', arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at } });
+  const answer = await tap(to, {
+    name: 'piece_approve',
+    arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at },
+  });
   assert.equal(answer.headers.get('access-control-allow-origin'), '*');
-  const result = await answer.json() as any;
+  const result = (await answer.json()) as any;
   assert.equal(result.isError, undefined, result.content?.[0]?.text);
   assert.equal(result.structuredContent.piece.status, 'approved');
-  assert.match(result._meta['cmokit/tap'], /\/tap\//, 'the answer carries the card\'s address again');
+  assert.match(
+    result._meta['cmokit/tap'],
+    /\/tap\//,
+    "the answer carries the card's address again",
+  );
   assert.equal((await customer.pieceShow('p1')).piece.status, 'approved', 'saved');
-  assert.equal((await customer.pieceShow('p1')).approved?.by, 'ada', 'as the person the address names');
+  assert.equal(
+    (await customer.pieceShow('p1')).approved?.by,
+    'ada',
+    'as the person the address names',
+  );
 });
 
-test('a tap reaches only its own card\'s tools, and a forged or lapsed tap, or one for someone not the brand\'s user, saves nothing', async () => {
+test("a tap reaches only its own card's tools, and a forged or lapsed tap, or one for someone not the brand's user, saves nothing", async () => {
   const { customer, rpc, tap } = await drafted();
   const shown = await rpc('piece_show', { id: 'p1' });
   const to: string = shown._meta['cmokit/tap'];
-  const approve = { name: 'piece_approve', arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at } };
+  const approve = {
+    name: 'piece_approve',
+    arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at },
+  };
 
-  const other = await (await tap(to, { name: 'brand_approve', arguments: { id: 'x' } })).json() as any;
+  const other = (await (
+    await tap(to, { name: 'brand_approve', arguments: { id: 'x' } })
+  ).json()) as any;
   assert.equal(other.isError, true, 'the brief card does not approve brand changes');
-  const model = await (await tap(to, { name: 'piece_save', arguments: { id: 'p1', signal: 'rejected' } })).json() as any;
+  const model = (await (
+    await tap(to, { name: 'piece_save', arguments: { id: 'p1', signal: 'rejected' } })
+  ).json()) as any;
   assert.equal(model.isError, true, 'nor call a tool no card shows');
 
-  const forged = await (await tap(`${ORIGIN}/tap/${'A'.repeat(80)}`, approve)).json() as any;
+  const forged = (await (await tap(`${ORIGIN}/tap/${'A'.repeat(80)}`, approve)).json()) as any;
   assert.equal(forged.isError, true);
   assert.match(forged.content[0].text, /Ask Claude to show it again/);
 
-  const lapsed = await tapToken({ brand: 'acme', person: 'ada', card: 'brief' }, KEY, Date.now() - TAP_SECONDS * 1000 - 5000);
-  assert.equal((await (await tap(`${ORIGIN}/tap/${lapsed}`, approve)).json() as any).isError, true);
+  const lapsed = await tapToken(
+    { brand: 'acme', person: 'ada', card: 'brief' },
+    KEY,
+    Date.now() - TAP_SECONDS * 1000 - 5000,
+  );
+  assert.equal(
+    ((await (await tap(`${ORIGIN}/tap/${lapsed}`, approve)).json()) as any).isError,
+    true,
+  );
 
   const stranger = await tapToken({ brand: 'acme', person: 'bob', card: 'brief' }, KEY);
-  const refused = await (await tap(`${ORIGIN}/tap/${stranger}`, approve)).json() as any;
-  assert.equal(refused.isError, true, 'someone who is not the brand\'s user');
+  const refused = (await (await tap(`${ORIGIN}/tap/${stranger}`, approve)).json()) as any;
+  assert.equal(refused.isError, true, "someone who is not the brand's user");
 
   assert.equal((await customer.pieceShow('p1')).piece.status, 'drafted', 'nothing saved');
 });
 
-test('a refused tap still carries the card\'s address, so its next tap reaches CMOKit itself', async () => {
+test("a refused tap still carries the card's address, so its next tap reaches CMOKit itself", async () => {
   const { rpc, tap } = await drafted();
   const shown = await rpc('piece_show', { id: 'p1' });
   const to = shown._meta['cmokit/tap'];
-  const stale = await (await tap(to, { name: 'piece_approve', arguments: { id: 'p1', seen: '2020-01-01T00:00:00.000Z' } })).json() as any;
+  const stale = (await (
+    await tap(to, {
+      name: 'piece_approve',
+      arguments: { id: 'p1', seen: '2020-01-01T00:00:00.000Z' },
+    })
+  ).json()) as any;
   assert.equal(stale.isError, true);
   assert.match(stale.content[0].text, /changed after this card showed it/);
-  assert.match(stale._meta['cmokit/tap'], new RegExp(`^${ORIGIN}/tap/`), 'the refusal carries the address');
-  const again = await (await tap(stale._meta['cmokit/tap'], { name: 'piece_approve', arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at } })).json() as any;
-  assert.equal(again.structuredContent.piece.status, 'approved', 'the next tap at that address saves');
+  assert.match(
+    stale._meta['cmokit/tap'],
+    new RegExp(`^${ORIGIN}/tap/`),
+    'the refusal carries the address',
+  );
+  const again = (await (
+    await tap(stale._meta['cmokit/tap'], {
+      name: 'piece_approve',
+      arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at },
+    })
+  ).json()) as any;
+  assert.equal(
+    again.structuredContent.piece.status,
+    'approved',
+    'the next tap at that address saves',
+  );
 });
 
 test('a tap that names changes on a brief never approved approves it whole', async () => {
   const { customer, rpc, tap } = await drafted();
   const shown = await rpc('piece_show', { id: 'p1' });
   assert.equal(shown.structuredContent.changes, null);
-  const answer = await (await tap(shown._meta['cmokit/tap'], { name: 'piece_approve', arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at, accept: [] } })).json() as any;
+  const answer = (await (
+    await tap(shown._meta['cmokit/tap'], {
+      name: 'piece_approve',
+      arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at, accept: [] },
+    })
+  ).json()) as any;
   assert.equal(answer.isError, undefined, answer.content?.[0]?.text);
   assert.equal(answer.structuredContent.piece.status, 'approved');
   assert.equal((await customer.pieceShow('p1')).approved?.by, 'ada');
 });
 
-test('a card opens the next card in place by a tap, and the opened card\'s answer carries its own address', async () => {
+test("a card opens the next card in place by a tap, and the opened card's answer carries its own address", async () => {
   const { rpc, tap } = await drafted();
   const shown = await rpc('piece_show', { id: 'p1' });
   const brief: string = shown._meta['cmokit/tap'];
   const step = { name: 'piece_step', arguments: { id: 'p1', step: 'clips' } };
-  assert.equal((await (await tap(brief, step)).json() as any).isError, true, 'the brief card does not mark make steps');
+  assert.equal(
+    ((await (await tap(brief, step)).json()) as any).isError,
+    true,
+    'the brief card does not mark make steps',
+  );
 
-  const early = await (await tap(brief, { name: 'piece_make', arguments: { id: 'p1' } })).json() as any;
+  const early = (await (
+    await tap(brief, { name: 'piece_make', arguments: { id: 'p1' } })
+  ).json()) as any;
   assert.equal(early.isError, true, 'a brief not yet approved is not made');
-  assert.equal((await tapOf(early._meta['cmokit/tap'].split('/tap/')[1]!, KEY))?.card, 'brief', 'a refused open keeps the brief card\'s address');
-  const approved = await (await tap(brief, { name: 'piece_approve', arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at } })).json() as any;
+  assert.equal(
+    (await tapOf(early._meta['cmokit/tap'].split('/tap/')[1]!, KEY))?.card,
+    'brief',
+    "a refused open keeps the brief card's address",
+  );
+  const approved = (await (
+    await tap(brief, {
+      name: 'piece_approve',
+      arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at },
+    })
+  ).json()) as any;
   assert.equal(approved.structuredContent.piece.status, 'approved');
 
-  const made = await (await tap(brief, { name: 'piece_make', arguments: { id: 'p1' } })).json() as any;
+  const made = (await (
+    await tap(brief, { name: 'piece_make', arguments: { id: 'p1' } })
+  ).json()) as any;
   assert.equal(made.isError, undefined, made.content?.[0]?.text);
   const make: string = made._meta['cmokit/tap'];
-  assert.equal((await tapOf(make.split('/tap/')[1]!, KEY))?.card, 'make', 'the make card opened in place taps as the make card');
-  assert.notEqual((await (await tap(make, step)).json() as any).content?.[0]?.text, 'That is not a tool this card calls.');
+  assert.equal(
+    (await tapOf(make.split('/tap/')[1]!, KEY))?.card,
+    'make',
+    'the make card opened in place taps as the make card',
+  );
+  assert.notEqual(
+    ((await (await tap(make, step)).json()) as any).content?.[0]?.text,
+    'That is not a tool this card calls.',
+  );
 
   const status = await rpc('work_status', {});
   const listed: string = status._meta['cmokit/tap'];
-  const opened = await (await tap(listed, { name: 'piece_show', arguments: { id: 'p1' } })).json() as any;
+  const opened = (await (
+    await tap(listed, { name: 'piece_show', arguments: { id: 'p1' } })
+  ).json()) as any;
   assert.equal(opened.isError, undefined, opened.content?.[0]?.text);
-  assert.equal((await tapOf(opened._meta['cmokit/tap'].split('/tap/')[1]!, KEY))?.card, 'brief', 'the status card opens the brief card');
-  assert.equal((await (await tap(listed, { name: 'brand_approve', arguments: { id: 'x' } })).json() as any).isError, true, 'nor anything it does not open');
+  assert.equal(
+    (await tapOf(opened._meta['cmokit/tap'].split('/tap/')[1]!, KEY))?.card,
+    'brief',
+    'the status card opens the brief card',
+  );
+  assert.equal(
+    ((await (await tap(listed, { name: 'brand_approve', arguments: { id: 'x' } })).json()) as any)
+      .isError,
+    true,
+    'nor anything it does not open',
+  );
 });
 
 test('Approve all by tap, with a change waiting, approves the brief', async () => {
   const { customer, rpc, tap } = await drafted();
   let shown = await rpc('piece_show', { id: 'p1' });
-  await tap(shown._meta['cmokit/tap'], { name: 'piece_approve', arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at } });
-  await customer.pieceSave('ada', { id: 'p1', signal: 'edited', brief: { title: 'The quiet table', beats: [{ beat: 1, text: 'Sit with us, Thursday' }] }, handoff: { hooks: [{ text: 'Sit with us' }], caption: 'Join us Thursday.' } });
+  await tap(shown._meta['cmokit/tap'], {
+    name: 'piece_approve',
+    arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at },
+  });
+  await customer.pieceSave('ada', {
+    id: 'p1',
+    signal: 'edited',
+    brief: { title: 'The quiet table', beats: [{ beat: 1, text: 'Sit with us, Thursday' }] },
+    handoff: { hooks: [{ text: 'Sit with us' }], caption: 'Join us Thursday.' },
+  });
   shown = await rpc('piece_show', { id: 'p1' });
-  assert.deepEqual(shown.structuredContent.changes.map((c: { id: string }) => c.id), ['beat-1']);
-  const response = await tap(shown._meta['cmokit/tap'], { name: 'piece_approve', arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at } });
+  assert.deepEqual(
+    shown.structuredContent.changes.map((c: { id: string }) => c.id),
+    ['beat-1'],
+  );
+  const response = await tap(shown._meta['cmokit/tap'], {
+    name: 'piece_approve',
+    arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at },
+  });
   assert.equal(response.status, 200);
-  const answer = await response.json() as any;
+  const answer = (await response.json()) as any;
   assert.equal(answer.isError, undefined, answer.content?.[0]?.text);
   assert.equal(answer.structuredContent.piece.status, 'approved');
 });
 
-test('Change by tap saves the person\'s edit as changes, and Approve all by tap approves them', async () => {
+test("Change by tap saves the person's edit as changes, and Approve all by tap approves them", async () => {
   const { rpc, tap } = await drafted();
   let shown = await rpc('piece_show', { id: 'p1' });
-  await tap(shown._meta['cmokit/tap'], { name: 'piece_approve', arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at } });
+  await tap(shown._meta['cmokit/tap'], {
+    name: 'piece_approve',
+    arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at },
+  });
   shown = await rpc('piece_show', { id: 'p1' });
-  const response = await tap(shown._meta['cmokit/tap'], { name: 'piece_edit', arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at, beats: [{ beat: 1, text: 'Sit with us, Thursday' }] } });
+  const response = await tap(shown._meta['cmokit/tap'], {
+    name: 'piece_edit',
+    arguments: {
+      id: 'p1',
+      seen: shown.structuredContent.piece.updated_at,
+      beats: [{ beat: 1, text: 'Sit with us, Thursday' }],
+    },
+  });
   assert.equal(response.status, 200);
-  const edited = await response.json() as any;
+  const edited = (await response.json()) as any;
   assert.equal(edited.isError, undefined, edited.content?.[0]?.text);
   assert.equal(edited.structuredContent.piece.status, 'drafted');
-  assert.deepEqual(edited.structuredContent.changes.map((c: { id: string }) => c.id), ['beat-1']);
-  const approved = await (await tap(edited._meta['cmokit/tap'], { name: 'piece_approve', arguments: { id: 'p1', seen: edited.structuredContent.piece.updated_at } })).json() as any;
+  assert.deepEqual(
+    edited.structuredContent.changes.map((c: { id: string }) => c.id),
+    ['beat-1'],
+  );
+  const approved = (await (
+    await tap(edited._meta['cmokit/tap'], {
+      name: 'piece_approve',
+      arguments: { id: 'p1', seen: edited.structuredContent.piece.updated_at },
+    })
+  ).json()) as any;
   assert.equal(approved.structuredContent.piece.status, 'approved');
 });
 
@@ -185,23 +360,61 @@ test('a tap whose call breaks gets an answer the card can read, and the trace sa
   const { customer } = await drafted();
   const broken = new Proxy(customer, {
     get(target, key) {
-      if (key === 'pieceApprove') return async () => { throw new TypeError('boom'); };
+      if (key === 'pieceApprove')
+        return async () => {
+          throw new TypeError('boom');
+        };
       const value = Reflect.get(target, key, target);
       return typeof value === 'function' ? value.bind(target) : value;
     },
   });
-  const handle = createContentServer({ issuer: 'https://auth.example', audience: ORIGIN, tokens, apps, tapSecret: KEY, customer: () => broken });
-  const shown = (await (await handle(new Request(`${ORIGIN}/customers/acme/mcp`, {
-    method: 'POST', headers: { authorization: 'Bearer ada-token', 'content-type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'piece_show', arguments: { id: 'p1' } } }),
-  }))).json() as any).result;
-  const response = await handle(new Request(shown._meta['cmokit/tap'], { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ name: 'piece_approve', arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at } }) }));
-  assert.equal(response.headers.get('access-control-allow-origin'), '*', 'the card\'s frame can read it');
-  const answer = await response.json() as any;
+  const handle = createContentServer({
+    issuer: 'https://auth.example',
+    audience: ORIGIN,
+    tokens,
+    apps,
+    tapSecret: KEY,
+    customer: () => broken,
+  });
+  const shown = (
+    (await (
+      await handle(
+        new Request(`${ORIGIN}/customers/acme/mcp`, {
+          method: 'POST',
+          headers: { authorization: 'Bearer ada-token', 'content-type': 'application/json' },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'tools/call',
+            params: { name: 'piece_show', arguments: { id: 'p1' } },
+          }),
+        }),
+      )
+    ).json()) as any
+  ).result;
+  const response = await handle(
+    new Request(shown._meta['cmokit/tap'], {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+      body: JSON.stringify({
+        name: 'piece_approve',
+        arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at },
+      }),
+    }),
+  );
+  assert.equal(
+    response.headers.get('access-control-allow-origin'),
+    '*',
+    "the card's frame can read it",
+  );
+  const answer = (await response.json()) as any;
   assert.equal(answer.isError, true);
   assert.match(answer.content[0].text, /saved nothing/);
   assert.doesNotMatch(answer.content[0].text, /boom/, 'the person is not shown the internals');
   const last = (await customer.traceRead()).at(-1)!;
   assert.equal(last.event, 'tap');
-  assert.deepEqual([last.fields.tool, last.fields.outcome, last.fields.detail], ['piece_approve', 'failed', 'boom']);
+  assert.deepEqual(
+    [last.fields.tool, last.fields.outcome, last.fields.detail],
+    ['piece_approve', 'failed', 'boom'],
+  );
 });

@@ -28,7 +28,10 @@ test('a creator sees what is left to do, and starts the next step', async ({ pag
   });
 
   await test.step('Tap the next step, and its card opens in place', async () => {
-    await card.getByRole('region', { name: 'Next' }).getByRole('button', { name: 'Open plan' }).click();
+    await card
+      .getByRole('region', { name: 'Next' })
+      .getByRole('button', { name: 'Open plan' })
+      .click();
     await expect(card.getByRole('region', { name: 'EXP-001', exact: true })).toBeVisible();
     await expect(card.getByRole('heading', { name: 'To do' })).toHaveCount(0);
     const { messages, calls } = await seen(page);

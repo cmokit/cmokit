@@ -39,8 +39,26 @@ export const referenceSets: { references: string; rules: string[]; research?: st
 
 /** Below this many characters of main text, a page is taken to be metadata or a bot wall. */
 const MIN_TEXT = 500;
-const STRIPPED = ['script', 'style', 'noscript', 'svg', 'template', 'nav', 'header', 'footer', 'aside', 'form'];
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const STRIPPED = [
+  'script',
+  'style',
+  'noscript',
+  'svg',
+  'template',
+  'nav',
+  'header',
+  'footer',
+  'aside',
+  'form',
+];
+const ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+};
 
 export interface Source {
   id: string;
@@ -62,13 +80,17 @@ export interface Outcome {
 /** The page's main text: no scripts, navigation, headers or footers, and inside <main> or <article> when there is one. */
 export function mainText(html: string): string {
   let page = html.replace(/<!--[\s\S]*?-->/g, ' ');
-  for (const tag of STRIPPED) page = page.replace(new RegExp(`<${tag}\\b[\\s\\S]*?</${tag}>`, 'gi'), ' ');
+  for (const tag of STRIPPED)
+    page = page.replace(new RegExp(`<${tag}\\b[\\s\\S]*?</${tag}>`, 'gi'), ' ');
   const main = page.match(/<main\b[\s\S]*<\/main>/i) ?? page.match(/<article\b[\s\S]*<\/article>/i);
   return (main ? main[0] : page)
     .replace(/<[^>]+>/g, ' ')
     .replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (entity, name: string) => {
       if (name[0] !== '#') return ENTITIES[name.toLowerCase()] ?? entity;
-      const code = name[1] === 'x' || name[1] === 'X' ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
+      const code =
+        name[1] === 'x' || name[1] === 'X'
+          ? parseInt(name.slice(2), 16)
+          : parseInt(name.slice(1), 10);
       return Number.isFinite(code) && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
     })
     .replace(/\s+/g, ' ')
@@ -80,7 +102,8 @@ export const hashText = (text: string) => createHash('sha256').update(text).dige
 /** Compares a fetched page's main text with the source's stored hash. A page too thin to read is unfetchable. */
 export function compare(source: Source, text: string | null): Outcome {
   const base = { id: source.id, url: source.url };
-  if (text === null || text.length < MIN_TEXT) return { ...base, result: 'unfetchable', hash: null };
+  if (text === null || text.length < MIN_TEXT)
+    return { ...base, result: 'unfetchable', hash: null };
   const hash = hashText(text);
   return { ...base, result: hash === source.content_hash ? 'unchanged' : 'changed', hash };
 }
@@ -110,7 +133,11 @@ export function entrySources(policies: string): Map<string, string[]> {
  * What this run found behind each entry: every source unchanged, some source changed, or some source
  * unread, because it could not be fetched, is not monitored, or the entry names no URL at all.
  */
-export function entryResults(policies: string, sources: Source[], outcomes: Outcome[]): Map<string, EntryResult> {
+export function entryResults(
+  policies: string,
+  sources: Source[],
+  outcomes: Outcome[],
+): Map<string, EntryResult> {
   const byUrl = new Map(sources.map((source, i) => [source.url, outcomes[i].result]));
   const results = new Map<string, EntryResult>();
   for (const [id, urls] of entrySources(policies)) {
@@ -139,7 +166,11 @@ export function stamp(policies: string, results: Map<string, EntryResult>, today
 
 /** Whether a source moved since the last run: its text changed, or it became unfetchable. */
 export const needsModel = (sources: Source[], outcomes: Outcome[]) =>
-  outcomes.some((o, i) => o.result === 'changed' || (o.result === 'unfetchable' && sources[i].fetch_status !== 'unfetchable'));
+  outcomes.some(
+    (o, i) =>
+      o.result === 'changed' ||
+      (o.result === 'unfetchable' && sources[i].fetch_status !== 'unfetchable'),
+  );
 
 /** The record of each source after this run. An unfetchable page keeps its last good hash. */
 export function updated(source: Source, outcome: Outcome, today: string): Source {
@@ -152,7 +183,8 @@ export function updated(source: Source, outcome: Outcome, today: string): Source
 }
 
 /** A research file's review date, from its front matter, or null when it names none. */
-export const refreshAfter = (text: string) => text.match(/^refresh_after: (\d{4}-\d{2}-\d{2})\s*$/m)?.[1] ?? null;
+export const refreshAfter = (text: string) =>
+  text.match(/^refresh_after: (\d{4}-\d{2}-\d{2})\s*$/m)?.[1] ?? null;
 
 /** The research files due for review: those whose review date has passed or that name none. */
 export function dueForReview(files: { name: string; text: string }[], today: string): string[] {
@@ -163,7 +195,12 @@ export function dueForReview(files: { name: string; text: string }[], today: str
   });
 }
 
-export function report(outcomes: Outcome[], pending: string[], files = 'ai-content-policies.md', due?: string[]): string {
+export function report(
+  outcomes: Outcome[],
+  pending: string[],
+  files = 'ai-content-policies.md',
+  due?: string[],
+): string {
   const list = (result: Outcome['result']) =>
     outcomes.filter((o) => o.result === result).map((o) => `* ${o.id}: ${o.url}`);
   const lines = [
@@ -177,16 +214,16 @@ export function report(outcomes: Outcome[], pending: string[], files = 'ai-conte
     '',
     '## Entries for a person to read in a browser',
     'Entries marked needs_verification or unfetchable, and entries resting on a page this run could',
-    'not read. Read each source, and update the entry\'s evidence and verified_on, before merging.',
+    "not read. Read each source, and update the entry's evidence and verified_on, before merging.",
     ...(pending.length ? pending.map((id) => `* ${id}`) : ['* none']),
     ...(due === undefined
       ? []
       : [
-        '',
-        '## Research references due for review',
-        'These are not monitored page by page. Redo each one from its own sources, by pull request.',
-        ...(due.length ? due.map((line) => `* ${line}`) : ['* none']),
-      ]),
+          '',
+          '## Research references due for review',
+          'These are not monitored page by page. Redo each one from its own sources, by pull request.',
+          ...(due.length ? due.map((line) => `* ${line}`) : ['* none']),
+        ]),
   ];
   return `${lines.join('\n')}\n`;
 }
@@ -216,24 +253,48 @@ async function main(args: string[]): Promise<void> {
     const sources = JSON.parse(readFileSync(sourcesPath, 'utf8')) as Source[];
     const outcomes: Outcome[] = [];
     for (const source of sources) outcomes.push(compare(source, await fetchText(source.url)));
-    const rules = set.rules.map((file) => ({ path: join(set.references, file), text: readFileSync(join(set.references, file), 'utf8') }));
+    const rules = set.rules.map((file) => ({
+      path: join(set.references, file),
+      text: readFileSync(join(set.references, file), 'utf8'),
+    }));
     const pending = rules.flatMap(({ text }) => {
-      const unread = [...entryResults(text, sources, outcomes)].filter(([, r]) => r === 'unread').map(([id]) => id);
+      const unread = [...entryResults(text, sources, outcomes)]
+        .filter(([, r]) => r === 'unread')
+        .map(([id]) => id);
       return [...pendingEntries(text), ...unread];
     });
-    const due = set.research?.map((name) => ({ name, text: readFileSync(join(set.references, name), 'utf8') }));
-    texts.push(report(outcomes, [...new Set(pending)], set.rules.join(', '), due && dueForReview(due, today)));
+    const due = set.research?.map((name) => ({
+      name,
+      text: readFileSync(join(set.references, name), 'utf8'),
+    }));
+    texts.push(
+      report(
+        outcomes,
+        [...new Set(pending)],
+        set.rules.join(', '),
+        due && dueForReview(due, today),
+      ),
+    );
     model ||= needsModel(sources, outcomes);
     if (dryRun) continue;
-    writeFileSync(sourcesPath, `${JSON.stringify(sources.map((source, i) => updated(source, outcomes[i], today)), null, 2)}\n`);
-    for (const { path, text } of rules) writeFileSync(path, stamp(text, entryResults(text, sources, outcomes), today));
+    writeFileSync(
+      sourcesPath,
+      `${JSON.stringify(
+        sources.map((source, i) => updated(source, outcomes[i], today)),
+        null,
+        2,
+      )}\n`,
+    );
+    for (const { path, text } of rules)
+      writeFileSync(path, stamp(text, entryResults(text, sources, outcomes), today));
   }
   const text = texts.join('\n');
   console.log(text);
   console.log(model ? 'The model step is needed.' : 'Nothing changed: no model step.');
   if (dryRun) return;
   if (reportAt) writeFileSync(reportAt, text);
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `needs_model=${model}\n`);
+  if (process.env.GITHUB_OUTPUT)
+    appendFileSync(process.env.GITHUB_OUTPUT, `needs_model=${model}\n`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main(process.argv.slice(2));

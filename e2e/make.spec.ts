@@ -12,7 +12,10 @@ test('a creator makes and posts an approved Reel, step by step', async ({ page, 
   const brand = await seed(request, 'make');
   const id = brand.seeded.approved;
   const card = await test.step('Ask Claude to make the approved Reel', async () => {
-    const card = await showCard(page, brand, 'piece_make', { args: { id }, say: 'Let\'s make the wobble Reel.' });
+    const card = await showCard(page, brand, 'piece_make', {
+      args: { id },
+      say: "Let's make the wobble Reel.",
+    });
     await expect(card.getByRole('heading', { name: 'Your first bowl will wobble' })).toBeVisible();
     await expect(card.getByRole('list', { name: 'Steps' }).locator(':scope > li')).toHaveCount(6);
     await expect(card.getByRole('region', { name: 'Get your clips' })).toBeVisible();
@@ -20,24 +23,36 @@ test('a creator makes and posts an approved Reel, step by step', async ({ page, 
     return card;
   });
 
-  await test.step('Get each beat\'s clip', async () => {
+  await test.step("Get each beat's clip", async () => {
     const clips = card.getByRole('list', { name: 'Clips' });
     await expect(clips.getByRole('listitem')).toHaveCount(2);
-    await expect(clips.getByRole('listitem', { name: 'Beat 1' })).toContainText('Film it on your phone');
-    await expect(clips.getByRole('listitem', { name: 'Beat 2' })).toContainText('Use yours, from your camera roll.');
-    await clips.getByRole('listitem', { name: 'Beat 1' }).getByRole('button', { name: 'Got it' }).click();
+    await expect(clips.getByRole('listitem', { name: 'Beat 1' })).toContainText(
+      'Film it on your phone',
+    );
+    await expect(clips.getByRole('listitem', { name: 'Beat 2' })).toContainText(
+      'Use yours, from your camera roll.',
+    );
+    await clips
+      .getByRole('listitem', { name: 'Beat 1' })
+      .getByRole('button', { name: 'Got it' })
+      .click();
     await expect(clips.getByRole('listitem', { name: 'Beat 1' }).getByText('Ready')).toBeVisible();
     await settle(page);
-    await clips.getByRole('listitem', { name: 'Beat 2' }).getByRole('button', { name: 'Got it' }).click();
+    await clips
+      .getByRole('listitem', { name: 'Beat 2' })
+      .getByRole('button', { name: 'Got it' })
+      .click();
     // With every clip ready, the next step opens on its own, and the clips step's line counts them all ready.
     await expect(card.getByRole('region', { name: 'Put it together in Edits' })).toBeVisible();
-    await expect(card.getByRole('list', { name: 'Steps' }).getByRole('button', { name: /Get your clips/ })).toContainText('2 of 2 ready');
+    await expect(
+      card.getByRole('list', { name: 'Steps' }).getByRole('button', { name: /Get your clips/ }),
+    ).toContainText('2 of 2 ready');
     await settle(page);
   });
 
   await test.step('Mark each step done', async () => {
     for (let i = 0; i < 12; i++) {
-      const posting = card.getByRole('button', { name: 'Done, it\'s posted' });
+      const posting = card.getByRole('button', { name: "Done, it's posted" });
       if (await posting.isVisible()) break;
       if (await card.getByRole('heading', { name: 'Record the voiceover' }).isVisible()) {
         // The script shows whole, to read before recording: a box that scrolls inside the card
@@ -52,26 +67,37 @@ test('a creator makes and posts an approved Reel, step by step', async ({ page, 
       else await done.click();
       await settle(page);
     }
-    await expect(card.getByRole('button', { name: 'Done, it\'s posted' })).toBeVisible();
+    await expect(card.getByRole('button', { name: "Done, it's posted" })).toBeVisible();
   });
 
   await test.step('Post it, and CMOKit finds the post on Instagram', async () => {
-    await card.getByRole('button', { name: 'Done, it\'s posted' }).click();
+    await card.getByRole('button', { name: "Done, it's posted" }).click();
     // The card moves on to the Story step; the post found shows on the post step, one up.
     await expect(card.getByRole('heading', { name: 'Share it to your Story' })).toBeVisible();
     // The post found opens in Instagram, where Share and the link sticker are.
     await expect(card.getByRole('button', { name: 'Open your Reel in Instagram' })).toBeVisible();
     await settle(page);
-    await card.getByRole('list', { name: 'Steps' }).getByRole('button', { name: /Post it$/ }).click();
+    await card
+      .getByRole('list', { name: 'Steps' })
+      .getByRole('button', { name: /Post it$/ })
+      .click();
     await expect(card.getByRole('region', { name: 'Your post' })).toBeVisible();
-    const made = await call<{ piece: { status: string; url: string | null } }>(request, brand, 'piece_show', { id });
+    const made = await call<{ piece: { status: string; url: string | null } }>(
+      request,
+      brand,
+      'piece_show',
+      { id },
+    );
     expect(made.piece.status).toBe('posted');
     await expect(card.getByText(CAPTIONS.made)).toBeVisible();
     await settle(page);
   });
 
   await test.step('Propose a boost, and the form asks only for what it needs', async () => {
-    await card.getByRole('region', { name: 'Your post' }).getByRole('button', { name: 'Propose a boost' }).click();
+    await card
+      .getByRole('region', { name: 'Your post' })
+      .getByRole('button', { name: 'Propose a boost' })
+      .click();
     const form = card.getByRole('form', { name: 'Boost this post' });
     await expect(form).toBeVisible();
     await expect(form.getByRole('button', { name: 'Propose' })).toBeDisabled();

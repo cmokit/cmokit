@@ -10,7 +10,11 @@ import { connectLabel, rows, type Row, type Status } from './rows.ts';
 
 export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
 
-export function SetupCard({ status, connect, disconnect }: {
+export function SetupCard({
+  status,
+  connect,
+  disconnect,
+}: {
   status: Status | null;
   /** Opens a missing row's link, and answers what to tell the person. */
   connect(row: Row): Promise<Outcome | null>;
@@ -33,27 +37,56 @@ export function SetupCard({ status, connect, disconnect }: {
     <div className="flex flex-col gap-3 p-3 sm:p-4">
       <header className="flex flex-col gap-0.5">
         <h2 className="m-0 font-display text-lg font-semibold tracking-tight">Setup</h2>
-        <p className="m-0 text-xs text-muted">{ready} of {list.length} connected</p>
+        <p className="m-0 text-xs text-muted">
+          {ready} of {list.length} connected
+        </p>
       </header>
-      {status.access === 'lapsed' && <Notice tone="error">The subscription has lapsed, so CMOKit's other tools stop until it is renewed.</Notice>}
-      {notice && <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.text}</Notice>}
-      <ul aria-label="Connections" className="m-0 flex list-none flex-col divide-y divide-line rounded-md border border-line bg-surface p-0">
+      {status.access === 'lapsed' && (
+        <Notice tone="error">
+          The subscription has lapsed, so CMOKit's other tools stop until it is renewed.
+        </Notice>
+      )}
+      {notice && (
+        <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>
+          {notice.text}
+        </Notice>
+      )}
+      <ul
+        aria-label="Connections"
+        className="m-0 flex list-none flex-col divide-y divide-line rounded-md border border-line bg-surface p-0"
+      >
         {list.map((row) => (
           <li key={row.key} className="flex flex-col gap-1.5 px-3 py-2">
             <div className="flex items-center gap-2">
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-sm font-medium">{row.label}</span>
                 <span className="truncate text-xs text-muted">
-                  {row.state === 'ready' ? row.detail : row.optional ? 'Optional' : 'Needed before anything else works'}
+                  {row.state === 'ready'
+                    ? row.detail
+                    : row.optional
+                      ? 'Optional'
+                      : 'Needed before anything else works'}
                 </span>
               </div>
-              <Badge variant={row.state === 'ready' ? 'accent' : row.optional ? 'quiet' : 'problem'}>{row.state === 'ready' ? 'Ready' : 'Missing'}</Badge>
+              <Badge
+                variant={row.state === 'ready' ? 'accent' : row.optional ? 'quiet' : 'problem'}
+              >
+                {row.state === 'ready' ? 'Ready' : 'Missing'}
+              </Badge>
               {row.state === 'missing' ? (
-                <Button variant="primary" disabled={busy !== null} onClick={() => run(row, connect)}>
+                <Button
+                  variant="primary"
+                  disabled={busy !== null}
+                  onClick={() => run(row, connect)}
+                >
                   {busy === row.key ? 'Opening…' : connectLabel(row)}
                 </Button>
               ) : row.page ? (
-                <Button variant="outline" disabled={busy !== null} onClick={() => run(row, disconnect)}>
+                <Button
+                  variant="outline"
+                  disabled={busy !== null}
+                  onClick={() => run(row, disconnect)}
+                >
                   {busy === row.key ? 'Opening…' : 'Disconnect'}
                 </Button>
               ) : null}
@@ -72,7 +105,9 @@ function Skeleton() {
       <div className="h-5 w-20 rounded bg-sunk" />
       <div className="h-3 w-32 rounded bg-sunk" />
       <div className="flex flex-col divide-y divide-line rounded-md border border-line">
-        {[0, 1, 2].map((i) => <div key={i} className="h-12" />)}
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="h-12" />
+        ))}
       </div>
     </div>
   );

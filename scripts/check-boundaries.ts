@@ -15,7 +15,15 @@ import { join } from 'node:path';
 const root = join(import.meta.dirname, '..');
 const packages = join(root, 'packages');
 
-const FORBIDDEN_FOR_EDGE = ['@cmokit/lifecycle', 'pg', 'postgres', '@electric-sql/pglite', 'kysely', 'drizzle-orm', '@prisma/client'];
+const FORBIDDEN_FOR_EDGE = [
+  '@cmokit/lifecycle',
+  'pg',
+  'postgres',
+  '@electric-sql/pglite',
+  'kysely',
+  'drizzle-orm',
+  '@prisma/client',
+];
 const DATABASE_CLIENTS = FORBIDDEN_FOR_EDGE.slice(1);
 const WIRING = ['posthog.ts', 'sendgrid.ts', 'luma.ts', 'stripe.ts', 'worker.ts', 'workers.d.ts'];
 const TOOLS = /posthog|growthbook|statsig|cloudflare|sendgrid|stripe|twilio|customer\.io|luma/i;
@@ -23,10 +31,12 @@ const TOOLS = /posthog|growthbook|statsig|cloudflare|sendgrid|stripe|twilio|cust
 const errors: string[] = [];
 
 function dependencies(name: string): string[] {
-  const dir = readdirSync(packages).map((d) => join(packages, d)).find((d) => {
-    const manifest = join(d, 'package.json');
-    return existsSync(manifest) && JSON.parse(readFileSync(manifest, 'utf8')).name === name;
-  });
+  const dir = readdirSync(packages)
+    .map((d) => join(packages, d))
+    .find((d) => {
+      const manifest = join(d, 'package.json');
+      return existsSync(manifest) && JSON.parse(readFileSync(manifest, 'utf8')).name === name;
+    });
   if (!dir) return [];
   const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
   return Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies });
@@ -37,7 +47,8 @@ const queue = ['@cmokit/edge'];
 while (queue.length > 0) {
   const name = queue.shift()!;
   for (const dep of dependencies(name)) {
-    if (FORBIDDEN_FOR_EDGE.includes(dep)) errors.push(`@cmokit/edge depends on ${dep} through ${name}`);
+    if (FORBIDDEN_FOR_EDGE.includes(dep))
+      errors.push(`@cmokit/edge depends on ${dep} through ${name}`);
     if (!seen.has(dep)) {
       seen.add(dep);
       queue.push(dep);
@@ -46,8 +57,11 @@ while (queue.length > 0) {
 }
 
 for (const dir of readdirSync(packages)) {
-  for (const dep of dependencies(JSON.parse(readFileSync(join(packages, dir, 'package.json'), 'utf8')).name)) {
-    if (DATABASE_CLIENTS.includes(dep)) errors.push(`packages/${dir} depends on the database client ${dep}`);
+  for (const dep of dependencies(
+    JSON.parse(readFileSync(join(packages, dir, 'package.json'), 'utf8')).name,
+  )) {
+    if (DATABASE_CLIENTS.includes(dep))
+      errors.push(`packages/${dir} depends on the database client ${dep}`);
   }
 }
 
@@ -56,7 +70,8 @@ for (const pkg of ['edge', 'lifecycle', 'content', 'issuer']) {
   const source = join(packages, pkg, 'src');
   for (const file of readdirSync(source)) {
     if (!file.endsWith('.ts') || WIRING.includes(file)) continue;
-    if (TOOLS.test(readFileSync(join(source, file), 'utf8'))) errors.push(`packages/${pkg}/src/${file} names a bought tool`);
+    if (TOOLS.test(readFileSync(join(source, file), 'utf8')))
+      errors.push(`packages/${pkg}/src/${file} names a bought tool`);
   }
 }
 
@@ -67,20 +82,28 @@ for (const dir of readdirSync(packages)) {
   if (!existsSync(source)) continue;
   for (const file of readdirSync(source).filter((f) => f.endsWith('.ts'))) {
     const text = readFileSync(join(source, file), 'utf8');
-    if (dir !== 'issuer' && /OAUTH_KV|KVNamespace/.test(text)) errors.push(`packages/${dir}/src/${file} names a KV namespace`);
-    const reads = dir === 'issuer' && file === 'worker.ts' ? /OAUTH_KV\s*\.\s*(get|put|getWithMetadata)\b/ : /OAUTH_KV\s*\.\s*(get|put|list|delete|getWithMetadata)\b/;
-    if (reads.test(text)) errors.push(`packages/${dir}/src/${file} reads or writes the old OAuth library's namespace`);
+    if (dir !== 'issuer' && /OAUTH_KV|KVNamespace/.test(text))
+      errors.push(`packages/${dir}/src/${file} names a KV namespace`);
+    const reads =
+      dir === 'issuer' && file === 'worker.ts'
+        ? /OAUTH_KV\s*\.\s*(get|put|getWithMetadata)\b/
+        : /OAUTH_KV\s*\.\s*(get|put|list|delete|getWithMetadata)\b/;
+    if (reads.test(text))
+      errors.push(`packages/${dir}/src/${file} reads or writes the old OAuth library's namespace`);
   }
 }
 
 // The edge imports `@cmokit/cli` only by its main entry, and that entry imports nothing local.
 for (const file of readdirSync(edgeSource).filter((f) => f.endsWith('.ts'))) {
-  for (const [, specifier] of readFileSync(join(edgeSource, file), 'utf8').matchAll(/from '(@cmokit\/cli[^']*)'/g)) {
+  for (const [, specifier] of readFileSync(join(edgeSource, file), 'utf8').matchAll(
+    /from '(@cmokit\/cli[^']*)'/g,
+  )) {
     if (specifier !== '@cmokit/cli') errors.push(`packages/edge/src/${file} imports ${specifier}`);
   }
 }
 const cliEntry = readFileSync(join(packages, 'cli', 'src', 'index.ts'), 'utf8');
-if (/from '\.\//.test(cliEntry)) errors.push('packages/cli/src/index.ts imports a module of its own, which the edge would bundle');
+if (/from '\.\//.test(cliEntry))
+  errors.push('packages/cli/src/index.ts imports a module of its own, which the edge would bundle');
 
 // The cmokit plugin declares no local MCP server, in its manifest or in a .mcp.json of its own.
 const plugin = join(root, 'plugins', 'cmokit');
@@ -94,7 +117,10 @@ for (const file of [join('.claude-plugin', 'plugin.json'), '.mcp.json']) {
 }
 // It carries no version, so every install, Claude Code's included, follows the commits (ADR-0022).
 const manifest = JSON.parse(readFileSync(join(plugin, '.claude-plugin', 'plugin.json'), 'utf8'));
-if ('version' in manifest) errors.push('plugins/cmokit/.claude-plugin/plugin.json pins a version, so a Claude Code install would stay on its first copy');
+if ('version' in manifest)
+  errors.push(
+    'plugins/cmokit/.claude-plugin/plugin.json pins a version, so a Claude Code install would stay on its first copy',
+  );
 
 if (errors.length > 0) {
   console.error(errors.join('\n'));

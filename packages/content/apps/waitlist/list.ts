@@ -37,12 +37,18 @@ export function counts(people: Person[]): Record<Filter, number> {
 /** The people one filter, a search and a sort show, in order. */
 export function shown(people: Person[], filter: Filter, sort: Sort, search = ''): Person[] {
   const term = search.trim().toLowerCase().replace(/^@/, '');
-  const kept = people.filter((p) => stateOf(p) === filter
-    && (!term || p.email.toLowerCase().includes(term) || (p.instagram ?? '').toLowerCase().includes(term)));
+  const kept = people.filter(
+    (p) =>
+      stateOf(p) === filter &&
+      (!term ||
+        p.email.toLowerCase().includes(term) ||
+        (p.instagram ?? '').toLowerCase().includes(term)),
+  );
   if (sort === 'engaged') return kept;
   const sign = sort === 'newest' ? -1 : 1;
   return [...kept].sort((a, b) => sign * a.joined.localeCompare(b.joined));
 }
 
 /** A count with its noun, as "1 referral" or "3 Reels". */
-export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+export const plural = (n: number, one: string, many = `${one}s`): string =>
+  `${n} ${n === 1 ? one : many}`;

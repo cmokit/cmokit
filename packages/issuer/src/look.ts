@@ -21,7 +21,8 @@ const FONT = /^\/fonts\/(display|body)\.woff2$/;
 export function fontResponse(request: Request, fonts: Fonts | undefined): Response | undefined {
   const name = new URL(request.url).pathname.match(FONT)?.[1] as keyof Fonts | undefined;
   if (!name) return undefined;
-  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
+  if (request.method !== 'GET' && request.method !== 'HEAD')
+    return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
   if (!fonts) return new Response('Not found', { status: 404 });
   return new Response(request.method === 'HEAD' ? null : fonts[name], {
     headers: {
@@ -34,7 +35,8 @@ export function fontResponse(request: Request, fonts: Fonts | undefined): Respon
 }
 
 /** The open ring of the weekly loop, beside the wordmark, in the accent color. */
-const MARK = '<svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="10.5" fill="none" stroke="currentColor" stroke-width="5" stroke-dasharray="52 14" stroke-linecap="round" transform="rotate(-50 16 16)"/></svg>';
+const MARK =
+  '<svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="10.5" fill="none" stroke="currentColor" stroke-width="5" stroke-dasharray="52 14" stroke-linecap="round" transform="rotate(-50 16 16)"/></svg>';
 
 /** The app header every page opens with. */
 export const HEADER = `<header class="bar"><span class="wordmark">${MARK}CMOKit</span></header>`;

@@ -15,7 +15,10 @@ const read = new Map<string, { version: string; at: number }>();
  * be read, or names no version, the version read last is used; with none read yet it throws, so
  * nobody signs in or works without being asked.
  */
-export async function publishedTerms(url: string | undefined, now = Date.now()): Promise<SignInTerms | undefined> {
+export async function publishedTerms(
+  url: string | undefined,
+  now = Date.now(),
+): Promise<SignInTerms | undefined> {
   const address = url?.trim();
   if (!address) return undefined;
   const last = read.get(address);

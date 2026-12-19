@@ -4,7 +4,15 @@
 
 import type { AstroIntegration } from 'astro';
 import { existsSync, readFileSync } from 'node:fs';
-import { CONVERT_PATH, RELAY_PATH, defineConfig, normalizePath, parseTemplate, resolve, type Config } from '@cmokit/cli';
+import {
+  CONVERT_PATH,
+  RELAY_PATH,
+  defineConfig,
+  normalizePath,
+  parseTemplate,
+  resolve,
+  type Config,
+} from '@cmokit/cli';
 import type { ClientOptions } from './client.ts';
 
 export type { ClientOptions };
@@ -28,19 +36,26 @@ export default function cmokit(config: Config): AstroIntegration {
           flags: site.experiments.filter((e) => e.status === 'running').map((e) => e.flag),
           convert: command === 'dev' ? 'browser' : CONVERT_PATH,
         };
-        injectScript('page', `import { start } from '@cmokit/astro/client'; start(${JSON.stringify(options)});`);
+        injectScript(
+          'page',
+          `import { start } from '@cmokit/astro/client'; start(${JSON.stringify(options)});`,
+        );
       },
 
       'astro:build:done': ({ pages }) => {
         const built = new Set(pages.map((p) => normalizePath(`/${p.pathname}`)));
-        const missing = site.experiments.filter((e) => e.status !== 'ended').flatMap((e) =>
-          [e.path, ...Object.values(e.variants)]
-            .filter((path) => !built.has(normalizePath(path)))
-            .map((path) => `experiment "${e.flag}": no page was built at ${path}`));
+        const missing = site.experiments
+          .filter((e) => e.status !== 'ended')
+          .flatMap((e) =>
+            [e.path, ...Object.values(e.variants)]
+              .filter((path) => !built.has(normalizePath(path)))
+              .map((path) => `experiment "${e.flag}": no page was built at ${path}`),
+          );
         for (const sequence of site.sequences) {
           for (const { template } of sequence.messages) {
             const file = new URL(`messages/${template}.md`, root);
-            if (!existsSync(file)) missing.push(`sequence "${sequence.name}": no template messages/${template}.md`);
+            if (!existsSync(file))
+              missing.push(`sequence "${sequence.name}": no template messages/${template}.md`);
             else {
               const parsed = parseTemplate(readFileSync(file, 'utf8'));
               if ('problem' in parsed) missing.push(`messages/${template}.md ${parsed.problem}`);

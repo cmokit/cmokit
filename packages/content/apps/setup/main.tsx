@@ -16,10 +16,16 @@ import { callTool, keepTap } from '../ui/call.ts';
 import { SetupCard, type Outcome } from './card.tsx';
 import { linkFor, type Row, type Status } from './rows.ts';
 
-type Result = { structuredContent?: Status; content?: { type: string; text?: string }[]; isError?: boolean };
+type Result = {
+  structuredContent?: Status;
+  content?: { type: string; text?: string }[];
+  isError?: boolean;
+};
 
-const statusOf = (result: Result): Status | undefined => (result.structuredContent?.connections ? result.structuredContent : undefined);
-const textOf = (result: Result): string => result.content?.find((c) => c.type === 'text')?.text ?? 'That did not work.';
+const statusOf = (result: Result): Status | undefined =>
+  result.structuredContent?.connections ? result.structuredContent : undefined;
+const textOf = (result: Result): string =>
+  result.content?.find((c) => c.type === 'text')?.text ?? 'That did not work.';
 
 function Root() {
   const [status, setStatus] = useState<Status | null>(null);
@@ -42,7 +48,10 @@ function Root() {
   useHostStyles(app, app?.getHostContext());
 
   const read = async (): Promise<Result> => {
-    const result = await callTool(app!, withBrand({ name: 'account_status', arguments: {} })) as Result;
+    const result = (await callTool(
+      app!,
+      withBrand({ name: 'account_status', arguments: {} }),
+    )) as Result;
     const fresh = statusOf(result);
     if (fresh) setStatus(fresh);
     return result;
@@ -56,22 +65,33 @@ function Root() {
     };
     document.addEventListener('visibilitychange', back);
     window.addEventListener('focus', back);
-    return () => { document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back); };
+    return () => {
+      document.removeEventListener('visibilitychange', back);
+      window.removeEventListener('focus', back);
+    };
   }, [app]);
 
-  if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
+  if (error)
+    return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
 
   const connect = async (row: Row): Promise<Outcome | null> => {
-    if (!app) return { tone: 'error', text: 'The card is not connected to Claude yet. Try again in a moment.' };
+    if (!app)
+      return {
+        tone: 'error',
+        text: 'The card is not connected to Claude yet. Try again in a moment.',
+      };
     try {
       const result = await read();
       if (result.isError) return { tone: 'error', text: textOf(result) };
       const url = row.what && linkFor(statusOf(result) ?? {}, row.what);
       if (!url) return { tone: 'info', text: `${row.label} is connected now.` };
       opened.current = true;
-      if (!await openLink(app, url)) {
+      if (!(await openLink(app, url))) {
         opened.current = false;
-        return { tone: 'error', text: `Claude did not open the link. Ask Claude for the ${row.label} link instead.` };
+        return {
+          tone: 'error',
+          text: `Claude did not open the link. Ask Claude for the ${row.label} link instead.`,
+        };
       }
       return null;
     } catch (failed) {
@@ -80,12 +100,19 @@ function Root() {
   };
 
   const disconnect = async (row: Row): Promise<Outcome | null> => {
-    if (!app) return { tone: 'error', text: 'The card is not connected to Claude yet. Try again in a moment.' };
+    if (!app)
+      return {
+        tone: 'error',
+        text: 'The card is not connected to Claude yet. Try again in a moment.',
+      };
     if (!row.page) return { tone: 'info', text: `Ask Claude where to disconnect ${row.label}.` };
     opened.current = true;
-    if (!await openLink(app, row.page)) {
+    if (!(await openLink(app, row.page))) {
       opened.current = false;
-      return { tone: 'error', text: `Claude did not open the link. Ask Claude for ${row.label}'s page instead.` };
+      return {
+        tone: 'error',
+        text: `Claude did not open the link. Ask Claude for ${row.label}'s page instead.`,
+      };
     }
     return null;
   };
@@ -93,4 +120,8 @@ function Root() {
   return <SetupCard status={status} connect={connect} disconnect={disconnect} />;
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Root />
+  </StrictMode>,
+);

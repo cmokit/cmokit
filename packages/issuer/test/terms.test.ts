@@ -13,13 +13,23 @@ function pages(...answers: (string | number)[]) {
   let reads = 0;
   globalThis.fetch = async () => {
     const answer = answers[Math.min(reads++, answers.length - 1)]!;
-    return typeof answer === 'number' ? new Response(null, { status: answer }) : new Response(answer);
+    return typeof answer === 'number'
+      ? new Response(null, { status: answer })
+      : new Response(answer);
   };
-  return { reads: () => reads, restore: () => { globalThis.fetch = real; } };
+  return {
+    reads: () => reads,
+    restore: () => {
+      globalThis.fetch = real;
+    },
+  };
 }
 
 test('the version is the one the page names after "Version"', () => {
-  assert.equal(termsVersion('<header><h1>CMOKit beta terms</h1><p>Version 2026-11-25</p></header>'), '2026-11-25');
+  assert.equal(
+    termsVersion('<header><h1>CMOKit beta terms</h1><p>Version 2026-11-25</p></header>'),
+    '2026-11-25',
+  );
   assert.equal(termsVersion('<p>Version <strong>3.1</strong></p>'), '3.1');
   assert.equal(termsVersion('<p>No version here</p>'), undefined);
 });
@@ -40,7 +50,10 @@ test('a version read is used for a few minutes, then the page is read again', as
   const net = pages('<p>Version 2026-11-11</p>', '<p>Version 2026-11-25</p>');
   try {
     assert.deepEqual(await publishedTerms(url, T0), { url, version: '2026-11-11' });
-    assert.deepEqual(await publishedTerms(url, T0 + TERMS_REFRESH - 1), { url, version: '2026-11-11' });
+    assert.deepEqual(await publishedTerms(url, T0 + TERMS_REFRESH - 1), {
+      url,
+      version: '2026-11-11',
+    });
     assert.equal(net.reads(), 1);
     assert.deepEqual(await publishedTerms(url, T0 + TERMS_REFRESH), { url, version: '2026-11-25' });
     assert.equal(net.reads(), 2);
@@ -55,7 +68,10 @@ test('when the page cannot be read again, the last version read is kept', async 
   try {
     await publishedTerms(url, T0);
     assert.deepEqual(await publishedTerms(url, T0 + TERMS_REFRESH), { url, version: '2026-11-25' });
-    assert.deepEqual(await publishedTerms(url, T0 + 2 * TERMS_REFRESH), { url, version: '2026-11-25' });
+    assert.deepEqual(await publishedTerms(url, T0 + 2 * TERMS_REFRESH), {
+      url,
+      version: '2026-11-25',
+    });
   } finally {
     net.restore();
   }

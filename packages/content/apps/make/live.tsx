@@ -21,19 +21,39 @@ import { BoostLive } from '../boost/live.tsx';
 import { shownOf, type Shown } from '../boost/view.ts';
 import { PlaysContext, keepPlays, usePlays } from '../ui/player.tsx';
 import { MakeCard, type Outcome } from './card.tsx';
-import { boostOptionsOf, contextOf, makingOf, working, type BoostOptions, type MakeStep, type Making } from './view.ts';
+import {
+  boostOptionsOf,
+  contextOf,
+  makingOf,
+  working,
+  type BoostOptions,
+  type MakeStep,
+  type Making,
+} from './view.ts';
 
 /** How often the card looks again while a video is being made. */
 const POLL_MS = 5000;
 
-export function MakeLive({ app, initial }: { app: App | null | undefined; initial: Making | null }) {
+export function MakeLive({
+  app,
+  initial,
+}: {
+  app: App | null | undefined;
+  initial: Making | null;
+}) {
   const [making, setMaking] = useState<Making | null>(initial);
-  useEffect(() => { if (initial) setMaking(initial); }, [initial]);
+  useEffect(() => {
+    if (initial) setMaking(initial);
+  }, [initial]);
   // Reads where the piece stands now. A read that fails leaves the card as it was, and looks again after.
   const look = (from: Making) => {
     if (!app) return;
     callTool(app, withBrand({ name: 'piece_make', arguments: { id: from.piece.id } }))
-      .then((result) => { keepPlays(result); const fresh = makingOf((result as Result).structuredContent); setMaking(fresh ?? { ...from }); })
+      .then((result) => {
+        keepPlays(result);
+        const fresh = makingOf((result as Result).structuredContent);
+        setMaking(fresh ?? { ...from });
+      })
       .catch(() => setMaking({ ...from }));
   };
   // While CMOKit makes the video or posts it, look again until it is done.
@@ -46,7 +66,9 @@ export function MakeLive({ app, initial }: { app: App | null | undefined; initia
   // Coming back to the card, as from the upload page after changing a clip, look again.
   useEffect(() => {
     if (!app || !making) return;
-    const back = () => { if (document.visibilityState === 'visible') look(making); };
+    const back = () => {
+      if (document.visibilityState === 'visible') look(making);
+    };
     document.addEventListener('visibilitychange', back);
     return () => document.removeEventListener('visibilitychange', back);
   }, [app, making]);
@@ -58,15 +80,23 @@ export function MakeLive({ app, initial }: { app: App | null | undefined; initia
   }, [app, context]);
 
   // Each clip and video the steps link, played on the card (ADR-0061).
-  const plays = usePlays(app, (making?.steps ?? []).flatMap((s) => [
-    ...s.items.map((i) => i.open), ...(s.beats ?? []).map((b) => b.open), ...(s.render?.videos ?? []).map((v) => v.link),
-  ]));
+  const plays = usePlays(
+    app,
+    (making?.steps ?? []).flatMap((s) => [
+      ...s.items.map((i) => i.open),
+      ...(s.beats ?? []).map((b) => b.open),
+      ...(s.render?.videos ?? []).map((v) => v.link),
+    ]),
+  );
 
   const done = async (step: MakeStep, beat?: number): Promise<Outcome | null> => {
     if (!app || !making) return NOT_YET;
     try {
       const args = { id: making.piece.id, step: step.step, ...(beat ? { beat } : {}) };
-      const result = await callTool(app, withBrand({ name: 'piece_step', arguments: args })) as Result;
+      const result = (await callTool(
+        app,
+        withBrand({ name: 'piece_step', arguments: args }),
+      )) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       keepPlays(result);
       const fresh = makingOf(result.structuredContent);
@@ -77,16 +107,32 @@ export function MakeLive({ app, initial }: { app: App | null | undefined; initia
     }
   };
 
-  const act = async (action: Parameters<typeof MakeCard>[0]['act'] extends (a: infer A) => unknown ? A : never): Promise<Outcome | null> => {
+  const act = async (
+    action: Parameters<typeof MakeCard>[0]['act'] extends (a: infer A) => unknown ? A : never,
+  ): Promise<Outcome | null> => {
     if (!app || !making) return NOT_YET;
     const id = making.piece.id;
     try {
-      const call = 'maker' in action ? { name: 'piece_maker', arguments: { id, maker: action.maker } }
-        : 'post' in action ? { name: 'piece_post', arguments: { id, hook: action.post } }
-        : 'caption' in action ? { name: 'piece_caption', arguments: { id, caption: action.caption } }
-        : { name: 'piece_render', arguments: { id } };
-      trace('click', { button: 'post' in action ? 'post' : 'caption' in action ? 'caption' : 'maker' in action ? 'maker' : 'render', connected: true });
-      const result = await callTool(app, withBrand(call)) as Result;
+      const call =
+        'maker' in action
+          ? { name: 'piece_maker', arguments: { id, maker: action.maker } }
+          : 'post' in action
+            ? { name: 'piece_post', arguments: { id, hook: action.post } }
+            : 'caption' in action
+              ? { name: 'piece_caption', arguments: { id, caption: action.caption } }
+              : { name: 'piece_render', arguments: { id } };
+      trace('click', {
+        button:
+          'post' in action
+            ? 'post'
+            : 'caption' in action
+              ? 'caption'
+              : 'maker' in action
+                ? 'maker'
+                : 'render',
+        connected: true,
+      });
+      const result = (await callTool(app, withBrand(call))) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       keepPlays(result);
       const fresh = makingOf(result.structuredContent);
@@ -106,7 +152,10 @@ export function MakeLive({ app, initial }: { app: App | null | undefined; initia
       if (!app || !making) return NOT_YET;
       trace('click', { button: 'boost-options', connected: true });
       try {
-        const result = await callTool(app, withBrand({ name: 'boost_options', arguments: { piece: making.piece.id } })) as Result;
+        const result = (await callTool(
+          app,
+          withBrand({ name: 'boost_options', arguments: { piece: making.piece.id } }),
+        )) as Result;
         if (result.isError) return { tone: 'error', text: textOf(result) };
         return boostOptionsOf(result.structuredContent) ?? { tone: 'error', text: textOf(result) };
       } catch (failed) {
@@ -124,5 +173,9 @@ export function MakeLive({ app, initial }: { app: App | null | undefined; initia
   };
 
   if (boosted) return <BoostLive app={app} initial={boosted} />;
-  return <PlaysContext.Provider value={plays}><MakeCard making={making} done={done} act={act} open={open} boost={boost} /></PlaysContext.Provider>;
+  return (
+    <PlaysContext.Provider value={plays}>
+      <MakeCard making={making} done={done} act={act} open={open} boost={boost} />
+    </PlaysContext.Provider>
+  );
 }

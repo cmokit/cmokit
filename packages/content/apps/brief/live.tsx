@@ -19,9 +19,17 @@ import { makingOf, type Making } from '../make/view.ts';
 import { BriefCard, type Outcome } from './card.tsx';
 import { beatMedia, briefOf, waiting, type BriefShown, type editOf } from './view.ts';
 
-export function BriefLive({ app, initial }: { app: App | null | undefined; initial: BriefShown | null }) {
+export function BriefLive({
+  app,
+  initial,
+}: {
+  app: App | null | undefined;
+  initial: BriefShown | null;
+}) {
   const [shown, setShown] = useState<BriefShown | null>(initial);
-  useEffect(() => { if (initial) setShown(initial); }, [initial]);
+  useEffect(() => {
+    if (initial) setShown(initial);
+  }, [initial]);
   const [making, setMaking] = useState<Making | null>(null);
 
   // Each beat's clip CMOKit keeps, played on the card (ADR-0061).
@@ -33,8 +41,15 @@ export function BriefLive({ app, initial }: { app: App | null | undefined; initi
     trace('click', { button: partial ? 'approve-changes' : 'approve', connected: Boolean(app) });
     if (!app) return NOT_YET;
     try {
-      const args = { id: brief.piece.id, seen: brief.piece.updated_at, ...(partial ? { accept: partial } : {}) };
-      const result = await callTool(app, withBrand({ name: 'piece_approve', arguments: args })) as Result;
+      const args = {
+        id: brief.piece.id,
+        seen: brief.piece.updated_at,
+        ...(partial ? { accept: partial } : {}),
+      };
+      const result = (await callTool(
+        app,
+        withBrand({ name: 'piece_approve', arguments: args }),
+      )) as Result;
       if (!result.isError) {
         keepPlays(result);
         const fresh = briefOf(result.structuredContent);
@@ -50,11 +65,20 @@ export function BriefLive({ app, initial }: { app: App | null | undefined; initi
   };
 
   // Change on the card saves the person's own edit of the brief's words, which wait for Approve as changes.
-  const edit = async (brief: BriefShown, change: NonNullable<ReturnType<typeof editOf>>): Promise<Outcome | null> => {
+  const edit = async (
+    brief: BriefShown,
+    change: NonNullable<ReturnType<typeof editOf>>,
+  ): Promise<Outcome | null> => {
     trace('click', { button: 'edit', connected: Boolean(app) });
     if (!app) return NOT_YET;
     try {
-      const result = await callTool(app, withBrand({ name: 'piece_edit', arguments: { id: brief.piece.id, seen: brief.piece.updated_at, ...change } })) as Result;
+      const result = (await callTool(
+        app,
+        withBrand({
+          name: 'piece_edit',
+          arguments: { id: brief.piece.id, seen: brief.piece.updated_at, ...change },
+        }),
+      )) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       keepPlays(result);
       const fresh = briefOf(result.structuredContent);
@@ -76,5 +100,9 @@ export function BriefLive({ app, initial }: { app: App | null | undefined; initi
   }
 
   if (making) return <MakeLive app={app} initial={making} />;
-  return <PlaysContext.Provider value={plays}><BriefCard shown={shown} approve={approve} edit={edit} open={open} /></PlaysContext.Provider>;
+  return (
+    <PlaysContext.Provider value={plays}>
+      <BriefCard shown={shown} approve={approve} edit={edit} open={open} />
+    </PlaysContext.Provider>
+  );
 }

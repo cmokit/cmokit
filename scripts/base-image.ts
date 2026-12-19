@@ -28,7 +28,8 @@ export type Base = {
   digest: string;
 };
 
-const PINNED = /^([a-z0-9]+(?:[._-][a-z0-9]+)*):([A-Za-z0-9_][A-Za-z0-9_.-]{0,127})@(sha256:[a-f0-9]{64})$/;
+const PINNED =
+  /^([a-z0-9]+(?:[._-][a-z0-9]+)*):([A-Za-z0-9_][A-Za-z0-9_.-]{0,127})@(sha256:[a-f0-9]{64})$/;
 
 /** The image a Dockerfile's FROM line names, with any --platform flag and stage name left out. */
 export function fromImage(line: string): string | null {
@@ -42,7 +43,10 @@ export function fromImage(line: string): string | null {
  * problem with each line that is not one, such as a pull from Docker Hub or a tag with no digest.
  */
 export function readBase(dockerfile: string): { base: Base | null; problems: string[] } {
-  const images = dockerfile.split('\n').map(fromImage).filter((image): image is string => image !== null);
+  const images = dockerfile
+    .split('\n')
+    .map(fromImage)
+    .filter((image): image is string => image !== null);
   if (images.length === 0) return { base: null, problems: ['names no base image'] };
   const problems: string[] = [];
   let base: Base | null = null;
@@ -66,10 +70,14 @@ export function readBase(dockerfile: string): { base: Base | null; problems: str
 export function amd64Digest(index: unknown): string {
   const manifests = (index as { manifests?: unknown })?.manifests;
   if (!Array.isArray(manifests)) throw new Error('not an image index: it lists no manifests');
-  const found = manifests.filter((m) => m?.platform?.os === 'linux' && m?.platform?.architecture === 'amd64');
-  if (found.length !== 1) throw new Error(`the index lists ${found.length} linux/amd64 images, not one`);
+  const found = manifests.filter(
+    (m) => m?.platform?.os === 'linux' && m?.platform?.architecture === 'amd64',
+  );
+  if (found.length !== 1)
+    throw new Error(`the index lists ${found.length} linux/amd64 images, not one`);
   const digest = found[0].digest;
-  if (typeof digest !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(digest)) throw new Error('the linux/amd64 image has no sha256 digest');
+  if (typeof digest !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(digest))
+    throw new Error('the linux/amd64 image has no sha256 digest');
   return digest;
 }
 
@@ -86,14 +94,18 @@ function main(args: string[]): void {
   const [command, file] = args;
   if (command === 'check') {
     const errors = dockerfiles(root).flatMap((path) =>
-      readBase(readFileSync(path, 'utf8')).problems.map((problem) => `${relative(root, path)}: ${problem}`),
+      readBase(readFileSync(path, 'utf8')).problems.map(
+        (problem) => `${relative(root, path)}: ${problem}`,
+      ),
     );
     for (const error of errors) console.error(error);
     if (errors.length > 0) process.exit(1);
   } else if (command === 'refs') {
     const { base, problems } = readBase(readFileSync(RENDERER_DOCKERFILE, 'utf8'));
     if (!base) throw new Error(`the renderer's Dockerfile ${problems.join('; ')}`);
-    console.log(`COPY=${base.copy}\nUPSTREAM=${base.upstream}\nTAG=${base.tag}\nPINNED=${base.digest}`);
+    console.log(
+      `COPY=${base.copy}\nUPSTREAM=${base.upstream}\nTAG=${base.tag}\nPINNED=${base.digest}`,
+    );
   } else if (command === 'platform' && file) {
     console.log(amd64Digest(JSON.parse(readFileSync(file, 'utf8'))));
   } else {

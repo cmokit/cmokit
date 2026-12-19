@@ -31,15 +31,18 @@ export class MetaError extends Error {
       this.code !== undefined && `code ${this.code}`,
       this.subcode !== undefined && `subcode ${this.subcode}`,
       this.trace && `trace ${this.trace}`,
-    ].filter(Boolean).join(', ');
+    ]
+      .filter(Boolean)
+      .join(', ');
   }
 }
 
 /** A MetaError from the error in a Graph answer, with the message given. */
-const refused = (message: string, error: Record<string, any>) => new MetaError(message, typeof error.code === 'number' ? error.code : undefined, {
-  ...(typeof error.error_subcode === 'number' ? { subcode: error.error_subcode } : {}),
-  ...(typeof error.fbtrace_id === 'string' ? { trace: error.fbtrace_id } : {}),
-});
+const refused = (message: string, error: Record<string, any>) =>
+  new MetaError(message, typeof error.code === 'number' ? error.code : undefined, {
+    ...(typeof error.error_subcode === 'number' ? { subcode: error.error_subcode } : {}),
+    ...(typeof error.fbtrace_id === 'string' ? { trace: error.fbtrace_id } : {}),
+  });
 
 /** The Meta app every connection logs in through. */
 export interface MetaAppOptions {
@@ -59,22 +62,28 @@ export function metaGraph(options: MetaAppOptions) {
     const url = new URL(`${GRAPH}${path}`);
     for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
     const response = await get(url.toString());
-    const body = await response.json().catch(() => ({})) as Record<string, any>;
+    const body = (await response.json().catch(() => ({}))) as Record<string, any>;
     if (!response.ok || body.error) {
-      throw refused(String(body.error?.message ?? `Meta answered ${response.status}`), body.error ?? {});
+      throw refused(
+        String(body.error?.message ?? `Meta answered ${response.status}`),
+        body.error ?? {},
+      );
     }
     return body;
   };
 
   const send = async (path: string, params: Record<string, string | number | object>) => {
     const body = new URLSearchParams();
-    for (const [name, value] of Object.entries(params)) body.set(name, typeof value === 'object' ? JSON.stringify(value) : String(value));
+    for (const [name, value] of Object.entries(params))
+      body.set(name, typeof value === 'object' ? JSON.stringify(value) : String(value));
     const response = await get(`${GRAPH}${path}`, { method: 'POST', body });
-    const answer = await response.json().catch(() => ({})) as Record<string, any>;
+    const answer = (await response.json().catch(() => ({}))) as Record<string, any>;
     if (!response.ok || answer.error) {
       const error = answer.error ?? {};
       // Meta's error_user_msg says what to change, where it gives one.
-      const message = String(error.error_user_msg ?? error.message ?? `Meta answered ${response.status}`);
+      const message = String(
+        error.error_user_msg ?? error.message ?? `Meta answered ${response.status}`,
+      );
       throw refused(message, error);
     }
     return answer;
@@ -93,7 +102,10 @@ export function metaGraph(options: MetaAppOptions) {
   };
   const exchange = async (code: string): Promise<string> => {
     const granted = await graph('/oauth/access_token', {
-      client_id: options.appId, client_secret: options.appSecret, redirect_uri: options.redirectUri, code,
+      client_id: options.appId,
+      client_secret: options.appSecret,
+      redirect_uri: options.redirectUri,
+      code,
     });
     if (typeof granted.access_token !== 'string') throw new MetaError('Meta gave no token');
     return granted.access_token;
@@ -105,7 +117,12 @@ export function metaGraph(options: MetaAppOptions) {
    * erased, so the token stops working at Meta too.
    */
   const revoke = async (token: string): Promise<void> => {
-    await graph('/oauth/revoke', { revoke_token: token, client_id: options.appId, client_secret: options.appSecret, access_token: token });
+    await graph('/oauth/revoke', {
+      revoke_token: token,
+      client_id: options.appId,
+      client_secret: options.appSecret,
+      access_token: token,
+    });
   };
 
   return { graph, send, login, exchange, revoke };
@@ -113,8 +130,14 @@ export function metaGraph(options: MetaAppOptions) {
 
 /** What Meta's account_status numbers mean, in the words the setup shows. */
 export const AD_ACCOUNT_STATUS: Record<number, string> = {
-  1: 'active', 2: 'disabled', 3: 'unsettled', 7: 'pending risk review', 8: 'pending settlement',
-  9: 'in grace period', 100: 'pending closure', 101: 'closed',
+  1: 'active',
+  2: 'disabled',
+  3: 'unsettled',
+  7: 'pending risk review',
+  8: 'pending settlement',
+  9: 'in grace period',
+  100: 'pending closure',
+  101: 'closed',
 };
 
 /** One ad account the brand shared with CMOKit, as Meta reports it. */
@@ -178,7 +201,13 @@ export interface MetaBoostPlan {
   start: string;
   end: string;
   /** Countries, or a street address and the kilometres around it; locales are Meta's language keys. */
-  audience: { countries: string[]; place: { address: string; radius_km: number } | null; age_min: number; age_max: number; locales: number[] };
+  audience: {
+    countries: string[];
+    place: { address: string; radius_km: number } | null;
+    age_min: number;
+    age_max: number;
+    locales: number[];
+  };
   /** Who pays for the ad and who it benefits, which an ad aimed at the EU must say. */
   dsa?: { payor: string; beneficiary: string };
   special_ad_categories: string[];
@@ -224,7 +253,12 @@ export interface MetaAdsApp {
   /** Meta's languages for ads whose names start with `q`, each with its key. */
   locales(token: string, q: string): Promise<{ key: number; name: string }[]>;
   /** The creator's post that a partnership ad code points to, through the brand's portfolio and Instagram account; null when none. */
-  partnership(token: string, business: string, instagram: string, code: string): Promise<MetaPartnershipPost | null>;
+  partnership(
+    token: string,
+    business: string,
+    instagram: string,
+    code: string,
+  ): Promise<MetaPartnershipPost | null>;
   /** Whether Meta can boost the post now, and if not, why. */
   boostable(token: string, media: string): Promise<{ eligible: boolean; reasons: string[] }>;
   /** Sets the ad account's spend limit, written in the currency itself, such as 23.5 for $23.50, as Meta takes it. */
@@ -233,14 +267,22 @@ export interface MetaAdsApp {
    * Runs the plan: a paused campaign, its ad set, the post's creative and its ad, then starts the
    * campaign. `made` hears each ID as it is made, so a failure partway still says what exists.
    */
-  boost(token: string, plan: MetaBoostPlan, made: (ids: { campaign?: string; ad_set?: string; creative?: string; ad?: string }) => void): Promise<void>;
+  boost(
+    token: string,
+    plan: MetaBoostPlan,
+    made: (ids: { campaign?: string; ad_set?: string; creative?: string; ad?: string }) => void,
+  ): Promise<void>;
   /** What the ad has done since it started. */
   results(token: string, ad: string): Promise<BoostNumbers>;
   /**
    * Changes a running boost: the campaign's status (PAUSED stops delivery, ACTIVE restarts it, ARCHIVED
    * ends it for good), and the ad set's budget, in the currency's smallest unit, or its end.
    */
-  change(token: string, made: { campaign: string; ad_set: string }, change: MetaBoostChange): Promise<void>;
+  change(
+    token: string,
+    made: { campaign: string; ad_set: string },
+    change: MetaBoostChange,
+  ): Promise<void>;
 }
 
 /** A change to a running boost, in Meta's own terms. */
@@ -270,48 +312,99 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
       // The token is the portfolio's system user's, whose ad accounts are those the brand picked.
       const me = await graph('/me', { fields: 'id', access_token: token });
       if (typeof me.id !== 'string') throw new MetaError('Meta gave no user for the token');
-      const assigned = await graph(`/${me.id}/assigned_ad_accounts`, { fields: 'id,name,currency,account_status', limit: '100', access_token: token });
-      const adAccounts = ((assigned.data ?? []) as { id?: string; name?: string; currency?: string; account_status?: number }[])
+      const assigned = await graph(`/${me.id}/assigned_ad_accounts`, {
+        fields: 'id,name,currency,account_status',
+        limit: '100',
+        access_token: token,
+      });
+      const adAccounts = (
+        (assigned.data ?? []) as {
+          id?: string;
+          name?: string;
+          currency?: string;
+          account_status?: number;
+        }[]
+      )
         .filter((a) => typeof a.id === 'string')
         .map((a) => ({
-          id: a.id!, name: a.name ?? a.id!, currency: a.currency ?? '',
+          id: a.id!,
+          name: a.name ?? a.id!,
+          currency: a.currency ?? '',
           status: AD_ACCOUNT_STATUS[a.account_status ?? 0] ?? `status ${a.account_status}`,
         }));
       return { token, id: me.id, adAccounts };
     },
     async assets(token: string, user: string) {
-      const pages = await graph(`/${user}/assigned_pages`, { fields: 'id,name,instagram_business_account{id,username}', limit: '100', access_token: token });
+      const pages = await graph(`/${user}/assigned_pages`, {
+        fields: 'id,name,instagram_business_account{id,username}',
+        limit: '100',
+        access_token: token,
+      });
       const accounts = await graph(`/${user}/assigned_ad_accounts`, {
-        fields: 'id,name,currency,account_status,disable_reason,funding_source,spend_cap,user_tasks,default_dsa_payor,default_dsa_beneficiary,business', limit: '100', access_token: token,
+        fields:
+          'id,name,currency,account_status,disable_reason,funding_source,spend_cap,user_tasks,default_dsa_payor,default_dsa_beneficiary,business',
+        limit: '100',
+        access_token: token,
       });
       const adAccounts: MetaAdAccount[] = [];
       for (const a of (accounts.data ?? []) as Record<string, any>[]) {
         if (typeof a.id !== 'string') continue;
         // A refusal here, such as on a disabled account, reads as no Instagram account it can use.
-        const connected = await graph(`/${a.id}/connected_instagram_accounts`, { fields: 'id', limit: '100', access_token: token })
-          .catch((error) => { if (error instanceof MetaError) return { data: [] }; throw error; });
+        const connected = await graph(`/${a.id}/connected_instagram_accounts`, {
+          fields: 'id',
+          limit: '100',
+          access_token: token,
+        }).catch((error) => {
+          if (error instanceof MetaError) return { data: [] };
+          throw error;
+        });
         const code = Number(a.account_status ?? 0);
         adAccounts.push({
-          id: a.id, name: a.name ?? a.id, currency: a.currency ?? '', status: AD_ACCOUNT_STATUS[code] ?? `status ${code}`,
-          code, disableReason: Number(a.disable_reason ?? 0), funded: Boolean(a.funding_source),
-          spendCap: String(a.spend_cap ?? '0'), tasks: Array.isArray(a.user_tasks) ? a.user_tasks.map(String) : [],
-          instagram: ((connected.data ?? []) as { id?: string }[]).flatMap((i) => (i.id ? [String(i.id)] : [])),
-          dsa: a.default_dsa_payor && a.default_dsa_beneficiary ? { payor: String(a.default_dsa_payor), beneficiary: String(a.default_dsa_beneficiary) } : null,
+          id: a.id,
+          name: a.name ?? a.id,
+          currency: a.currency ?? '',
+          status: AD_ACCOUNT_STATUS[code] ?? `status ${code}`,
+          code,
+          disableReason: Number(a.disable_reason ?? 0),
+          funded: Boolean(a.funding_source),
+          spendCap: String(a.spend_cap ?? '0'),
+          tasks: Array.isArray(a.user_tasks) ? a.user_tasks.map(String) : [],
+          instagram: ((connected.data ?? []) as { id?: string }[]).flatMap((i) =>
+            i.id ? [String(i.id)] : [],
+          ),
+          dsa:
+            a.default_dsa_payor && a.default_dsa_beneficiary
+              ? {
+                  payor: String(a.default_dsa_payor),
+                  beneficiary: String(a.default_dsa_beneficiary),
+                }
+              : null,
           business: a.business?.id ? String(a.business.id) : null,
         });
       }
       return {
-        pages: ((pages.data ?? []) as Record<string, any>[]).filter((p) => typeof p.id === 'string').map((p) => ({
-          id: p.id, name: p.name ?? p.id,
-          instagram: p.instagram_business_account?.id
-            ? { id: String(p.instagram_business_account.id), username: String(p.instagram_business_account.username ?? '').toLowerCase() }
-            : null,
-        })),
+        pages: ((pages.data ?? []) as Record<string, any>[])
+          .filter((p) => typeof p.id === 'string')
+          .map((p) => ({
+            id: p.id,
+            name: p.name ?? p.id,
+            instagram: p.instagram_business_account?.id
+              ? {
+                  id: String(p.instagram_business_account.id),
+                  username: String(p.instagram_business_account.username ?? '').toLowerCase(),
+                }
+              : null,
+          })),
         adAccounts,
       };
     },
     async locales(token: string, q: string) {
-      const found = await graph('/search', { type: 'adlocale', q, limit: '25', access_token: token });
+      const found = await graph('/search', {
+        type: 'adlocale',
+        q,
+        limit: '25',
+        access_token: token,
+      });
       return ((found.data ?? []) as { key?: unknown; name?: unknown }[])
         .filter((l) => typeof l.name === 'string' && Number.isInteger(Number(l.key)))
         .map((l) => ({ key: Number(l.key), name: String(l.name) }));
@@ -319,23 +412,36 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
     async partnership(token: string, business: string, instagram: string, code: string) {
       // The Advertisable Content Discovery API, which replaced branded_content_advertisable_medias on 2026-12-01.
       const found = await graph(`/${business}/partnership-ads-advertisable-content`, {
-        ig_user_id: instagram, ad_codes: JSON.stringify([code]),
-        fields: 'content_id,platform,media_type,caption,permalink,partnership_info{ad_eligibility,eligibility_errors}',
+        ig_user_id: instagram,
+        ad_codes: JSON.stringify([code]),
+        fields:
+          'content_id,platform,media_type,caption,permalink,partnership_info{ad_eligibility,eligibility_errors}',
         access_token: token,
       });
-      const row = ((found.data ?? []) as Record<string, any>[]).find((r) => typeof r.content_id === 'string' && r.platform !== 'FACEBOOK');
+      const row = ((found.data ?? []) as Record<string, any>[]).find(
+        (r) => typeof r.content_id === 'string' && r.platform !== 'FACEBOOK',
+      );
       if (!row) return null;
       const info = (row.partnership_info ?? {}) as Record<string, any>;
       return {
-        id: row.content_id, link: String(row.permalink ?? ''), caption: String(row.caption ?? ''), kind: String(row.media_type ?? '').toLowerCase(),
+        id: row.content_id,
+        link: String(row.permalink ?? ''),
+        caption: String(row.caption ?? ''),
+        kind: String(row.media_type ?? '').toLowerCase(),
         eligibility: String(info.ad_eligibility ?? 'INELIGIBLE'),
         errors: ((info.eligibility_errors ?? []) as Record<string, any>[])
-          .filter((e) => e.severity === undefined || e.severity === 'error' || e.severity === 'warning')
-          .map((e) => String(e.message ?? e.code ?? '')).filter(Boolean),
+          .filter(
+            (e) => e.severity === undefined || e.severity === 'error' || e.severity === 'warning',
+          )
+          .map((e) => String(e.message ?? e.code ?? ''))
+          .filter(Boolean),
       };
     },
     async boostable(token: string, media: string) {
-      const read = await graph(`/${media}`, { fields: 'boost_eligibility_info', access_token: token });
+      const read = await graph(`/${media}`, {
+        fields: 'boost_eligibility_info',
+        access_token: token,
+      });
       const info = (read.boost_eligibility_info ?? {}) as Record<string, any>;
       const reason = info.boost_ineligible_reason;
       return {
@@ -346,90 +452,167 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
     async spendCap(token: string, account: string, limit: number) {
       await send(`/${account}`, { spend_cap: limit, access_token: token });
     },
-    async boost(token: string, plan: MetaBoostPlan, made: (ids: { campaign?: string; ad_set?: string; creative?: string; ad?: string }) => void) {
+    async boost(
+      token: string,
+      plan: MetaBoostPlan,
+      made: (ids: { campaign?: string; ad_set?: string; creative?: string; ad?: string }) => void,
+    ) {
       // A boost promotes the post on Instagram, for engagement on the post, for visits to its link, or for
       // messages to the brand's Instagram inbox (Meta's click to Instagram Direct ad).
       // The campaign starts paused and is started last, so a refusal partway leaves nothing that spends.
-      const campaign = String((await send(`/${plan.account}/campaigns`, {
-        name: plan.name, objective: plan.link ? 'OUTCOME_TRAFFIC' : 'OUTCOME_ENGAGEMENT', status: 'PAUSED',
-        special_ad_categories: plan.special_ad_categories,
-        // The budget is the ad set's own, which Meta's v24 change asks to say outright.
-        is_adset_budget_sharing_enabled: 'false',
-        access_token: token,
-      })).id);
+      const campaign = String(
+        (
+          await send(`/${plan.account}/campaigns`, {
+            name: plan.name,
+            objective: plan.link ? 'OUTCOME_TRAFFIC' : 'OUTCOME_ENGAGEMENT',
+            status: 'PAUSED',
+            special_ad_categories: plan.special_ad_categories,
+            // The budget is the ad set's own, which Meta's v24 change asks to say outright.
+            is_adset_budget_sharing_enabled: 'false',
+            access_token: token,
+          })
+        ).id,
+      );
       made({ campaign });
-      const ad_set = String((await send(`/${plan.account}/adsets`, {
-        name: plan.name, campaign_id: campaign, status: 'ACTIVE',
-        [plan.per === 'day' ? 'daily_budget' : 'lifetime_budget']: plan.budget,
-        start_time: plan.start, end_time: plan.end,
-        billing_event: 'IMPRESSIONS',
-        ...(plan.link
-          ? { optimization_goal: 'LINK_CLICKS', destination_type: 'WEBSITE' }
-          : plan.messages
-            ? { optimization_goal: 'CONVERSATIONS', destination_type: 'INSTAGRAM_DIRECT', promoted_object: { page_id: plan.page } }
-            : { optimization_goal: 'POST_ENGAGEMENT', destination_type: 'ON_POST' }),
-        bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
-        targeting: {
-          // A place is a street address and the kilometres around it; CMOKit sends a place or countries, never both.
-          geo_locations: plan.audience.place
-            ? { custom_locations: [{ address_string: plan.audience.place.address, radius: plan.audience.place.radius_km, distance_unit: 'kilometer' }] }
-            : { countries: plan.audience.countries },
-          age_min: plan.audience.age_min, age_max: plan.audience.age_max,
-          ...(plan.audience.locales.length ? { locales: plan.audience.locales } : {}),
-          publisher_platforms: ['instagram'],
-          // The audience the person approved, not one Meta widens.
-          targeting_automation: { advantage_audience: 0 },
-        },
-        // Sent together for an ad aimed at the EU; Meta keeps neither for anywhere else.
-        ...(plan.dsa ? { dsa_payor: plan.dsa.payor, dsa_beneficiary: plan.dsa.beneficiary } : {}),
-        access_token: token,
-      })).id);
+      const ad_set = String(
+        (
+          await send(`/${plan.account}/adsets`, {
+            name: plan.name,
+            campaign_id: campaign,
+            status: 'ACTIVE',
+            [plan.per === 'day' ? 'daily_budget' : 'lifetime_budget']: plan.budget,
+            start_time: plan.start,
+            end_time: plan.end,
+            billing_event: 'IMPRESSIONS',
+            ...(plan.link
+              ? { optimization_goal: 'LINK_CLICKS', destination_type: 'WEBSITE' }
+              : plan.messages
+                ? {
+                    optimization_goal: 'CONVERSATIONS',
+                    destination_type: 'INSTAGRAM_DIRECT',
+                    promoted_object: { page_id: plan.page },
+                  }
+                : { optimization_goal: 'POST_ENGAGEMENT', destination_type: 'ON_POST' }),
+            bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
+            targeting: {
+              // A place is a street address and the kilometres around it; CMOKit sends a place or countries, never both.
+              geo_locations: plan.audience.place
+                ? {
+                    custom_locations: [
+                      {
+                        address_string: plan.audience.place.address,
+                        radius: plan.audience.place.radius_km,
+                        distance_unit: 'kilometer',
+                      },
+                    ],
+                  }
+                : { countries: plan.audience.countries },
+              age_min: plan.audience.age_min,
+              age_max: plan.audience.age_max,
+              ...(plan.audience.locales.length ? { locales: plan.audience.locales } : {}),
+              publisher_platforms: ['instagram'],
+              // The audience the person approved, not one Meta widens.
+              targeting_automation: { advantage_audience: 0 },
+            },
+            // Sent together for an ad aimed at the EU; Meta keeps neither for anywhere else.
+            ...(plan.dsa
+              ? { dsa_payor: plan.dsa.payor, dsa_beneficiary: plan.dsa.beneficiary }
+              : {}),
+            access_token: token,
+          })
+        ).id,
+      );
       made({ ad_set });
-      const creative = String((await send(`/${plan.account}/adcreatives`, {
-        name: plan.name, object_id: plan.page,
-        // A partnership ad runs the creator's post by the code they shared, with the brand as its sponsor and both names shown.
-        ...(plan.code
-          ? {
-            branded_content: { instagram_boost_post_access_token: plan.code, ad_format: 1 },
-            facebook_branded_content: { sponsor_page_id: plan.page },
-            instagram_branded_content: { sponsor_id: plan.instagram },
-          }
-          : { instagram_user_id: plan.instagram, source_instagram_media_id: plan.media }),
-        ...(plan.link ? { call_to_action: { type: 'LEARN_MORE', value: { link: plan.link } } } : {}),
-        // Meta's example for an existing Instagram post gives the Send message button Instagram's own address.
-        ...(plan.messages ? { call_to_action: { type: 'INSTAGRAM_MESSAGE', value: { link: 'https://www.instagram.com' } } } : {}),
-        access_token: token,
-      })).id);
+      const creative = String(
+        (
+          await send(`/${plan.account}/adcreatives`, {
+            name: plan.name,
+            object_id: plan.page,
+            // A partnership ad runs the creator's post by the code they shared, with the brand as its sponsor and both names shown.
+            ...(plan.code
+              ? {
+                  branded_content: { instagram_boost_post_access_token: plan.code, ad_format: 1 },
+                  facebook_branded_content: { sponsor_page_id: plan.page },
+                  instagram_branded_content: { sponsor_id: plan.instagram },
+                }
+              : { instagram_user_id: plan.instagram, source_instagram_media_id: plan.media }),
+            ...(plan.link
+              ? { call_to_action: { type: 'LEARN_MORE', value: { link: plan.link } } }
+              : {}),
+            // Meta's example for an existing Instagram post gives the Send message button Instagram's own address.
+            ...(plan.messages
+              ? {
+                  call_to_action: {
+                    type: 'INSTAGRAM_MESSAGE',
+                    value: { link: 'https://www.instagram.com' },
+                  },
+                }
+              : {}),
+            access_token: token,
+          })
+        ).id,
+      );
       made({ creative });
-      const ad = String((await send(`/${plan.account}/ads`, {
-        name: plan.name, adset_id: ad_set, creative: { creative_id: creative }, status: 'ACTIVE', access_token: token,
-      })).id);
+      const ad = String(
+        (
+          await send(`/${plan.account}/ads`, {
+            name: plan.name,
+            adset_id: ad_set,
+            creative: { creative_id: creative },
+            status: 'ACTIVE',
+            access_token: token,
+          })
+        ).id,
+      );
       made({ ad });
       await send(`/${campaign}`, { status: 'ACTIVE', access_token: token });
     },
     async results(token: string, ad: string) {
       const status = await graph(`/${ad}`, { fields: 'effective_status', access_token: token });
-      const insights = await graph(`/${ad}/insights`, { fields: 'spend,impressions,reach,clicks,inline_link_clicks,actions', date_preset: 'maximum', access_token: token });
+      const insights = await graph(`/${ad}/insights`, {
+        fields: 'spend,impressions,reach,clicks,inline_link_clicks,actions',
+        date_preset: 'maximum',
+        access_token: token,
+      });
       const row = ((insights.data ?? []) as Record<string, any>[])[0] ?? {};
       const count = (value: unknown) => Number(value ?? 0) || 0;
       // Meta counts the conversations an ad started among its actions, over a seven day window.
-      const actions = (Array.isArray(row.actions) ? row.actions : []) as { action_type?: string; value?: unknown }[];
-      const conversations = actions.find((a) => a.action_type === 'onsite_conversion.messaging_conversation_started_7d')?.value;
+      const actions = (Array.isArray(row.actions) ? row.actions : []) as {
+        action_type?: string;
+        value?: unknown;
+      }[];
+      const conversations = actions.find(
+        (a) => a.action_type === 'onsite_conversion.messaging_conversation_started_7d',
+      )?.value;
       return {
         delivery: String(status.effective_status ?? 'UNKNOWN'),
-        spend: count(row.spend), impressions: count(row.impressions), reach: count(row.reach), clicks: count(row.clicks), link_clicks: count(row.inline_link_clicks),
+        spend: count(row.spend),
+        impressions: count(row.impressions),
+        reach: count(row.reach),
+        clicks: count(row.clicks),
+        link_clicks: count(row.inline_link_clicks),
         conversations: count(conversations),
       };
     },
-    async change(token: string, made: { campaign: string; ad_set: string }, change: MetaBoostChange) {
+    async change(
+      token: string,
+      made: { campaign: string; ad_set: string },
+      change: MetaBoostChange,
+    ) {
       if (change.budget || change.end) {
         await send(`/${made.ad_set}`, {
-          ...(change.budget ? { [change.budget.per === 'day' ? 'daily_budget' : 'lifetime_budget']: change.budget.amount } : {}),
+          ...(change.budget
+            ? {
+                [change.budget.per === 'day' ? 'daily_budget' : 'lifetime_budget']:
+                  change.budget.amount,
+              }
+            : {}),
           ...(change.end ? { end_time: change.end } : {}),
           access_token: token,
         });
       }
-      if (change.status) await send(`/${made.campaign}`, { status: change.status, access_token: token });
+      if (change.status)
+        await send(`/${made.campaign}`, { status: change.status, access_token: token });
     },
   };
 }

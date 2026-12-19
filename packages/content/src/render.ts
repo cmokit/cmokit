@@ -10,7 +10,21 @@
 import type { Piece } from './customer.ts';
 import { chosen } from './make.ts';
 import { keyOfLink } from './media.ts';
-import { CUT, beatLengths, kept, pauses, readLength, shotSpans, silences, speedOf, spoken, trimmed, zoomOf, type Cut, type Span } from './pace.ts';
+import {
+  CUT,
+  beatLengths,
+  kept,
+  pauses,
+  readLength,
+  shotSpans,
+  silences,
+  speedOf,
+  spoken,
+  trimmed,
+  zoomOf,
+  type Cut,
+  type Span,
+} from './pace.ts';
 
 export const WIDTH = 1080;
 export const HEIGHT = 1920;
@@ -45,8 +59,17 @@ export interface Probe {
  * files sent with it), and answers the MP4 it made.
  */
 export interface Renderer {
-  probe(job: { id: string; files: RenderFile[]; lengths: string[]; voice: string | null }): Promise<Probe>;
-  render(job: { id: string; files: RenderFile[]; args: string[] }): Promise<ReadableStream<Uint8Array>>;
+  probe(job: {
+    id: string;
+    files: RenderFile[];
+    lengths: string[];
+    voice: string | null;
+  }): Promise<Probe>;
+  render(job: {
+    id: string;
+    files: RenderFile[];
+    args: string[];
+  }): Promise<ReadableStream<Uint8Array>>;
 }
 
 /**
@@ -87,13 +110,18 @@ export function wrap(text: string, most = LINE): string[] {
     let line = '';
     for (let word of paragraph.split(/\s+/).filter(Boolean)) {
       while (word.length > most) {
-        if (line) { lines.push(line); line = ''; }
+        if (line) {
+          lines.push(line);
+          line = '';
+        }
         lines.push(word.slice(0, most));
         word = word.slice(most);
       }
       if (!word) continue;
-      if (line && line.length + 1 + word.length > most) { lines.push(line); line = word; }
-      else line = line ? `${line} ${word}` : word;
+      if (line && line.length + 1 + word.length > most) {
+        lines.push(line);
+        line = word;
+      } else line = line ? `${line} ${word}` : word;
     }
     if (line) lines.push(line);
   }
@@ -103,9 +131,13 @@ export function wrap(text: string, most = LINE): string[] {
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
 /** A beat's length in seconds: its own, else the Reel's shared evenly, else BEAT_SECONDS. */
-export function beatSeconds(beat: Piece['beats'][number], piece: Pick<Piece, 'brief' | 'beats'>): number {
+export function beatSeconds(
+  beat: Piece['beats'][number],
+  piece: Pick<Piece, 'brief' | 'beats'>,
+): number {
   const own = beat.seconds ? beat.seconds.to - beat.seconds.from : 0;
-  const shared = piece.brief?.seconds && piece.beats.length ? piece.brief.seconds / piece.beats.length : 0;
+  const shared =
+    piece.brief?.seconds && piece.beats.length ? piece.brief.seconds / piece.beats.length : 0;
   const seconds = own > 0 ? own : shared > 0 ? shared : BEAT_SECONDS;
   return round(Math.min(Math.max(seconds, 0.5), MOST_BEAT));
 }
@@ -143,12 +175,23 @@ export function layout(lines: number, card: boolean): Layout {
 }
 
 /** Where a clip is fitted before its shots are cut: the whole frame, or its band, and how it is fitted there. */
-function region(clip: Layout['clip']): { width: number; height: number; fit: string; frame: string } {
+function region(clip: Layout['clip']): {
+  width: number;
+  height: number;
+  fit: string;
+  frame: string;
+} {
   if (!clip) {
-    return { width: WIDTH, height: HEIGHT, fit: `scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase,crop=${WIDTH}:${HEIGHT}`, frame: '' };
+    return {
+      width: WIDTH,
+      height: HEIGHT,
+      fit: `scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase,crop=${WIDTH}:${HEIGHT}`,
+      frame: '',
+    };
   }
   return {
-    width: WIDTH, height: clip.height,
+    width: WIDTH,
+    height: clip.height,
     fit: `scale=${WIDTH}:${clip.height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${WIDTH}:${clip.height}:(ow-iw)/2:(oh-ih)/2:color=${BACKGROUND}`,
     frame: `,pad=${WIDTH}:${HEIGHT}:0:${clip.top}:color=${BACKGROUND}`,
   };
@@ -158,17 +201,25 @@ const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 
 /** A shot zoomed into the middle of its region by zoom, and scaled back to the region's size. */
 function zoomed(zoom: number, width: number, height: number): string {
-  return zoom === 1 ? '' : `,crop=${even(width / zoom)}:${even(height / zoom)},scale=${width}:${height},setsar=1`;
+  return zoom === 1
+    ? ''
+    : `,crop=${even(width / zoom)}:${even(height / zoom)},scale=${width}:${height},setsar=1`;
 }
 
 /** Each line of text drawn over a beat, at its place in the layout. */
 function drawn(lines: string[], { size, tops }: Layout): string {
-  return lines.map((file, i) => `,drawtext=fontfile=${FONT}:textfile=${file}:expansion=none:fontsize=${size}:fontcolor=white`
-    + `:x=(w-text_w)/2:y=${tops[i]}`).join('');
+  return lines
+    .map(
+      (file, i) =>
+        `,drawtext=fontfile=${FONT}:textfile=${file}:expansion=none:fontsize=${size}:fontcolor=white` +
+        `:x=(w-text_w)/2:y=${tops[i]}`,
+    )
+    .join('');
 }
 
 /** The parts of the voice kept, as FFmpeg's aselect picks them. */
-const picked = (keep: Span[]) => `aselect='${keep.map((s) => `between(t\\,${s.from}\\,${s.to})`).join('+')}',asetpts=N/SR/TB,`;
+const picked = (keep: Span[]) =>
+  `aselect='${keep.map((s) => `between(t\\,${s.from}\\,${s.to})`).join('+')}',asetpts=N/SR/TB,`;
 
 /**
  * FFmpeg's arguments for a Reel: each beat's clip played at its speed and fitted to its length (looped
@@ -177,7 +228,11 @@ const picked = (keep: Span[]) => `aselect='${keep.map((s) => `between(t\\,${s.fr
  * voice's kept parts, padded or cut to the Reel's length, or silence. Clips' own sound is not kept. The
  * output is OUTPUT, an H.264 and AAC MP4 that starts playing before it has all loaded.
  */
-export function ffmpegArgs(beats: BeatSpec[], voice: string | VoiceSpec | null, cut: Cut = CUT): string[] {
+export function ffmpegArgs(
+  beats: BeatSpec[],
+  voice: string | VoiceSpec | null,
+  cut: Cut = CUT,
+): string[] {
   if (!beats.length) throw new Error('A Reel needs at least one beat to render.');
   const inputs: string[] = [];
   const filters: string[] = [];
@@ -190,22 +245,36 @@ export function ffmpegArgs(beats: BeatSpec[], voice: string | VoiceSpec | null, 
       const place = layout(beat.lines.length, false);
       const { width, height, fit, frame } = region(place.clip);
       const speed = beat.speed && beat.speed > 0 ? round(beat.speed) : 1;
-      const played = `[${index}:v]setpts=(PTS-STARTPTS)/${speed},fps=${FPS},${fit},setsar=1,`
-        + `tpad=stop_mode=clone:stop_duration=${seconds},trim=duration=${seconds},setpts=PTS-STARTPTS`;
+      const played =
+        `[${index}:v]setpts=(PTS-STARTPTS)/${speed},fps=${FPS},${fit},setsar=1,` +
+        `tpad=stop_mode=clone:stop_duration=${seconds},trim=duration=${seconds},setpts=PTS-STARTPTS`;
       const finish = `${frame},format=yuv420p${drawn(beat.lines, place)}[v${i}]`;
       const spans = shotSpans(seconds, cut);
       if (spans.length === 1) {
         filters.push(`${played}${finish}`);
       } else {
-        filters.push(`${played},split=${spans.length}${spans.map((_, k) => `[b${i}s${k}]`).join('')}`);
+        filters.push(
+          `${played},split=${spans.length}${spans.map((_, k) => `[b${i}s${k}]`).join('')}`,
+        );
         for (const [k, span] of spans.entries()) {
-          filters.push(`[b${i}s${k}]trim=start=${span.from}:end=${span.to},setpts=PTS-STARTPTS${zoomed(zoomOf(k), width, height)}[b${i}p${k}]`);
+          filters.push(
+            `[b${i}s${k}]trim=start=${span.from}:end=${span.to},setpts=PTS-STARTPTS${zoomed(zoomOf(k), width, height)}[b${i}p${k}]`,
+          );
         }
-        filters.push(`${spans.map((_, k) => `[b${i}p${k}]`).join('')}concat=n=${spans.length}:v=1:a=0${finish}`);
+        filters.push(
+          `${spans.map((_, k) => `[b${i}p${k}]`).join('')}concat=n=${spans.length}:v=1:a=0${finish}`,
+        );
       }
     } else {
-      inputs.push('-f', 'lavfi', '-i', `color=c=${BACKGROUND}:s=${WIDTH}x${HEIGHT}:r=${FPS}:d=${seconds}`);
-      filters.push(`[${index}:v]setsar=1,format=yuv420p${drawn(beat.lines, layout(beat.lines.length, true))}[v${i}]`);
+      inputs.push(
+        '-f',
+        'lavfi',
+        '-i',
+        `color=c=${BACKGROUND}:s=${WIDTH}x${HEIGHT}:r=${FPS}:d=${seconds}`,
+      );
+      filters.push(
+        `[${index}:v]setsar=1,format=yuv420p${drawn(beat.lines, layout(beat.lines.length, true))}[v${i}]`,
+      );
     }
     index += 1;
   }
@@ -214,18 +283,42 @@ export function ffmpegArgs(beats: BeatSpec[], voice: string | VoiceSpec | null, 
   const spoken = typeof voice === 'string' ? { file: voice } : voice;
   if (spoken) {
     inputs.push('-i', spoken.file);
-    filters.push(`[${index}:a]${spoken.keep?.length ? picked(spoken.keep) : ''}aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration=${total}[a]`);
+    filters.push(
+      `[${index}:a]${spoken.keep?.length ? picked(spoken.keep) : ''}aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration=${total}[a]`,
+    );
   } else {
     inputs.push('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo');
     filters.push(`[${index}:a]atrim=duration=${total}[a]`);
   }
   return [
     ...inputs,
-    '-filter_complex', filters.join(';'),
-    '-map', '[v]', '-map', '[a]',
-    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', String(FPS),
-    '-c:a', 'aac', '-b:a', '128k', '-ar', '48000',
-    '-movflags', '+faststart', '-t', String(total), OUTPUT,
+    '-filter_complex',
+    filters.join(';'),
+    '-map',
+    '[v]',
+    '-map',
+    '[a]',
+    '-c:v',
+    'libx264',
+    '-preset',
+    'veryfast',
+    '-crf',
+    '20',
+    '-pix_fmt',
+    'yuv420p',
+    '-r',
+    String(FPS),
+    '-c:a',
+    'aac',
+    '-b:a',
+    '128k',
+    '-ar',
+    '48000',
+    '-movflags',
+    '+faststart',
+    '-t',
+    String(total),
+    OUTPUT,
   ];
 }
 
@@ -234,7 +327,10 @@ export function ffmpegArgs(beats: BeatSpec[], voice: string | VoiceSpec | null, 
  * each beat cut to the voice where the take says its line was read, or else where the plan puts it (pace.ts), and each clip sped up or slowed to fill its beat. Without a voice the planned
  * seconds stand; a file the renderer could not measure plays as it is.
  */
-export function paced(job: Pick<RenderJob, 'plan'>, probe: Probe): { args: string[]; seconds: number } {
+export function paced(
+  job: Pick<RenderJob, 'plan'>,
+  probe: Probe,
+): { args: string[]; seconds: number } {
   const { beats, voice, cut, starts } = job.plan;
   let keep: Span[] | undefined;
   let lengths = beats.map((b) => b.seconds);
@@ -246,12 +342,24 @@ export function paced(job: Pick<RenderJob, 'plan'>, probe: Probe): { args: strin
       const said = spoken(spans);
       if (said > 0) {
         keep = spans;
-        lengths = beatLengths(lengths, said, pauses(silent, spans), starts ? starts.map((s) => trimmed(s, spans)) : null);
+        lengths = beatLengths(
+          lengths,
+          said,
+          pauses(silent, spans),
+          starts ? starts.map((s) => trimmed(s, spans)) : null,
+        );
       }
     }
   }
-  const specs = beats.map((b, i) => ({ ...b, seconds: lengths[i]!, speed: b.clip ? speedOf(probe.lengths[b.clip] ?? null, lengths[i]!) : 1 }));
-  return { args: ffmpegArgs(specs, voice ? { file: voice, ...(keep ? { keep } : {}) } : null, cut), seconds: round(lengths.reduce((a, b) => a + b, 0)) };
+  const specs = beats.map((b, i) => ({
+    ...b,
+    seconds: lengths[i]!,
+    speed: b.clip ? speedOf(probe.lengths[b.clip] ?? null, lengths[i]!) : 1,
+  }));
+  return {
+    args: ffmpegArgs(specs, voice ? { file: voice, ...(keep ? { keep } : {}) } : null, cut),
+    seconds: round(lengths.reduce((a, b) => a + b, 0)),
+  };
 }
 
 const ending = (key: string) => key.slice(key.lastIndexOf('.') + 1);
@@ -261,7 +369,8 @@ const ending = (key: string) => key.slice(key.lastIndexOf('.') + 1);
  * media chosen, and every beat but a text card a clip kept by CMOKit, uploaded or recorded.
  */
 export function renderJobs(piece: Piece): RenderJob[] | { problem: string } {
-  if (piece.kind !== 'reel') return { problem: `Piece ${piece.id} is a ${piece.kind}; CMOKit renders Reels.` };
+  if (piece.kind !== 'reel')
+    return { problem: `Piece ${piece.id} is a ${piece.kind}; CMOKit renders Reels.` };
   const beats = [...piece.beats].sort((a, b) => a.beat - b.beat);
   if (!beats.length) return { problem: `Piece ${piece.id} has no beats to render.` };
   const inputs: RenderJob['inputs'] = [];
@@ -269,22 +378,38 @@ export function renderJobs(piece: Piece): RenderJob[] | { problem: string } {
   const missing: number[] = [];
   for (const beat of beats) {
     const pick = chosen(beat);
-    if (!pick) { missing.push(beat.beat); continue; }
+    if (!pick) {
+      missing.push(beat.beat);
+      continue;
+    }
     let clip: string | null = null;
     if (pick.source !== 'card') {
       const key = keyOfLink(pick.media);
-      if (!key) { missing.push(beat.beat); continue; }
+      if (!key) {
+        missing.push(beat.beat);
+        continue;
+      }
       clip = `b${beat.beat}.${ending(key)}`;
       inputs.push({ name: clip, key });
     }
     // A text card with no on-screen text of its own shows what its media says.
-    specs.push({ beat: beat.beat, clip, seconds: beatSeconds(beat, piece), text: beat.text ?? (clip ? null : pick.media) });
+    specs.push({
+      beat: beat.beat,
+      clip,
+      seconds: beatSeconds(beat, piece),
+      text: beat.text ?? (clip ? null : pick.media),
+    });
   }
   if (missing.length) {
-    return { problem: `${missing.length === 1 ? `Beat ${missing[0]} has` : `Beats ${missing.join(', ')} have`} no clip on CMOKit yet. Upload ${missing.length === 1 ? 'it' : 'them'} on the upload page first.` };
+    return {
+      problem: `${missing.length === 1 ? `Beat ${missing[0]} has` : `Beats ${missing.join(', ')} have`} no clip on CMOKit yet. Upload ${missing.length === 1 ? 'it' : 'them'} on the upload page first.`,
+    };
   }
   const seconds = round(specs.reduce((sum, s) => sum + s.seconds, 0));
-  if (seconds > MOST_REEL) return { problem: `Piece ${piece.id} runs ${seconds} seconds; CMOKit renders Reels of up to ${MOST_REEL}.` };
+  if (seconds > MOST_REEL)
+    return {
+      problem: `Piece ${piece.id} runs ${seconds} seconds; CMOKit renders Reels of up to ${MOST_REEL}.`,
+    };
   const voiceKey = piece.voice ? keyOfLink(piece.voice.link) : undefined;
   const voice = voiceKey ? `voice.${ending(voiceKey)}` : null;
   if (voiceKey) inputs.push({ name: voice!, key: voiceKey });
@@ -298,7 +423,8 @@ export function renderJobs(piece: Piece): RenderJob[] | { problem: string } {
       const text = i === 0 && hook ? hook : s.text;
       const lines = text ? wrap(text) : [];
       return {
-        clip: s.clip, seconds: s.seconds,
+        clip: s.clip,
+        seconds: s.seconds,
         lines: lines.map((line, l) => {
           const name = `t${s.beat}-${l + 1}.txt`;
           texts.push({ name, text: line });
@@ -306,7 +432,14 @@ export function renderJobs(piece: Piece): RenderJob[] | { problem: string } {
         }),
       };
     });
-    return { hook: h + 1, inputs, texts, args: ffmpegArgs(beatSpecs, voice, cut), seconds, plan: { beats: beatSpecs, voice, cut, starts } };
+    return {
+      hook: h + 1,
+      inputs,
+      texts,
+      args: ffmpegArgs(beatSpecs, voice, cut),
+      seconds,
+      plan: { beats: beatSpecs, voice, cut, starts },
+    };
   });
 }
 
@@ -349,37 +482,62 @@ export class RenderFailure extends Error {
  * request is for, so all of a job's requests reach the one renderer. The server keeps the job's folder
  * between the measuring and the render, and clears it once the render has answered.
  */
-export function httpRenderer(send: (job: string, path: string, init: RequestInit) => Promise<Response>): Renderer {
+export function httpRenderer(
+  send: (job: string, path: string, init: RequestInit) => Promise<Response>,
+): Renderer {
   const answered = async (job: string, path: string, init: RequestInit) => {
     try {
       return await send(job, path, init);
     } catch (error) {
-      throw new RenderFailure('unreachable', error instanceof Error ? error.message : String(error));
+      throw new RenderFailure(
+        'unreachable',
+        error instanceof Error ? error.message : String(error),
+      );
     }
   };
   const failed = async (what: string, response: Response) => {
     const said = `${what}: ${response.status} ${(await response.text().catch(() => '')).slice(0, 500)}`;
-    return new RenderFailure(response.status === FFMPEG_FAILED ? 'ffmpeg' : response.status === FFMPEG_TIMED_OUT ? 'timeout' : 'unreachable', said);
+    return new RenderFailure(
+      response.status === FFMPEG_FAILED
+        ? 'ffmpeg'
+        : response.status === FFMPEG_TIMED_OUT
+          ? 'timeout'
+          : 'unreachable',
+      said,
+    );
   };
   const put = async (id: string, files: RenderFile[]) => {
     if (!/^[a-z0-9-]{1,80}$/.test(id)) throw new Error(`${id} is not a job's id.`);
     for (const file of files) {
       // A stream body is sent as it is read; Node's fetch asks to be told so.
-      const response = await answered(id, `/jobs/${id}/files/${encodeURIComponent(file.name)}`, { method: 'PUT', body: await file.open(), duplex: 'half' } as RequestInit);
+      const response = await answered(id, `/jobs/${id}/files/${encodeURIComponent(file.name)}`, {
+        method: 'PUT',
+        body: await file.open(),
+        duplex: 'half',
+      } as RequestInit);
       if (!response.ok) throw await failed(`The renderer did not take ${file.name}`, response);
     }
   };
   return {
     async probe({ id, files, lengths, voice }) {
       await put(id, files);
-      const response = await answered(id, `/jobs/${id}/probe`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lengths, voice }) });
+      const response = await answered(id, `/jobs/${id}/probe`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ lengths, voice }),
+      });
       if (!response.ok) throw await failed('The renderer did not measure it', response);
-      return await response.json() as Probe;
+      return (await response.json()) as Probe;
     },
     async render({ id, files, args }) {
       await put(id, files);
-      const response = await answered(id, `/jobs/${id}/render`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ args }) });
-      if (!response.ok || !response.body) throw await failed('The renderer did not render it', response);
+      const response = await answered(id, `/jobs/${id}/render`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ args }),
+      });
+      if (!response.ok || !response.body)
+        throw await failed('The renderer did not render it', response);
       return response.body;
     },
   };

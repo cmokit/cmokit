@@ -13,12 +13,22 @@ const tokens: Tokens = {
     if (token === 'ada-token') return { person: 'ada', audience: ORIGIN, customer: 'acme' };
     if (token === 'bob-token') return { person: 'bob', audience: ORIGIN, customer: 'acme' };
     if (token === 'new-token') return { person: 'new', audience: ORIGIN };
-    if (token === 'other-audience') return { person: 'ada', audience: 'https://elsewhere.example', customer: 'acme' };
+    if (token === 'other-audience')
+      return { person: 'ada', audience: 'https://elsewhere.example', customer: 'acme' };
     return undefined;
   },
 };
 
-async function server(options: { terms?: boolean; brands?: boolean; cmokit?: string; brandsOf?: Record<string, string[]>; deletable?: boolean; ways?: boolean } = {}) {
+async function server(
+  options: {
+    terms?: boolean;
+    brands?: boolean;
+    cmokit?: string;
+    brandsOf?: Record<string, string[]>;
+    deletable?: boolean;
+    ways?: boolean;
+  } = {},
+) {
   const acme = await readyCustomer();
   const other = newCustomer().customer;
   const joined: [string, string, string | null][] = [];
@@ -31,66 +41,144 @@ async function server(options: { terms?: boolean; brands?: boolean; cmokit?: str
   const ways: [string, string][] = [];
   const names: Record<string, string> = { 'cfo-kit-0a1b2c': 'CFO Kit' };
   const handle = createContentServer({
-    issuer: ISSUER, audience: ORIGIN, tokens, portal,
-    customer: (slug) => (slug === 'acme' ? acme.customer : slug === 'cfo-kit-0a1b2c' ? other : newCustomer().customer),
+    issuer: ISSUER,
+    audience: ORIGIN,
+    tokens,
+    portal,
+    customer: (slug) =>
+      slug === 'acme' ? acme.customer : slug === 'cfo-kit-0a1b2c' ? other : newCustomer().customer,
     customersOf: async (person) => options.brandsOf?.[person] ?? [],
-    ...(options.terms ? { terms: { url: 'https://example.com/terms', version: '2026-11-08' } } : {}),
+    ...(options.terms
+      ? { terms: { url: 'https://example.com/terms', version: '2026-11-08' } }
+      : {}),
     account: {
       origin: APP,
       exchange: async (form) => {
         exchanged.push(form);
-        if (form.get('grant_type') === 'refresh_token') return form.get('refresh_token') === 'ada-renew' ? { access_token: 'ada-token', expires_in: 3600, refresh_token: 'ada-renew-2' } : undefined;
-        return form.get('code') === 'good-code' ? { access_token: 'ada-token', expires_in: 3600, refresh_token: 'ada-renew' } : undefined;
+        if (form.get('grant_type') === 'refresh_token')
+          return form.get('refresh_token') === 'ada-renew'
+            ? { access_token: 'ada-token', expires_in: 3600, refresh_token: 'ada-renew-2' }
+            : undefined;
+        return form.get('code') === 'good-code'
+          ? { access_token: 'ada-token', expires_in: 3600, refresh_token: 'ada-renew' }
+          : undefined;
       },
       email: async (person) => (person === 'ada' ? 'ada@example.com' : null),
-      ...(options.brands ? {
-        addBrand: async (person: string, name: string) => { added.push([person, name]); return 'cfo-kit-0a1b2c'; },
-        brands: async (person: string) => (options.brandsOf?.[person] ?? ['acme']).map((slug) => ({ slug, name: names[slug] ?? null })),
-        renameBrand: async (person: string, slug: string, name: string) => { renamed.push([person, slug, name]); names[slug] = name; },
-        joinBrand: async (person: string, slug: string, name: string | null) => {
-          joined.push([person, slug, name]);
-          if (options.brandsOf) options.brandsOf[person] = [...(options.brandsOf[person] ?? []), slug];
-        },
-        dropBrand: async (person: string, slug: string) => { dropped.push([person, slug]); },
-      } : {}),
+      ...(options.brands
+        ? {
+            addBrand: async (person: string, name: string) => {
+              added.push([person, name]);
+              return 'cfo-kit-0a1b2c';
+            },
+            brands: async (person: string) =>
+              (options.brandsOf?.[person] ?? ['acme']).map((slug) => ({
+                slug,
+                name: names[slug] ?? null,
+              })),
+            renameBrand: async (person: string, slug: string, name: string) => {
+              renamed.push([person, slug, name]);
+              names[slug] = name;
+            },
+            joinBrand: async (person: string, slug: string, name: string | null) => {
+              joined.push([person, slug, name]);
+              if (options.brandsOf)
+                options.brandsOf[person] = [...(options.brandsOf[person] ?? []), slug];
+            },
+            dropBrand: async (person: string, slug: string) => {
+              dropped.push([person, slug]);
+            },
+          }
+        : {}),
       ...(options.cmokit ? { cmokitWaitlist: options.cmokit } : {}),
-      ...(options.ways ? {
-        handle: async (person: string) => (person === 'ada' ? 'ada.makes' : null),
-        waysIn: async (person: string) => (person === 'ada' ? ['email:ada@example.com', 'github:42', 'instagram:meta-ada'] : []),
-        addWay: async (person: string) => { links.push(person); return `1.link-for-${person}`; },
-        // The issuer's answer depends on whose sign-in came back: a new one joins, a known one goes on as it, another is refused.
-        joinWay: async (link: string, way: string) => {
-          ways.push([link, way]);
-          return way === 'way-new' ? { done: 'joined' as const } : way === 'way-known' ? { done: 'signedIn' as const } : { problem: 'That sign-in already reaches another CMOKit account that has brands, so the two were not joined.' };
-        },
-      } : {}),
-      ...(options.deletable ? {
-        deleteAccount: async (person: string) => {
-          if (person === 'ada' && options.cmokit === 'acme') throw new Refusal('This account runs CMOKit\'s own waitlist, so it cannot be deleted here.');
-          deleted.push(person);
-        },
-      } : {}),
+      ...(options.ways
+        ? {
+            handle: async (person: string) => (person === 'ada' ? 'ada.makes' : null),
+            waysIn: async (person: string) =>
+              person === 'ada' ? ['email:ada@example.com', 'github:42', 'instagram:meta-ada'] : [],
+            addWay: async (person: string) => {
+              links.push(person);
+              return `1.link-for-${person}`;
+            },
+            // The issuer's answer depends on whose sign-in came back: a new one joins, a known one goes on as it, another is refused.
+            joinWay: async (link: string, way: string) => {
+              ways.push([link, way]);
+              return way === 'way-new'
+                ? { done: 'joined' as const }
+                : way === 'way-known'
+                  ? { done: 'signedIn' as const }
+                  : {
+                      problem:
+                        'That sign-in already reaches another CMOKit account that has brands, so the two were not joined.',
+                    };
+            },
+          }
+        : {}),
+      ...(options.deletable
+        ? {
+            deleteAccount: async (person: string) => {
+              if (person === 'ada' && options.cmokit === 'acme')
+                throw new Refusal(
+                  "This account runs CMOKit's own waitlist, so it cannot be deleted here.",
+                );
+              deleted.push(person);
+            },
+          }
+        : {}),
     },
   });
-  const get = (path: string, cookie?: string) => handle(new Request(`${APP}${path}`, cookie ? { headers: { cookie } } : {}));
-  const post = (path: string, form: Record<string, string>, cookie: string, origin = APP) => handle(new Request(`${APP}${path}`, {
-    method: 'POST', body: new URLSearchParams(form), headers: { cookie, origin, 'content-type': 'application/x-www-form-urlencoded' },
-  }));
-  return { handle, get, post, exchanged, added, renamed, deleted, links, ways, joined, dropped, acme: acme.customer, other };
+  const get = (path: string, cookie?: string) =>
+    handle(new Request(`${APP}${path}`, cookie ? { headers: { cookie } } : {}));
+  const post = (path: string, form: Record<string, string>, cookie: string, origin = APP) =>
+    handle(
+      new Request(`${APP}${path}`, {
+        method: 'POST',
+        body: new URLSearchParams(form),
+        headers: { cookie, origin, 'content-type': 'application/x-www-form-urlencoded' },
+      }),
+    );
+  return {
+    handle,
+    get,
+    post,
+    exchanged,
+    added,
+    renamed,
+    deleted,
+    links,
+    ways,
+    joined,
+    dropped,
+    acme: acme.customer,
+    other,
+  };
 }
 
 const session = (token: string) => `__Host-cmokit-session=${token}`;
 
 /** A page's words as a person reads them: no tags, React's text separators or entities, one space between words. */
-const words = (html: string) => html.replace(/<script[^>]*>.*?<\/script>/gs, '').replace(/<style>.*?<\/style>/gs, '').replace(/<!-- -->/g, '').replace(/<[^>]+>/g, ' ')
-  .replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
-  .replace(/\s+/g, ' ').trim();
+const words = (html: string) =>
+  html
+    .replace(/<script[^>]*>.*?<\/script>/gs, '')
+    .replace(/<style>.*?<\/style>/gs, '')
+    .replace(/<!-- -->/g, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 test('the account page describes itself as a public OAuth client by its metadata document', async () => {
   const { get } = await server();
   assert.deepEqual(await (await get('/client.json')).json(), {
-    client_id: `${APP}/client.json`, client_name: 'CMOKit account', client_uri: APP,
-    redirect_uris: [`${APP}/callback`], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
+    client_id: `${APP}/client.json`,
+    client_name: 'CMOKit account',
+    client_uri: APP,
+    redirect_uris: [`${APP}/callback`],
+    grant_types: ['authorization_code', 'refresh_token'],
+    response_types: ['code'],
     token_endpoint_auth_method: 'none',
   });
 });
@@ -140,9 +228,14 @@ test('Home shows the brand, its brand context and connections, and changes none 
   const html = await page.text();
   assert.match(await (await get('/account', session('ada-token'))).text(), /ada@example\.com/);
   assert.match(html, /A weekly supper for makers\./);
-  assert.match(html, /<li><strong[^>]*>No<\/strong> hype<\/li>/, 'a section\'s Markdown is shown formatted');
+  assert.match(
+    html,
+    /<li><strong[^>]*>No<\/strong> hype<\/li>/,
+    "a section's Markdown is shown formatted",
+  );
   assert.match(html, /Supper/);
-  assert.match(html, /not accepted .*the beta terms/);
+  // React marks where one text node ends and the next begins; the person reads the text alone.
+  assert.match(html.replaceAll('<!-- -->', ''), /not accepted .*the beta terms/);
   assert.match(html, /\/customers\/acme\/terms\?t=/);
   assert.match(html, /ask Claude/);
   assert.doesNotMatch(html, /<form/, 'Home changes nothing');
@@ -150,14 +243,26 @@ test('Home shows the brand, its brand context and connections, and changes none 
 
 test('the page is three tabs at paths of their own, with a tab bar that marks the one shown', async () => {
   const { get } = await server();
-  for (const [path, label] of [['/', 'Home'], ['/waitlist', 'Waitlist'], ['/account', 'Account']]) {
+  for (const [path, label] of [
+    ['/', 'Home'],
+    ['/waitlist', 'Waitlist'],
+    ['/account', 'Account'],
+  ]) {
     const html = await (await get(path, session('ada-token'))).text();
     const nav = html.match(/<nav aria-label="Account".*?<\/nav>/)?.[0] ?? '';
-    assert.deepEqual([...nav.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]), ['/', '/waitlist', '/account'], path);
+    assert.deepEqual(
+      [...nav.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]),
+      ['/', '/waitlist', '/account'],
+      path,
+    );
     assert.match(nav, new RegExp(`aria-current="page"[^>]*>${label}<`), path);
     assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1, path);
   }
-  assert.doesNotMatch(await (await get('/', session('new-token'))).text(), /<nav aria-label="Account"/, 'no tabs before there is a brand');
+  assert.doesNotMatch(
+    await (await get('/', session('new-token'))).text(),
+    /<nav aria-label="Account"/,
+    'no tabs before there is a brand',
+  );
 });
 
 test('without a valid session, the page and the export send the person to sign in', async () => {
@@ -181,23 +286,41 @@ test('a person who is not a user of the customer is refused, and one nobody acti
   assert.match(before, /<h1[^>]*>You&#x27;re not activated yet<\/h1>/);
   assert.doesNotMatch(before, />Join the waitlist</, 'no link while CMOKit lists no site');
   await acme.waitlistSetSites(['https://cmokit.example']);
-  assert.match(await (await get('/', session('new-token'))).text(), /<a href="https:\/\/cmokit\.example"[^>]*>Join the waitlist<\/a>/);
+  assert.match(
+    await (await get('/', session('new-token'))).text(),
+    /<a href="https:\/\/cmokit\.example"[^>]*>Join the waitlist<\/a>/,
+  );
   assert.equal((await get('/export', session('new-token'))).status, 404);
 });
 
 test('Home leads a new brand through setup, marking each step done from what the server holds', async () => {
   const { get, post, acme } = await server({ brands: true });
-  const step = async () => (await (await get('/', session('ada-token'))).text());
+  const step = async () => await (await get('/', session('ada-token'))).text();
 
   // An unnamed brand is named first, on Home, and naming it returns there.
   let html = await step();
   assert.match(words(html), /Setup: step 2 of 7/);
-  assert.match(html, /<form[^>]* action="\/brands\/name" method="post"><input type="hidden" name="from" value="home"\/>/);
-  assert.match(words(html), /1\. Sign in Done 2\. Name your brand Next 3\. Add CMOKit to Claude Desktop Later/);
-  const named = await post('/brands/name', { name: 'Acme Breakfasts', from: 'home' }, session('ada-token'));
+  assert.match(
+    html,
+    /<form[^>]* action="\/brands\/name" method="post"><input type="hidden" name="from" value="home"\/>/,
+  );
+  assert.match(
+    words(html),
+    /1\. Sign in Done 2\. Name your brand Next 3\. Add CMOKit to Claude Desktop Later/,
+  );
+  const named = await post(
+    '/brands/name',
+    { name: 'Acme Breakfasts', from: 'home' },
+    session('ada-token'),
+  );
   assert.equal(named.status, 303);
   assert.equal(named.headers.get('location'), '/?brand=named');
-  assert.equal((await post('/brands/name', { name: '!', from: 'home' }, session('ada-token'))).headers.get('location'), '/?brand=invalid');
+  assert.equal(
+    (await post('/brands/name', { name: '!', from: 'home' }, session('ada-token'))).headers.get(
+      'location',
+    ),
+    '/?brand=invalid',
+  );
 
   // Then Claude Desktop, with the steps to email to oneself, until the person's Claude connects.
   html = await step();
@@ -221,7 +344,14 @@ test('Home leads a new brand through setup, marking each step done from what the
   // Then the first Reel, and setup ends once one is planned.
   html = await step();
   assert.match(words(html), /Setup: step 7 of 7 Plan your first Reel/);
-  await acme.pieceSave('ada', { signal: 'planned', week: '2026-W47', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://luma.com/supper-nov' });
+  await acme.pieceSave('ada', {
+    signal: 'planned',
+    week: '2026-W47',
+    offer: 'supper',
+    format: 'teaser',
+    kind: 'reel',
+    destination: 'https://luma.com/supper-nov',
+  });
   html = await step();
   assert.doesNotMatch(html, /Setup: step/);
   assert.doesNotMatch(html, /<form/, 'a set-up Home changes nothing');
@@ -231,20 +361,29 @@ test('the export downloads everything held for the customer', async () => {
   const { get } = await server();
   const response = await get('/export', session('ada-token'));
   assert.equal(response.status, 200);
-  assert.match(response.headers.get('content-disposition')!, /attachment; filename="cmokit-export\.json"/);
+  assert.match(
+    response.headers.get('content-disposition')!,
+    /attachment; filename="cmokit-export\.json"/,
+  );
   assert.match(await response.text(), /A weekly supper for makers\./);
 });
 
 test('signing out clears the session, and other paths at the account origin fall through to the content server', async () => {
   const { handle, get } = await server();
-  const out = await handle(new Request(`${APP}/signout`, { method: 'POST', headers: { cookie: session('ada-token') } }));
-  assert.ok(out.headers.getSetCookie().some((c) => c.startsWith('__Host-cmokit-session=;') && /Max-Age=0/.test(c)));
+  const out = await handle(
+    new Request(`${APP}/signout`, { method: 'POST', headers: { cookie: session('ada-token') } }),
+  );
+  assert.ok(
+    out.headers
+      .getSetCookie()
+      .some((c) => c.startsWith('__Host-cmokit-session=;') && /Max-Age=0/.test(c)),
+  );
   assert.equal((await get('/.well-known/oauth-protected-resource/mcp')).status, 200);
   // At the MCP origin the account paths are not served.
   assert.notEqual((await handle(new Request(`${ORIGIN}/client.json`))).status, 200);
 });
 
-test('any user of a brand adds another, from the account page\'s own form only', async () => {
+test("any user of a brand adds another, from the account page's own form only", async () => {
   const { get, post, added } = await server({ brands: true });
   const page = await (await get('/account', session('ada-token'))).text();
   assert.match(page, /<form[^>]* action="\/brands" method="post">/);
@@ -252,71 +391,179 @@ test('any user of a brand adds another, from the account page\'s own form only',
   assert.match(page, /<meta name="referrer" content="same-origin">/);
   const made = await post('/brands', { name: 'CFO Kit' }, session('ada-token'));
   assert.equal(made.status, 303);
-  assert.equal(made.headers.get('location'), '/?brand=added', 'the page shows the new brand at once');
-  assert.ok(made.headers.getSetCookie().some((c) => c.startsWith('__Host-cmokit-brand=cfo-kit-0a1b2c;')));
+  assert.equal(
+    made.headers.get('location'),
+    '/?brand=added',
+    'the page shows the new brand at once',
+  );
+  assert.ok(
+    made.headers.getSetCookie().some((c) => c.startsWith('__Host-cmokit-brand=cfo-kit-0a1b2c;')),
+  );
   assert.deepEqual(added, [['ada', 'CFO Kit']]);
-  assert.match(await (await get('/account?brand=added', session('ada-token'))).text(), /Your new brand is ready/);
-  const refused = await post('/brands', { name: 'CFO Kit' }, session('ada-token'), 'https://evil.example');
+  assert.match(
+    await (await get('/account?brand=added', session('ada-token'))).text(),
+    /Your new brand is ready/,
+  );
+  const refused = await post(
+    '/brands',
+    { name: 'CFO Kit' },
+    session('ada-token'),
+    'https://evil.example',
+  );
   assert.equal(refused.status, 403);
-  assert.match(refused.headers.get('content-type') ?? '', /^text\/plain/, 'a refusal is shown, not offered as a download');
+  assert.match(
+    refused.headers.get('content-type') ?? '',
+    /^text\/plain/,
+    'a refusal is shown, not offered as a download',
+  );
   assert.match(await refused.text(), /account page/);
-  assert.equal((await post('/brands', { name: '<script>' }, session('ada-token'))).headers.get('location'), '/account?brand=invalid');
-  assert.equal((await post('/brands', { name: 'CFO Kit' }, session('bob-token'))).status, 403, 'not a user of this brand');
-  assert.equal((await post('/brands', { name: 'CFO Kit' }, session('new-token'))).status, 404, 'no brand yet, so nothing to add from');
+  assert.equal(
+    (await post('/brands', { name: '<script>' }, session('ada-token'))).headers.get('location'),
+    '/account?brand=invalid',
+  );
+  assert.equal(
+    (await post('/brands', { name: 'CFO Kit' }, session('bob-token'))).status,
+    403,
+    'not a user of this brand',
+  );
+  assert.equal(
+    (await post('/brands', { name: 'CFO Kit' }, session('new-token'))).status,
+    404,
+    'no brand yet, so nothing to add from',
+  );
   assert.equal(added.length, 1);
 });
 
-test('a brand\'s users list its sites, get the form to paste, and activate people from its ranked waitlist', async () => {
+test("a brand's users list its sites, get the form to paste, and activate people from its ranked waitlist", async () => {
   const { get, post, handle, acme } = await server();
   let html = await (await get('/waitlist', session('ada-token'))).text();
   assert.match(html, /<h1[^>]*>Waitlist<\/h1>/);
   assert.match(words(html), /Add your site's address first/);
-  assert.doesNotMatch(html, /lets them sign in and use CMOKit/, 'only CMOKit\'s own brand grants CMOKit');
+  assert.doesNotMatch(
+    html,
+    /lets them sign in and use CMOKit/,
+    "only CMOKit's own brand grants CMOKit",
+  );
 
-  const saved = await post('/waitlist/sites', { sites: 'brand.example\nhttps://www.brand.example' }, session('ada-token'));
+  const saved = await post(
+    '/waitlist/sites',
+    { sites: 'brand.example\nhttps://www.brand.example' },
+    session('ada-token'),
+  );
   assert.equal(saved.headers.get('location'), '/waitlist?sites=saved');
-  assert.deepEqual(await acme.waitlistSites(), ['https://brand.example', 'https://www.brand.example']);
-  assert.equal((await post('/waitlist/sites', { sites: 'http://brand.example' }, session('ada-token'))).headers.get('location'), '/waitlist?sites=invalid');
-  assert.equal((await post('/waitlist/sites', { sites: 'evil.example' }, session('ada-token'), 'https://evil.example')).status, 403);
+  assert.deepEqual(await acme.waitlistSites(), [
+    'https://brand.example',
+    'https://www.brand.example',
+  ]);
+  assert.equal(
+    (
+      await post('/waitlist/sites', { sites: 'http://brand.example' }, session('ada-token'))
+    ).headers.get('location'),
+    '/waitlist?sites=invalid',
+  );
+  assert.equal(
+    (
+      await post(
+        '/waitlist/sites',
+        { sites: 'evil.example' },
+        session('ada-token'),
+        'https://evil.example',
+      )
+    ).status,
+    403,
+  );
 
-  const joined = await handle(new Request(`${APP}/join/acme`, {
-    method: 'POST', body: new URLSearchParams({ email: 'cy@example.com', page: 'https://brand.example/?utm_content=reel-1' }),
-    headers: { origin: 'https://brand.example', accept: 'application/json' },
-  }));
+  const joined = await handle(
+    new Request(`${APP}/join/acme`, {
+      method: 'POST',
+      body: new URLSearchParams({
+        email: 'cy@example.com',
+        page: 'https://brand.example/?utm_content=reel-1',
+      }),
+      headers: { origin: 'https://brand.example', accept: 'application/json' },
+    }),
+  );
   assert.equal(joined.status, 200);
   html = await (await get('/waitlist', session('ada-token'))).text();
-  assert.match(html, /action=&quot;https:\/\/app\.example\/join\/acme&quot;/, 'the snippet names this brand\'s join address');
+  assert.match(
+    html,
+    /action=&quot;https:\/\/app\.example\/join\/acme&quot;/,
+    "the snippet names this brand's join address",
+  );
   assert.match(html, />Copy the form</, 'the form comes with a button that copies it');
   const row = html.match(/<ul aria-label="Waitlist".*?<\/ul>/)?.[0] ?? '';
-  assert.match(words(row), /^cy@example\.com joined \d{4}-\d{2}-\d{2}, 0 referrals, came from utm_content=reel-1 Activate$/);
-  assert.match(row, /<form action="\/waitlist\/activate" method="post"><input type="hidden" name="email" value="cy@example\.com"\/>/);
+  assert.match(
+    words(row),
+    /^cy@example\.com joined \d{4}-\d{2}-\d{2}, 0 referrals, came from utm_content=reel-1 Activate$/,
+  );
+  assert.match(
+    row,
+    /<form action="\/waitlist\/activate" method="post"><input type="hidden" name="email" value="cy@example\.com"\/>/,
+  );
 
   const done = await post('/waitlist/activate', { email: 'cy@example.com' }, session('ada-token'));
   assert.equal(done.status, 303);
   assert.equal(done.headers.get('location'), '/waitlist?activated=done');
   assert.ok((await acme.waitlistList())[0].activated);
-  assert.match(await (await get('/waitlist?activated=done', session('ada-token'))).text(), /CMOKit sends no email yet/);
-  assert.equal((await post('/waitlist/activate', { email: 'zed@example.com' }, session('ada-token'))).headers.get('location'), '/waitlist?activated=missing');
-  assert.equal((await post('/waitlist/activate', { email: 'cy@example.com' }, session('bob-token'))).status, 403, 'not a user of this brand');
+  assert.match(
+    await (await get('/waitlist?activated=done', session('ada-token'))).text(),
+    /CMOKit sends no email yet/,
+  );
+  assert.equal(
+    (
+      await post('/waitlist/activate', { email: 'zed@example.com' }, session('ada-token'))
+    ).headers.get('location'),
+    '/waitlist?activated=missing',
+  );
+  assert.equal(
+    (await post('/waitlist/activate', { email: 'cy@example.com' }, session('bob-token'))).status,
+    403,
+    'not a user of this brand',
+  );
 
-  await handle(new Request(`${APP}/join/acme`, {
-    method: 'POST', body: new URLSearchParams({ email: 'di@example.com' }), headers: { origin: 'https://brand.example', accept: 'application/json' },
-  }));
+  await handle(
+    new Request(`${APP}/join/acme`, {
+      method: 'POST',
+      body: new URLSearchParams({ email: 'di@example.com' }),
+      headers: { origin: 'https://brand.example', accept: 'application/json' },
+    }),
+  );
   await acme.waitlistDecline('di@example.com');
-  assert.match(words(await (await get('/waitlist', session('ada-token'))).text()), /di@example\.com joined \d{4}-\d{2}-\d{2}, 0 referrals Declined \d{4}-\d{2}-\d{2}/);
-  assert.equal((await post('/waitlist/activate', { email: 'di@example.com' }, session('ada-token'))).headers.get('location'), '/waitlist?activated=declined');
-  assert.equal((await acme.waitlistList()).find((p) => p.email === 'di@example.com')!.activated, null);
+  assert.match(
+    words(await (await get('/waitlist', session('ada-token'))).text()),
+    /di@example\.com joined \d{4}-\d{2}-\d{2}, 0 referrals Declined \d{4}-\d{2}-\d{2}/,
+  );
+  assert.equal(
+    (
+      await post('/waitlist/activate', { email: 'di@example.com' }, session('ada-token'))
+    ).headers.get('location'),
+    '/waitlist?activated=declined',
+  );
+  assert.equal(
+    (await acme.waitlistList()).find((p) => p.email === 'di@example.com')!.activated,
+    null,
+  );
 });
 
-test('on CMOKit\'s own brand, the page says activating someone lets them use CMOKit', async () => {
+test("on CMOKit's own brand, the page says activating someone lets them use CMOKit", async () => {
   const { get } = await server({ cmokit: 'acme' });
-  assert.match(await (await get('/waitlist', session('ada-token'))).text(), /Activating someone here lets them sign in and use CMOKit/);
+  assert.match(
+    await (await get('/waitlist', session('ada-token'))).text(),
+    /Activating someone here lets them sign in and use CMOKit/,
+  );
 });
 
 test('the account page lists every brand of the person by name, and a sign-in that chose none signs in again to choose', async () => {
-  const { get, post, renamed } = await server({ brands: true, brandsOf: { ada: ['acme', 'cfo-kit-0a1b2c'], new: ['acme', 'cfo-kit-0a1b2c'] } });
+  const { get, post, renamed } = await server({
+    brands: true,
+    brandsOf: { ada: ['acme', 'cfo-kit-0a1b2c'], new: ['acme', 'cfo-kit-0a1b2c'] },
+  });
   const page = await (await get('/account?brand=added', session('ada-token'))).text();
-  assert.match(words(page), /Brand: Unnamed brand\./, 'a brand never named, such as the first one made at activation');
+  assert.match(
+    words(page),
+    /Brand: Unnamed brand\./,
+    'a brand never named, such as the first one made at activation',
+  );
   assert.match(words(page), /Unnamed brand \(shown on this page\) CFO Kit Switch/);
   assert.match(page, /<form[^>]* action="\/brands\/switch" method="post">/);
   assert.match(page, /now shows it/);
@@ -325,9 +572,19 @@ test('the account page lists every brand of the person by name, and a sign-in th
   const named = await post('/brands/name', { name: 'CMOKit' }, session('ada-token'));
   assert.equal(named.headers.get('location'), '/account?brand=renamed');
   assert.deepEqual(renamed, [['ada', 'acme', 'CMOKit']]);
-  assert.match(words(await (await get('/account?brand=renamed', session('ada-token'))).text()), /Brand: CMOKit\./);
-  assert.equal((await post('/brands/name', { name: '<b>' }, session('ada-token'))).headers.get('location'), '/account?brand=invalid');
-  assert.equal((await post('/brands/name', { name: 'CMOKit' }, session('ada-token'), 'https://evil.example')).status, 403);
+  assert.match(
+    words(await (await get('/account?brand=renamed', session('ada-token'))).text()),
+    /Brand: CMOKit\./,
+  );
+  assert.equal(
+    (await post('/brands/name', { name: '<b>' }, session('ada-token'))).headers.get('location'),
+    '/account?brand=invalid',
+  );
+  assert.equal(
+    (await post('/brands/name', { name: 'CMOKit' }, session('ada-token'), 'https://evil.example'))
+      .status,
+    403,
+  );
   assert.equal(renamed.length, 1);
   // A session from before the second brand names no brand: the page asks again rather than refusing.
   const again = await get('/', session('new-token'));
@@ -335,59 +592,121 @@ test('the account page lists every brand of the person by name, and a sign-in th
   assert.equal(again.headers.get('location'), '/signin');
 });
 
-test('the account page\'s script is served from its own origin, cached for good at its versioned address', async () => {
+test("the account page's script is served from its own origin, cached for good at its versioned address", async () => {
   const { get } = await server();
   const versioned = await get(portalScript(portal));
   assert.equal(versioned.status, 200);
   assert.equal(versioned.headers.get('content-type'), 'text/javascript; charset=utf-8');
   assert.equal(versioned.headers.get('cache-control'), 'public, max-age=31536000, immutable');
   assert.equal(await versioned.text(), portal.script);
-  assert.equal((await get('/portal.js?v=old')).headers.get('cache-control'), 'no-cache', 'an older address is not cached for good');
+  assert.equal(
+    (await get('/portal.js?v=old')).headers.get('cache-control'),
+    'no-cache',
+    'an older address is not cached for good',
+  );
 });
 
 test('a person deletes their account only with the word typed, from the account page, and is signed out', async () => {
   const { get, post, deleted } = await server({ deletable: true });
-  assert.match(words(await (await get('/account', session('ada-token'))).text()), /Delete your account/);
-  assert.match(words(await (await get('/', session('new-token'))).text()), /Delete your account/, 'offered before there is a brand too');
+  assert.match(
+    words(await (await get('/account', session('ada-token'))).text()),
+    /Delete your account/,
+  );
+  assert.match(
+    words(await (await get('/', session('new-token'))).text()),
+    /Delete your account/,
+    'offered before there is a brand too',
+  );
 
-  const unconfirmed = await post('/account/delete', { confirm: 'yes', from: 'account' }, session('ada-token'));
+  const unconfirmed = await post(
+    '/account/delete',
+    { confirm: 'yes', from: 'account' },
+    session('ada-token'),
+  );
   assert.equal(unconfirmed.headers.get('location'), '/account?delete=unconfirmed');
-  assert.match(words(await (await get('/account?delete=unconfirmed', session('ada-token'))).text()), /Nothing was deleted\. Type delete in the box to confirm\./);
-  assert.equal((await post('/account/delete', { confirm: 'delete' }, session('ada-token'), 'https://evil.example')).status, 403);
-  assert.equal((await post('/account/delete', { confirm: 'delete' }, session('forged'))).headers.get('location'), '/signin', 'no session, no delete');
+  assert.match(
+    words(await (await get('/account?delete=unconfirmed', session('ada-token'))).text()),
+    /Nothing was deleted\. Type delete in the box to confirm\./,
+  );
+  assert.equal(
+    (
+      await post(
+        '/account/delete',
+        { confirm: 'delete' },
+        session('ada-token'),
+        'https://evil.example',
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    (await post('/account/delete', { confirm: 'delete' }, session('forged'))).headers.get(
+      'location',
+    ),
+    '/signin',
+    'no session, no delete',
+  );
   assert.deepEqual(deleted, []);
 
-  const done = await post('/account/delete', { confirm: ' Delete ', from: 'account' }, session('ada-token'));
+  const done = await post(
+    '/account/delete',
+    { confirm: ' Delete ', from: 'account' },
+    session('ada-token'),
+  );
   assert.equal(done.status, 200);
   assert.match(words(await done.text()), /Your account is deleted/);
   assert.match(done.headers.getSetCookie().join('\n'), /__Host-cmokit-session=;.*Max-Age=0/);
   assert.deepEqual(deleted, ['ada']);
 });
 
-test('the account that runs CMOKit\'s own waitlist is offered no delete, and is refused one', async () => {
+test("the account that runs CMOKit's own waitlist is offered no delete, and is refused one", async () => {
   const { get, post, deleted } = await server({ deletable: true, cmokit: 'acme' });
-  assert.doesNotMatch(words(await (await get('/account', session('ada-token'))).text()), /Delete your account/);
-  const refused = await post('/account/delete', { confirm: 'delete', from: 'account' }, session('ada-token'));
+  assert.doesNotMatch(
+    words(await (await get('/account', session('ada-token'))).text()),
+    /Delete your account/,
+  );
+  const refused = await post(
+    '/account/delete',
+    { confirm: 'delete', from: 'account' },
+    session('ada-token'),
+  );
   assert.equal(refused.headers.get('location'), '/account?delete=refused');
   assert.deepEqual(deleted, []);
 });
 
 test('there is no delete where the account page is not given one', async () => {
   const { get, post } = await server();
-  assert.doesNotMatch(words(await (await get('/account', session('ada-token'))).text()), /Delete your account/);
-  assert.equal((await post('/account/delete', { confirm: 'delete' }, session('ada-token'))).status, 404);
+  assert.doesNotMatch(
+    words(await (await get('/account', session('ada-token'))).text()),
+    /Delete your account/,
+  );
+  assert.equal(
+    (await post('/account/delete', { confirm: 'delete' }, session('ada-token'))).status,
+    404,
+  );
 });
 
 /** The cookie a response sets, as a browser sends it back. */
-const sent = (response: Response, name: string) => response.headers.getSetCookie().find((c) => c.startsWith(`${name}=`))!.split(';')[0]!;
+const sent = (response: Response, name: string) =>
+  response.headers
+    .getSetCookie()
+    .find((c) => c.startsWith(`${name}=`))!
+    .split(';')[0]!;
 
 test('Account lists the ways in to this account, and adding one goes to the sign-in, with the link that names this person kept in this browser alone', async () => {
   const { get, post, links } = await server({ ways: true });
   const account = words(await (await get('/account', session('ada-token'))).text());
-  assert.match(account, /Ways in Each of these signs you in to this same account\. ada@example\.com GitHub Instagram \(@ada\.makes\) Add a way in/);
+  assert.match(
+    account,
+    /Ways in Each of these signs you in to this same account\. ada@example\.com GitHub Instagram \(@ada\.makes\) Add a way in/,
+  );
 
   assert.equal((await post('/ways', {}, session('ada-token'), 'https://evil.example')).status, 403);
-  assert.equal((await post('/ways', {}, session('forged'))).headers.get('location'), '/signin', 'no session, no link');
+  assert.equal(
+    (await post('/ways', {}, session('forged'))).headers.get('location'),
+    '/signin',
+    'no session, no link',
+  );
   assert.deepEqual(links, []);
 
   const away = await post('/ways', {}, session('ada-token'));
@@ -395,9 +714,15 @@ test('Account lists the ways in to this account, and adding one goes to the sign
   const authorize = new URL(away.headers.get('location')!);
   assert.equal(`${authorize.origin}${authorize.pathname}`, `${ISSUER}/oauth2/authorize`);
   assert.equal(authorize.searchParams.get('add_way'), '1');
-  assert.ok(!authorize.search.includes('link-for-ada'), 'the sign-in\'s address carries no link, so it cannot be sent to someone else');
+  assert.ok(
+    !authorize.search.includes('link-for-ada'),
+    "the sign-in's address carries no link, so it cannot be sent to someone else",
+  );
   assert.equal(authorize.searchParams.get('code_challenge_method'), 'S256');
-  assert.match(away.headers.getSetCookie().find((c) => c.startsWith('__Host-cmokit-addway='))!, /^__Host-cmokit-addway=1\.link-for-ada; .*HttpOnly/);
+  assert.match(
+    away.headers.getSetCookie().find((c) => c.startsWith('__Host-cmokit-addway='))!,
+    /^__Host-cmokit-addway=1\.link-for-ada; .*HttpOnly/,
+  );
   assert.match(sent(away, '__Host-cmokit-signin'), /^__Host-cmokit-signin=/);
   assert.deepEqual(links, ['ada']);
 });
@@ -407,15 +732,25 @@ test('the sign-in that adds a way in finishes only in the browser that asked, an
   const start = async () => {
     const away = await post('/ways', {}, session('ada-token'));
     const state = new URL(away.headers.get('location')!).searchParams.get('state')!;
-    return { state, cookies: `${session('ada-token')}; ${sent(away, '__Host-cmokit-signin')}; ${sent(away, '__Host-cmokit-addway')}` };
+    return {
+      state,
+      cookies: `${session('ada-token')}; ${sent(away, '__Host-cmokit-signin')}; ${sent(away, '__Host-cmokit-addway')}`,
+    };
   };
 
   // A browser that holds no link, as when the sign-in's address was opened by someone else, joins nothing.
   const asked = await start();
-  const elsewhere = await get(`/callback?state=${asked.state}&way=way-new`, `${session('bea-token')}; ${asked.cookies.split('; ')[1]}`);
+  const elsewhere = await get(
+    `/callback?state=${asked.state}&way=way-new`,
+    `${session('bea-token')}; ${asked.cookies.split('; ')[1]}`,
+  );
   assert.equal(elsewhere.headers.get('location'), '/signin');
   const strange = await get(`/callback?state=other&way=way-new`, asked.cookies);
-  assert.equal(strange.headers.get('location'), '/signin', 'nor does a state this browser did not start');
+  assert.equal(
+    strange.headers.get('location'),
+    '/signin',
+    'nor does a state this browser did not start',
+  );
   assert.deepEqual(ways, []);
 
   // The browser that asked: the new way in joins, the cookies end, and the person goes back to their account.
@@ -437,7 +772,10 @@ test('the sign-in that adds a way in finishes only in the browser that asked, an
   const other = await start();
   const refused = await get(`/callback?state=${other.state}&way=way-taken`, other.cookies);
   assert.equal(refused.status, 409);
-  assert.match(words(await refused.text()), /This sign-in can't go on That sign-in already reaches another CMOKit account that has brands, so the two were not joined\. Account/);
+  assert.match(
+    words(await refused.text()),
+    /This sign-in can't go on That sign-in already reaches another CMOKit account that has brands, so the two were not joined\. Account/,
+  );
 });
 
 test('a new sign-in nobody activated can join the account its person already uses, the same way', async () => {
@@ -445,7 +783,10 @@ test('a new sign-in nobody activated can join the account its person already use
   const page = await (await get('/', session('new-token'))).text();
   assert.match(page, /<h1[^>]*>You&#x27;re not activated yet<\/h1>/);
   assert.match(page, /action="\/ways"/);
-  assert.match(words(page), /Already use CMOKit with another way in\? Sign in with it, and this sign-in joins that account\. I already use CMOKit/);
+  assert.match(
+    words(page),
+    /Already use CMOKit with another way in\? Sign in with it, and this sign-in joins that account\. I already use CMOKit/,
+  );
   const away = await post('/ways', {}, session('new-token'));
   assert.equal(new URL(away.headers.get('location')!).searchParams.get('add_way'), '1');
   assert.equal(sent(away, '__Host-cmokit-addway'), '__Host-cmokit-addway=1.link-for-new');
@@ -459,35 +800,89 @@ test('there are no ways in to add where the account page is not given them', asy
 });
 
 test('a brand the issuer lists for a person is not switched to while its own records do not name them a user', async () => {
-  const { get, post } = await server({ brands: true, brandsOf: { ada: ['acme', 'cfo-kit-0a1b2c'], new: ['acme', 'cfo-kit-0a1b2c'], bob: ['acme'] } });
+  const { get, post } = await server({
+    brands: true,
+    brandsOf: { ada: ['acme', 'cfo-kit-0a1b2c'], new: ['acme', 'cfo-kit-0a1b2c'], bob: ['acme'] },
+  });
   await (await get('/', session('ada-token'))).text();
   const switched = await post('/brands/switch', { brand: 'cfo-kit-0a1b2c' }, session('ada-token'));
-  assert.equal(switched.status, 303, 'a user of the brand in the issuer\'s list but not in its records is refused below');
-  assert.equal(switched.headers.get('location'), '/account?brand=unknown', 'ada is not yet among the new brand\'s users');
+  assert.equal(
+    switched.status,
+    303,
+    "a user of the brand in the issuer's list but not in its records is refused below",
+  );
+  assert.equal(
+    switched.headers.get('location'),
+    '/account?brand=unknown',
+    "ada is not yet among the new brand's users",
+  );
 });
 
-test('the brand switched to is shown from then on, while it stays the person\'s', async () => {
-  const { get, post, other } = await server({ brands: true, brandsOf: { ada: ['acme', 'cfo-kit-0a1b2c'], new: ['acme', 'cfo-kit-0a1b2c'] } });
+test("the brand switched to is shown from then on, while it stays the person's", async () => {
+  const { get, post, other } = await server({
+    brands: true,
+    brandsOf: { ada: ['acme', 'cfo-kit-0a1b2c'], new: ['acme', 'cfo-kit-0a1b2c'] },
+  });
   await other.addUser('ada');
   await other.addUser('new');
   const switched = await post('/brands/switch', { brand: 'cfo-kit-0a1b2c' }, session('ada-token'));
   assert.equal(switched.headers.get('location'), '/?brand=switched');
   const brand = switched.headers.getSetCookie().find((c) => c.startsWith('__Host-cmokit-brand='))!;
   assert.match(brand, /^__Host-cmokit-brand=cfo-kit-0a1b2c;.*HttpOnly/);
-  const shown = words(await (await get('/account?brand=switched', `${session('ada-token')}; __Host-cmokit-brand=cfo-kit-0a1b2c`)).text());
+  const shown = words(
+    await (
+      await get(
+        '/account?brand=switched',
+        `${session('ada-token')}; __Host-cmokit-brand=cfo-kit-0a1b2c`,
+      )
+    ).text(),
+  );
   assert.match(shown, /Brand: CFO Kit\./);
   assert.match(shown, /This page now shows this brand/);
   // A sign-in that named no brand, as from before the second brand, needs no new sign-in once one is chosen here.
-  assert.equal((await post('/brands/switch', { brand: 'cfo-kit-0a1b2c' }, session('new-token'))).headers.get('location'), '/?brand=switched');
-  assert.equal((await get('/', `${session('new-token')}; __Host-cmokit-brand=cfo-kit-0a1b2c`)).status, 200);
+  assert.equal(
+    (await post('/brands/switch', { brand: 'cfo-kit-0a1b2c' }, session('new-token'))).headers.get(
+      'location',
+    ),
+    '/?brand=switched',
+  );
+  assert.equal(
+    (await get('/', `${session('new-token')}; __Host-cmokit-brand=cfo-kit-0a1b2c`)).status,
+    200,
+  );
   // A brand that is not theirs is never shown, whatever the cookie says.
-  assert.equal((await post('/brands/switch', { brand: 'someone-else' }, session('ada-token'))).headers.get('location'), '/account?brand=unknown');
-  assert.match(words(await (await get('/account', `${session('ada-token')}; __Host-cmokit-brand=someone-else`)).text()), /Brand: Unnamed brand\./);
-  assert.equal((await post('/brands/switch', { brand: 'cfo-kit-0a1b2c' }, session('ada-token'), 'https://evil.example')).status, 403);
+  assert.equal(
+    (await post('/brands/switch', { brand: 'someone-else' }, session('ada-token'))).headers.get(
+      'location',
+    ),
+    '/account?brand=unknown',
+  );
+  assert.match(
+    words(
+      await (
+        await get('/account', `${session('ada-token')}; __Host-cmokit-brand=someone-else`)
+      ).text(),
+    ),
+    /Brand: Unnamed brand\./,
+  );
+  assert.equal(
+    (
+      await post(
+        '/brands/switch',
+        { brand: 'cfo-kit-0a1b2c' },
+        session('ada-token'),
+        'https://evil.example',
+      )
+    ).status,
+    403,
+  );
 });
 
-test('a brand\'s user invites someone by a one-time link, and the invitee joins it with their own account after signing in', async () => {
-  const { get, post, joined, acme, handle } = await server({ brands: true, brandsOf: { ada: ['acme'], bob: [] } });
+test("a brand's user invites someone by a one-time link, and the invitee joins it with their own account after signing in", async () => {
+  const { get, post, joined, acme, handle } = await server({
+    brands: true,
+    brandsOf: { ada: ['acme'], bob: [] },
+  });
   const page = await (await get('/account', session('ada-token'))).text();
   assert.match(page, /<form[^>]* action="\/brands\/invite" method="post">/);
   const made = await post('/brands/invite', {}, session('ada-token'));
@@ -498,21 +893,40 @@ test('a brand\'s user invites someone by a one-time link, and the invitee joins 
   assert.match(shown, /<code[^>]*>https:\/\/app\.example\/invite\?/);
   assert.match(shown, />Copy link</);
   assert.doesNotMatch(shown, /aria-label="Account"/);
-  const link = new URL(shown.match(/<code[^>]*>(https:\/\/app\.example\/invite\?[^<]+)<\/code>/)![1].replace(/&amp;/g, '&'));
+  const link = new URL(
+    shown
+      .match(/<code[^>]*>(https:\/\/app\.example\/invite\?[^<]+)<\/code>/)![1]
+      .replace(/&amp;/g, '&'),
+  );
   assert.equal(link.searchParams.get('b'), 'acme');
-  assert.equal((await post('/brands/invite', {}, session('ada-token'), 'https://evil.example')).status, 403);
+  assert.equal(
+    (await post('/brands/invite', {}, session('ada-token'), 'https://evil.example')).status,
+    403,
+  );
 
   // The invitee opens the link before signing in: it is kept while they sign in, then shown.
   const opened = await get(`${link.pathname}${link.search}`);
   assert.equal(opened.headers.get('location'), '/invite');
   const kept = opened.headers.get('set-cookie')!.split(';')[0];
   assert.equal(kept, `__Host-cmokit-invite=acme.${link.searchParams.get('t')}`);
-  assert.equal((await get('/invite', kept)).headers.get('location'), '/signin', 'signing in comes first');
+  assert.equal(
+    (await get('/invite', kept)).headers.get('location'),
+    '/signin',
+    'signing in comes first',
+  );
   // Before joining, Bob's own Claude cannot use the brand.
-  const mcp = (token: string, method: string, params: object = {}) => handle(new Request(`${ORIGIN}/mcp`, {
-    method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-  }));
+  const mcp = (token: string, method: string, params: object = {}) =>
+    handle(
+      new Request(`${ORIGIN}/mcp`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      }),
+    );
   assert.equal((await mcp('bob-token', 'tools/list')).status, 403);
 
   const asked = await get('/invite', `${session('bob-token')}; ${kept}`);
@@ -520,7 +934,10 @@ test('a brand\'s user invites someone by a one-time link, and the invitee joins 
   assert.match(words(await asked.text()), /Join this brand on CMOKit\?/);
   assert.equal(await acme.isUser('bob'), false, 'opening the link changes nothing');
 
-  assert.equal((await post('/invite', {}, `${session('bob-token')}; ${kept}`, 'https://evil.example')).status, 403);
+  assert.equal(
+    (await post('/invite', {}, `${session('bob-token')}; ${kept}`, 'https://evil.example')).status,
+    403,
+  );
   const accepted = await post('/invite', {}, `${session('bob-token')}; ${kept}`);
   assert.equal(accepted.status, 303);
   assert.equal(accepted.headers.get('location'), '/?invite=joined');
@@ -530,11 +947,25 @@ test('a brand\'s user invites someone by a one-time link, and the invitee joins 
   assert.deepEqual(joined, [['bob', 'acme', null]]);
 
   // Once joined, Bob uses the brand from his own Claude: it reads Ada's brand, and his proposal waits on it (HST-21).
-  const listed = await (await mcp('bob-token', 'tools/list')).json() as { result: { tools: { name: string }[] } };
+  const listed = (await (await mcp('bob-token', 'tools/list')).json()) as {
+    result: { tools: { name: string }[] };
+  };
   assert.ok(listed.result.tools.some((t) => t.name === 'brand_read'));
-  const read = await (await mcp('bob-token', 'tools/call', { name: 'brand_read', arguments: {} })).json() as { result: { isError?: boolean; structuredContent?: { version?: number } } };
+  const read = (await (
+    await mcp('bob-token', 'tools/call', { name: 'brand_read', arguments: {} })
+  ).json()) as { result: { isError?: boolean; structuredContent?: { version?: number } } };
   assert.notEqual(read.result.isError, true, JSON.stringify(read));
-  const proposed = await (await mcp('bob-token', 'tools/call', { name: 'brand_change', arguments: { base_version: read.result.structuredContent?.version ?? 0, reason: 'Bob tightens the voice.', signals: [], sections: { voice: 'Warm and plain.' } } })).json() as { result: { isError?: boolean } };
+  const proposed = (await (
+    await mcp('bob-token', 'tools/call', {
+      name: 'brand_change',
+      arguments: {
+        base_version: read.result.structuredContent?.version ?? 0,
+        reason: 'Bob tightens the voice.',
+        signals: [],
+        sections: { voice: 'Warm and plain.' },
+      },
+    })
+  ).json()) as { result: { isError?: boolean } };
   assert.notEqual(proposed.result.isError, true, JSON.stringify(proposed));
 
   // The link works once.
@@ -542,26 +973,63 @@ test('a brand\'s user invites someone by a one-time link, and the invitee joins 
   assert.equal((await get('/invite', `${session('ada-token')}; ${kept}`)).status, 410);
 });
 
-test('the account page lists a brand\'s people and pending invites, and any user removes another or cancels an invite', async () => {
-  const { get, post, dropped, acme } = await server({ brands: true, brandsOf: { ada: ['acme'], bob: ['acme'] } });
+test("the account page lists a brand's people and pending invites, and any user removes another or cancels an invite", async () => {
+  const { get, post, dropped, acme } = await server({
+    brands: true,
+    brandsOf: { ada: ['acme'], bob: ['acme'] },
+  });
   await acme.addUser('bob');
   await post('/brands/invite', {}, session('ada-token'));
   const page = words(await (await get('/account', session('ada-token'))).text());
-  assert.match(page, /People on Unnamed brand ada@example\.com \(you\) Someone with no email or Instagram on file Remove Invites not yet accepted: Made by ada@example\.com, works until \d{4}-\d{2}-\d{2} Cancel/);
+  assert.match(
+    page,
+    /People on Unnamed brand ada@example\.com \(you\) Someone with no email or Instagram on file Remove Invites not yet accepted: Made by ada@example\.com, works until \d{4}-\d{2}-\d{2} Cancel/,
+  );
 
   const [pending] = await acme.invites();
-  assert.equal((await post('/brands/invite/cancel', { invite: pending.id }, session('ada-token'), 'https://evil.example')).status, 403);
-  assert.equal((await post('/brands/invite/cancel', { invite: pending.id }, session('bob-token'))).headers.get('location'), '/account?invite=cancelled');
-  assert.equal((await post('/brands/invite/cancel', { invite: pending.id }, session('ada-token'))).headers.get('location'), '/account?invite=gone');
+  assert.equal(
+    (
+      await post(
+        '/brands/invite/cancel',
+        { invite: pending.id },
+        session('ada-token'),
+        'https://evil.example',
+      )
+    ).status,
+    403,
+  );
+  assert.equal(
+    (await post('/brands/invite/cancel', { invite: pending.id }, session('bob-token'))).headers.get(
+      'location',
+    ),
+    '/account?invite=cancelled',
+  );
+  assert.equal(
+    (await post('/brands/invite/cancel', { invite: pending.id }, session('ada-token'))).headers.get(
+      'location',
+    ),
+    '/account?invite=gone',
+  );
   assert.deepEqual(await acme.invites(), []);
 
-  assert.equal((await post('/brands/remove', { person: 'ada' }, session('ada-token'))).headers.get('location'), '/account?people=refused');
-  assert.equal((await post('/brands/remove', { person: 'bob' }, session('ada-token'), 'https://evil.example')).status, 403);
+  assert.equal(
+    (await post('/brands/remove', { person: 'ada' }, session('ada-token'))).headers.get('location'),
+    '/account?people=refused',
+  );
+  assert.equal(
+    (await post('/brands/remove', { person: 'bob' }, session('ada-token'), 'https://evil.example'))
+      .status,
+    403,
+  );
   const removed = await post('/brands/remove', { person: 'bob' }, session('ada-token'));
   assert.equal(removed.headers.get('location'), '/account?people=removed');
   assert.equal(await acme.isUser('bob'), false);
   assert.deepEqual(dropped, [['bob', 'acme']]);
-  assert.equal((await get('/account', session('bob-token'))).status, 403, 'the removed person no longer has the brand');
+  assert.equal(
+    (await get('/account', session('bob-token'))).status,
+    403,
+    'the removed person no longer has the brand',
+  );
 });
 
 test('the callback goes back to an invite the person opened before signing in', async () => {
@@ -569,7 +1037,10 @@ test('the callback goes back to an invite the person opened before signing in', 
   const start = await get('/signin');
   const state = new URL(start.headers.get('location')!).searchParams.get('state');
   const signin = start.headers.get('set-cookie')!.split(';')[0];
-  const back = await get(`/callback?code=good-code&state=${state}`, `${signin}; __Host-cmokit-invite=acme.${'a'.repeat(32)}`);
+  const back = await get(
+    `/callback?code=good-code&state=${state}`,
+    `${signin}; __Host-cmokit-invite=acme.${'a'.repeat(32)}`,
+  );
   assert.equal(back.headers.get('location'), '/invite');
 });
 
@@ -583,7 +1054,9 @@ test('a malformed invite link is never kept, and an invite page without one says
 test('a session whose access token expired is renewed with its refresh token, without signing in again', async () => {
   const { get, exchanged } = await server();
   const done = await get('/callback?code=good-code&state=s', '__Host-cmokit-signin=s.v');
-  const renew = done.headers.getSetCookie().find((c) => c.startsWith('__Host-cmokit-renew=ada-renew;'))!;
+  const renew = done.headers
+    .getSetCookie()
+    .find((c) => c.startsWith('__Host-cmokit-renew=ada-renew;'))!;
   assert.match(renew, /HttpOnly/);
   assert.match(renew, /Max-Age=2592000/);
 
@@ -595,8 +1068,14 @@ test('a session whose access token expired is renewed with its refresh token, wi
   assert.equal(exchanged[0].get('client_id'), `${APP}/client.json`);
   assert.equal(exchanged[0].get('resource'), ORIGIN);
   const cookies = page.headers.getSetCookie();
-  assert.ok(cookies.some((c) => c.startsWith('__Host-cmokit-session=ada-token;')), 'a new access token is kept');
-  assert.ok(cookies.some((c) => c.startsWith('__Host-cmokit-renew=ada-renew-2;')), 'and the rotated refresh token');
+  assert.ok(
+    cookies.some((c) => c.startsWith('__Host-cmokit-session=ada-token;')),
+    'a new access token is kept',
+  );
+  assert.ok(
+    cookies.some((c) => c.startsWith('__Host-cmokit-renew=ada-renew-2;')),
+    'and the rotated refresh token',
+  );
 
   // A live access token needs no renewal.
   exchanged.length = 0;
@@ -606,8 +1085,9 @@ test('a session whose access token expired is renewed with its refresh token, wi
   // A refresh token the issuer refuses is forgotten, and the person signs in again.
   const refused = await get('/', '__Host-cmokit-renew=revoked');
   assert.equal(refused.headers.get('location'), '/signin');
-  assert.ok(refused.headers.getSetCookie().some((c) => /^__Host-cmokit-renew=;.*Max-Age=0/.test(c)));
-
+  assert.ok(
+    refused.headers.getSetCookie().some((c) => /^__Host-cmokit-renew=;.*Max-Age=0/.test(c)),
+  );
 });
 
 test('signing out forgets the refresh token too', async () => {

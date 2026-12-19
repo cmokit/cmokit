@@ -11,7 +11,16 @@ test('a creator approves a boost and it runs', async ({ page, request }) => {
   const card = await test.step('Claude proposes boosting the posted Reel', async () => {
     const card = await showCard(page, brand, 'boost_propose', {
       say: 'Boost the bring-a-friend Reel, $10 a day for a week.',
-      args: { platform: 'meta', post: POSTED_LINK, piece: brand.seeded.posted, budget: 10, per: 'day', end, spend_limit: 50, special_ad_categories: [] },
+      args: {
+        platform: 'meta',
+        post: POSTED_LINK,
+        piece: brand.seeded.posted,
+        budget: 10,
+        per: 'day',
+        end,
+        spend_limit: 50,
+        special_ad_categories: [],
+      },
     });
     await expect(card.getByRole('heading', { name: 'Boost' })).toBeVisible();
     await expect(card.getByRole('button', { name: 'Approve and run' })).toBeVisible();
@@ -22,7 +31,9 @@ test('a creator approves a boost and it runs', async ({ page, request }) => {
   await test.step('Approve and run', async () => {
     await card.getByRole('button', { name: 'Approve and run' }).click();
     await expect(card.getByText('Running', { exact: true })).toBeVisible();
-    expect((await seen(page)).calls, 'the tap went to CMOKit itself, not through the host').toEqual([]);
+    expect((await seen(page)).calls, 'the tap went to CMOKit itself, not through the host').toEqual(
+      [],
+    );
     await settle(page);
   });
 });

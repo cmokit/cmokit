@@ -13,9 +13,13 @@ export type Call = { name: string; arguments: Record<string, unknown> };
 
 /** The read an answer carries, or undefined when it carries none. */
 export function freshCall(result: unknown): Call | undefined {
-  const got = (result as Result | null)?._meta?.[FRESH_META] as { name?: unknown; arguments?: unknown } | undefined;
+  const got = (result as Result | null)?._meta?.[FRESH_META] as
+    { name?: unknown; arguments?: unknown } | undefined;
   if (!got || typeof got.name !== 'string' || !got.name) return undefined;
-  const args = got.arguments && typeof got.arguments === 'object' && !Array.isArray(got.arguments) ? got.arguments as Record<string, unknown> : {};
+  const args =
+    got.arguments && typeof got.arguments === 'object' && !Array.isArray(got.arguments)
+      ? (got.arguments as Record<string, unknown>)
+      : {};
   return { name: got.name, arguments: args };
 }
 
@@ -23,12 +27,17 @@ export function freshCall(result: unknown): Call | undefined {
  * What the card shows: the answer to the read the handed answer carries, made with read, or the handed
  * answer itself when it carries none or the read fails.
  */
-export async function current(handed: Result, read: (call: Call) => Promise<Result>): Promise<Result> {
+export async function current(
+  handed: Result,
+  read: (call: Call) => Promise<Result>,
+): Promise<Result> {
   const call = freshCall(handed);
   if (!call) return handed;
   try {
     const now = await read(call);
-    return now.isError || now.structuredContent === undefined || now.structuredContent === null ? handed : now;
+    return now.isError || now.structuredContent === undefined || now.structuredContent === null
+      ? handed
+      : now;
   } catch {
     return handed;
   }

@@ -10,7 +10,14 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 
 const NODE = 'v24.22.2';
@@ -26,7 +33,9 @@ const stamp = join(root, 'node_modules', '.cloud-session.sha256');
 const quiet = { cwd: root, stdio: ['ignore', 2, 2] as ['ignore', number, number] };
 
 function stop(problem: string): never {
-  console.log(`Cloud session setup failed: ${problem}. Tell the person; \`npm test\` and \`npm run check\` need Node 24 and the dependencies.`);
+  console.log(
+    `Cloud session setup failed: ${problem}. Tell the person; \`npm test\` and \`npm run check\` need Node 24 and the dependencies.`,
+  );
   process.exit(0);
 }
 
@@ -34,9 +43,13 @@ if (!existsSync(join(bin, 'node'))) {
   const tarball = `/tmp/node-${NODE}-linux-x64.tar.xz`;
   try {
     // curl, not fetch, because curl follows the session's proxy settings.
-    execFileSync('curl', ['-fsSL', '-o', tarball, `https://nodejs.org/dist/${NODE}/node-${NODE}-linux-x64.tar.xz`], quiet);
+    execFileSync(
+      'curl',
+      ['-fsSL', '-o', tarball, `https://nodejs.org/dist/${NODE}/node-${NODE}-linux-x64.tar.xz`],
+      quiet,
+    );
   } catch {
-    stop('nodejs.org could not be reached; the cloud environment\'s network access must allow it');
+    stop("nodejs.org could not be reached; the cloud environment's network access must allow it");
   }
   const digest = createHash('sha256').update(readFileSync(tarball)).digest('hex');
   if (digest !== SHA256) stop(`the Node ${NODE} download's checksum is ${digest}, not ${SHA256}`);
@@ -45,7 +58,8 @@ if (!existsSync(join(bin, 'node'))) {
   rmSync(tarball);
 }
 
-if (process.env.CLAUDE_ENV_FILE) appendFileSync(process.env.CLAUDE_ENV_FILE, `export PATH="${bin}:$PATH"\n`);
+if (process.env.CLAUDE_ENV_FILE)
+  appendFileSync(process.env.CLAUDE_ENV_FILE, `export PATH="${bin}:$PATH"\n`);
 
 const inputs = createHash('sha256')
   .update(readFileSync(join(root, 'package-lock.json')))
@@ -54,11 +68,16 @@ const inputs = createHash('sha256')
 if (!existsSync(stamp) || readFileSync(stamp, 'utf8') !== inputs) {
   rmSync(stamp, { force: true });
   try {
-    execFileSync(join(bin, 'npm'), ['ci', '--no-audit', '--no-fund'], { ...quiet, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+    execFileSync(join(bin, 'npm'), ['ci', '--no-audit', '--no-fund'], {
+      ...quiet,
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+    });
   } catch {
-    stop('`npm ci` failed; its output is in the hook\'s stderr');
+    stop("`npm ci` failed; its output is in the hook's stderr");
   }
   writeFileSync(stamp, inputs);
 }
 
-console.log(`Cloud session ready: Node ${NODE} is first on the path and the dependencies are installed.`);
+console.log(
+  `Cloud session ready: Node ${NODE} is first on the path and the dependencies are installed.`,
+);

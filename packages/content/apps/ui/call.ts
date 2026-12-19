@@ -6,7 +6,12 @@ import { type App } from '@modelcontextprotocol/ext-apps';
 import { trace, traceHost } from './trace.ts';
 
 /** A tool's result as a card reads it. */
-export type Result = { structuredContent?: unknown; content?: { type: string; text?: string }[]; isError?: boolean; _meta?: Record<string, unknown> };
+export type Result = {
+  structuredContent?: unknown;
+  content?: { type: string; text?: string }[];
+  isError?: boolean;
+  _meta?: Record<string, unknown>;
+};
 type Call = { name: string; arguments?: Record<string, unknown> };
 
 /** Where this card's taps go, as CMOKit's latest answer to it gave it. */
@@ -23,7 +28,11 @@ function keep(result: unknown): boolean {
 export function keepTap(result: unknown): void {
   const carried = keep(result);
   const read = result as Result | null;
-  trace('result', { tap: carried, structured: read?.structuredContent !== undefined && read?.structuredContent !== null, meta: Boolean(read?._meta) });
+  trace('result', {
+    tap: carried,
+    structured: read?.structuredContent !== undefined && read?.structuredContent !== null,
+    meta: Boolean(read?._meta),
+  });
 }
 
 /** An answer that says what failed, in a result's shape. */
@@ -38,7 +47,11 @@ export async function callTool(app: App, call: Call): Promise<Result> {
   traceHost(app);
   const done = (result: Result): Result => {
     const said = result.isError ? result.content?.find((c) => c.type === 'text')?.text : undefined;
-    trace('outcome', { tool: call.name, outcome: result.isError ? 'error' : 'saved', ...(said ? { detail: said } : {}) });
+    trace('outcome', {
+      tool: call.name,
+      outcome: result.isError ? 'error' : 'saved',
+      ...(said ? { detail: said } : {}),
+    });
     return result;
   };
   let result: Result | undefined;
@@ -46,8 +59,12 @@ export async function callTool(app: App, call: Call): Promise<Result> {
   if (tap) {
     trace('call', { tool: call.name, path: 'tap' });
     try {
-      const response = await fetch(tap, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify(call) });
-      result = await response.json() as Result;
+      const response = await fetch(tap, {
+        method: 'POST',
+        headers: { 'content-type': 'text/plain' },
+        body: JSON.stringify(call),
+      });
+      result = (await response.json()) as Result;
       trace('answer', { tool: call.name, path: 'tap', status: response.status });
     } catch (error) {
       unreached = `CMOKit could not be reached from the card (${(error as Error).message}), and `;
@@ -57,14 +74,21 @@ export async function callTool(app: App, call: Call): Promise<Result> {
   if (!result) {
     trace('call', { tool: call.name, path: 'host' });
     try {
-      result = await app.callServerTool(call) as Result;
-      trace('answer', { tool: call.name, path: 'host', structured: result?.structuredContent !== undefined && result?.structuredContent !== null });
+      result = (await app.callServerTool(call)) as Result;
+      trace('answer', {
+        tool: call.name,
+        path: 'host',
+        structured: result?.structuredContent !== undefined && result?.structuredContent !== null,
+      });
     } catch (error) {
       return done(failed(`${unreached}Claude did not make the call: ${(error as Error).message}`));
     }
   }
   keep(result);
-  if (!result.isError && (result.structuredContent === undefined || result.structuredContent === null)) {
+  if (
+    !result.isError &&
+    (result.structuredContent === undefined || result.structuredContent === null)
+  ) {
     const said = result.content?.find((c) => c.type === 'text')?.text;
     return done(failed(`${unreached}Claude answered without CMOKit${said ? `: ${said}` : '.'}`));
   }

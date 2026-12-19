@@ -42,19 +42,31 @@ export function start(options: ClientOptions): void {
     autocapture: false,
     disable_session_recording: true,
     before_send: withoutQueries,
-    ...(visitor ? { bootstrap: { distinctID: visitor, isIdentifiedID: false, featureFlags: variants } } : {}),
+    ...(visitor
+      ? { bootstrap: { distinctID: visitor, isIdentifiedID: false, featureFlags: variants } }
+      : {}),
   });
-  posthog.register(Object.fromEntries(Object.entries(variants).map(([flag, v]) => [`$feature/${flag}`, v])));
+  posthog.register(
+    Object.fromEntries(Object.entries(variants).map(([flag, v]) => [`$feature/${flag}`, v])),
+  );
 
   document.addEventListener('submit', (event) => {
-    const form = (event.target as Element | null)?.closest<HTMLFormElement>('form[data-cmokit-convert]');
+    const form = (event.target as Element | null)?.closest<HTMLFormElement>(
+      'form[data-cmokit-convert]',
+    );
     if (!form) return;
     event.preventDefault();
     const name = form.dataset.cmokitConvert || 'conversion';
-    const email = form.querySelector<HTMLInputElement>('input[type="email"]')?.value.trim() || undefined;
+    const email =
+      form.querySelector<HTMLInputElement>('input[type="email"]')?.value.trim() || undefined;
     const done = (referral?: string) => {
       form.dataset.cmokitState = 'done';
-      form.dispatchEvent(new CustomEvent('cmokit:converted', { bubbles: true, detail: { name, ...(referral ? { referral } : {}) } }));
+      form.dispatchEvent(
+        new CustomEvent('cmokit:converted', {
+          bubbles: true,
+          detail: { name, ...(referral ? { referral } : {}) },
+        }),
+      );
     };
     if (options.convert === 'browser') {
       posthog.capture(name, { source: 'browser' });
@@ -66,17 +78,29 @@ export function start(options: ClientOptions): void {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ name, ...(email ? { email } : {}) }),
       keepalive: true,
-    }).then(async (response) => {
-      const answer = response.status === 200 ? await response.json().catch(() => ({})) as { referral?: unknown } : {};
-      done(typeof answer.referral === 'string' ? answer.referral : undefined);
-    }, () => done());
+    }).then(
+      async (response) => {
+        const answer =
+          response.status === 200
+            ? ((await response.json().catch(() => ({}))) as { referral?: unknown })
+            : {};
+        done(typeof answer.referral === 'string' ? answer.referral : undefined);
+      },
+      () => done(),
+    );
   });
 }
 
 /** Takes the query string and fragment off every URL an event or its person properties carry. */
 export function withoutQueries(event: CaptureResult | null): CaptureResult | null {
   if (!event) return event;
-  for (const bag of [event.properties, event.$set, event.$set_once, event.properties?.$set, event.properties?.$set_once]) {
+  for (const bag of [
+    event.properties,
+    event.$set,
+    event.$set_once,
+    event.properties?.$set,
+    event.properties?.$set_once,
+  ]) {
     if (!bag || typeof bag !== 'object') continue;
     for (const [key, value] of Object.entries(bag)) {
       if (typeof value === 'string' && /(url|referrer)$/i.test(key)) bag[key] = bareUrl(value);

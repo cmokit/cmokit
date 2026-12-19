@@ -5,17 +5,25 @@
 import { expect, test } from '@playwright/test';
 import { call, seed, seen, settle, showCard } from './flow.ts';
 
-test('a creator reviews the replies Claude drafted to their Instagram messages, edits one, and sends it', async ({ page, request }) => {
+test('a creator reviews the replies Claude drafted to their Instagram messages, edits one, and sends it', async ({
+  page,
+  request,
+}) => {
   const brand = await seed(request, 'messages');
   const drafts = [
     { conversation: 'c-ada', text: 'Yes! There is free parking right behind the studio.' },
     { conversation: 'c-bob', text: 'Of course, bring them along. Beginners are welcome.' },
   ];
   const card = await test.step('Claude shows the inbox with two replies drafted', async () => {
-    const card = await showCard(page, brand, 'messages_show', { args: { drafts }, say: 'Anything in my DMs?' });
+    const card = await showCard(page, brand, 'messages_show', {
+      args: { drafts },
+      say: 'Anything in my DMs?',
+    });
     await expect(card.getByRole('heading', { name: 'Instagram messages' })).toBeVisible();
     await expect(card.getByText('2 replies ready for you')).toBeVisible();
-    await expect(card.getByRole('list', { name: 'Conversations' }).getByRole('listitem')).toHaveCount(4);
+    await expect(
+      card.getByRole('list', { name: 'Conversations' }).getByRole('listitem'),
+    ).toHaveCount(4);
     await settle(page);
     return card;
   });
@@ -30,9 +38,13 @@ test('a creator reviews the replies Claude drafted to their Instagram messages, 
 
   await test.step('Edit it on the card', async () => {
     await card.getByRole('button', { name: 'Edit' }).click();
-    await card.getByRole('textbox', { name: 'Your reply' }).fill('Yes! Free parking right behind the studio, see you there.');
+    await card
+      .getByRole('textbox', { name: 'Your reply' })
+      .fill('Yes! Free parking right behind the studio, see you there.');
     await card.getByRole('button', { name: 'Save' }).click();
-    await expect(card.getByText('Free parking right behind the studio, see you there.')).toBeVisible();
+    await expect(
+      card.getByText('Free parking right behind the studio, see you there.'),
+    ).toBeVisible();
     await settle(page);
   });
 
@@ -40,11 +52,21 @@ test('a creator reviews the replies Claude drafted to their Instagram messages, 
     await card.getByRole('button', { name: 'Send to @ada.moves' }).click();
     await expect(card.getByRole('heading', { name: 'Sent to @ada.moves' })).toBeVisible();
     await expect(card.getByRole('button', { name: 'Next: @bob_k' })).toBeVisible();
-    const inbox = await call<{ threads: { with: string; state: string; messages: { from: string; text: string }[] }[] }>(request, brand, 'messages_read');
+    const inbox = await call<{
+      threads: { with: string; state: string; messages: { from: string; text: string }[] }[];
+    }>(request, brand, 'messages_read');
     const ada = inbox.threads.find((t) => t.with === 'ada.moves')!;
     expect(ada.state).toBe('replied');
-    expect(ada.messages.at(-1)).toEqual(expect.objectContaining({ from: 'brand', text: 'Yes! Free parking right behind the studio, see you there.' }));
-    expect(inbox.threads.find((t) => t.with === 'bob_k')!.state, 'only the reply tapped was sent').toBe('new');
+    expect(ada.messages.at(-1)).toEqual(
+      expect.objectContaining({
+        from: 'brand',
+        text: 'Yes! Free parking right behind the studio, see you there.',
+      }),
+    );
+    expect(
+      inbox.threads.find((t) => t.with === 'bob_k')!.state,
+      'only the reply tapped was sent',
+    ).toBe('new');
     expect((await seen(page)).messages, 'no message to Claude from the card').toEqual([]);
     await settle(page);
   });

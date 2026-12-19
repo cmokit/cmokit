@@ -17,8 +17,14 @@ const SIGNATURE = 'x-twilio-email-event-webhook-signature';
 const TIMESTAMP = 'x-twilio-email-event-webhook-timestamp';
 
 const KINDS: Record<string, Report['kind']> = {
-  delivered: 'delivered', open: 'opened', click: 'clicked', bounce: 'bounced', dropped: 'dropped',
-  spamreport: 'spam_reported', unsubscribe: 'unsubscribed', group_unsubscribe: 'unsubscribed',
+  delivered: 'delivered',
+  open: 'opened',
+  click: 'clicked',
+  bounce: 'bounced',
+  dropped: 'dropped',
+  spamreport: 'spam_reported',
+  unsubscribe: 'unsubscribed',
+  group_unsubscribe: 'unsubscribed',
 };
 
 interface SendGridEvent {
@@ -40,7 +46,9 @@ export function sendgrid(options: SendGridOptions): Messaging {
       body: JSON.stringify(body),
     });
     if (!response.ok) {
-      throw new Error(`SendGrid ${method} ${path} answered ${response.status}: ${(await response.text()).slice(0, 500)}`);
+      throw new Error(
+        `SendGrid ${method} ${path} answered ${response.status}: ${(await response.text()).slice(0, 500)}`,
+      );
     }
   }
 
@@ -50,10 +58,16 @@ export function sendgrid(options: SendGridOptions): Messaging {
         personalizations: [{ to: [{ email: m.to }] }],
         from: { email: m.from, ...(m.fromName ? { name: m.fromName } : {}) },
         subject: m.subject,
-        content: [{ type: 'text/plain', value: m.text }, { type: 'text/html', value: m.html }],
+        content: [
+          { type: 'text/plain', value: m.text },
+          { type: 'text/html', value: m.html },
+        ],
         asm: { group_id: m.group, groups_to_display: [m.group] },
         // The unsubscribe link CMOKit serves, which a mail client may follow in one click (RFC 8058).
-        headers: { 'List-Unsubscribe': `<${m.unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+        headers: {
+          'List-Unsubscribe': `<${m.unsubscribeUrl}>`,
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        },
         custom_args: m.tags,
         categories: [m.tags.cmokit_sequence].filter(Boolean),
       });
@@ -78,8 +92,13 @@ export function sendgrid(options: SendGridOptions): Messaging {
       if (!Array.isArray(events)) return undefined;
       return events.map((e) => {
         // A block is a receiving server refusing for now, not an address that does not exist.
-        const kind = e.event === 'bounce' && e.type === 'blocked' ? 'other' : KINDS[e.event ?? ''] ?? 'other';
-        const tags = Object.fromEntries(Object.entries(e).filter(([k, v]) => k.startsWith('cmokit_') && typeof v === 'string')) as Record<string, string>;
+        const kind =
+          e.event === 'bounce' && e.type === 'blocked'
+            ? 'other'
+            : (KINDS[e.event ?? ''] ?? 'other');
+        const tags = Object.fromEntries(
+          Object.entries(e).filter(([k, v]) => k.startsWith('cmokit_') && typeof v === 'string'),
+        ) as Record<string, string>;
         return {
           id: e.sg_event_id ?? `${e.event}:${e.timestamp}:${tags.cmokit_lead}`,
           kind,
@@ -93,13 +112,24 @@ export function sendgrid(options: SendGridOptions): Messaging {
 }
 
 /** Verifies SendGrid's signature: ECDSA P-256 over SHA-256, DER-encoded, of timestamp and body. */
-export async function verify(publicKey: string, signature: string, signed: string): Promise<boolean> {
+export async function verify(
+  publicKey: string,
+  signature: string,
+  signed: string,
+): Promise<boolean> {
   try {
     const key = await crypto.subtle.importKey(
-      'spki', base64(publicKey), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify'],
+      'spki',
+      base64(publicKey),
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      false,
+      ['verify'],
     );
     return await crypto.subtle.verify(
-      { name: 'ECDSA', hash: 'SHA-256' }, key, derToRaw(base64(signature)), new TextEncoder().encode(signed),
+      { name: 'ECDSA', hash: 'SHA-256' },
+      key,
+      derToRaw(base64(signature)),
+      new TextEncoder().encode(signed),
     );
   } catch {
     return false;

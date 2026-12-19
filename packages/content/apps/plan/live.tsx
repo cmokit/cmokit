@@ -16,17 +16,27 @@ import { approveArguments, planOf, startArguments, type Plan } from './view.ts';
 /** The plan card at work, in its own frame or opened in another card's. */
 export function PlanLive({ app, initial }: { app: App | null | undefined; initial: Plan | null }) {
   const [shown, setShown] = useState<Plan | null>(initial);
-  useEffect(() => { if (initial) setShown(initial); }, [initial]);
+  useEffect(() => {
+    if (initial) setShown(initial);
+  }, [initial]);
 
   // Each beat's clip CMOKit keeps, played on the card (ADR-0061).
-  const plays = usePlays(app, (shown?.pieces ?? []).flatMap((p) => (p.brief?.beats ?? []).map(beatMedia)));
+  const plays = usePlays(
+    app,
+    (shown?.pieces ?? []).flatMap((p) => (p.brief?.beats ?? []).map(beatMedia)),
+  );
 
   const start = async (plan: Plan): Promise<Outcome | null> => {
     if (!app) return NOT_YET;
     try {
-      const result = await callTool(app, withBrand(plan.week
-        ? { name: 'plan_approve', arguments: approveArguments(plan) }
-        : { name: 'experiments_start', arguments: startArguments(plan) })) as Result;
+      const result = (await callTool(
+        app,
+        withBrand(
+          plan.week
+            ? { name: 'plan_approve', arguments: approveArguments(plan) }
+            : { name: 'experiments_start', arguments: startArguments(plan) },
+        ),
+      )) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       keepPlays(result);
       const fresh = planOf(result.structuredContent);
@@ -39,5 +49,9 @@ export function PlanLive({ app, initial }: { app: App | null | undefined; initia
 
   const open = (url: string) => openHost(app, url);
 
-  return <PlaysContext.Provider value={plays}><PlanCard shown={shown} start={start} open={open} /></PlaysContext.Provider>;
+  return (
+    <PlaysContext.Provider value={plays}>
+      <PlanCard shown={shown} start={start} open={open} />
+    </PlaysContext.Provider>
+  );
 }

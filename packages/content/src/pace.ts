@@ -123,7 +123,12 @@ export function pauses(silent: Span[], spans: Span[]): number[] {
  * within half the shorter of the two beats either side. Every beat is at least MIN_BEAT, and the last
  * holds TAIL after the last word. With no voice to follow, the planned seconds stand.
  */
-export function beatLengths(planned: number[], voice: number, at: number[], read: number[] | null = null): number[] {
+export function beatLengths(
+  planned: number[],
+  voice: number,
+  at: number[],
+  read: number[] | null = null,
+): number[] {
   const total = sum(planned);
   if (!(voice > 0) || !(total > 0) || voice < planned.length * MIN_BEAT) return planned;
   const scale = voice / total;
@@ -146,7 +151,10 @@ export function beatLengths(planned: number[], voice: number, at: number[], read
     let nearest = Infinity;
     for (const pause of at) {
       const off = Math.abs(pause - target);
-      if (pause >= lowest && pause <= highest && off <= reach && off < nearest) { cut = pause; nearest = off; }
+      if (pause >= lowest && pause <= highest && off <= reach && off < nearest) {
+        cut = pause;
+        nearest = off;
+      }
     }
     cuts.push(cut);
     start = cut;
@@ -159,12 +167,16 @@ export function beatLengths(planned: number[], voice: number, at: number[], read
  * How many shots a beat of these seconds is split into: for a tight cut, enough that none runs past
  * MOST_SHOT; for a natural cut, one.
  */
-export const shots = (seconds: number, cut: Cut = CUT) => (cut === 'natural' ? 1 : Math.max(1, Math.ceil(round(seconds / MOST_SHOT))));
+export const shots = (seconds: number, cut: Cut = CUT) =>
+  cut === 'natural' ? 1 : Math.max(1, Math.ceil(round(seconds / MOST_SHOT)));
 
 /** Where each of a beat's shots starts and ends, evenly, the last ending with the beat. */
 export function shotSpans(seconds: number, cut: Cut = CUT): Span[] {
   const count = shots(seconds, cut);
-  return Array.from({ length: count }, (_, k) => ({ from: round((k * seconds) / count), to: k === count - 1 ? round(seconds) : round(((k + 1) * seconds) / count) }));
+  return Array.from({ length: count }, (_, k) => ({
+    from: round((k * seconds) / count),
+    to: k === count - 1 ? round(seconds) : round(((k + 1) * seconds) / count),
+  }));
 }
 
 /** How a shot is framed: the beat's first is as filmed, and each after it punches in or back out. */

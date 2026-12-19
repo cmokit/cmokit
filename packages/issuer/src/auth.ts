@@ -16,7 +16,12 @@ import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { emailOTP, genericOAuth } from 'better-auth/plugins';
 import { oauthProvider } from '@better-auth/oauth-provider';
 import { cimd } from '@better-auth/cimd';
-import { instagramProvider, socialProviders, type InstagramAccount, type ProviderSettings } from './providers.ts';
+import {
+  instagramProvider,
+  socialProviders,
+  type InstagramAccount,
+  type ProviderSettings,
+} from './providers.ts';
 
 /** How long a code works and how many tries it allows. */
 export const CODE_LIFETIME = 10 * 60_000;
@@ -52,33 +57,82 @@ export interface AuthOptions {
 
 /** The SHA-256 of a value, in base64url: how tokens and one-time values are kept. */
 export async function sha256(value: string): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
-  return btoa(String.fromCharCode(...digest)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const digest = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)),
+  );
+  return btoa(String.fromCharCode(...digest))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
 }
 
-const person = { type: 'string', required: true, references: { model: 'user', field: 'id', onDelete: 'cascade' }, index: true } as const;
+const person = {
+  type: 'string',
+  required: true,
+  references: { model: 'user', field: 'id', onDelete: 'cascade' },
+  index: true,
+} as const;
 
 /** CMOKit's own tables, declared to Better Auth so its adapter reads and writes them. */
 const cmokit = {
   id: 'cmokit',
   schema: {
-    brand: { fields: { person, slug: { type: 'string', required: true }, name: { type: 'string', required: false }, addedAt: { type: 'number', required: true } } },
-    instagramSignIn: { fields: { metaId: { type: 'string', required: true, unique: true }, instagramId: { type: 'string', required: true }, handle: { type: 'string', required: true }, at: { type: 'number', required: true } } },
-    codeSend: { fields: { key: { type: 'string', required: true, index: true }, at: { type: 'number', required: true } } },
-    wayLink: { fields: { hash: { type: 'string', required: true, unique: true }, person, expiresAt: { type: 'number', required: true } } },
+    brand: {
+      fields: {
+        person,
+        slug: { type: 'string', required: true },
+        name: { type: 'string', required: false },
+        addedAt: { type: 'number', required: true },
+      },
+    },
+    instagramSignIn: {
+      fields: {
+        metaId: { type: 'string', required: true, unique: true },
+        instagramId: { type: 'string', required: true },
+        handle: { type: 'string', required: true },
+        at: { type: 'number', required: true },
+      },
+    },
+    codeSend: {
+      fields: {
+        key: { type: 'string', required: true, index: true },
+        at: { type: 'number', required: true },
+      },
+    },
+    wayLink: {
+      fields: {
+        hash: { type: 'string', required: true, unique: true },
+        person,
+        expiresAt: { type: 'number', required: true },
+      },
+    },
   },
 } satisfies BetterAuthPlugin;
 
 /** Counts a send against a limit per hour. False, and nothing counted, when the limit is reached. */
 async function allow(adapter: Adapter, key: string, limit: number, now: number): Promise<boolean> {
-  await adapter.deleteMany({ model: 'codeSend', where: [{ field: 'key', value: key }, { field: 'at', operator: 'lte', value: now - HOUR }] });
-  if ((await adapter.count({ model: 'codeSend', where: [{ field: 'key', value: key }] })) >= limit) return false;
+  await adapter.deleteMany({
+    model: 'codeSend',
+    where: [
+      { field: 'key', value: key },
+      { field: 'at', operator: 'lte', value: now - HOUR },
+    ],
+  });
+  if ((await adapter.count({ model: 'codeSend', where: [{ field: 'key', value: key }] })) >= limit)
+    return false;
   await adapter.create({ model: 'codeSend', data: { key, at: now } });
   return true;
 }
 
 /** No provider's token is kept: the sign-in reads who the person is and nothing more. */
-const NO_TOKENS = { accessToken: null, refreshToken: null, idToken: null, accessTokenExpiresAt: null, refreshTokenExpiresAt: null, scope: null };
+const NO_TOKENS = {
+  accessToken: null,
+  refreshToken: null,
+  idToken: null,
+  accessTokenExpiresAt: null,
+  refreshTokenExpiresAt: null,
+  scope: null,
+};
 
 export function createAuth(options: AuthOptions) {
   const now = options.now ?? Date.now;
@@ -92,7 +146,10 @@ export function createAuth(options: AuthOptions) {
   const shared = async (metaId: string, account: InstagramAccount) => {
     const db = await records();
     await db.deleteMany({ model: 'instagramSignIn', where: [{ field: 'metaId', value: metaId }] });
-    await db.create({ model: 'instagramSignIn', data: { metaId, instagramId: account.id, handle: account.handle, at: now() } });
+    await db.create({
+      model: 'instagramSignIn',
+      data: { metaId, instagramId: account.id, handle: account.handle, at: now() },
+    });
   };
 
   const auth = betterAuth({
@@ -102,13 +159,19 @@ export function createAuth(options: AuthOptions) {
     database: options.database as never,
     trustedOrigins: [issuer],
     // Sign-in sessions last only as long as a sign-in; the tokens a client gets outlive them.
-    session: { expiresIn: 60 * 60, additionalFields: { brand: { type: 'string', required: false, input: false } } },
+    session: {
+      expiresIn: 60 * 60,
+      additionalFields: { brand: { type: 'string', required: false, input: false } },
+    },
     // The version of the beta terms the person last accepted at sign-in (ADR-0047).
     user: { additionalFields: { terms: { type: 'string', required: false, input: false } } },
     account: { accountLinking: { enabled: true } },
     socialProviders: socialProviders(options.providers, callback),
     rateLimit: { enabled: false },
-    advanced: { database: { generateId: () => crypto.randomUUID() }, ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] } },
+    advanced: {
+      database: { generateId: () => crypto.randomUUID() },
+      ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
+    },
     databaseHooks: {
       account: {
         create: { before: async (account) => ({ data: { ...account, ...NO_TOKENS } }) },
@@ -119,25 +182,41 @@ export function createAuth(options: AuthOptions) {
       // Codes go only to sign in, and only so many an hour (ADR-0018).
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== '/email-otp/send-verification-otp') return;
-        if (ctx.body?.type !== 'sign-in') throw new APIError('BAD_REQUEST', { message: 'Codes are sent only to sign in' });
+        if (ctx.body?.type !== 'sign-in')
+          throw new APIError('BAD_REQUEST', { message: 'Codes are sent only to sign in' });
         const db = ctx.context.adapter as unknown as Adapter;
         const network = ctx.request?.headers.get('cf-connecting-ip') ?? 'unknown';
-        const address = String(ctx.body?.email ?? '').trim().toLowerCase();
+        const address = String(ctx.body?.email ?? '')
+          .trim()
+          .toLowerCase();
         const at = now();
-        if (!(await allow(db, `network:${network}`, SENDS_PER_NETWORK, at)) || !(await allow(db, `email:${address}`, SENDS_PER_ADDRESS, at))) {
+        if (
+          !(await allow(db, `network:${network}`, SENDS_PER_NETWORK, at)) ||
+          !(await allow(db, `email:${address}`, SENDS_PER_ADDRESS, at))
+        ) {
           throw new APIError('TOO_MANY_REQUESTS', { message: 'Too many codes were sent' });
         }
       }),
     },
     plugins: [
       cmokit,
-      ...(options.mail ? [emailOTP({
-        otpLength: 6,
-        expiresIn: CODE_LIFETIME / 1000,
-        allowedAttempts: CODE_ATTEMPTS,
-        sendVerificationOTP: async ({ email, otp }) => options.mail!.sendCode(email, otp),
-      })] : []),
-      ...(instagram ? [genericOAuth({ config: [instagramProvider(instagram, callback, shared, options.fetch)] })] : []),
+      ...(options.mail
+        ? [
+            emailOTP({
+              otpLength: 6,
+              expiresIn: CODE_LIFETIME / 1000,
+              allowedAttempts: CODE_ATTEMPTS,
+              sendVerificationOTP: async ({ email, otp }) => options.mail!.sendCode(email, otp),
+            }),
+          ]
+        : []),
+      ...(instagram
+        ? [
+            genericOAuth({
+              config: [instagramProvider(instagram, callback, shared, options.fetch)],
+            }),
+          ]
+        : []),
       oauthProvider({
         loginPage: '/sign-in',
         consentPage: '/consent',
@@ -160,11 +239,15 @@ export function createAuth(options: AuthOptions) {
         // The brand a connection serves is chosen after signing in, and the tokens name it (ADR-0029).
         postLogin: {
           page: '/choose',
-          consentReferenceId: async ({ session }) => (session as { brand?: string | null }).brand || undefined,
-          shouldRedirect: async ({ session }) => (session as { brand?: string | null }).brand == null,
+          consentReferenceId: async ({ session }) =>
+            (session as { brand?: string | null }).brand || undefined,
+          shouldRedirect: async ({ session }) =>
+            (session as { brand?: string | null }).brand == null,
         },
       }),
-      cimd({ fetchClientMetadataResource: (url, init) => (options.fetchMetadata ?? fetch)(url, init) }),
+      cimd({
+        fetchClientMetadataResource: (url, init) => (options.fetchMetadata ?? fetch)(url, init),
+      }),
     ],
   });
   return auth;
@@ -174,12 +257,31 @@ export type Auth = ReturnType<typeof createAuth>;
 
 /** The part of Better Auth's database adapter the issuer uses. */
 export interface Adapter {
-  create<T = Record<string, unknown>>(options: { model: string; data: Record<string, unknown>; forceAllowId?: boolean }): Promise<T>;
-  findOne<T = Record<string, unknown>>(options: { model: string; where: Where[] }): Promise<T | null>;
-  findMany<T = Record<string, unknown>>(options: { model: string; where?: Where[]; sortBy?: { field: string; direction: 'asc' | 'desc' } }): Promise<T[]>;
+  create<T = Record<string, unknown>>(options: {
+    model: string;
+    data: Record<string, unknown>;
+    forceAllowId?: boolean;
+  }): Promise<T>;
+  findOne<T = Record<string, unknown>>(options: {
+    model: string;
+    where: Where[];
+  }): Promise<T | null>;
+  findMany<T = Record<string, unknown>>(options: {
+    model: string;
+    where?: Where[];
+    sortBy?: { field: string; direction: 'asc' | 'desc' };
+  }): Promise<T[]>;
   count(options: { model: string; where?: Where[] }): Promise<number>;
-  update<T = Record<string, unknown>>(options: { model: string; where: Where[]; update: Record<string, unknown> }): Promise<T | null>;
-  updateMany(options: { model: string; where: Where[]; update: Record<string, unknown> }): Promise<number>;
+  update<T = Record<string, unknown>>(options: {
+    model: string;
+    where: Where[];
+    update: Record<string, unknown>;
+  }): Promise<T | null>;
+  updateMany(options: {
+    model: string;
+    where: Where[];
+    update: Record<string, unknown>;
+  }): Promise<number>;
   delete(options: { model: string; where: Where[] }): Promise<void>;
   deleteMany(options: { model: string; where: Where[] }): Promise<number>;
 }

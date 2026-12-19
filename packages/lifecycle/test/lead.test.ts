@@ -15,9 +15,20 @@ test('a lead is sent each message in turn, then the sequence ends and the addres
   assert.equal(first.from, 'hello@site.example');
   assert.equal(first.subject, 'Welcome aboard');
   assert.equal(first.group, 42);
-  assert.equal(first.unsubscribeUrl, 'https://site.example/_cmokit/leads/unsubscribe?s=welcome&l=k1&t=tok');
-  assert.deepEqual(first.tags, { cmokit_lead: 'k1', cmokit_visitor: 'v1', cmokit_sequence: 'welcome', cmokit_message: 'welcome' });
-  assert.match(first.text, /signed up at site\.example\. Unsubscribe: https:\/\/site\.example\/_cmokit\/leads\/unsubscribe/);
+  assert.equal(
+    first.unsubscribeUrl,
+    'https://site.example/_cmokit/leads/unsubscribe?s=welcome&l=k1&t=tok',
+  );
+  assert.deepEqual(first.tags, {
+    cmokit_lead: 'k1',
+    cmokit_visitor: 'v1',
+    cmokit_sequence: 'welcome',
+    cmokit_message: 'welcome',
+  });
+  assert.match(
+    first.text,
+    /signed up at site\.example\. Unsubscribe: https:\/\/site\.example\/_cmokit\/leads\/unsubscribe/,
+  );
   assert.match(first.text, /1 Main St, Springfield/);
 
   assert.equal(await lead.wake(T0 + DAY), T0 + 3 * DAY, 'nothing is due yet');
@@ -27,10 +38,17 @@ test('a lead is sent each message in turn, then the sequence ends and the addres
   assert.equal(lead.held()?.state, 'done');
   assert.equal(lead.held()?.email, null);
 
-  assert.deepEqual(events.map((e) => e.name), ['sequence_started', 'message_sent', 'message_sent', 'sequence_ended']);
+  assert.deepEqual(
+    events.map((e) => e.name),
+    ['sequence_started', 'message_sent', 'message_sent', 'sequence_ended'],
+  );
   for (const e of events) {
     assert.equal(e.visitor, 'v1');
-    assert.equal(e.properties['$feature/landing'], 'b', 'every event carries the variant the lead came from');
+    assert.equal(
+      e.properties['$feature/landing'],
+      'b',
+      'every event carries the variant the lead came from',
+    );
     assert.equal(e.properties.utm_source, 'news');
     assert.equal(e.properties.sequence, 'welcome');
   }
@@ -60,7 +78,7 @@ test('a stopping event delivered twice acts once, and nothing more is sent', asy
   assert.equal(events.filter((e) => e.name === 'sequence_ended').length, 1);
 });
 
-test('only the lead\'s own token unsubscribes it, and the address is handed back to suppress', async () => {
+test("only the lead's own token unsubscribes it, and the address is handed back to suppress", async () => {
   const { lead } = newLead();
   await lead.start(CAPTURE, T0);
   assert.equal(await lead.unsubscribe('guess'), undefined);
@@ -99,9 +117,17 @@ test('a lead stopped while a send fails stays stopped, and is not tried again', 
   const m = messagingStandIn();
   let reached!: () => void;
   let fail!: () => void;
-  const sending = new Promise<void>((resolve) => { reached = resolve; });
-  const failed = new Promise<void>((resolve) => { fail = resolve; });
-  m.messaging.send = async () => { reached(); await failed; throw new Error('SendGrid is down'); };
+  const sending = new Promise<void>((resolve) => {
+    reached = resolve;
+  });
+  const failed = new Promise<void>((resolve) => {
+    fail = resolve;
+  });
+  m.messaging.send = async () => {
+    reached();
+    await failed;
+    throw new Error('SendGrid is down');
+  };
   const { lead, events } = newLead(m);
   await lead.start(CAPTURE, T0);
   const waking = lead.wake(T0);

@@ -40,10 +40,12 @@ export function film(page: Page, dir: string): { started: Date; stop(): Promise<
       const before = Date.now();
       // The caret shows, as a person typing would see it. A screenshot asked for as the page starts
       // to navigate can wait out the navigation, so one that takes long is let go and asked again.
-      const image = await page.screenshot({ type: 'jpeg', quality: 92, caret: 'initial', timeout: 1_000 }).catch((error: unknown) => {
-        missed = error;
-        return undefined;
-      });
+      const image = await page
+        .screenshot({ type: 'jpeg', quality: 92, caret: 'initial', timeout: 1_000 })
+        .catch((error: unknown) => {
+          missed = error;
+          return undefined;
+        });
       if (!image) {
         await new Promise((resolve) => setTimeout(resolve, 50));
         continue;
@@ -64,7 +66,10 @@ export function film(page: Page, dir: string): { started: Date; stop(): Promise<
       await taking;
       waiting.delete(page);
       for (const waiter of waiters.splice(0)) waiter.done();
-      if (!shots.length) throw new Error(`No screenshot of the page was taken: ${missed instanceof Error ? missed.message : String(missed)}`);
+      if (!shots.length)
+        throw new Error(
+          `No screenshot of the page was taken: ${missed instanceof Error ? missed.message : String(missed)}`,
+        );
       // The first screenshot stands in for the moments before it, so the video's time is the page's.
       const lines = shots.map((shot, i) => {
         const until = shots[i + 1]?.at ?? shot.at + 1000 / FPS;
@@ -75,9 +80,32 @@ export function film(page: Page, dir: string): { started: Date; stop(): Promise<
       const list = join(dir, 'frames.txt');
       writeFileSync(list, `${lines.join('\n')}\nfile '${shots.at(-1)!.file}'\n`);
       const video = join(dir, 'video.mp4');
-      const made = spawnSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list,
-        '-vf', `fps=${FPS},format=yuv420p`, '-c:v', 'libx264', '-crf', '18', '-movflags', '+faststart', video], { stdio: 'inherit' });
-      if (made.status !== 0) throw new Error(`ffmpeg could not join the screenshots (exit ${made.status}).`);
+      const made = spawnSync(
+        'ffmpeg',
+        [
+          '-loglevel',
+          'error',
+          '-y',
+          '-f',
+          'concat',
+          '-safe',
+          '0',
+          '-i',
+          list,
+          '-vf',
+          `fps=${FPS},format=yuv420p`,
+          '-c:v',
+          'libx264',
+          '-crf',
+          '18',
+          '-movflags',
+          '+faststart',
+          video,
+        ],
+        { stdio: 'inherit' },
+      );
+      if (made.status !== 0)
+        throw new Error(`ffmpeg could not join the screenshots (exit ${made.status}).`);
       return video;
     },
   };
@@ -88,8 +116,23 @@ export function film(page: Page, dir: string): { started: Date; stop(): Promise<
  * Playwright pads a smaller recording with. The gate for every clip the recorder keeps.
  */
 export function fillsFrame(clip: string): boolean {
-  const corner = spawnSync('ffmpeg', ['-loglevel', 'error', '-sseof', '-0.2', '-i', clip, '-frames:v', '1',
-    '-vf', 'crop=16:16:iw-16:ih-16,scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+  const corner = spawnSync('ffmpeg', [
+    '-loglevel',
+    'error',
+    '-sseof',
+    '-0.2',
+    '-i',
+    clip,
+    '-frames:v',
+    '1',
+    '-vf',
+    'crop=16:16:iw-16:ih-16,scale=1:1',
+    '-f',
+    'rawvideo',
+    '-pix_fmt',
+    'rgb24',
+    '-',
+  ]);
   const [r, g, b] = corner.stdout ?? [];
   if (corner.status !== 0 || r === undefined) return false;
   return !(Math.abs(r - 128) <= 2 && Math.abs(g - 128) <= 2 && Math.abs(b - 128) <= 2);

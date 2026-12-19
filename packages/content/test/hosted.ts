@@ -9,7 +9,10 @@ import { KEY, mediaStore, objectState, portal } from './fixtures.ts';
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier === 'cloudflare:workers') {
-      return { url: 'data:text/javascript,export class WorkerEntrypoint { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }', shortCircuit: true };
+      return {
+        url: 'data:text/javascript,export class WorkerEntrypoint { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }',
+        shortCircuit: true,
+      };
     }
     return next(specifier, context);
   },
@@ -19,14 +22,26 @@ const { createContentWorker } = await import('../src/worker.ts');
 /** The Worker with one brand, acme, whose user is ada, and a media bucket. */
 export async function hosted() {
   const { worker, Customer } = createContentWorker({
-    tokens: () => ({ check: async (token) => (token === 'ta' ? { person: 'ada', audience: 'aud' } : token === 'tb' ? { person: 'bob', audience: 'aud' } : undefined) }),
+    tokens: () => ({
+      check: async (token) =>
+        token === 'ta'
+          ? { person: 'ada', audience: 'aud' }
+          : token === 'tb'
+            ? { person: 'bob', audience: 'aud' }
+            : undefined,
+    }),
     portal,
   });
   const objects = new Map<string, InstanceType<typeof Customer>>();
   const media = mediaStore();
   const env = {
-    ISSUER_URL: 'https://auth.example', AUDIENCE: 'aud', CREDENTIAL_KEY: KEY, APP_URL: 'https://app.example',
-    WAITLIST_CUSTOMER: 'acme', CLOUDFLARE_ACCOUNT_ID: 'acct', MEDIA: media.store,
+    ISSUER_URL: 'https://auth.example',
+    AUDIENCE: 'aud',
+    CREDENTIAL_KEY: KEY,
+    APP_URL: 'https://app.example',
+    WAITLIST_CUSTOMER: 'acme',
+    CLOUDFLARE_ACCOUNT_ID: 'acct',
+    MEDIA: media.store,
     ISSUER: {
       fetch: async () => new Response(null, { status: 404 }),
       validateToken: async () => null,
@@ -43,7 +58,10 @@ export async function hosted() {
         fetch: (input: string, init?: RequestInit): Promise<Response> => {
           let object = objects.get(id as string);
           if (!object) {
-            object = new Customer(objectState(new DatabaseSync(':memory:')), env as unknown as ContentEnv);
+            object = new Customer(
+              objectState(new DatabaseSync(':memory:')),
+              env as unknown as ContentEnv,
+            );
             objects.set(id as string, object);
           }
           return object.fetch(new Request(input, init));
@@ -52,7 +70,14 @@ export async function hosted() {
     },
   } as unknown as ContentEnv;
   const call = async (slug: string, method: string, ...args: unknown[]) =>
-    (await (await env.CUSTOMERS.get(env.CUSTOMERS.idFromName(slug)).fetch(`https://customer/${method}`, { method: 'POST', body: JSON.stringify(args) })).json() as { result: unknown }).result;
+    (
+      (await (
+        await env.CUSTOMERS.get(env.CUSTOMERS.idFromName(slug)).fetch(
+          `https://customer/${method}`,
+          { method: 'POST', body: JSON.stringify(args) },
+        )
+      ).json()) as { result: unknown }
+    ).result;
   await call('acme', 'addUser', 'ada');
   await call('other', 'addUser', 'bob');
   return { worker, env, media, call };

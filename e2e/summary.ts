@@ -9,10 +9,20 @@ import type { Recording } from './clips.ts';
 
 const SOURCE = 'test-results/clips';
 const url = process.argv[2];
-const recordings = (existsSync(SOURCE) ? readdirSync(SOURCE).filter((f) => f.endsWith('.json')).sort() : [])
-  .map((f) => JSON.parse(readFileSync(join(SOURCE, f), 'utf8')) as Recording);
+const recordings = (
+  existsSync(SOURCE)
+    ? readdirSync(SOURCE)
+        .filter((f) => f.endsWith('.json'))
+        .sort()
+    : []
+).map((f) => JSON.parse(readFileSync(join(SOURCE, f), 'utf8')) as Recording);
 
-const lines = ['## Recordings', '', url ? `Every clip, still and caption: [recordings](${url}).` : 'No artifact was uploaded.', ''];
+const lines = [
+  '## Recordings',
+  '',
+  url ? `Every clip, still and caption: [recordings](${url}).` : 'No artifact was uploaded.',
+  '',
+];
 for (const { name, clips } of recordings) {
   lines.push(`- **${name}**: ${clips.map((c) => c.title).join('; ')}`);
 }

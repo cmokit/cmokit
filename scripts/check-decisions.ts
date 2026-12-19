@@ -37,7 +37,10 @@ for (const ref of unique(requirements.match(RECORD_REF) ?? [])) {
 
 // Vision: cites nothing.
 const vision = read(visionPath);
-for (const ref of unique([...(vision.match(RECORD_REF) ?? []), ...(vision.match(REQUIREMENT_ID) ?? [])])) {
+for (const ref of unique([
+  ...(vision.match(RECORD_REF) ?? []),
+  ...(vision.match(REQUIREMENT_ID) ?? []),
+])) {
   fail('vision.md', `cites ${ref}; the vision cites nothing`);
 }
 
@@ -49,7 +52,9 @@ interface Record {
   status: string;
 }
 
-const files = readdirSync(decisionsDir).filter((f) => RECORD_FILE.test(f)).sort();
+const files = readdirSync(decisionsDir)
+  .filter((f) => RECORD_FILE.test(f))
+  .sort();
 const numbers = new Set(files.map((f) => f.slice(0, 4)));
 const records: Record[] = [];
 
@@ -58,21 +63,27 @@ files.forEach((file, index) => {
   const text = read(join(decisionsDir, file));
 
   const expected = String(index + 1).padStart(4, '0');
-  if (number !== expected) fail(file, `numbered ${number}; records are numbered sequentially, expected ${expected}`);
+  if (number !== expected)
+    fail(file, `numbered ${number}; records are numbered sequentially, expected ${expected}`);
 
   const front = text.match(/^---\n([\s\S]*?)\n---\n/);
   if (!front) {
     fail(file, 'has no front matter');
     return;
   }
-  const field = (name: string) => front[1].match(new RegExp(`^${name}:\\s*"?([^"\\n]*)"?\\s*$`, 'm'))?.[1];
+  const field = (name: string) =>
+    front[1].match(new RegExp(`^${name}:\\s*"?([^"\\n]*)"?\\s*$`, 'm'))?.[1];
 
   const status = field('status') ?? '';
   const superseded = status.match(/^superseded by ADR-(\d{4})$/);
   if (superseded) {
-    if (!numbers.has(superseded[1])) fail(file, `is superseded by ADR-${superseded[1]}, which does not exist`);
+    if (!numbers.has(superseded[1]))
+      fail(file, `is superseded by ADR-${superseded[1]}, which does not exist`);
   } else if (!STATUSES.includes(status)) {
-    fail(file, `has status "${status}"; expected one of ${STATUSES.join(', ')}, or "superseded by ADR-NNNN"`);
+    fail(
+      file,
+      `has status "${status}"; expected one of ${STATUSES.join(', ')}, or "superseded by ADR-NNNN"`,
+    );
   }
 
   const kind = field('kind') ?? '';
@@ -86,17 +97,20 @@ files.forEach((file, index) => {
   if (heading[1] !== number) fail(file, `is headed ADR-${heading[1]} but numbered ${number}`);
 
   for (const section of MANDATORY_SECTIONS) {
-    if (!new RegExp(`^## ${section}\\s*$`, 'm').test(text)) fail(file, `has no "## ${section}" section`);
+    if (!new RegExp(`^## ${section}\\s*$`, 'm').test(text))
+      fail(file, `has no "## ${section}" section`);
   }
 
   const body = text.slice(front[0].length);
   const cited = unique(body.match(REQUIREMENT_ID) ?? []);
   if (kind === 'requirement-driven') {
     if (cited.length === 0) fail(file, 'is requirement-driven but cites no requirement id');
-    for (const id of cited) if (!liveIds.has(id)) fail(file, `cites ${id}, which is not a live requirement`);
+    for (const id of cited)
+      if (!liveIds.has(id)) fail(file, `cites ${id}, which is not a live requirement`);
   }
   if (kind === 'substrate') {
-    for (const id of cited) fail(file, `is substrate but cites ${id}; a substrate record cites no requirement`);
+    for (const id of cited)
+      fail(file, `is substrate but cites ${id}; a substrate record cites no requirement`);
   }
 
   for (const ref of unique(body.match(RECORD_REF) ?? [])) {
@@ -122,14 +136,23 @@ for (const record of records) {
     fail('README.md', `has no row for ${record.file}`);
     continue;
   }
-  if (row.link !== record.file) fail('README.md', `row ${row.number} links ${row.link}, not ${record.file}`);
-  if (row.title !== record.title) fail('README.md', `row ${row.number} reads "${row.title}"; the record is titled "${record.title}"`);
+  if (row.link !== record.file)
+    fail('README.md', `row ${row.number} links ${row.link}, not ${record.file}`);
+  if (row.title !== record.title)
+    fail(
+      'README.md',
+      `row ${row.number} reads "${row.title}"; the record is titled "${record.title}"`,
+    );
   if (row.status !== capitalized(record.status)) {
-    fail('README.md', `row ${row.number} has status "${row.status}"; the record has "${record.status}"`);
+    fail(
+      'README.md',
+      `row ${row.number} has status "${row.status}"; the record has "${record.status}"`,
+    );
   }
 }
 for (const row of rows) {
-  if (!records.some((r) => r.number === row.number)) fail('README.md', `row ${row.number} has no record file`);
+  if (!records.some((r) => r.number === row.number))
+    fail('README.md', `row ${row.number} has no record file`);
 }
 
 // Statuses (ADR-0001): compared with the branch a change goes into, named by PR_BASE (CI sets it
@@ -138,19 +161,26 @@ for (const row of rows) {
 const base = process.env.PR_BASE;
 if (base) {
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
-  const baseFiles = git('ls-tree', '--name-only', `${base}:docs/decisions`).split('\n').filter((f) => RECORD_FILE.test(f));
+  const baseFiles = git('ls-tree', '--name-only', `${base}:docs/decisions`)
+    .split('\n')
+    .filter((f) => RECORD_FILE.test(f));
   const before: Corpus = {
     records: new Map(baseFiles.map((f) => [f, git('show', `${base}:docs/decisions/${f}`)])),
     index: git('show', `${base}:docs/decisions/README.md`),
   };
-  const after: Corpus = { records: new Map(files.map((f) => [f, read(join(decisionsDir, f))])), index };
+  const after: Corpus = {
+    records: new Map(files.map((f) => [f, read(join(decisionsDir, f))])),
+    index,
+  };
   const changed = git('diff', '--name-only', base).split('\n').filter(Boolean);
   for (const problem of statusProblems(before, after, changed)) errors.push(problem);
 }
 
 if (errors.length > 0) {
   console.error(errors.join('\n'));
-  console.error(`\n${errors.length} problem${errors.length === 1 ? '' : 's'} in the decision records.`);
+  console.error(
+    `\n${errors.length} problem${errors.length === 1 ? '' : 's'} in the decision records.`,
+  );
   process.exit(1);
 }
 console.log(`${records.length} decision records and ${liveIds.size} requirements check out.`);

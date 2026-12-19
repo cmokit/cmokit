@@ -20,7 +20,10 @@ async function rows(db: Database, query: string): Promise<Row[]> {
 /** Every row of every table the issuer keeps, but those in NOT_BACKED_UP. */
 export async function issuerBackup(db: Database): Promise<{ tables: Record<string, Row[]> }> {
   const tables: Record<string, Row[]> = {};
-  const names = await rows(db, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%' ORDER BY name");
+  const names = await rows(
+    db,
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%' ORDER BY name",
+  );
   for (const { name } of names) {
     if ((NOT_BACKED_UP as readonly string[]).includes(name as string)) continue;
     tables[name as string] = await rows(db, `SELECT * FROM "${name}"`);

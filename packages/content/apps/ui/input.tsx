@@ -2,7 +2,8 @@
 import type { ComponentProps } from 'react';
 import { cn } from './cn.ts';
 
-const field = 'block w-full border border-line bg-surface text-base text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus';
+const field =
+  'block w-full border border-line bg-surface text-base text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus';
 
 export function Input({ className, ...props }: ComponentProps<'input'>) {
   return <input className={cn(field, 'h-12 rounded-full px-4', className)} {...props} />;

@@ -5,7 +5,13 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { CODE_ATTEMPTS, CODE_LIFETIME, Identity, Person, SENDS_PER_ADDRESS } from '../src/accounts.ts';
+import {
+  CODE_ATTEMPTS,
+  CODE_LIFETIME,
+  Identity,
+  Person,
+  SENDS_PER_ADDRESS,
+} from '../src/accounts.ts';
 import type { Sql } from '../src/sql.ts';
 
 function sqlite(): Sql {
@@ -30,7 +36,8 @@ test('a code locks after five wrong attempts, even if the right one comes next',
   const identity = new Identity(sqlite());
   const code = (await identity.issueCode(T0))!;
   const wrong = code === '000000' ? '111111' : '000000';
-  for (let i = 1; i < CODE_ATTEMPTS; i++) assert.equal(await identity.checkCode(wrong, T0), 'wrong');
+  for (let i = 1; i < CODE_ATTEMPTS; i++)
+    assert.equal(await identity.checkCode(wrong, T0), 'wrong');
   assert.equal(await identity.checkCode(wrong, T0), 'gone');
   assert.equal(await identity.checkCode(code, T0), 'gone');
 });
@@ -88,9 +95,19 @@ test('a person names their brands, and a record made before names keeps its bran
   db.all('INSERT INTO customers (slug, added_at) VALUES (?, ?)', 'c0ffee', T0);
   const person = new Person(db);
   await person.addCustomer('cfo-kit-0a1b2c', T0 + 1, 'CFO Kit');
-  assert.deepEqual(await person.brands(), [{ slug: 'c0ffee', name: null }, { slug: 'cfo-kit-0a1b2c', name: 'CFO Kit' }]);
+  assert.deepEqual(await person.brands(), [
+    { slug: 'c0ffee', name: null },
+    { slug: 'cfo-kit-0a1b2c', name: 'CFO Kit' },
+  ]);
   assert.equal(await person.nameCustomer('c0ffee', 'CMOKit'), true);
   assert.equal(await person.nameCustomer('initech', 'Initech'), false, 'only a brand of theirs');
-  assert.deepEqual(await person.brands(), [{ slug: 'c0ffee', name: 'CMOKit' }, { slug: 'cfo-kit-0a1b2c', name: 'CFO Kit' }]);
-  assert.deepEqual(await new Person(db).customers(), ['c0ffee', 'cfo-kit-0a1b2c'], 'opening the record again changes nothing');
+  assert.deepEqual(await person.brands(), [
+    { slug: 'c0ffee', name: 'CMOKit' },
+    { slug: 'cfo-kit-0a1b2c', name: 'CFO Kit' },
+  ]);
+  assert.deepEqual(
+    await new Person(db).customers(),
+    ['c0ffee', 'cfo-kit-0a1b2c'],
+    'opening the record again changes nothing',
+  );
 });

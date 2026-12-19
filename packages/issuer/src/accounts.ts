@@ -40,8 +40,12 @@ export class Identity {
 
   constructor(sql: Sql) {
     this.#sql = sql;
-    sql.all('CREATE TABLE IF NOT EXISTS identity (one INTEGER PRIMARY KEY CHECK (one = 1), person TEXT NOT NULL)');
-    sql.all('CREATE TABLE IF NOT EXISTS code (one INTEGER PRIMARY KEY CHECK (one = 1), hash TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL)');
+    sql.all(
+      'CREATE TABLE IF NOT EXISTS identity (one INTEGER PRIMARY KEY CHECK (one = 1), person TEXT NOT NULL)',
+    );
+    sql.all(
+      'CREATE TABLE IF NOT EXISTS code (one INTEGER PRIMARY KEY CHECK (one = 1), hash TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL)',
+    );
     sql.all('CREATE TABLE IF NOT EXISTS sends (at INTEGER NOT NULL)');
   }
 
@@ -74,9 +78,15 @@ export class Identity {
   async issueCode(now: number): Promise<string | undefined> {
     if (!(await this.allow(SENDS_PER_ADDRESS, now))) return undefined;
     let draw: number;
-    do draw = crypto.getRandomValues(new Uint32Array(1))[0]; while (draw >= 4_294_000_000);
+    do draw = crypto.getRandomValues(new Uint32Array(1))[0];
+    while (draw >= 4_294_000_000);
     const code = String(draw % 1_000_000).padStart(6, '0');
-    this.#sql.all('INSERT OR REPLACE INTO code (one, hash, expires_at, attempts) VALUES (1, ?, ?, ?)', await hash(code), now + CODE_LIFETIME, CODE_ATTEMPTS);
+    this.#sql.all(
+      'INSERT OR REPLACE INTO code (one, hash, expires_at, attempts) VALUES (1, ?, ?, ?)',
+      await hash(code),
+      now + CODE_LIFETIME,
+      CODE_ATTEMPTS,
+    );
     return code;
   }
 
@@ -119,10 +129,18 @@ export class Person {
 
   constructor(sql: Sql) {
     this.#sql = sql;
-    sql.all('CREATE TABLE IF NOT EXISTS identities (name TEXT PRIMARY KEY, added_at INTEGER NOT NULL)');
-    sql.all('CREATE TABLE IF NOT EXISTS email (one INTEGER PRIMARY KEY CHECK (one = 1), address TEXT NOT NULL)');
-    sql.all('CREATE TABLE IF NOT EXISTS customers (slug TEXT PRIMARY KEY, added_at INTEGER NOT NULL, name TEXT)');
-    sql.all('CREATE TABLE IF NOT EXISTS instagram (one INTEGER PRIMARY KEY CHECK (one = 1), id TEXT NOT NULL, handle TEXT NOT NULL)');
+    sql.all(
+      'CREATE TABLE IF NOT EXISTS identities (name TEXT PRIMARY KEY, added_at INTEGER NOT NULL)',
+    );
+    sql.all(
+      'CREATE TABLE IF NOT EXISTS email (one INTEGER PRIMARY KEY CHECK (one = 1), address TEXT NOT NULL)',
+    );
+    sql.all(
+      'CREATE TABLE IF NOT EXISTS customers (slug TEXT PRIMARY KEY, added_at INTEGER NOT NULL, name TEXT)',
+    );
+    sql.all(
+      'CREATE TABLE IF NOT EXISTS instagram (one INTEGER PRIMARY KEY CHECK (one = 1), id TEXT NOT NULL, handle TEXT NOT NULL)',
+    );
     // Records made before brands had names have no name column.
     try {
       sql.all('ALTER TABLE customers ADD COLUMN name TEXT');
@@ -135,10 +153,20 @@ export class Person {
    * Records a sign-in identity of this person's, the email address it proved, if any, and, for an
    * Instagram sign-in, the account's ID and its handle now, since a handle can change (ADR-0048).
    */
-  async addIdentity(name: string, email: string | null, now: number, instagram?: InstagramAccount): Promise<void> {
+  async addIdentity(
+    name: string,
+    email: string | null,
+    now: number,
+    instagram?: InstagramAccount,
+  ): Promise<void> {
     this.#sql.all('INSERT OR IGNORE INTO identities (name, added_at) VALUES (?, ?)', name, now);
     if (email) this.#sql.all('INSERT OR IGNORE INTO email (one, address) VALUES (1, ?)', email);
-    if (instagram) this.#sql.all('INSERT OR REPLACE INTO instagram (one, id, handle) VALUES (1, ?, ?)', instagram.id, instagram.handle);
+    if (instagram)
+      this.#sql.all(
+        'INSERT OR REPLACE INTO instagram (one, id, handle) VALUES (1, ?, ?)',
+        instagram.id,
+        instagram.handle,
+      );
   }
 
   /** The Instagram account this person last signed in with, if any. */
@@ -148,7 +176,9 @@ export class Person {
   }
 
   async identities(): Promise<string[]> {
-    return this.#sql.all('SELECT name FROM identities ORDER BY added_at, name').map((r) => String(r.name));
+    return this.#sql
+      .all('SELECT name FROM identities ORDER BY added_at, name')
+      .map((r) => String(r.name));
   }
 
   async email(): Promise<string | null> {
@@ -157,13 +187,17 @@ export class Person {
 
   /** The customers this person is a user of, by slug. */
   async customers(): Promise<string[]> {
-    return this.#sql.all('SELECT slug FROM customers ORDER BY added_at, slug').map((r) => String(r.slug));
+    return this.#sql
+      .all('SELECT slug FROM customers ORDER BY added_at, slug')
+      .map((r) => String(r.slug));
   }
 
   /** The customers this person is a user of, each with the name the person gave it, if any. */
   async brands(): Promise<Brand[]> {
-    return this.#sql.all('SELECT slug, name FROM customers ORDER BY added_at, slug')
-      .map((r) => ({ slug: String(r.slug), name: r.name === null || r.name === undefined ? null : String(r.name) }));
+    return this.#sql.all('SELECT slug, name FROM customers ORDER BY added_at, slug').map((r) => ({
+      slug: String(r.slug),
+      name: r.name === null || r.name === undefined ? null : String(r.name),
+    }));
   }
 
   /**
@@ -171,7 +205,12 @@ export class Person {
    * with the name they gave it, if any.
    */
   async addCustomer(slug: string, now: number, name?: string): Promise<void> {
-    this.#sql.all('INSERT OR IGNORE INTO customers (slug, added_at, name) VALUES (?, ?, ?)', slug, now, name ?? null);
+    this.#sql.all(
+      'INSERT OR IGNORE INTO customers (slug, added_at, name) VALUES (?, ?, ?)',
+      slug,
+      now,
+      name ?? null,
+    );
   }
 
   /**
@@ -180,12 +219,16 @@ export class Person {
    */
   async erase(): Promise<string[]> {
     const identities = await this.identities();
-    for (const table of ['identities', 'email', 'customers', 'instagram']) this.#sql.all(`DELETE FROM ${table}`);
+    for (const table of ['identities', 'email', 'customers', 'instagram'])
+      this.#sql.all(`DELETE FROM ${table}`);
     return identities;
   }
 
   /** Names, or renames, one of this person's customers; false when it is not one of theirs. */
   async nameCustomer(slug: string, name: string): Promise<boolean> {
-    return this.#sql.all('UPDATE customers SET name = ? WHERE slug = ? RETURNING slug', name, slug).length > 0;
+    return (
+      this.#sql.all('UPDATE customers SET name = ? WHERE slug = ? RETURNING slug', name, slug)
+        .length > 0
+    );
   }
 }

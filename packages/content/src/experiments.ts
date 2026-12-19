@@ -7,7 +7,17 @@ import type { Boost, Design, Experiment, Goal, GoalResult, Piece } from './custo
 const DAY = 86_400_000;
 
 /** What a metric counts: the offer's goal, a number the person reports or Meta reads, or a rate of the Reel. */
-export const COUNTS = ['goal', 'shares', 'saves', 'likes', 'comments', 'follows', 'link_clicks', 'hook_rate', 'completion_rate'] as const;
+export const COUNTS = [
+  'goal',
+  'shares',
+  'saves',
+  'likes',
+  'comments',
+  'follows',
+  'link_clicks',
+  'hook_rate',
+  'completion_rate',
+] as const;
 export type Count = (typeof COUNTS)[number];
 /** What a count is divided by: the reach, the dollars spent, or nothing (per piece). */
 export const PERS = ['reach', 'dollar', 'piece'] as const;
@@ -31,7 +41,13 @@ export type Label = 'finding' | 'lean' | 'too_early';
 /** Whether the win bar was met, from each piece's numbers, and the label that follows. */
 export interface Read {
   /** Each piece, with its name as people know it: its brief's title, or its id before it has one. */
-  pieces: { id: string; name: string; value: number | null; count: number | null; tiebreakers: (number | null)[] }[];
+  pieces: {
+    id: string;
+    name: string;
+    value: number | null;
+    count: number | null;
+    tiebreakers: (number | null)[];
+  }[];
   /** What is not in yet, such as "Hook H1's reach", which keeps the read too early. */
   missing: string[];
   /** The piece that leads on what decided the direction; null when nothing separates them. */
@@ -89,8 +105,12 @@ export function readOn(experiment: Experiment, pieces: Piece[], boosts: Boost[])
       return started ? day(Date.parse(started) + 7 * DAY) : null;
     case 'paid': {
       if (!pieces.length) return null;
-      const ends = pieces.map((p) => latest(boosts.filter((b) => b.piece === p.id && b.made?.ad).map((b) => b.end)));
-      return ends.every((end) => end !== null) ? day(Math.max(...ends.map((end) => Date.parse(end!))) + DAY) : null;
+      const ends = pieces.map((p) =>
+        latest(boosts.filter((b) => b.piece === p.id && b.made?.ad).map((b) => b.end)),
+      );
+      return ends.every((end) => end !== null)
+        ? day(Math.max(...ends.map((end) => Date.parse(end!))) + DAY)
+        : null;
     }
     default: {
       if (!pieces.length) return null;
@@ -103,12 +123,20 @@ export function readOn(experiment: Experiment, pieces: Piece[], boosts: Boost[])
 }
 
 /** A piece's count of its goal's result, or null where nothing is counted yet. */
-export function goalResult(result: GoalResult, piece: Piece, joins: Map<string, number>): number | null {
+export function goalResult(
+  result: GoalResult,
+  piece: Piece,
+  joins: Map<string, number>,
+): number | null {
   switch (result) {
-    case 'joins': return joins.get(piece.id) ?? 0;
-    case 'registrations': return piece.results?.registrations ?? null;
-    case 'ticket_revenue': return piece.results ? piece.results.revenue?.amount ?? 0 : null;
-    default: return piece.reported[result] ?? null;
+    case 'joins':
+      return joins.get(piece.id) ?? 0;
+    case 'registrations':
+      return piece.results?.registrations ?? null;
+    case 'ticket_revenue':
+      return piece.results ? (piece.results.revenue?.amount ?? 0) : null;
+    default:
+      return piece.reported[result] ?? null;
   }
 }
 
@@ -124,16 +152,24 @@ export interface Counted {
 export const named = (piece: Piece): string => piece.brief?.title ?? piece.id;
 
 /** A piece's value of a metric, its count, and what is missing when either can't be worked out. */
-export function measure(metric: Metric, piece: Piece, counted: Counted): { value: number | null; count: number | null; missing: string | null } {
+export function measure(
+  metric: Metric,
+  piece: Piece,
+  counted: Counted,
+): { value: number | null; count: number | null; missing: string | null } {
   const ran = counted.boosts.filter((b) => b.piece === piece.id && b.results);
-  const sum = (pick: (b: Boost) => number) => (ran.length ? ran.reduce((total, b) => total + pick(b), 0) : null);
+  const sum = (pick: (b: Boost) => number) =>
+    ran.length ? ran.reduce((total, b) => total + pick(b), 0) : null;
   let count: number | null;
   switch (metric.count) {
     case 'goal':
       count = counted.goal ? goalResult(counted.goal.result, piece, counted.joins) : null;
       break;
     case 'link_clicks':
-      count = metric.per === 'dollar' ? sum((b) => b.results!.link_clicks) : piece.reported.link_clicks ?? sum((b) => b.results!.link_clicks);
+      count =
+        metric.per === 'dollar'
+          ? sum((b) => b.results!.link_clicks)
+          : (piece.reported.link_clicks ?? sum((b) => b.results!.link_clicks));
       break;
     case 'hook_rate': {
       const skip = piece.reported.skip_rate;
@@ -149,14 +185,29 @@ export function measure(metric: Metric, piece: Piece, counted: Counted): { value
     default:
       count = piece.reported[metric.count] ?? null;
   }
-  if (count === null) return { value: null, count: null, missing: `${named(piece)}'s ${countWords(metric.count, counted.goal)}` };
+  if (count === null)
+    return {
+      value: null,
+      count: null,
+      missing: `${named(piece)}'s ${countWords(metric.count, counted.goal)}`,
+    };
   let whole: number | null;
   switch (metric.per) {
-    case 'reach': whole = piece.reported.reach ?? sum((b) => b.results!.reach); break;
-    case 'dollar': whole = sum((b) => b.results!.spend); break;
-    default: whole = 1;
+    case 'reach':
+      whole = piece.reported.reach ?? sum((b) => b.results!.reach);
+      break;
+    case 'dollar':
+      whole = sum((b) => b.results!.spend);
+      break;
+    default:
+      whole = 1;
   }
-  if (!whole) return { value: null, count, missing: `${named(piece)}'s ${metric.per === 'dollar' ? 'spend' : 'reach'}` };
+  if (!whole)
+    return {
+      value: null,
+      count,
+      missing: `${named(piece)}'s ${metric.per === 'dollar' ? 'spend' : 'reach'}`,
+    };
   return { value: round(count / whole), count, missing: null };
 }
 
@@ -170,15 +221,33 @@ export function judge(design: Design, pieces: Piece[], counted: Counted): Read |
   if (pieces.length < 2) return null;
   const { metric, win_bar: bar, tiebreakers } = design;
   const main = pieces.map((p) => measure(metric, p, counted));
-  const rows: Read['pieces'] = pieces.map((p, i) => ({ id: p.id, name: named(p), value: main[i]!.value, count: main[i]!.count, tiebreakers: [] }));
+  const rows: Read['pieces'] = pieces.map((p, i) => ({
+    id: p.id,
+    name: named(p),
+    value: main[i]!.value,
+    count: main[i]!.count,
+    tiebreakers: [],
+  }));
   const missing = main.flatMap((m) => (m.missing ? [m.missing] : []));
-  const read = (fields: Omit<Read, 'pieces' | 'missing'>): Read => ({ pieces: rows, missing, ...fields });
+  const read = (fields: Omit<Read, 'pieces' | 'missing'>): Read => ({
+    pieces: rows,
+    missing,
+    ...fields,
+  });
   const words = metricWords(metric, counted.goal);
   if (missing.length) {
     // When every piece lacks the same number, say it once rather than piece by piece.
     const lacking = main.map((m, i) => m.missing?.slice(`${named(pieces[i]!)}'s `.length));
     const same = lacking.every((what) => what && what === lacking[0]);
-    return read({ leader: null, met: false, by: null, label: 'too_early', why: same ? `Too early: no piece's ${lacking[0]} is in yet.` : `Too early: ${list(missing)} ${missing.length === 1 ? 'is' : 'are'} not in yet.` });
+    return read({
+      leader: null,
+      met: false,
+      by: null,
+      label: 'too_early',
+      why: same
+        ? `Too early: no piece's ${lacking[0]} is in yet.`
+        : `Too early: ${list(missing)} ${missing.length === 1 ? 'is' : 'are'} not in yet.`,
+    });
   }
 
   const values = main.map((m) => m.value!);
@@ -188,26 +257,62 @@ export function judge(design: Design, pieces: Piece[], counted: Counted): Read |
   const enough = rate || (top !== null && main[top]!.count! >= bar.at_least);
   if (top !== null && enough) {
     const label = design.certainty === 'finding' ? 'finding' : 'lean';
-    return read({ leader, met: true, by: metric, label, why: `${named(pieces[top]!)} met the win bar on ${words}, so it is ${label === 'finding' ? 'a finding' : 'a lean, since the read is directional'}.` });
+    return read({
+      leader,
+      met: true,
+      by: metric,
+      label,
+      why: `${named(pieces[top]!)} met the win bar on ${words}, so it is ${label === 'finding' ? 'a finding' : 'a lean, since the read is directional'}.`,
+    });
   }
   const few = !rate && main.every((m) => m.count! < bar.at_least);
-  if (!few) return read({ leader: null, met: false, by: null, label: 'too_early', why: `Too early: nothing separates the pieces by ${bar.times} times on ${words}.` });
+  if (!few)
+    return read({
+      leader: null,
+      met: false,
+      by: null,
+      label: 'too_early',
+      why: `Too early: nothing separates the pieces by ${bar.times} times on ${words}.`,
+    });
 
   for (const [i, tiebreaker] of tiebreakers.entries()) {
     const measured = pieces.map((p) => measure(tiebreaker, p, counted));
-    measured.forEach((m, j) => { rows[j]!.tiebreakers[i] = m.value; });
+    measured.forEach((m, j) => {
+      rows[j]!.tiebreakers[i] = m.value;
+    });
     const gaps = measured.flatMap((m) => (m.missing ? [m.missing] : []));
     if (gaps.length) {
       missing.push(...gaps);
-      return read({ leader: null, met: false, by: null, label: 'too_early', why: `Too early: every piece has fewer than ${bar.at_least} ${countWords(metric.count, counted.goal)}, and ${list(gaps)} ${gaps.length === 1 ? 'is' : 'are'} not in for the tiebreaker.` });
+      return read({
+        leader: null,
+        met: false,
+        by: null,
+        label: 'too_early',
+        why: `Too early: every piece has fewer than ${bar.at_least} ${countWords(metric.count, counted.goal)}, and ${list(gaps)} ${gaps.length === 1 ? 'is' : 'are'} not in for the tiebreaker.`,
+      });
     }
-    const first = ahead(measured.map((m) => m.value!), bar.times);
+    const first = ahead(
+      measured.map((m) => m.value!),
+      bar.times,
+    );
     if (first !== null) {
       const by = pieces[first]!.id;
-      return read({ leader: by, met: false, by: tiebreaker, label: 'lean', why: `Every piece has fewer than ${bar.at_least} ${countWords(metric.count, counted.goal)}, so the tiebreaker ${metricWords(tiebreaker, counted.goal)} chose ${named(pieces[first]!)}: a lean.` });
+      return read({
+        leader: by,
+        met: false,
+        by: tiebreaker,
+        label: 'lean',
+        why: `Every piece has fewer than ${bar.at_least} ${countWords(metric.count, counted.goal)}, so the tiebreaker ${metricWords(tiebreaker, counted.goal)} chose ${named(pieces[first]!)}: a lean.`,
+      });
     }
   }
-  return read({ leader: null, met: false, by: null, label: 'too_early', why: `Too early: every piece has fewer than ${bar.at_least} ${countWords(metric.count, counted.goal)}, and no tiebreaker separates them.` });
+  return read({
+    leader: null,
+    met: false,
+    by: null,
+    label: 'too_early',
+    why: `Too early: every piece has fewer than ${bar.at_least} ${countWords(metric.count, counted.goal)}, and no tiebreaker separates them.`,
+  });
 }
 
 /** The index of the value that leads the next by at least times, or null when none does. */
@@ -221,12 +326,18 @@ function ahead(values: number[], times: number): number | null {
 /** A count in words, as Instagram and the brand's goal name it. */
 export function countWords(count: Count, goal: Goal | null): string {
   switch (count) {
-    case 'goal': return goal ? goal.result.replace('_', ' ') : 'the goal\'s results';
-    case 'shares': return 'sends';
-    case 'link_clicks': return 'link taps';
-    case 'hook_rate': return 'hook rate';
-    case 'completion_rate': return 'completion rate';
-    default: return count;
+    case 'goal':
+      return goal ? goal.result.replace('_', ' ') : "the goal's results";
+    case 'shares':
+      return 'sends';
+    case 'link_clicks':
+      return 'link taps';
+    case 'hook_rate':
+      return 'hook rate';
+    case 'completion_rate':
+      return 'completion rate';
+    default:
+      return count;
   }
 }
 
@@ -238,7 +349,9 @@ export function metricWords(metric: Metric, goal: Goal | null): string {
 /** A win bar in words, such as at least 3 joins and 1.5 times the next piece's joins per dollar. */
 export function winBarWords(bar: WinBar, metric: Metric, goal: Goal | null): string {
   const times = `${bar.times} times the next piece's ${metricWords(metric, goal)}`;
-  return RATES.includes(metric.count) ? times : `at least ${bar.at_least} ${countWords(metric.count, goal)} and ${times}`;
+  return RATES.includes(metric.count)
+    ? times
+    : `at least ${bar.at_least} ${countWords(metric.count, goal)} and ${times}`;
 }
 
 /** What an experiment's design says, in words, for the card and the model. */
@@ -256,8 +369,13 @@ export function designWords(design: Design, goal: Goal | null) {
  * CMOKit checked them: per dollar or per reach and the count named, at least N and M times; what can't
  * be read keeps the content skill's defaults.
  */
-export function fromWritten(written: { metric: string; win_bar: string; tiebreakers: string[] }, vehicle: Design['vehicle'], goal: Goal | null) {
-  const per = (words: string, fallback: Per): Per => (/per dollar|per \$/i.test(words) ? 'dollar' : /per reach/i.test(words) ? 'reach' : fallback);
+export function fromWritten(
+  written: { metric: string; win_bar: string; tiebreakers: string[] },
+  vehicle: Design['vehicle'],
+  goal: Goal | null,
+) {
+  const per = (words: string, fallback: Per): Per =>
+    /per dollar|per \$/i.test(words) ? 'dollar' : /per reach/i.test(words) ? 'reach' : fallback;
   const base: Per = vehicle === 'paid' ? 'dollar' : 'reach';
   const count = (words: string): Count | null => {
     if (/hook rate|skip/i.test(words)) return 'hook_rate';
@@ -265,7 +383,8 @@ export function fromWritten(written: { metric: string; win_bar: string; tiebreak
     if (/link (taps|clicks)/i.test(words)) return 'link_clicks';
     if (goal && new RegExp(goal.result.replace('_', '.'), 'i').test(words)) return 'goal';
     if (/sends|shares/i.test(words)) return 'shares';
-    for (const name of ['saves', 'likes', 'comments', 'follows'] as const) if (new RegExp(name, 'i').test(words)) return name;
+    for (const name of ['saves', 'likes', 'comments', 'follows'] as const)
+      if (new RegExp(name, 'i').test(words)) return name;
     return null;
   };
   const metricOf = (words: string): Metric | null => {
@@ -299,5 +418,7 @@ function round(value: number): number {
 }
 
 function list(items: string[]): string {
-  return items.length < 3 ? items.join(' and ') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+  return items.length < 3
+    ? items.join(' and ')
+    : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 }

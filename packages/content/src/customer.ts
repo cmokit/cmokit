@@ -6,17 +6,67 @@
 // interface, so it runs on the Durable Object's storage and on Node's SQLite alike.
 
 import type { EventSummary, Events, Tally } from './events.ts';
-import { shortcode, type DirectThread, type InstagramApp, type InstagramPage } from './instagram.ts';
-import { MetaError, type AdAccount, type BoostNumbers, type MetaAdAccount, type MetaAdsApp, type MetaAssets, type MetaPage } from './meta.ts';
+import {
+  shortcode,
+  type DirectThread,
+  type InstagramApp,
+  type InstagramPage,
+} from './instagram.ts';
+import {
+  MetaError,
+  type AdAccount,
+  type BoostNumbers,
+  type MetaAdAccount,
+  type MetaAdsApp,
+  type MetaAssets,
+  type MetaPage,
+} from './meta.ts';
 import { PLATFORMS, destinationProblem, trackedLink, type Platform } from './links.ts';
-import { MAKERS, MAKE_STEPS, making, uploads, type Maker, type MakeStepId, type Making, type Uploads } from './make.ts';
-import { clipLink, isUploadLink, keyOfLink, putStream, renderKey, uploadName, type MediaStore } from './media.ts';
+import {
+  MAKERS,
+  MAKE_STEPS,
+  making,
+  uploads,
+  type Maker,
+  type MakeStepId,
+  type Making,
+  type Uploads,
+} from './make.ts';
+import {
+  clipLink,
+  isUploadLink,
+  keyOfLink,
+  putStream,
+  renderKey,
+  uploadName,
+  type MediaStore,
+} from './media.ts';
 import { changes, type Approved, type Change } from './changes.ts';
-import { paced, renderJobs, renderPrint, textFile, type RenderFile, type Renderer, type RenderState } from './render.ts';
+import {
+  paced,
+  renderJobs,
+  renderPrint,
+  textFile,
+  type RenderFile,
+  type Renderer,
+  type RenderState,
+} from './render.ts';
 import { CUT, CUTS, type Cut } from './pace.ts';
 import {
-  COUNTS, PERS, RATES, countWords, designWords, fromWritten, goalResult, judge, readOn, resolveWeek, weekDays,
-  type Metric, type Read, type WinBar,
+  COUNTS,
+  PERS,
+  RATES,
+  countWords,
+  designWords,
+  fromWritten,
+  goalResult,
+  judge,
+  readOn,
+  resolveWeek,
+  weekDays,
+  type Metric,
+  type Read,
+  type WinBar,
 } from './experiments.ts';
 import { workStatus, type SetupRead, type WorkStatus } from './status.ts';
 import { migrate, schemaVersion, type Migration } from './migrations.ts';
@@ -26,7 +76,14 @@ import { TRACE_ROWS, type TraceRow, type TraceSource } from './trace.ts';
 import { hash, randomToken, type Vault } from './vault.ts';
 
 /** The brand context's sections, as `CNT-01` lists them; what the brand sells is its offers. */
-export const SECTIONS = ['positioning', 'audiences', 'values', 'voice', 'examples', 'ai_tells'] as const;
+export const SECTIONS = [
+  'positioning',
+  'audiences',
+  'values',
+  'voice',
+  'examples',
+  'ai_tells',
+] as const;
 export type Section = (typeof SECTIONS)[number];
 
 /**
@@ -37,11 +94,39 @@ export const PATTERNS = ['launch', 'series', 'event', 'format', 'product'] as co
 export const FORMATS = ['teaser', 'spotlight', 'recap', 'community_question'] as const;
 export const KINDS = ['reel', 'carousel', 'photo', 'story'] as const;
 export const AUDIENCES = ['primary', 'secondary'] as const;
-export const SIGNALS = ['planned', 'drafted', 'shown', 'edited', 'approved', 'rejected', 'posted', 'reported', 'media', 'linked', 'answered'] as const;
+export const SIGNALS = [
+  'planned',
+  'drafted',
+  'shown',
+  'edited',
+  'approved',
+  'rejected',
+  'posted',
+  'reported',
+  'media',
+  'linked',
+  'answered',
+] as const;
 /** The signals piece_save records: every one but approved, which only the person's tap on the brief card records (CNT-34). */
-export const SAVES = ['planned', 'drafted', 'shown', 'edited', 'rejected', 'posted', 'reported', 'media', 'linked', 'answered'] as const;
+export const SAVES = [
+  'planned',
+  'drafted',
+  'shown',
+  'edited',
+  'rejected',
+  'posted',
+  'reported',
+  'media',
+  'linked',
+  'answered',
+] as const;
 /** A question a user left on the upload page for Claude: the card they were on, what they asked, who and when. */
-export interface Left { step: number | 'voice'; text: string; by: string; at: string }
+export interface Left {
+  step: number | 'voice';
+  text: string;
+  by: string;
+  at: string;
+}
 /** The longest question the upload page keeps. */
 export const MAX_LEFT = 1000;
 /** The longest on-screen text a beat takes, and the longest voiceover script, edited on the upload page. */
@@ -58,11 +143,31 @@ export const AI_LEVELS = ['L0', 'L1', 'L2', 'L3', 'L4', 'L5', 'L6'] as const;
 export const MEDIA_SOURCES = ['own', 'stock', 'film', 'card', 'screen'] as const;
 /** Where a media option stands: still an option, the one picked for its beat, or dropped. */
 export const MEDIA_STATES = ['option', 'picked', 'dropped'] as const;
-export const REJECTIONS = ['off_voice', 'wrong_offer', 'wrong_audience', 'weak_hook', 'inaccurate', 'other'] as const;
+export const REJECTIONS = [
+  'off_voice',
+  'wrong_offer',
+  'wrong_audience',
+  'weak_hook',
+  'inaccurate',
+  'other',
+] as const;
 /** The numbers a person may report from a platform or a destination with no adapter. */
 export const NUMBERS = [
-  'views', 'reach', 'likes', 'comments', 'shares', 'saves', 'follows', 'profile_visits', 'link_clicks',
-  'sticker_taps', 'skip_rate', 'average_watch_seconds', 'conversions', 'revenue', 'non_follower_reach',
+  'views',
+  'reach',
+  'likes',
+  'comments',
+  'shares',
+  'saves',
+  'follows',
+  'profile_visits',
+  'link_clicks',
+  'sticker_taps',
+  'skip_rate',
+  'average_watch_seconds',
+  'conversions',
+  'revenue',
+  'non_follower_reach',
 ] as const;
 
 /**
@@ -70,12 +175,23 @@ export const NUMBERS = [
  * registrations or ticket revenue on the event platform, conversions or revenue from a checkout or
  * booking tool with no adapter, or follows for reaching new people with nothing to sell yet.
  */
-export const GOAL_RESULTS = ['joins', 'registrations', 'ticket_revenue', 'conversions', 'revenue', 'follows'] as const;
+export const GOAL_RESULTS = [
+  'joins',
+  'registrations',
+  'ticket_revenue',
+  'conversions',
+  'revenue',
+  'follows',
+] as const;
 export type GoalResult = (typeof GOAL_RESULTS)[number];
 /** Where each result is counted: the waitlist's funnel, the event platform, or the numbers the person reports. */
 export const GOAL_SOURCES: Record<GoalResult, 'waitlist' | 'event_platform' | 'reported'> = {
-  joins: 'waitlist', registrations: 'event_platform', ticket_revenue: 'event_platform',
-  conversions: 'reported', revenue: 'reported', follows: 'reported',
+  joins: 'waitlist',
+  registrations: 'event_platform',
+  ticket_revenue: 'event_platform',
+  conversions: 'reported',
+  revenue: 'reported',
+  follows: 'reported',
 };
 
 /** What an offer is promoted for: the result counted and, when the person has one, a target and a date. */
@@ -93,9 +209,22 @@ export const CERTAINTIES = ['directional', 'finding'] as const;
 export const RESULT_LABELS = ['finding', 'lean', 'too_early'] as const;
 export const DECISIONS = ['refine', 'adopt', 'new_hypothesis'] as const;
 /** The steps an experiment's decision record is saved at, in order; abandoned ends it at any open step. */
-export const EXPERIMENT_STEPS = ['proposed', 'designed', 'started', 'analyzed', 'concluded', 'abandoned'] as const;
+export const EXPERIMENT_STEPS = [
+  'proposed',
+  'designed',
+  'started',
+  'analyzed',
+  'concluded',
+  'abandoned',
+] as const;
 /** The steps Claude saves; started is the person's tap on Start or Approve the week on the plan card (CNT-34). */
-export const EXPERIMENT_SAVES = ['proposed', 'designed', 'analyzed', 'concluded', 'abandoned'] as const;
+export const EXPERIMENT_SAVES = [
+  'proposed',
+  'designed',
+  'analyzed',
+  'concluded',
+  'abandoned',
+] as const;
 
 /** How an experiment is designed, fixed once it starts. */
 export interface Design {
@@ -142,8 +271,15 @@ export interface Plan {
   /** The ISO week and its Monday and Sunday; null when it shows one experiment. */
   week: { id: string; from: string; to: string } | null;
   pieces: {
-    id: string; title: string | null; format: Piece['format']; kind: Piece['kind']; audience: Piece['audience']; offer: string; offer_name: string;
-    experiment: string | null; status: Piece['status'];
+    id: string;
+    title: string | null;
+    format: Piece['format'];
+    kind: Piece['kind'];
+    audience: Piece['audience'];
+    offer: string;
+    offer_name: string;
+    experiment: string | null;
+    status: Piece['status'];
     /** Its brief as the brief card shows it, on a week's plan; null before it is drafted, and on one experiment's card. */
     brief: BriefShown | null;
   }[];
@@ -243,7 +379,35 @@ export interface Place {
 }
 
 /** The EU's member states, whose ads Meta runs only once they say who pays and who benefits (the DSA). */
-export const EU = ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE'] as const;
+export const EU = [
+  'AT',
+  'BE',
+  'BG',
+  'HR',
+  'CY',
+  'CZ',
+  'DK',
+  'EE',
+  'FI',
+  'FR',
+  'DE',
+  'GR',
+  'HU',
+  'IE',
+  'IT',
+  'LV',
+  'LT',
+  'LU',
+  'MT',
+  'NL',
+  'PL',
+  'PT',
+  'RO',
+  'SK',
+  'SI',
+  'ES',
+  'SE',
+] as const;
 
 export interface BrandContext {
   sections: Partial<Record<Section, string>>;
@@ -314,9 +478,21 @@ export interface Piece {
    * media and cover are its Instagram media ID and Instagram's address for its cover, when CMOKit found it
    * on the brand's account; Instagram may stop serving the cover's address later.
    */
-  posts: { platform: Platform; at: string; url: string | null; trial?: true; media?: string; cover?: string }[];
+  posts: {
+    platform: Platform;
+    at: string;
+    url: string | null;
+    trial?: true;
+    media?: string;
+    cover?: string;
+  }[];
   reported: Partial<Record<(typeof NUMBERS)[number], number>> & { currency?: string };
-  results: { registrations: number; check_ins: number; revenue: Money | null; read_at: string } | null;
+  results: {
+    registrations: number;
+    check_ins: number;
+    revenue: Money | null;
+    read_at: string;
+  } | null;
   links: Partial<Record<Platform, string>>;
   created_at: string;
   updated_at: string;
@@ -436,7 +612,12 @@ export interface Handoff {
 /** The hand-off values as `piece_save` takes them. */
 export interface HandoffInput {
   hooks?: { text?: unknown; line?: unknown; frame?: unknown }[];
-  script?: string; cover?: string; caption?: string; alt_text?: string[]; story?: string; comment_word?: string;
+  script?: string;
+  cover?: string;
+  caption?: string;
+  alt_text?: string[];
+  story?: string;
+  comment_word?: string;
   music?: { search?: unknown; title?: unknown; artist?: unknown };
 }
 
@@ -453,16 +634,38 @@ export interface MediaOption {
 
 /** The brief as `piece_save` takes it, with its beat sheet. */
 export interface BriefInput {
-  title?: unknown; emotion?: unknown; structure?: unknown; seconds?: unknown; cut?: unknown; promote?: unknown;
-  ai?: { level?: unknown; check?: unknown }; flags?: unknown; notes?: unknown;
-  beats?: { beat?: unknown; from?: unknown; to?: unknown; text?: unknown; line?: unknown; need?: unknown; shot?: unknown }[];
+  title?: unknown;
+  emotion?: unknown;
+  structure?: unknown;
+  seconds?: unknown;
+  cut?: unknown;
+  promote?: unknown;
+  ai?: { level?: unknown; check?: unknown };
+  flags?: unknown;
+  notes?: unknown;
+  beats?: {
+    beat?: unknown;
+    from?: unknown;
+    to?: unknown;
+    text?: unknown;
+    line?: unknown;
+    need?: unknown;
+    shot?: unknown;
+  }[];
 }
 
 /** What the brief card shows (CNT-34): a drafted piece's brief and everything it says, to approve or change. */
 export interface BriefShown {
   piece: {
-    id: string; kind: Piece['kind']; format: Piece['format']; audience: Piece['audience']; offer: string; destination: string;
-    status: Piece['status']; brand_version: number | null; link: string | null;
+    id: string;
+    kind: Piece['kind'];
+    format: Piece['format'];
+    audience: Piece['audience'];
+    offer: string;
+    destination: string;
+    status: Piece['status'];
+    brand_version: number | null;
+    link: string | null;
     /** Who makes it: where CMOKit makes a Reel, the brief says how it is cut. */
     maker: Maker;
     /** When it was last saved: Approve approves the brief as it stood then, and nothing saved after. */
@@ -484,7 +687,13 @@ export interface BriefShown {
   /** The offer it promotes, by name, with the goal it is judged by. */
   offer: { name: string; goal: Goal | null } | null;
   /** The experiment it is for, from the experiment's own record. */
-  experiment: { id: string; status: Experiment['status']; hypothesis: string; metric: string | null; read_on: string | null } | null;
+  experiment: {
+    id: string;
+    status: Experiment['status'];
+    hypothesis: string;
+    metric: string | null;
+    read_on: string | null;
+  } | null;
 }
 
 /** A change to the brand context waiting for the person's Approve on the brand card (CNT-34, ADR-0023). */
@@ -575,7 +784,8 @@ export const REPLY_WINDOW_MS = 24 * 60 * 60_000;
 /** The longest direct message Instagram takes, in characters. */
 export const MESSAGE_MAX = 1000;
 /** The one step left for messages once Instagram is connected: Instagram's own switch, which no API turns on. */
-export const MESSAGE_SWITCH = 'In Instagram: Settings, Messages and story replies, Message controls, Connected tools. Turn on Allow access to messages.';
+export const MESSAGE_SWITCH =
+  'In Instagram: Settings, Messages and story replies, Message controls, Connected tools. Turn on Allow access to messages.';
 /** How long a render may run before it is taken to have stopped and is made again. */
 const RENDER_STUCK_MS = 20 * 60_000;
 /** How often CMOKit asks Instagram whether it has taken a Reel's video, and for how long before it gives up. */
@@ -633,14 +843,23 @@ export const MIGRATIONS: readonly Migration[] = [
         'CREATE TABLE IF NOT EXISTS invites (hash TEXT PRIMARY KEY, invited_by TEXT NOT NULL, name TEXT, expires_at INTEGER NOT NULL)',
         'CREATE TABLE IF NOT EXISTS boosts (id TEXT PRIMARY KEY, at INTEGER NOT NULL, record TEXT NOT NULL)',
         'CREATE TABLE IF NOT EXISTS experiments (id TEXT PRIMARY KEY, record TEXT NOT NULL)',
-      ]) sql.all(statement);
+      ])
+        sql.all(statement);
     },
   },
   {
     version: 2,
     name: 'waitlist columns added after it was made',
     up(sql) {
-      for (const column of ['instagram TEXT', 'source TEXT', 'instagram_id TEXT', 'engaged INTEGER', 'instagram_user TEXT', 'declined_at INTEGER', 'page TEXT']) {
+      for (const column of [
+        'instagram TEXT',
+        'source TEXT',
+        'instagram_id TEXT',
+        'engaged INTEGER',
+        'instagram_user TEXT',
+        'declined_at INTEGER',
+        'page TEXT',
+      ]) {
         try {
           sql.all(`ALTER TABLE waitlist ADD COLUMN ${column}`);
         } catch {
@@ -656,20 +875,47 @@ export const MIGRATIONS: readonly Migration[] = [
       // Boosts kept before each named its platform all ran on Meta, with what they made kept as `meta`,
       // and boosts kept before each named its goal were all for engagement.
       for (const row of sql.all('SELECT id, record FROM boosts')) {
-        const { meta, ...boost } = JSON.parse(row.record as string) as Boost & { meta?: Boost['made'] };
+        const { meta, ...boost } = JSON.parse(row.record as string) as Boost & {
+          meta?: Boost['made'];
+        };
         // Boosts kept before each named its audience aimed at countries and ages alone, and none at the EU.
         // Every boost kept before partnership ads ran the brand's own post.
-        if (boost.platform && boost.goal && 'dsa' in boost && 'partnership' in boost && (!boost.audience || 'languages' in boost.audience)) continue;
-        const audience = boost.audience as (Partial<BoostAudience> & { countries: string[]; age_min: number; age_max: number }) | undefined;
-        sql.all('UPDATE boosts SET record = ? WHERE id = ?', JSON.stringify({
-          ...boost, platform: boost.platform ?? 'meta', goal: boost.goal ?? 'engagement', link: boost.link ?? null,
-          ...(audience ? {
-            audience: { name: audience.name ?? null, countries: audience.countries, place: audience.place ?? null, age_min: audience.age_min, age_max: audience.age_max, languages: audience.languages ?? [] },
-          } : {}),
-          dsa: boost.dsa ?? null,
-          partnership: boost.partnership ?? null,
-          ...(meta ? { made: meta } : {}),
-        }), row.id);
+        if (
+          boost.platform &&
+          boost.goal &&
+          'dsa' in boost &&
+          'partnership' in boost &&
+          (!boost.audience || 'languages' in boost.audience)
+        )
+          continue;
+        const audience = boost.audience as
+          | (Partial<BoostAudience> & { countries: string[]; age_min: number; age_max: number })
+          | undefined;
+        sql.all(
+          'UPDATE boosts SET record = ? WHERE id = ?',
+          JSON.stringify({
+            ...boost,
+            platform: boost.platform ?? 'meta',
+            goal: boost.goal ?? 'engagement',
+            link: boost.link ?? null,
+            ...(audience
+              ? {
+                  audience: {
+                    name: audience.name ?? null,
+                    countries: audience.countries,
+                    place: audience.place ?? null,
+                    age_min: audience.age_min,
+                    age_max: audience.age_max,
+                    languages: audience.languages ?? [],
+                  },
+                }
+              : {}),
+            dsa: boost.dsa ?? null,
+            partnership: boost.partnership ?? null,
+            ...(meta ? { made: meta } : {}),
+          }),
+          row.id,
+        );
       }
     },
   },
@@ -681,7 +927,15 @@ export const MIGRATIONS: readonly Migration[] = [
       for (const row of sql.all('SELECT id, record FROM pieces')) {
         const piece = JSON.parse(row.record as string) as Partial<Piece>;
         if ('experiment' in piece && Array.isArray(piece.beats)) continue;
-        sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, experiment: piece.experiment ?? null, beats: piece.beats ?? [] }), row.id);
+        sql.all(
+          'UPDATE pieces SET record = ? WHERE id = ?',
+          JSON.stringify({
+            ...piece,
+            experiment: piece.experiment ?? null,
+            beats: piece.beats ?? [],
+          }),
+          row.id,
+        );
       }
     },
   },
@@ -693,7 +947,16 @@ export const MIGRATIONS: readonly Migration[] = [
       for (const row of sql.all('SELECT id, record FROM pieces')) {
         const piece = JSON.parse(row.record as string) as Partial<Piece>;
         const beats = (piece.beats ?? []).map((b) => ({ ...b, text: b.text ?? null }));
-        sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, beats, handoff: piece.handoff ?? null, made: piece.made ?? {} }), row.id);
+        sql.all(
+          'UPDATE pieces SET record = ? WHERE id = ?',
+          JSON.stringify({
+            ...piece,
+            beats,
+            handoff: piece.handoff ?? null,
+            made: piece.made ?? {},
+          }),
+          row.id,
+        );
       }
     },
   },
@@ -701,15 +964,29 @@ export const MIGRATIONS: readonly Migration[] = [
     version: 6,
     name: 'briefs are fields, approvals name who tapped Approve, and brand changes wait on the brand card',
     up(sql) {
-      sql.all('CREATE TABLE IF NOT EXISTS brand_proposals (id TEXT PRIMARY KEY, person TEXT NOT NULL, at INTEGER NOT NULL, record TEXT NOT NULL)');
+      sql.all(
+        'CREATE TABLE IF NOT EXISTS brand_proposals (id TEXT PRIMARY KEY, person TEXT NOT NULL, at INTEGER NOT NULL, record TEXT NOT NULL)',
+      );
       // Pieces kept before the brief card had their brief as Markdown, with the beat sheet as a table in it,
       // and their approval as a copy of the brief. The Markdown becomes the notes, less its title and its
       // table, which fill the beats where they had nothing; the approval names its person and time from
       // the approved signal. The signals still hold every brief as it was saved.
       for (const row of sql.all('SELECT id, record FROM pieces')) {
-        const piece = JSON.parse(row.record as string) as Omit<Piece, 'brief' | 'approved'> & { brief: unknown; approved: unknown };
-        if (piece.brief !== null && typeof piece.brief === 'object' && (piece.approved === null || typeof piece.approved === 'object')) continue;
-        let beats: Beat[] = (piece.beats ?? []).map((b) => ({ ...b, seconds: b.seconds ?? null, line: b.line ?? null }));
+        const piece = JSON.parse(row.record as string) as Omit<Piece, 'brief' | 'approved'> & {
+          brief: unknown;
+          approved: unknown;
+        };
+        if (
+          piece.brief !== null &&
+          typeof piece.brief === 'object' &&
+          (piece.approved === null || typeof piece.approved === 'object')
+        )
+          continue;
+        let beats: Beat[] = (piece.beats ?? []).map((b) => ({
+          ...b,
+          seconds: b.seconds ?? null,
+          line: b.line ?? null,
+        }));
         let brief: Brief | null = null;
         if (typeof piece.brief === 'string') {
           const read = briefFromMarkdown(piece.id, piece.brief);
@@ -718,14 +995,30 @@ export const MIGRATIONS: readonly Migration[] = [
         }
         let approved: Piece['approved'] = null;
         if (piece.approved !== null && piece.approved !== undefined) {
-          const signal = sql.all("SELECT person, at FROM signals WHERE piece = ? AND kind = 'approved' ORDER BY at DESC LIMIT 1", piece.id)[0];
-          approved = { by: (signal?.person as string | undefined) ?? 'unknown', at: signal ? iso(signal.at as number) : piece.updated_at };
+          const signal = sql.all(
+            "SELECT person, at FROM signals WHERE piece = ? AND kind = 'approved' ORDER BY at DESC LIMIT 1",
+            piece.id,
+          )[0];
+          approved = {
+            by: (signal?.person as string | undefined) ?? 'unknown',
+            at: signal ? iso(signal.at as number) : piece.updated_at,
+          };
         }
-        const handoff = piece.handoff ? { ...piece.handoff, hooks: piece.handoff.hooks.map((h) => ({ ...h, frame: h.frame ?? null })) } : piece.handoff ?? null;
-        sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, brief, approved, beats, handoff }), row.id);
+        const handoff = piece.handoff
+          ? {
+              ...piece.handoff,
+              hooks: piece.handoff.hooks.map((h) => ({ ...h, frame: h.frame ?? null })),
+            }
+          : (piece.handoff ?? null);
+        sql.all(
+          'UPDATE pieces SET record = ? WHERE id = ?',
+          JSON.stringify({ ...piece, brief, approved, beats, handoff }),
+          row.id,
+        );
       }
     },
-  },  {
+  },
+  {
     version: 7,
     name: 'experiment designs give their metric, win bar and tiebreakers as fields, and CMOKit sets the read date',
     up(sql) {
@@ -733,30 +1026,56 @@ export const MIGRATIONS: readonly Migration[] = [
       // carried a read date the model chose. The fields are read from those words, the content skill's
       // defaults filling what can't be read, and the words, the read date with them, stay as written.
       for (const row of sql.all('SELECT id, record FROM experiments')) {
-        const experiment = JSON.parse(row.record as string) as Omit<Experiment, 'design'> & { design: (Omit<Design, 'metric' | 'win_bar' | 'tiebreakers'> & { metric: unknown; win_bar: unknown; tiebreakers: unknown; read_on?: string }) | null };
+        const experiment = JSON.parse(row.record as string) as Omit<Experiment, 'design'> & {
+          design:
+            | (Omit<Design, 'metric' | 'win_bar' | 'tiebreakers'> & {
+                metric: unknown;
+                win_bar: unknown;
+                tiebreakers: unknown;
+                read_on?: string;
+              })
+            | null;
+        };
         const design = experiment.design;
         if (!design || typeof design.metric !== 'string') continue;
         const written = {
-          metric: design.metric, win_bar: String(design.win_bar ?? ''),
-          tiebreakers: Array.isArray(design.tiebreakers) ? (design.tiebreakers as unknown[]).map(String) : [], read_on: design.read_on ?? '',
+          metric: design.metric,
+          win_bar: String(design.win_bar ?? ''),
+          tiebreakers: Array.isArray(design.tiebreakers)
+            ? (design.tiebreakers as unknown[]).map(String)
+            : [],
+          read_on: design.read_on ?? '',
         };
         const { read_on: _readOn, ...kept } = design;
         const read = fromWritten(written, design.vehicle, experiment.goal);
-        sql.all('UPDATE experiments SET record = ? WHERE id = ?', JSON.stringify({ ...experiment, design: { ...kept, ...read, written } }), row.id);
+        sql.all(
+          'UPDATE experiments SET record = ? WHERE id = ?',
+          JSON.stringify({ ...experiment, design: { ...kept, ...read, written } }),
+          row.id,
+        );
       }
     },
   },
   {
     version: 8,
-    name: 'the make card gets each beat\'s clip, and the film step becomes the clips step',
+    name: "the make card gets each beat's clip, and the film step becomes the clips step",
     up(sql) {
       // Pieces kept before the clips step marked one film step done for every beat at once. Each beat
       // is now got on its own, so a piece whose film step was done has every beat got at that time.
       for (const row of sql.all('SELECT id, record FROM pieces')) {
-        const piece = JSON.parse(row.record as string) as Omit<Piece, 'made' | 'captured'> & { made?: Record<string, string>; captured?: Record<string, string> };
+        const piece = JSON.parse(row.record as string) as Omit<Piece, 'made' | 'captured'> & {
+          made?: Record<string, string>;
+          captured?: Record<string, string>;
+        };
         const { film, ...made } = piece.made ?? {};
-        const captured = piece.captured ?? (film ? Object.fromEntries((piece.beats ?? []).map((b) => [String(b.beat), film])) : {});
-        sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, made, captured }), row.id);
+        const captured =
+          piece.captured ??
+          (film ? Object.fromEntries((piece.beats ?? []).map((b) => [String(b.beat), film])) : {});
+        sql.all(
+          'UPDATE pieces SET record = ? WHERE id = ?',
+          JSON.stringify({ ...piece, made, captured }),
+          row.id,
+        );
       }
     },
   },
@@ -769,7 +1088,11 @@ export const MIGRATIONS: readonly Migration[] = [
         const piece = JSON.parse(row.record as string) as Piece;
         if (!piece.made || !('track' in piece.made)) continue;
         const { track: _track, ...made } = piece.made as Record<string, string>;
-        sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, made }), row.id);
+        sql.all(
+          'UPDATE pieces SET record = ? WHERE id = ?',
+          JSON.stringify({ ...piece, made }),
+          row.id,
+        );
       }
     },
   },
@@ -779,9 +1102,15 @@ export const MIGRATIONS: readonly Migration[] = [
     up(sql) {
       // Every piece kept before has none.
       for (const row of sql.all('SELECT id, record FROM pieces')) {
-        const piece = JSON.parse(row.record as string) as Omit<Piece, 'voice'> & { voice?: Piece['voice'] };
+        const piece = JSON.parse(row.record as string) as Omit<Piece, 'voice'> & {
+          voice?: Piece['voice'];
+        };
         if (piece.voice !== undefined) continue;
-        sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, voice: null }), row.id);
+        sql.all(
+          'UPDATE pieces SET record = ? WHERE id = ?',
+          JSON.stringify({ ...piece, voice: null }),
+          row.id,
+        );
       }
     },
   },
@@ -791,9 +1120,14 @@ export const MIGRATIONS: readonly Migration[] = [
     up(sql) {
       // Every piece kept before follows the brand's default and has no render.
       for (const row of sql.all('SELECT id, record FROM pieces')) {
-        const piece = JSON.parse(row.record as string) as Omit<Piece, 'maker' | 'render'> & Partial<Pick<Piece, 'maker' | 'render'>>;
+        const piece = JSON.parse(row.record as string) as Omit<Piece, 'maker' | 'render'> &
+          Partial<Pick<Piece, 'maker' | 'render'>>;
         if (piece.maker !== undefined && piece.render !== undefined) continue;
-        sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, maker: piece.maker ?? null, render: piece.render ?? null }), row.id);
+        sql.all(
+          'UPDATE pieces SET record = ? WHERE id = ?',
+          JSON.stringify({ ...piece, maker: piece.maker ?? null, render: piece.render ?? null }),
+          row.id,
+        );
       }
     },
   },
@@ -803,9 +1137,15 @@ export const MIGRATIONS: readonly Migration[] = [
     up(sql) {
       // Every piece kept before has none.
       for (const row of sql.all('SELECT id, record FROM pieces')) {
-        const piece = JSON.parse(row.record as string) as Omit<Piece, 'left'> & { left?: Piece['left'] };
+        const piece = JSON.parse(row.record as string) as Omit<Piece, 'left'> & {
+          left?: Piece['left'];
+        };
         if (piece.left !== undefined) continue;
-        sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify({ ...piece, left: null }), row.id);
+        sql.all(
+          'UPDATE pieces SET record = ? WHERE id = ?',
+          JSON.stringify({ ...piece, left: null }),
+          row.id,
+        );
       }
     },
   },
@@ -841,7 +1181,26 @@ const COPIED_SETTINGS = ['access', 'waitlist_sites', 'instagram_counted'];
 export interface BrandCopy extends StoreBackup {
   connected: { vendor: string; name: string }[];
 }
-const TABLES = ['users', 'settings', 'connections', 'links', 'brand', 'pieces', 'signals', 'terms', 'waitlist', 'instagram_starts', 'claude', 'visits', 'invites', 'boosts', 'experiments', 'brand_proposals', 'card_trace', 'message_drafts'];
+const TABLES = [
+  'users',
+  'settings',
+  'connections',
+  'links',
+  'brand',
+  'pieces',
+  'signals',
+  'terms',
+  'waitlist',
+  'instagram_starts',
+  'claude',
+  'visits',
+  'invites',
+  'boosts',
+  'experiments',
+  'brand_proposals',
+  'card_trace',
+  'message_drafts',
+];
 /** The most site addresses a brand's waitlist accepts joins from. */
 const MAX_SITES = 10;
 
@@ -933,7 +1292,12 @@ export type PaidPlatform = (typeof PAID_PLATFORMS)[number];
 export const BOOST_GOALS = ['engagement', 'visits', 'messages'] as const;
 export type BoostGoal = (typeof BOOST_GOALS)[number];
 
-export const SPECIAL_AD_CATEGORIES = ['HOUSING', 'EMPLOYMENT', 'FINANCIAL_PRODUCTS_SERVICES', 'ISSUES_ELECTIONS_POLITICS'] as const;
+export const SPECIAL_AD_CATEGORIES = [
+  'HOUSING',
+  'EMPLOYMENT',
+  'FINANCIAL_PRODUCTS_SERVICES',
+  'ISSUES_ELECTIONS_POLITICS',
+] as const;
 /** How long a proposed boost waits for the person's approval before it must be proposed again. */
 const PROPOSAL_MS = 60 * 60_000;
 
@@ -941,29 +1305,32 @@ const PROPOSAL_MS = 60 * 60_000;
  * What the make card's boost form offers for a posted piece: everything it needs to propose, or what to
  * ask Claude in the chat when something must be settled first.
  */
-export type BoostOptions = { piece: string } & ({
-  ready: true;
-  /** The post's Instagram link. */
-  post: string;
-  /** The goal the form starts with: the one its offer is judged by. */
-  goal: BoostGoal;
-  /** The goals the post can be boosted for: visits only where the piece has a tracked link for Instagram. */
-  goals: BoostGoal[];
-  /** Where a boost for visits sends people: the piece's tracked link for Instagram; null when it has none. */
-  link: string | null;
-  /** The brand's Instagram username, whose inbox a boost for messages sends people to. */
-  instagram: string;
-  experiment: string | null;
-  currency: string;
-  /** The ad account's name, as Meta shows it. */
-  account: string;
-  /** The ad account's spend limit in its currency, or null when it has none, which the form then asks for. */
-  spend_limit: number | null;
-  /** The brand's audiences with their targeting saved. */
-  audiences: (typeof AUDIENCES)[number][];
-  /** The end the form starts with, a week out, as YYYY-MM-DD. */
-  end: string;
-} | { ready: false; chat: string });
+export type BoostOptions = { piece: string } & (
+  | {
+      ready: true;
+      /** The post's Instagram link. */
+      post: string;
+      /** The goal the form starts with: the one its offer is judged by. */
+      goal: BoostGoal;
+      /** The goals the post can be boosted for: visits only where the piece has a tracked link for Instagram. */
+      goals: BoostGoal[];
+      /** Where a boost for visits sends people: the piece's tracked link for Instagram; null when it has none. */
+      link: string | null;
+      /** The brand's Instagram username, whose inbox a boost for messages sends people to. */
+      instagram: string;
+      experiment: string | null;
+      currency: string;
+      /** The ad account's name, as Meta shows it. */
+      account: string;
+      /** The ad account's spend limit in its currency, or null when it has none, which the form then asks for. */
+      spend_limit: number | null;
+      /** The brand's audiences with their targeting saved. */
+      audiences: (typeof AUDIENCES)[number][];
+      /** The end the form starts with, a week out, as YYYY-MM-DD. */
+      end: string;
+    }
+  | { ready: false; chat: string }
+);
 
 /** What the person asks to boost: the post, the budget, the dates, the audience and the spend limit. */
 export interface BoostInput {
@@ -1081,7 +1448,15 @@ export interface Boost {
    * A change that can raise spend, waiting for the person's approval on the boost card (PAID-05): a
    * restart, or a higher budget or later end, with the most the boost could spend once changed.
    */
-  change?: { restart?: true; budget?: number; end?: string; most: number; proposed_by: string; proposed_at: string; expires_at: string };
+  change?: {
+    restart?: true;
+    budget?: number;
+    end?: string;
+    most: number;
+    proposed_by: string;
+    proposed_at: string;
+    expires_at: string;
+  };
   /** When a change last took effect, and who asked for it or approved it. */
   changed?: { by: string; at: string };
 }
@@ -1145,7 +1520,12 @@ export class Customer {
     this.#sql = sql;
     this.#deps = deps;
     this.#now = deps.now ?? Date.now;
-    this.#newId = deps.newId ?? (() => `p${randomToken().replace(/[^a-z0-9]/g, '').slice(0, 9)}`);
+    this.#newId =
+      deps.newId ??
+      (() =>
+        `p${randomToken()
+          .replace(/[^a-z0-9]/g, '')
+          .slice(0, 9)}`);
     migrate(sql, MIGRATIONS, this.#now);
     this.#visits = deps.visits ?? recordVisits(sql);
   }
@@ -1153,7 +1533,11 @@ export class Customer {
   // Users and access.
 
   async addUser(person: string): Promise<void> {
-    this.#sql.all('INSERT OR IGNORE INTO users (person, added_at) VALUES (?, ?)', person, this.#now());
+    this.#sql.all(
+      'INSERT OR IGNORE INTO users (person, added_at) VALUES (?, ?)',
+      person,
+      this.#now(),
+    );
   }
 
   async isUser(person: string): Promise<boolean> {
@@ -1166,16 +1550,27 @@ export class Customer {
    * name as they know it.
    */
   async inviteCreate(person: string, name: string | null): Promise<string> {
-    if (!(await this.isUser(person))) throw new Refusal('Only a user of this brand can invite someone to it.');
+    if (!(await this.isUser(person)))
+      throw new Refusal('Only a user of this brand can invite someone to it.');
     const token = randomToken();
     this.#sql.all('DELETE FROM invites WHERE expires_at <= ?', this.#now());
-    this.#sql.all('INSERT INTO invites (hash, invited_by, name, expires_at) VALUES (?, ?, ?, ?)', await hash(token), person, name, this.#now() + INVITE_MS);
+    this.#sql.all(
+      'INSERT INTO invites (hash, invited_by, name, expires_at) VALUES (?, ?, ?, ?)',
+      await hash(token),
+      person,
+      name,
+      this.#now() + INVITE_MS,
+    );
     return token;
   }
 
   /** The brand's name an unused, unexpired invite carries, as its inviter knows it, or undefined. */
   async inviteFor(token: string): Promise<{ name: string | null } | undefined> {
-    const row = this.#sql.all('SELECT name FROM invites WHERE hash = ? AND expires_at > ?', await hash(token), this.#now())[0];
+    const row = this.#sql.all(
+      'SELECT name FROM invites WHERE hash = ? AND expires_at > ?',
+      await hash(token),
+      this.#now(),
+    )[0];
     return row ? { name: (row.name as string | null) ?? null } : undefined;
   }
 
@@ -1191,7 +1586,9 @@ export class Customer {
 
   /** The brand's users, earliest first. */
   async users(): Promise<string[]> {
-    return this.#sql.all('SELECT person FROM users ORDER BY added_at, person').map((row) => row.person as string);
+    return this.#sql
+      .all('SELECT person FROM users ORDER BY added_at, person')
+      .map((row) => row.person as string);
   }
 
   /**
@@ -1200,7 +1597,8 @@ export class Customer {
    * person was not a user.
    */
   async userRemove(by: string, person: string): Promise<boolean> {
-    if (!(await this.isUser(by))) throw new Refusal('Only a user of this brand can remove someone from it.');
+    if (!(await this.isUser(by)))
+      throw new Refusal('Only a user of this brand can remove someone from it.');
     if (by === person) throw new Refusal('You cannot remove yourself from a brand.');
     if (!(await this.isUser(person))) return false;
     await this.leave(person);
@@ -1210,19 +1608,38 @@ export class Customer {
 
   /** The invites still waiting to be accepted, each by the id that cancels it, who made it and until when it works. */
   async invites(): Promise<{ id: string; invitedBy: string; expires: string }[]> {
-    return this.#sql.all('SELECT hash, invited_by, expires_at FROM invites WHERE expires_at > ? ORDER BY expires_at', this.#now())
-      .map((row) => ({ id: row.hash as string, invitedBy: row.invited_by as string, expires: iso(row.expires_at as number) }));
+    return this.#sql
+      .all(
+        'SELECT hash, invited_by, expires_at FROM invites WHERE expires_at > ? ORDER BY expires_at',
+        this.#now(),
+      )
+      .map((row) => ({
+        id: row.hash as string,
+        invitedBy: row.invited_by as string,
+        expires: iso(row.expires_at as number),
+      }));
   }
 
   /** Cancels an invite before anyone accepts it; any user may. False when it was already used, expired or cancelled. */
   async inviteCancel(person: string, id: string): Promise<boolean> {
-    if (!(await this.isUser(person))) throw new Refusal('Only a user of this brand can cancel its invites.');
-    return this.#sql.all('DELETE FROM invites WHERE hash = ? AND expires_at > ? RETURNING 1', id, this.#now()).length > 0;
+    if (!(await this.isUser(person)))
+      throw new Refusal('Only a user of this brand can cancel its invites.');
+    return (
+      this.#sql.all(
+        'DELETE FROM invites WHERE hash = ? AND expires_at > ? RETURNING 1',
+        id,
+        this.#now(),
+      ).length > 0
+    );
   }
 
   /** Notes the first time the person's Claude connected to this brand, which the account page's setup shows. */
   async claudeSeen(person: string): Promise<void> {
-    this.#sql.all('INSERT OR IGNORE INTO claude (person, first_at) VALUES (?, ?)', person, this.#now());
+    this.#sql.all(
+      'INSERT OR IGNORE INTO claude (person, first_at) VALUES (?, ?)',
+      person,
+      this.#now(),
+    );
   }
 
   /** Whether the person's Claude has connected to this brand. */
@@ -1251,11 +1668,16 @@ export class Customer {
   }
 
   #set(name: string, value: string): void {
-    this.#sql.all('INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value', name, value);
+    this.#sql.all(
+      'INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value',
+      name,
+      value,
+    );
   }
 
   #setting(name: string): string | undefined {
-    return this.#sql.all('SELECT value FROM settings WHERE name = ?', name)[0]?.value as string | undefined;
+    return this.#sql.all('SELECT value FROM settings WHERE name = ?', name)[0]?.value as
+      string | undefined;
   }
 
   // Setup (ADR-0019).
@@ -1274,41 +1696,86 @@ export class Customer {
   async status(person: string, base: string, pages: ConnectionPages = {}) {
     const access = await this.access();
     const { events } = this.#deps;
-    const pageOf = (vendor: string) => pages[vendor === INSTAGRAM ? 'instagram' : vendor === META ? 'meta' : 'events'];
+    const pageOf = (vendor: string) =>
+      pages[vendor === INSTAGRAM ? 'instagram' : vendor === META ? 'meta' : 'events'];
     // The Page kept for the brand's messages is not a connection of its own: it comes with Instagram's (ADR-0062).
-    const connections: { vendor: string; label: string; calendar: string; connected_at: string; page?: string }[] = [];
-    for (const row of this.#sql.all('SELECT vendor, name, connected_at FROM connections WHERE vendor != ?', MESSAGES)) {
+    const connections: {
+      vendor: string;
+      label: string;
+      calendar: string;
+      connected_at: string;
+      page?: string;
+    }[] = [];
+    for (const row of this.#sql.all(
+      'SELECT vendor, name, connected_at FROM connections WHERE vendor != ?',
+      MESSAGES,
+    )) {
       const page = pageOf(row.vendor as string);
       connections.push({
-        vendor: row.vendor as string, label: LABELS[row.vendor as string] ?? events.label,
-        calendar: row.name as string, connected_at: iso(row.connected_at as number), ...(page ? { page } : {}),
+        vendor: row.vendor as string,
+        label: LABELS[row.vendor as string] ?? events.label,
+        calendar: row.name as string,
+        connected_at: iso(row.connected_at as number),
+        ...(page ? { page } : {}),
       });
     }
-    const missing: { what: string; vendor: string; label: string; optional: true; link: string; expires?: string }[] = [];
+    const missing: {
+      what: string;
+      vendor: string;
+      label: string;
+      optional: true;
+      link: string;
+      expires?: string;
+    }[] = [];
     if (!connections.some((c) => c.vendor === events.vendor)) {
-      missing.push(pages.events
-        ? { what: 'event platform', vendor: events.vendor, label: events.label, optional: true, link: pages.events }
-        : {
-          what: 'event platform', vendor: events.vendor, label: events.label, optional: true,
-          link: `${base}/connect?t=${await this.#link(person, events.vendor)}`,
-          expires: iso(this.#now() + LINK_MS),
-        });
+      missing.push(
+        pages.events
+          ? {
+              what: 'event platform',
+              vendor: events.vendor,
+              label: events.label,
+              optional: true,
+              link: pages.events,
+            }
+          : {
+              what: 'event platform',
+              vendor: events.vendor,
+              label: events.label,
+              optional: true,
+              link: `${base}/connect?t=${await this.#link(person, events.vendor)}`,
+              expires: iso(this.#now() + LINK_MS),
+            },
+      );
     }
     if (pages.instagram && !connections.some((c) => c.vendor === INSTAGRAM)) {
-      missing.push({ what: 'instagram', vendor: INSTAGRAM, label: 'Instagram', optional: true, link: pages.instagram });
+      missing.push({
+        what: 'instagram',
+        vendor: INSTAGRAM,
+        label: 'Instagram',
+        optional: true,
+        link: pages.instagram,
+      });
     }
     if (pages.meta && !connections.some((c) => c.vendor === META)) {
-      missing.push({ what: 'meta ads', vendor: META, label: 'Meta ads', optional: true, link: pages.meta });
+      missing.push({
+        what: 'meta ads',
+        vendor: META,
+        label: 'Meta ads',
+        optional: true,
+        link: pages.meta,
+      });
     }
     return { access, connections, missing };
   }
 
   /** One connection as its page on the account page shows it: its name, and what it is connected as, if it is. */
-  async connection(which: 'instagram' | 'meta' | 'events'): Promise<{ label: string; name: string | null }> {
+  async connection(
+    which: 'instagram' | 'meta' | 'events',
+  ): Promise<{ label: string; name: string | null }> {
     const { events } = this.#deps;
     const vendor = which === 'instagram' ? INSTAGRAM : which === 'meta' ? META : events.vendor;
     const row = this.#sql.all('SELECT name FROM connections WHERE vendor = ?', vendor)[0];
-    return { label: LABELS[vendor] ?? events.label, name: row ? row.name as string : null };
+    return { label: LABELS[vendor] ?? events.label, name: row ? (row.name as string) : null };
   }
 
   /** A one-time link to enter the event platform's key, for its page's Connect. */
@@ -1324,38 +1791,85 @@ export class Customer {
   async #link(person: string, vendor: string): Promise<string> {
     const token = randomToken();
     this.#sql.all('DELETE FROM links WHERE expires_at <= ?', this.#now());
-    this.#sql.all('INSERT INTO links (hash, person, vendor, expires_at) VALUES (?, ?, ?, ?)', await hash(token), person, vendor, this.#now() + LINK_MS);
+    this.#sql.all(
+      'INSERT INTO links (hash, person, vendor, expires_at) VALUES (?, ?, ?, ?)',
+      await hash(token),
+      person,
+      vendor,
+      this.#now() + LINK_MS,
+    );
     return token;
   }
 
   /** The vendor a one-time link is for, while it is unused and unexpired. */
-  async linkFor(token: string): Promise<{ vendor: string; label: string; help: string } | undefined> {
-    const row = this.#sql.all('SELECT vendor FROM links WHERE hash = ? AND vendor <> ? AND expires_at > ?', await hash(token), TERMS, this.#now())[0];
+  async linkFor(
+    token: string,
+  ): Promise<{ vendor: string; label: string; help: string } | undefined> {
+    const row = this.#sql.all(
+      'SELECT vendor FROM links WHERE hash = ? AND vendor <> ? AND expires_at > ?',
+      await hash(token),
+      TERMS,
+      this.#now(),
+    )[0];
     if (!row) return undefined;
-    return { vendor: row.vendor as string, label: this.#deps.events.label, help: this.#deps.events.keyHelp };
+    return {
+      vendor: row.vendor as string,
+      label: this.#deps.events.label,
+      help: this.#deps.events.keyHelp,
+    };
   }
 
   /**
    * Checks a key given on the one-time page with its vendor, and keeps it sealed. The link is used up
    * only when the key works, so a mistyped key can be entered again until the link expires.
    */
-  async connect(token: string, key: string): Promise<{ ok: true; calendar: string } | { ok: false; problem: string }> {
+  async connect(
+    token: string,
+    key: string,
+  ): Promise<{ ok: true; calendar: string } | { ok: false; problem: string }> {
     const tokenHash = await hash(token);
-    const row = this.#sql.all('SELECT person, vendor FROM links WHERE hash = ? AND vendor <> ? AND expires_at > ?', tokenHash, TERMS, this.#now())[0];
-    if (!row) return { ok: false, problem: 'This link has expired or was already used. Ask Claude for a new one.' };
+    const row = this.#sql.all(
+      'SELECT person, vendor FROM links WHERE hash = ? AND vendor <> ? AND expires_at > ?',
+      tokenHash,
+      TERMS,
+      this.#now(),
+    )[0];
+    if (!row)
+      return {
+        ok: false,
+        problem: 'This link has expired or was already used. Ask Claude for a new one.',
+      };
     const { events, vault } = this.#deps;
     const calendar = await events.verify(key.trim());
-    if (!calendar) return { ok: false, problem: `${events.label} did not accept that key. Check it and try again.` };
+    if (!calendar)
+      return {
+        ok: false,
+        problem: `${events.label} did not accept that key. Check it and try again.`,
+      };
     const sealed = await vault.seal(key.trim());
     // Another request may have used the link while the vendor was asked, so it is used up here, in
     // the same step as the key is kept (ADR-0030).
-    const used = this.#sql.all('DELETE FROM links WHERE hash = ? AND vendor <> ? AND expires_at > ? RETURNING person', tokenHash, TERMS, this.#now())[0];
-    if (!used) return { ok: false, problem: 'This link has expired or was already used. Ask Claude for a new one.' };
+    const used = this.#sql.all(
+      'DELETE FROM links WHERE hash = ? AND vendor <> ? AND expires_at > ? RETURNING person',
+      tokenHash,
+      TERMS,
+      this.#now(),
+    )[0];
+    if (!used)
+      return {
+        ok: false,
+        problem: 'This link has expired or was already used. Ask Claude for a new one.',
+      };
     this.#sql.all(
       `INSERT INTO connections (vendor, identifier, name, sealed, connected_by, connected_at) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (vendor) DO UPDATE SET identifier = excluded.identifier, name = excluded.name, sealed = excluded.sealed,
        connected_by = excluded.connected_by, connected_at = excluded.connected_at`,
-      events.vendor, calendar.id, calendar.name, sealed, used.person as string, this.#now(),
+      events.vendor,
+      calendar.id,
+      calendar.name,
+      sealed,
+      used.person as string,
+      this.#now(),
     );
     return { ok: true, calendar: calendar.name };
   }
@@ -1365,12 +1879,20 @@ export class Customer {
 
   /** Whether the person accepted this version of the terms. */
   async termsAccepted(person: string, version: string): Promise<boolean> {
-    return this.#sql.all('SELECT 1 FROM terms WHERE person = ? AND version = ?', person, version).length > 0;
+    return (
+      this.#sql.all('SELECT 1 FROM terms WHERE person = ? AND version = ?', person, version)
+        .length > 0
+    );
   }
 
   /** Records that the person accepted this version of the terms, as their sign-in's grant says they did. */
   async termsRecord(person: string, version: string): Promise<void> {
-    this.#sql.all('INSERT OR IGNORE INTO terms (person, version, at) VALUES (?, ?, ?)', person, version, this.#now());
+    this.#sql.all(
+      'INSERT OR IGNORE INTO terms (person, version, at) VALUES (?, ?, ?)',
+      person,
+      version,
+      this.#now(),
+    );
   }
 
   /** A one-time link token for the person to accept the terms, and when it expires. */
@@ -1380,21 +1902,41 @@ export class Customer {
 
   /** Whether a one-time link to accept the terms is unused and unexpired. */
   async termsFor(token: string): Promise<boolean> {
-    return this.#sql.all('SELECT 1 FROM links WHERE hash = ? AND vendor = ? AND expires_at > ?', await hash(token), TERMS, this.#now()).length > 0;
+    return (
+      this.#sql.all(
+        'SELECT 1 FROM links WHERE hash = ? AND vendor = ? AND expires_at > ?',
+        await hash(token),
+        TERMS,
+        this.#now(),
+      ).length > 0
+    );
   }
 
   /** Records that the link's person accepted this version of the terms, and uses the link up. */
   async acceptTerms(token: string, version: string): Promise<boolean> {
     const tokenHash = await hash(token);
-    const row = this.#sql.all('SELECT person FROM links WHERE hash = ? AND vendor = ? AND expires_at > ?', tokenHash, TERMS, this.#now())[0];
+    const row = this.#sql.all(
+      'SELECT person FROM links WHERE hash = ? AND vendor = ? AND expires_at > ?',
+      tokenHash,
+      TERMS,
+      this.#now(),
+    )[0];
     if (!row) return false;
-    this.#sql.all('INSERT OR IGNORE INTO terms (person, version, at) VALUES (?, ?, ?)', row.person as string, version, this.#now());
+    this.#sql.all(
+      'INSERT OR IGNORE INTO terms (person, version, at) VALUES (?, ?, ?)',
+      row.person as string,
+      version,
+      this.#now(),
+    );
     this.#sql.all('DELETE FROM links WHERE hash = ?', tokenHash);
     return true;
   }
 
   async #eventKey(): Promise<string | undefined> {
-    const row = this.#sql.all('SELECT sealed FROM connections WHERE vendor = ?', this.#deps.events.vendor)[0];
+    const row = this.#sql.all(
+      'SELECT sealed FROM connections WHERE vendor = ?',
+      this.#deps.events.vendor,
+    )[0];
     return row ? this.#deps.vault.open(row.sealed as string) : undefined;
   }
 
@@ -1428,29 +1970,43 @@ export class Customer {
    * the person the context before and after, and only their tap on Approve there saves it, with
    * brandApprove. Every proposal is kept; a newer one replaces any still waiting, which can then no longer be approved.
    */
-  async brandChange(person: string, change: {
-    reason: string; base_version: number; signals?: string[];
-    sections?: Partial<Record<Section, string>>; offers?: Offer[]; restore?: number;
-    targeting?: Partial<Record<string, Targeting | null>>;
-  }): Promise<BrandProposed> {
+  async brandChange(
+    person: string,
+    change: {
+      reason: string;
+      base_version: number;
+      signals?: string[];
+      sections?: Partial<Record<Section, string>>;
+      offers?: Offer[];
+      restore?: number;
+      targeting?: Partial<Record<string, Targeting | null>>;
+    },
+  ): Promise<BrandProposed> {
     if (!change.reason?.trim()) throw new Refusal('Give the reason for the change.');
     const current = await this.brandRead();
     if (change.base_version !== current.version) {
-      throw new Refusal(`The brand context is now version ${current.version}, not ${change.base_version}. Read it again and propose the change from it.`);
+      throw new Refusal(
+        `The brand context is now version ${current.version}, not ${change.base_version}. Read it again and propose the change from it.`,
+      );
     }
     let context: BrandContext;
     let restoredFrom: number | null = null;
     if (change.restore !== undefined) {
-      if (change.sections || change.offers || change.targeting) throw new Refusal('A restore takes no other change.');
+      if (change.sections || change.offers || change.targeting)
+        throw new Refusal('A restore takes no other change.');
       const earlier = this.#versions().find((v) => v.version === change.restore);
       if (!earlier) throw new Refusal(`There is no version ${change.restore}.`);
       context = earlier.context;
       restoredFrom = earlier.version;
     } else {
-      if (!change.sections && !change.offers && !change.targeting) throw new Refusal('Name the sections, the offers or the targeting that change.');
+      if (!change.sections && !change.offers && !change.targeting)
+        throw new Refusal('Name the sections, the offers or the targeting that change.');
       const sections = { ...current.context.sections };
       for (const [name, text] of Object.entries(change.sections ?? {})) {
-        if (!(SECTIONS as readonly string[]).includes(name)) throw new Refusal(`There is no section ${name}; the sections are ${SECTIONS.join(', ')}.`);
+        if (!(SECTIONS as readonly string[]).includes(name))
+          throw new Refusal(
+            `There is no section ${name}; the sections are ${SECTIONS.join(', ')}.`,
+          );
         if (text.trim() === '') delete sections[name as Section];
         else sections[name as Section] = text;
       }
@@ -1461,19 +2017,34 @@ export class Customer {
         else targets[audience] = targeting(aim);
       }
       context = {
-        sections, offers: change.offers ? offers(change.offers) : current.context.offers,
+        sections,
+        offers: change.offers ? offers(change.offers) : current.context.offers,
         ...(Object.keys(targets).length ? { targeting: targets } : {}),
       };
-      if (JSON.stringify(context) === JSON.stringify(current.context)) throw new Refusal('That changes nothing in the brand context.');
+      if (JSON.stringify(context) === JSON.stringify(current.context))
+        throw new Refusal('That changes nothing in the brand context.');
     }
     const now = this.#now();
     // Proposals are kept, numbered in order; only the newest can be approved.
     const count = Number(this.#sql.all('SELECT COUNT(*) AS n FROM brand_proposals')[0]!.n);
     const proposal: BrandProposal = {
-      id: `c${count + 1}`, base_version: current.version, reason: change.reason.trim(), signals: change.signals ?? [],
-      restored_from: restoredFrom, context, by: person, at: iso(now), saved: null,
+      id: `c${count + 1}`,
+      base_version: current.version,
+      reason: change.reason.trim(),
+      signals: change.signals ?? [],
+      restored_from: restoredFrom,
+      context,
+      by: person,
+      at: iso(now),
+      saved: null,
     };
-    this.#sql.all('INSERT INTO brand_proposals (id, person, at, record) VALUES (?, ?, ?, ?)', proposal.id, person, now, JSON.stringify(proposal));
+    this.#sql.all(
+      'INSERT INTO brand_proposals (id, person, at, record) VALUES (?, ?, ?, ?)',
+      proposal.id,
+      person,
+      now,
+      JSON.stringify(proposal),
+    );
     return this.#proposed(proposal);
   }
 
@@ -1487,11 +2058,17 @@ export class Customer {
     if (!row) throw new Refusal(`There is no proposed change ${id}.`);
     const proposal = JSON.parse(row.record as string) as BrandProposal;
     if (proposal.saved !== null) return this.#proposed(proposal);
-    const newest = this.#sql.all('SELECT id FROM brand_proposals ORDER BY rowid DESC LIMIT 1')[0]!.id;
-    if (newest !== id) throw new Refusal('This change is no longer waiting: a newer one replaced it. Ask Claude to show the change again.');
+    const newest = this.#sql.all('SELECT id FROM brand_proposals ORDER BY rowid DESC LIMIT 1')[0]!
+      .id;
+    if (newest !== id)
+      throw new Refusal(
+        'This change is no longer waiting: a newer one replaced it. Ask Claude to show the change again.',
+      );
     const current = await this.brandRead();
     if (current.version !== proposal.base_version) {
-      throw new Refusal(`The brand context changed to version ${current.version} after this was proposed. Ask Claude to propose it again from the current version.`);
+      throw new Refusal(
+        `The brand context changed to version ${current.version} after this was proposed. Ask Claude to propose it again from the current version.`,
+      );
     }
     const now = this.#now();
     const version = current.version + 1;
@@ -1499,9 +2076,19 @@ export class Customer {
     this.#sql.transaction(() => {
       this.#sql.all(
         'INSERT INTO brand (version, context, approved_by, at, reason, signals, restored_from) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        version, JSON.stringify(proposal.context), person, now, proposal.reason, JSON.stringify(proposal.signals), proposal.restored_from,
+        version,
+        JSON.stringify(proposal.context),
+        person,
+        now,
+        proposal.reason,
+        JSON.stringify(proposal.signals),
+        proposal.restored_from,
       );
-      this.#sql.all('UPDATE brand_proposals SET record = ? WHERE id = ?', JSON.stringify(proposal), id);
+      this.#sql.all(
+        'UPDATE brand_proposals SET record = ? WHERE id = ?',
+        JSON.stringify(proposal),
+        id,
+      );
     });
     return this.#proposed(proposal);
   }
@@ -1519,7 +2106,10 @@ export class Customer {
 
   #proposed(proposal: BrandProposal): BrandProposed {
     const { context, ...rest } = proposal;
-    const before = this.#versions().find((v) => v.version === proposal.base_version)?.context ?? { sections: {}, offers: [] };
+    const before = this.#versions().find((v) => v.version === proposal.base_version)?.context ?? {
+      sections: {},
+      offers: [],
+    };
     return { proposal: rest, before, after: context };
   }
 
@@ -1530,57 +2120,126 @@ export class Customer {
    * past ones as far back as asked, which the skill reads the first time it sorts the calendar.
    */
   async offersList(options: { past_days?: number } = {}): Promise<{
-    offers: Offer[]; upcoming: EventSummary[]; past: EventSummary[]; calendar: string | null;
+    offers: Offer[];
+    upcoming: EventSummary[];
+    past: EventSummary[];
+    calendar: string | null;
   }> {
     const { context } = await this.brandRead();
     const key = await this.#eventKey();
-    const calendar = this.#sql.all('SELECT name FROM connections WHERE vendor = ?', this.#deps.events.vendor)[0]?.name as string | undefined;
+    const calendar = this.#sql.all(
+      'SELECT name FROM connections WHERE vendor = ?',
+      this.#deps.events.vendor,
+    )[0]?.name as string | undefined;
     if (!key) return { offers: context.offers, upcoming: [], past: [], calendar: null };
     const now = this.#now();
-    const upcoming = await this.#deps.events.list(key, { after: iso(now), before: iso(now + AHEAD_DAYS * DAY) });
+    const upcoming = await this.#deps.events.list(key, {
+      after: iso(now),
+      before: iso(now + AHEAD_DAYS * DAY),
+    });
     const past = options.past_days
-      ? await this.#deps.events.list(key, { after: iso(now - Math.min(options.past_days, 730) * DAY), before: iso(now) })
+      ? await this.#deps.events.list(key, {
+          after: iso(now - Math.min(options.past_days, 730) * DAY),
+          before: iso(now),
+        })
       : [];
     return { offers: context.offers, upcoming, past, calendar: calendar ?? null };
   }
 
   // Pieces and their signals (ADR-0025, ADR-0029, ADR-0031).
 
-  async pieceSave(person: string, input: {
-    id?: string; signal: (typeof SAVES)[number];
-    week?: string; offer?: string; format?: string; kind?: string; audience?: string; destination?: string; platforms?: string[];
-    brief?: BriefInput; reason?: string; note?: string; experiment?: string;
-    platform?: string; posted_at?: string; url?: string; trial?: boolean;
-    numbers?: Record<string, number>; currency?: string;
-    beats?: { beat?: unknown; need?: unknown; shot?: unknown; chat?: unknown; example?: unknown; options?: unknown }[];
-    handoff?: HandoffInput;
-  }): Promise<Piece> {
+  async pieceSave(
+    person: string,
+    input: {
+      id?: string;
+      signal: (typeof SAVES)[number];
+      week?: string;
+      offer?: string;
+      format?: string;
+      kind?: string;
+      audience?: string;
+      destination?: string;
+      platforms?: string[];
+      brief?: BriefInput;
+      reason?: string;
+      note?: string;
+      experiment?: string;
+      platform?: string;
+      posted_at?: string;
+      url?: string;
+      trial?: boolean;
+      numbers?: Record<string, number>;
+      currency?: string;
+      beats?: {
+        beat?: unknown;
+        need?: unknown;
+        shot?: unknown;
+        chat?: unknown;
+        example?: unknown;
+        options?: unknown;
+      }[];
+      handoff?: HandoffInput;
+    },
+  ): Promise<Piece> {
     const now = this.#now();
     let piece: Piece;
     if ((input.signal as string) === 'approved') {
-      throw new Refusal('Only the person approves a piece, by tapping Approve on the brief card. Show it to them with piece_show.');
+      throw new Refusal(
+        'Only the person approves a piece, by tapping Approve on the brief card. Show it to them with piece_show.',
+      );
     }
     if (input.signal === 'planned') {
       if (input.id) throw new Refusal('A piece is planned once; leave out its id.');
       const { context, version } = await this.brandRead();
       const offer = context.offers.find((o) => o.id === input.offer);
-      if (!offer) throw new Refusal(`No offer ${input.offer ?? '(none given)'} is in the brand context; the offers are ${context.offers.map((o) => o.id).join(', ') || 'none yet'}.`);
+      if (!offer)
+        throw new Refusal(
+          `No offer ${input.offer ?? '(none given)'} is in the brand context; the offers are ${context.offers.map((o) => o.id).join(', ') || 'none yet'}.`,
+        );
       const destination = input.destination ?? offer.destination;
-      if (!destination) throw new Refusal('Give the piece its destination: the event page or the page it sends people to.');
+      if (!destination)
+        throw new Refusal(
+          'Give the piece its destination: the event page or the page it sends people to.',
+        );
       const problem = destinationProblem(destination);
       if (problem) throw new Refusal(`The destination ${problem}.`);
       if (input.experiment !== undefined) {
         const experiment = this.#experiment(input.experiment);
-        if (experiment.status === 'concluded' || experiment.status === 'abandoned') throw new Refusal(`Experiment ${experiment.id} is closed; plan the piece for an open one.`);
+        if (experiment.status === 'concluded' || experiment.status === 'abandoned')
+          throw new Refusal(
+            `Experiment ${experiment.id} is closed; plan the piece for an open one.`,
+          );
       }
       const id = this.#newId();
       piece = {
-        id, week: this.#week(input.week ?? 'next'), offer: offer.id,
-        format: oneOf(input.format, FORMATS, 'format'), kind: oneOf(input.kind, KINDS, 'kind'),
+        id,
+        week: this.#week(input.week ?? 'next'),
+        offer: offer.id,
+        format: oneOf(input.format, FORMATS, 'format'),
+        kind: oneOf(input.kind, KINDS, 'kind'),
         audience: oneOf(input.audience ?? 'primary', AUDIENCES, 'audience'),
-        destination, platforms: (input.platforms ?? ['instagram']).map((p) => oneOf(p, PLATFORMS, 'platform')),
-        status: 'planned', brand_version: version || null, brief: null, approved: null, rejection: null, experiment: input.experiment ?? null,
-        beats: [], handoff: null, made: {}, captured: {}, voice: null, maker: null, left: null, render: null, posts: [], reported: {}, results: null, links: {}, created_at: iso(now), updated_at: iso(now),
+        destination,
+        platforms: (input.platforms ?? ['instagram']).map((p) => oneOf(p, PLATFORMS, 'platform')),
+        status: 'planned',
+        brand_version: version || null,
+        brief: null,
+        approved: null,
+        rejection: null,
+        experiment: input.experiment ?? null,
+        beats: [],
+        handoff: null,
+        made: {},
+        captured: {},
+        voice: null,
+        maker: null,
+        left: null,
+        render: null,
+        posts: [],
+        reported: {},
+        results: null,
+        links: {},
+        created_at: iso(now),
+        updated_at: iso(now),
       };
     } else {
       piece = this.#piece(input.id);
@@ -1606,32 +2265,48 @@ export class Customer {
         case 'shown':
           break;
         case 'rejected':
-          piece.rejection = { reason: oneOf(input.reason, REJECTIONS, 'reason'), note: input.note?.trim() || null };
+          piece.rejection = {
+            reason: oneOf(input.reason, REJECTIONS, 'reason'),
+            note: input.note?.trim() || null,
+          };
           piece.status = 'rejected';
           break;
         case 'posted': {
-          if (piece.status !== 'approved' && piece.status !== 'posted') throw new Refusal('Only an approved piece is posted.');
+          if (piece.status !== 'approved' && piece.status !== 'posted')
+            throw new Refusal('Only an approved piece is posted.');
           const platform = oneOf(input.platform ?? piece.platforms[0], PLATFORMS, 'platform');
           // A post already recorded, such as one CMOKit found, is the same post when saved again by its link.
           const code = input.url ? shortcode(input.url) : null;
-          const known = code ? piece.posts.find((p) => p.url && shortcode(p.url) === code) : undefined;
+          const known = code
+            ? piece.posts.find((p) => p.url && shortcode(p.url) === code)
+            : undefined;
           if (known) {
             if (input.trial === true) known.trial = true;
             if (input.posted_at) known.at = isoDate(input.posted_at);
           } else {
-            piece.posts.push({ platform, at: input.posted_at ? isoDate(input.posted_at) : iso(now), url: input.url ?? null, ...(input.trial === true ? { trial: true as const } : {}) });
+            piece.posts.push({
+              platform,
+              at: input.posted_at ? isoDate(input.posted_at) : iso(now),
+              url: input.url ?? null,
+              ...(input.trial === true ? { trial: true as const } : {}),
+            });
           }
           piece.status = 'posted';
           break;
         }
         case 'reported':
           for (const [name, value] of Object.entries(input.numbers ?? {})) {
-            if (!(NUMBERS as readonly string[]).includes(name)) throw new Refusal(`${name} is not a number that can be reported; they are ${NUMBERS.join(', ')}.`);
-            if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Refusal(`${name} must be a number of zero or more.`);
+            if (!(NUMBERS as readonly string[]).includes(name))
+              throw new Refusal(
+                `${name} is not a number that can be reported; they are ${NUMBERS.join(', ')}.`,
+              );
+            if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
+              throw new Refusal(`${name} must be a number of zero or more.`);
             piece.reported[name as (typeof NUMBERS)[number]] = value;
           }
           if (input.numbers?.revenue !== undefined) {
-            if (!input.currency) throw new Refusal('Give the currency of the revenue reported, such as USD.');
+            if (!input.currency)
+              throw new Refusal('Give the currency of the revenue reported, such as USD.');
             piece.reported.currency = input.currency.toUpperCase();
           }
           break;
@@ -1646,8 +2321,14 @@ export class Customer {
             const chat = g.chat ?? was?.chat;
             const example = g.example ?? was?.example;
             return {
-              ...g, need: g.need ?? was?.need ?? null, seconds: was?.seconds ?? null, text: was?.text ?? null, line: was?.line ?? null,
-              ...(shot ? { shot } : {}), ...(chat ? { chat } : {}), ...(example ? { example } : {}),
+              ...g,
+              need: g.need ?? was?.need ?? null,
+              seconds: was?.seconds ?? null,
+              text: was?.text ?? null,
+              line: was?.line ?? null,
+              ...(shot ? { shot } : {}),
+              ...(chat ? { chat } : {}),
+              ...(example ? { example } : {}),
             };
           });
           const kept = piece.beats.filter((b) => !given.some((g) => g.beat === b.beat));
@@ -1658,17 +2339,28 @@ export class Customer {
         }
         case 'linked': {
           const experiment = this.#experiment(input.experiment);
-          const unreadable = (e: Experiment) => e.status === 'concluded' || e.status === 'abandoned' || e.result !== null;
-          if (unreadable(experiment)) throw new Refusal(`Experiment ${experiment.id} has been analyzed or closed, so no piece joins it now; link the piece to an open one.`);
-          if (piece.experiment && piece.experiment !== experiment.id && unreadable(this.#experiment(piece.experiment))) {
-            throw new Refusal(`Piece ${piece.id} belongs to experiment ${piece.experiment}, which has been analyzed or closed, so it stays there.`);
+          const unreadable = (e: Experiment) =>
+            e.status === 'concluded' || e.status === 'abandoned' || e.result !== null;
+          if (unreadable(experiment))
+            throw new Refusal(
+              `Experiment ${experiment.id} has been analyzed or closed, so no piece joins it now; link the piece to an open one.`,
+            );
+          if (
+            piece.experiment &&
+            piece.experiment !== experiment.id &&
+            unreadable(this.#experiment(piece.experiment))
+          ) {
+            throw new Refusal(
+              `Piece ${piece.id} belongs to experiment ${piece.experiment}, which has been analyzed or closed, so it stays there.`,
+            );
           }
           piece.experiment = experiment.id;
           break;
         }
         case 'answered':
           // The question left on the upload page is answered in the chat, so it is not asked again.
-          if (!piece.left) throw new Refusal(`Piece ${piece.id} has no question waiting from the upload page.`);
+          if (!piece.left)
+            throw new Refusal(`Piece ${piece.id} has no question waiting from the upload page.`);
           piece.left = null;
           break;
         default:
@@ -1676,10 +2368,26 @@ export class Customer {
       }
       piece.updated_at = iso(now);
     }
-    piece.links = Object.fromEntries(piece.platforms.map((platform) => [platform, trackedLink(piece.destination, { platform, campaign: piece.offer, piece: piece.id })]));
-    this.#sql.all('INSERT INTO pieces (id, record) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET record = excluded.record', piece.id, JSON.stringify(piece));
+    piece.links = Object.fromEntries(
+      piece.platforms.map((platform) => [
+        platform,
+        trackedLink(piece.destination, { platform, campaign: piece.offer, piece: piece.id }),
+      ]),
+    );
+    this.#sql.all(
+      'INSERT INTO pieces (id, record) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET record = excluded.record',
+      piece.id,
+      JSON.stringify(piece),
+    );
     const { id: _id, signal, ...data } = input;
-    this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, signal, person, JSON.stringify(data));
+    this.#sql.all(
+      'INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)',
+      piece.id,
+      now,
+      signal,
+      person,
+      JSON.stringify(data),
+    );
     return piece;
   }
 
@@ -1689,7 +2397,10 @@ export class Customer {
    */
   #redrafted(piece: Piece): void {
     const last = this.#lastApproval(piece.id);
-    const stands = last !== null && changes(last.approved, piece).length === 0 && (piece.status === 'drafted' || piece.status === 'approved');
+    const stands =
+      last !== null &&
+      changes(last.approved, piece).length === 0 &&
+      (piece.status === 'drafted' || piece.status === 'approved');
     piece.status = stands ? 'approved' : 'drafted';
     piece.approved = stands ? last.by : null;
     piece.accepted = [];
@@ -1701,25 +2412,45 @@ export class Customer {
    * what is said over it, the caption, or how a Reel is cut, saved as an edited brief, which waits for their Approve again like any edit. Refused if the
    * brief was saved after the card showed it, so an edit never overwrites one it did not see.
    */
-  async pieceEdit(person: string, id: string, seen: string, edit: { beats?: { beat: number; text?: string; line?: string }[]; caption?: string; cut?: Cut }): Promise<BriefShown> {
+  async pieceEdit(
+    person: string,
+    id: string,
+    seen: string,
+    edit: { beats?: { beat: number; text?: string; line?: string }[]; caption?: string; cut?: Cut },
+  ): Promise<BriefShown> {
     const piece = this.#piece(id);
     if (!piece.brief || (piece.status !== 'drafted' && piece.status !== 'approved')) {
-      throw new Refusal(`Piece ${piece.id}'s brief can be edited only while it is drafted or approved, before it is posted.`);
+      throw new Refusal(
+        `Piece ${piece.id}'s brief can be edited only while it is drafted or approved, before it is posted.`,
+      );
     }
-    if (seen !== piece.updated_at) throw new Refusal('The brief changed after this card showed it. Ask Claude to show it again, and edit what you see.');
-    const said: { beats?: { beat: number; text?: string | null; line?: string | null }[]; caption?: string | null; cut?: Cut } = {};
+    if (seen !== piece.updated_at)
+      throw new Refusal(
+        'The brief changed after this card showed it. Ask Claude to show it again, and edit what you see.',
+      );
+    const said: {
+      beats?: { beat: number; text?: string | null; line?: string | null }[];
+      caption?: string | null;
+      cut?: Cut;
+    } = {};
     for (const given of edit.beats ?? []) {
       const beat = piece.beats.find((b) => b.beat === given.beat);
       if (!beat) throw new Refusal(`Piece ${piece.id} has no beat ${given.beat}.`);
-      const done: { beat: number; text?: string | null; line?: string | null } = { beat: beat.beat };
+      const done: { beat: number; text?: string | null; line?: string | null } = {
+        beat: beat.beat,
+      };
       if (given.text !== undefined) {
         const text = given.text.trim() || null;
-        if (text && text.length > MAX_TEXT) throw new Refusal(`Keep beat ${beat.beat}'s text under ${MAX_TEXT} characters.`);
+        if (text && text.length > MAX_TEXT)
+          throw new Refusal(`Keep beat ${beat.beat}'s text under ${MAX_TEXT} characters.`);
         if (text !== beat.text) done.text = beat.text = text;
       }
       if (given.line !== undefined) {
         const line = given.line.trim() || null;
-        if (line && line.length > MAX_TEXT) throw new Refusal(`Keep what is said over beat ${beat.beat} under ${MAX_TEXT} characters.`);
+        if (line && line.length > MAX_TEXT)
+          throw new Refusal(
+            `Keep what is said over beat ${beat.beat} under ${MAX_TEXT} characters.`,
+          );
         if (line !== beat.line) done.line = beat.line = line;
       }
       if ('text' in done || 'line' in done) (said.beats ??= []).push(done);
@@ -1727,46 +2458,81 @@ export class Customer {
     if (edit.caption !== undefined) {
       if (!piece.handoff) throw new Refusal(`Piece ${piece.id} has no caption yet to edit.`);
       const caption = edit.caption.trim() || null;
-      if (caption && caption.length > MAX_CAPTION) throw new Refusal(`Keep the caption under ${MAX_CAPTION} characters, Instagram's limit.`);
+      if (caption && caption.length > MAX_CAPTION)
+        throw new Refusal(`Keep the caption under ${MAX_CAPTION} characters, Instagram's limit.`);
       if (caption !== piece.handoff.caption) {
         piece.handoff.caption = caption;
         said.caption = caption;
       }
     }
     if (edit.cut !== undefined) {
-      if (piece.kind !== 'reel') throw new Refusal(`Piece ${piece.id} is a ${piece.kind}; only a Reel has cuts to choose.`);
+      if (piece.kind !== 'reel')
+        throw new Refusal(`Piece ${piece.id} is a ${piece.kind}; only a Reel has cuts to choose.`);
       const cut = oneOf(edit.cut, CUTS, 'cut');
       if (cut !== (piece.brief.cut ?? CUT)) said.cut = piece.brief.cut = cut;
     }
-    if (!said.beats && said.caption === undefined && said.cut === undefined) return this.pieceShow(id);
+    if (!said.beats && said.caption === undefined && said.cut === undefined)
+      return this.pieceShow(id);
     const now = this.#now();
     this.#redrafted(piece);
     piece.updated_at = iso(now);
-    this.#sql.all('INSERT INTO pieces (id, record) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET record = excluded.record', piece.id, JSON.stringify(piece));
-    this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'edited', person, JSON.stringify({ on: 'card', ...said }));
+    this.#sql.all(
+      'INSERT INTO pieces (id, record) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET record = excluded.record',
+      piece.id,
+      JSON.stringify(piece),
+    );
+    this.#sql.all(
+      'INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)',
+      piece.id,
+      now,
+      'edited',
+      person,
+      JSON.stringify({ on: 'card', ...said }),
+    );
     return this.pieceShow(id);
   }
 
   /** A drafted or approved piece's brief and everything it says, for the brief card (CNT-34). It changes nothing. */
   async pieceShow(id: string): Promise<BriefShown> {
     const piece = this.#piece(id);
-    if (!piece.brief) throw new Refusal(`Piece ${piece.id} has no brief yet; draft it with piece_save first.`);
+    if (!piece.brief)
+      throw new Refusal(`Piece ${piece.id} has no brief yet; draft it with piece_save first.`);
     const { context } = await this.brandRead();
     const offer = context.offers.find((o) => o.id === piece.offer);
-    const experiment = piece.experiment ? await this.#shown(this.#experiment(piece.experiment)) : null;
+    const experiment = piece.experiment
+      ? await this.#shown(this.#experiment(piece.experiment))
+      : null;
     return {
       piece: {
-        id: piece.id, kind: piece.kind, format: piece.format, audience: piece.audience, offer: piece.offer, destination: piece.destination,
-        status: piece.status, brand_version: piece.brand_version, link: piece.links.instagram ?? Object.values(piece.links)[0] ?? null,
-        maker: this.#makerOf(piece), updated_at: piece.updated_at,
+        id: piece.id,
+        kind: piece.kind,
+        format: piece.format,
+        audience: piece.audience,
+        offer: piece.offer,
+        destination: piece.destination,
+        status: piece.status,
+        brand_version: piece.brand_version,
+        link: piece.links.instagram ?? Object.values(piece.links)[0] ?? null,
+        maker: this.#makerOf(piece),
+        updated_at: piece.updated_at,
       },
-      brief: piece.brief, approved: piece.approved, changes: this.#changes(piece), accepted: piece.accepted ?? [],
-      render: piece.render?.status ?? null, beats: piece.beats, handoff: piece.handoff,
+      brief: piece.brief,
+      approved: piece.approved,
+      changes: this.#changes(piece),
+      accepted: piece.accepted ?? [],
+      render: piece.render?.status ?? null,
+      beats: piece.beats,
+      handoff: piece.handoff,
       offer: offer ? { name: offer.name, goal: offer.goal ?? null } : null,
-      experiment: experiment ? {
-        id: experiment.id, status: experiment.status, hypothesis: experiment.hypothesis,
-        metric: experiment.words?.metric ?? null, read_on: experiment.read_on,
-      } : null,
+      experiment: experiment
+        ? {
+            id: experiment.id,
+            status: experiment.status,
+            hypothesis: experiment.hypothesis,
+            metric: experiment.words?.metric ?? null,
+            read_on: experiment.read_on,
+          }
+        : null,
     };
   }
 
@@ -1778,20 +2544,35 @@ export class Customer {
    * approved; until then they are kept and nothing else is. A brief never approved, or with no change waiting,
    * is approved whole whatever accept holds. A second tap records nothing and answers the piece as approved.
    */
-  async pieceApprove(person: string, id: string, seen: string, accept?: string[]): Promise<BriefShown> {
+  async pieceApprove(
+    person: string,
+    id: string,
+    seen: string,
+    accept?: string[],
+  ): Promise<BriefShown> {
     const piece = this.#piece(id);
     // A brief saved since an approval clears it, so an approved piece's brief is the one approved.
     if (piece.approved) return this.pieceShow(id);
-    if (piece.status === 'planned' || !piece.brief) throw new Refusal(`Piece ${piece.id} has no brief yet to approve.`);
-    if (piece.status === 'rejected') throw new Refusal(`Piece ${piece.id} was rejected. Ask Claude to redraft it, then approve the new brief.`);
+    if (piece.status === 'planned' || !piece.brief)
+      throw new Refusal(`Piece ${piece.id} has no brief yet to approve.`);
+    if (piece.status === 'rejected')
+      throw new Refusal(
+        `Piece ${piece.id} was rejected. Ask Claude to redraft it, then approve the new brief.`,
+      );
     if (piece.status === 'posted') throw new Refusal(`Piece ${piece.id} is already posted.`);
-    if (seen !== piece.updated_at) throw new Refusal('The brief changed after this card showed it. Ask Claude to show it again, and approve what you see.');
+    if (seen !== piece.updated_at)
+      throw new Refusal(
+        'The brief changed after this card showed it. Ask Claude to show it again, and approve what you see.',
+      );
     // A brief never approved, or with nothing changed since, has no changes to approve one at a time: any
     // Approve the person taps on it approves it whole.
     const ids = accept === undefined ? [] : (this.#changes(piece) ?? []).map((c) => c.id);
     if (accept !== undefined && ids.length) {
       const unknown = accept.filter((a) => !ids.includes(a));
-      if (unknown.length) throw new Refusal(`No change ${unknown.join(', ')} is waiting on this brief; the changes are ${ids.join(', ')}.`);
+      if (unknown.length)
+        throw new Refusal(
+          `No change ${unknown.join(', ')} is waiting on this brief; the changes are ${ids.join(', ')}.`,
+        );
       if (!ids.every((i) => accept.includes(i))) {
         piece.accepted = ids.filter((i) => accept.includes(i));
         this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
@@ -1804,11 +2585,17 @@ export class Customer {
 
   /** Who last approved a piece and when, with the brief, beats and hand-off values they approved; null if no one has. */
   #lastApproval(id: string): { by: { by: string; at: string }; approved: Approved } | null {
-    const row = this.#sql.all("SELECT person, at, data FROM signals WHERE piece = ? AND kind = 'approved' ORDER BY at DESC, rowid DESC LIMIT 1", id)[0];
+    const row = this.#sql.all(
+      "SELECT person, at, data FROM signals WHERE piece = ? AND kind = 'approved' ORDER BY at DESC, rowid DESC LIMIT 1",
+      id,
+    )[0];
     if (!row) return null;
     const data = JSON.parse(row.data as string) as Partial<Approved>;
     if (!data.brief || !Array.isArray(data.beats)) return null;
-    return { by: { by: row.person as string, at: iso(row.at as number) }, approved: { brief: data.brief, beats: data.beats, handoff: data.handoff ?? null } };
+    return {
+      by: { by: row.person as string, at: iso(row.at as number) },
+      approved: { brief: data.brief, beats: data.beats, handoff: data.handoff ?? null },
+    };
   }
 
   /** What changed in a piece waiting for approval since it was last approved; null if it never was, empty once approved. */
@@ -1825,14 +2612,23 @@ export class Customer {
     piece.status = 'approved';
     piece.updated_at = iso(now);
     this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
-    this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'approved', person,
-      JSON.stringify({ brief: piece.brief, beats: piece.beats, handoff: piece.handoff }));
+    this.#sql.all(
+      'INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)',
+      piece.id,
+      now,
+      'approved',
+      person,
+      JSON.stringify({ brief: piece.brief, beats: piece.beats, handoff: piece.handoff }),
+    );
   }
 
   /** The steps to make and post an approved piece, for the make card (CNT-17), with its upload page when there is one. */
   async pieceMake(id: string, upload?: string): Promise<Making> {
     const piece = this.#piece(id);
-    if (piece.status !== 'approved' && piece.status !== 'posted') throw new Refusal(`Piece ${piece.id} is ${piece.status}; only an approved piece is made and posted.`);
+    if (piece.status !== 'approved' && piece.status !== 'posted')
+      throw new Refusal(
+        `Piece ${piece.id} is ${piece.status}; only an approved piece is made and posted.`,
+      );
     // A render or a post queued, or one that stopped partway, is run again.
     if (this.#renderDue(piece) || this.#postDue(piece)) this.#deps.schedule?.();
     return this.#making(piece, upload);
@@ -1845,17 +2641,30 @@ export class Customer {
    */
   async pieceCaption(person: string, id: string, text: string, upload?: string): Promise<Making> {
     const piece = this.#piece(id);
-    if (piece.status === 'posted') throw new Refusal(`Piece ${piece.id} is already posted, so its caption stays as it was.`);
-    if (piece.status !== 'approved') throw new Refusal(`Piece ${piece.id}'s brief isn't approved yet. Approve it on its card first.`);
+    if (piece.status === 'posted')
+      throw new Refusal(`Piece ${piece.id} is already posted, so its caption stays as it was.`);
+    if (piece.status !== 'approved')
+      throw new Refusal(
+        `Piece ${piece.id}'s brief isn't approved yet. Approve it on its card first.`,
+      );
     if (!piece.handoff) throw new Refusal(`Piece ${piece.id} has no caption to edit.`);
     const given = text.trim();
     if (!given) throw new Refusal('Write the caption, or ask Claude to rework it.');
-    if (given.length > MAX_CAPTION) throw new Refusal(`Keep the caption under ${MAX_CAPTION} characters, Instagram's limit.`);
-    if (piece.posting?.status === 'queued' || piece.posting?.status === 'posting') throw new Refusal('It is being posted now, with the caption as it was.');
+    if (given.length > MAX_CAPTION)
+      throw new Refusal(`Keep the caption under ${MAX_CAPTION} characters, Instagram's limit.`);
+    if (piece.posting?.status === 'queued' || piece.posting?.status === 'posting')
+      throw new Refusal('It is being posted now, with the caption as it was.');
     if (piece.handoff.caption === given) return this.#making(piece, upload);
     piece.handoff.caption = given;
     const now = this.#now();
-    this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'edited', person, JSON.stringify({ on: 'make', caption: given }));
+    this.#sql.all(
+      'INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)',
+      piece.id,
+      now,
+      'edited',
+      person,
+      JSON.stringify({ on: 'make', caption: given }),
+    );
     this.#approvePiece(piece, person, now);
     return this.#making(piece, upload);
   }
@@ -1885,9 +2694,17 @@ export class Customer {
     const made = making(piece, upload, maker, maker === 'cmokit' ? renderPrint(piece) : null);
     if (maker !== 'cmokit') return made;
     // A Reel CMOKit makes posts to the brand's Instagram on the person's tap, where it is connected.
-    const account = this.#instagram ? this.#sql.all('SELECT name FROM connections WHERE vendor = ?', INSTAGRAM)[0] : undefined;
-    const posting = piece.posting ? { status: piece.posting.status, hook: piece.posting.hook, error: piece.posting.error } : null;
-    return { ...made, ...(account ? { instagram: (account.name as string).replace(/^@/, '') } : {}), ...(posting ? { posting } : {}) };
+    const account = this.#instagram
+      ? this.#sql.all('SELECT name FROM connections WHERE vendor = ?', INSTAGRAM)[0]
+      : undefined;
+    const posting = piece.posting
+      ? { status: piece.posting.status, hook: piece.posting.hook, error: piece.posting.error }
+      : null;
+    return {
+      ...made,
+      ...(account ? { instagram: (account.name as string).replace(/^@/, '') } : {}),
+      ...(posting ? { posting } : {}),
+    };
   }
 
   get #instagram(): InstagramApp | undefined {
@@ -1899,7 +2716,10 @@ export class Customer {
     const render = piece.render;
     if (!render) return false;
     if (render.status === 'queued') return true;
-    return render.status === 'rendering' && Date.parse(render.started ?? render.at) < this.#now() - RENDER_STUCK_MS;
+    return (
+      render.status === 'rendering' &&
+      Date.parse(render.started ?? render.at) < this.#now() - RENDER_STUCK_MS
+    );
   }
 
   /**
@@ -1909,10 +2729,15 @@ export class Customer {
   async brandMaker(maker?: string): Promise<{ maker: Maker; chosen: boolean; renders: boolean }> {
     if (maker !== undefined) {
       const chosen = oneOf(maker, MAKERS, 'maker');
-      if (chosen === 'cmokit' && !this.#rendering()) throw new Refusal('This server does not render Reels, so they are made in Edits.');
+      if (chosen === 'cmokit' && !this.#rendering())
+        throw new Refusal('This server does not render Reels, so they are made in Edits.');
       this.#set(MAKER, chosen);
     }
-    return { maker: this.#brandMaker(), chosen: this.#setting(MAKER) !== undefined, renders: this.#rendering() };
+    return {
+      maker: this.#brandMaker(),
+      chosen: this.#setting(MAKER) !== undefined,
+      renders: this.#rendering(),
+    };
   }
 
   /**
@@ -1922,16 +2747,30 @@ export class Customer {
   async pieceMaker(person: string, id: string, maker: string, upload?: string): Promise<Making> {
     const chosen = oneOf(maker, MAKERS, 'maker');
     const piece = this.#piece(id);
-    if (piece.status !== 'approved') throw new Refusal(`Piece ${piece.id} is ${piece.status}; only an approved piece still to post is switched.`);
-    if (piece.kind !== 'reel') throw new Refusal(`Piece ${piece.id} is a ${piece.kind}; CMOKit makes Reels, so it is made on the phone.`);
-    if (chosen === 'cmokit' && !this.#rendering()) throw new Refusal('This server does not render Reels, so they are made in Edits.');
+    if (piece.status !== 'approved')
+      throw new Refusal(
+        `Piece ${piece.id} is ${piece.status}; only an approved piece still to post is switched.`,
+      );
+    if (piece.kind !== 'reel')
+      throw new Refusal(
+        `Piece ${piece.id} is a ${piece.kind}; CMOKit makes Reels, so it is made on the phone.`,
+      );
+    if (chosen === 'cmokit' && !this.#rendering())
+      throw new Refusal('This server does not render Reels, so they are made in Edits.');
     // The person's choice is kept on the piece even when it matches the brand's default, so it stands
     // if that default changes, and every later save of the piece keeps it.
     if (piece.maker !== chosen) {
       const now = this.#now();
       piece.maker = chosen;
       this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
-      this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'made', person, JSON.stringify({ maker: chosen }));
+      this.#sql.all(
+        'INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)',
+        piece.id,
+        now,
+        'made',
+        person,
+        JSON.stringify({ maker: chosen }),
+      );
     }
     return this.#making(piece, upload);
   }
@@ -1942,27 +2781,54 @@ export class Customer {
    * account page's address its videos are kept and linked under. The render runs after this answers;
    * the make card shows it when it is ready. A render already waiting or running is not asked for again.
    */
-  async pieceRender(person: string, id: string, where: { brand: string; origin: string }, upload?: string): Promise<Making> {
+  async pieceRender(
+    person: string,
+    id: string,
+    where: { brand: string; origin: string },
+    upload?: string,
+  ): Promise<Making> {
     const piece = this.#piece(id);
-    if (piece.status !== 'approved') throw new Refusal(`Piece ${piece.id} is ${piece.status}; CMOKit makes the video of an approved Reel still to post.`);
-    if (piece.kind !== 'reel') throw new Refusal(`Piece ${piece.id} is a ${piece.kind}; CMOKit makes the video of a Reel.`);
-    if (!this.#rendering()) throw new Refusal('This server does not render Reels, so this one is made in Edits.');
-    if (this.#makerOf(piece) !== 'cmokit') throw new Refusal(`Piece ${piece.id} is made in Edits. Switch it to CMOKit first.`);
+    if (piece.status !== 'approved')
+      throw new Refusal(
+        `Piece ${piece.id} is ${piece.status}; CMOKit makes the video of an approved Reel still to post.`,
+      );
+    if (piece.kind !== 'reel')
+      throw new Refusal(`Piece ${piece.id} is a ${piece.kind}; CMOKit makes the video of a Reel.`);
+    if (!this.#rendering())
+      throw new Refusal('This server does not render Reels, so this one is made in Edits.');
+    if (this.#makerOf(piece) !== 'cmokit')
+      throw new Refusal(`Piece ${piece.id} is made in Edits. Switch it to CMOKit first.`);
     const jobs = renderJobs(piece);
     if (!Array.isArray(jobs)) throw new Refusal(jobs.problem);
     if (this.#making(piece).steps.some((s) => s.step === 'voice' && !s.done)) {
-      throw new Refusal('Record the voiceover on the upload page first, or tap Done on its step to make the video without one.');
+      throw new Refusal(
+        'Record the voiceover on the upload page first, or tap Done on its step to make the video without one.',
+      );
     }
     const running = piece.render?.status === 'rendering' && !this.#renderDue(piece);
     if (piece.render?.status === 'queued' || running) return this.#making(piece, upload);
     const now = this.#now();
     piece.render = {
-      status: 'queued', by: person, at: iso(now), started: null, finished: null, print: renderPrint(piece)!,
+      status: 'queued',
+      by: person,
+      at: iso(now),
+      started: null,
+      finished: null,
+      print: renderPrint(piece)!,
       // The videos made before stay until the new ones replace them.
-      videos: piece.render?.videos ?? [], error: null, where,
+      videos: piece.render?.videos ?? [],
+      error: null,
+      where,
     };
     this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
-    this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'made', person, JSON.stringify({ step: 'render' }));
+    this.#sql.all(
+      'INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)',
+      piece.id,
+      now,
+      'made',
+      person,
+      JSON.stringify({ step: 'render' }),
+    );
     this.#deps.schedule?.();
     return this.#making(piece, upload);
   }
@@ -1972,11 +2838,26 @@ export class Customer {
    * when everything it needs is in and no video of it as it stands is made or being made. Answers whether
    * it started one; anything still missing leaves it to Make it on the make card.
    */
-  async pieceRenderDue(person: string, id: string, where: { brand: string; origin: string }, upload?: string): Promise<boolean> {
+  async pieceRenderDue(
+    person: string,
+    id: string,
+    where: { brand: string; origin: string },
+    upload?: string,
+  ): Promise<boolean> {
     const piece = this.#piece(id);
-    if (piece.status !== 'approved' || piece.kind !== 'reel' || !this.#rendering() || this.#makerOf(piece) !== 'cmokit') return false;
+    if (
+      piece.status !== 'approved' ||
+      piece.kind !== 'reel' ||
+      !this.#rendering() ||
+      this.#makerOf(piece) !== 'cmokit'
+    )
+      return false;
     const print = renderPrint(piece);
-    if (!print || (piece.render && piece.render.status !== 'failed' && piece.render.print === print)) return false;
+    if (
+      !print ||
+      (piece.render && piece.render.status !== 'failed' && piece.render.print === print)
+    )
+      return false;
     if (this.#making(piece).steps.some((s) => s.step === 'voice' && !s.done)) return false;
     await this.pieceRender(person, id, where, upload);
     return true;
@@ -2008,7 +2889,11 @@ export class Customer {
       // A render asked for again meanwhile replaces this one.
       if (current.render?.at !== asked.at) return false;
       current.render = render;
-      this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(current), current.id);
+      this.#sql.all(
+        'UPDATE pieces SET record = ? WHERE id = ?',
+        JSON.stringify(current),
+        current.id,
+      );
       return true;
     };
     save({ ...asked, status: 'rendering', started });
@@ -2023,7 +2908,10 @@ export class Customer {
             name: input.name,
             open: async () => {
               const found = await media.get(input.key);
-              if (!found) throw new Refusal(`A file it needs is gone from CMOKit (${input.name}). Upload it again.`);
+              if (!found)
+                throw new Refusal(
+                  `A file it needs is gone from CMOKit (${input.name}). Upload it again.`,
+                );
               return found.body as ReadableStream<Uint8Array>;
             },
           })),
@@ -2031,15 +2919,28 @@ export class Customer {
         ];
         // The files are measured first, and the beats cut to the voice and its clips from that (pace.ts).
         const id = `${piece.id}-${job.hook}-${uploadName()}`;
-        const probe = await renderer.probe({ id, files, lengths: job.plan.beats.flatMap((b) => (b.clip ? [b.clip] : [])), voice: job.plan.voice });
+        const probe = await renderer.probe({
+          id,
+          files,
+          lengths: job.plan.beats.flatMap((b) => (b.clip ? [b.clip] : [])),
+          voice: job.plan.voice,
+        });
         const video = await renderer.render({ id, files: [], args: paced(job, probe).args });
         const key = renderKey(asked.where.brand, piece.id, job.hook, uploadName());
         const bytes = await putStream(media, key, video, 'video/mp4');
         made.push({ hook: job.hook, link: clipLink(asked.where.origin, key), bytes, key });
       }
-      const before = asked.videos.map((v) => keyOfLink(v.link)).filter((key): key is string => !!key);
+      const before = asked.videos
+        .map((v) => keyOfLink(v.link))
+        .filter((key): key is string => !!key);
       const kept = save({
-        ...asked, status: 'ready', started, finished: iso(this.#now()), print, error: null, detail: null,
+        ...asked,
+        status: 'ready',
+        started,
+        finished: iso(this.#now()),
+        print,
+        error: null,
+        detail: null,
         videos: made.map(({ hook, link, bytes }) => ({ hook, link, bytes })),
       });
       // The videos made before are replaced, or, where a new render was asked for meanwhile, these are.
@@ -2049,9 +2950,15 @@ export class Customer {
       if (!(error instanceof Refusal)) console.error(`Rendering piece ${piece.id} failed:`, error);
       if (made.length) await media.delete(made.map((m) => m.key)).catch(() => undefined);
       save({
-        ...asked, status: 'failed', started, finished: iso(this.#now()),
+        ...asked,
+        status: 'failed',
+        started,
+        finished: iso(this.#now()),
         error: error instanceof Refusal ? error.message : 'Something went wrong while making it.',
-        detail: error instanceof Refusal ? null : (error instanceof Error ? error.message : String(error)).slice(0, 1000),
+        detail:
+          error instanceof Refusal
+            ? null
+            : (error instanceof Error ? error.message : String(error)).slice(0, 1000),
       });
     }
   }
@@ -2063,25 +2970,58 @@ export class Customer {
    * Instagram fetches. The post is made after this answers; the make card shows it once it is up. A post
    * already waiting or being made is not asked for again.
    */
-  async piecePost(person: string, id: string, hook: number, video: string, upload?: string): Promise<Making> {
+  async piecePost(
+    person: string,
+    id: string,
+    hook: number,
+    video: string,
+    upload?: string,
+  ): Promise<Making> {
     const piece = this.#piece(id);
     if (piece.status === 'posted') throw new Refusal(`Piece ${piece.id} is already posted.`);
-    if (piece.status !== 'approved') throw new Refusal(`Piece ${piece.id} is ${piece.status}; only an approved piece is posted.`);
-    if (piece.kind !== 'reel' || !this.#rendering() || this.#makerOf(piece) !== 'cmokit') throw new Refusal('CMOKit posts a Reel it made. Post this one from Edits.');
-    if (!this.#instagram || !this.#sql.all('SELECT 1 FROM connections WHERE vendor = ?', INSTAGRAM).length) {
-      throw new Refusal('Connect the brand\'s Instagram account first, so CMOKit can post to it.');
+    if (piece.status !== 'approved')
+      throw new Refusal(`Piece ${piece.id} is ${piece.status}; only an approved piece is posted.`);
+    if (piece.kind !== 'reel' || !this.#rendering() || this.#makerOf(piece) !== 'cmokit')
+      throw new Refusal('CMOKit posts a Reel it made. Post this one from Edits.');
+    if (
+      !this.#instagram ||
+      !this.#sql.all('SELECT 1 FROM connections WHERE vendor = ?', INSTAGRAM).length
+    ) {
+      throw new Refusal("Connect the brand's Instagram account first, so CMOKit can post to it.");
     }
     const caption = piece.handoff?.caption?.trim();
-    if (!caption) throw new Refusal(`Piece ${piece.id} has no caption to post with. Ask Claude to write one.`);
+    if (!caption)
+      throw new Refusal(`Piece ${piece.id} has no caption to post with. Ask Claude to write one.`);
     const render = this.#making(piece).steps.find((s) => s.step === 'render')?.render;
-    if (render?.status !== 'ready') throw new Refusal('The video changed since it was made. Make it again, then post it.');
-    if (!render.videos.some((v) => v.hook === hook)) throw new Refusal(`Piece ${piece.id} has no video for hook ${hook}.`);
+    if (render?.status !== 'ready')
+      throw new Refusal('The video changed since it was made. Make it again, then post it.');
+    if (!render.videos.some((v) => v.hook === hook))
+      throw new Refusal(`Piece ${piece.id} has no video for hook ${hook}.`);
     if (!/^https?:\/\//.test(video)) throw new Refusal('Instagram takes the video from a link.');
-    if (piece.posting?.status === 'queued' || (piece.posting?.status === 'posting' && !this.#postDue(piece))) return this.#making(piece, upload);
+    if (
+      piece.posting?.status === 'queued' ||
+      (piece.posting?.status === 'posting' && !this.#postDue(piece))
+    )
+      return this.#making(piece, upload);
     const now = this.#now();
-    piece.posting = { status: 'queued', hook, by: person, at: iso(now), started: null, video, error: null };
+    piece.posting = {
+      status: 'queued',
+      hook,
+      by: person,
+      at: iso(now),
+      started: null,
+      video,
+      error: null,
+    };
     this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
-    this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'made', person, JSON.stringify({ step: 'post', hook }));
+    this.#sql.all(
+      'INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)',
+      piece.id,
+      now,
+      'made',
+      person,
+      JSON.stringify({ step: 'post', hook }),
+    );
     this.#deps.schedule?.();
     return this.#making(piece, upload);
   }
@@ -2091,7 +3031,10 @@ export class Customer {
     const posting = piece.posting;
     if (!posting) return false;
     if (posting.status === 'queued') return true;
-    return posting.status === 'posting' && Date.parse(posting.started ?? posting.at) < this.#now() - POST_STUCK_MS;
+    return (
+      posting.status === 'posting' &&
+      Date.parse(posting.started ?? posting.at) < this.#now() - POST_STUCK_MS
+    );
   }
 
   /**
@@ -2120,41 +3063,85 @@ export class Customer {
       // A post asked for again meanwhile replaces this one.
       if (current.posting?.at !== asked.at) return false;
       change(current);
-      this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(current), current.id);
+      this.#sql.all(
+        'UPDATE pieces SET record = ? WHERE id = ?',
+        JSON.stringify(current),
+        current.id,
+      );
       return true;
     };
-    save((p) => { p.posting = { ...asked, status: 'posting', started }; });
-    const wait = this.#deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+    save((p) => {
+      p.posting = { ...asked, status: 'posting', started };
+    });
+    const wait =
+      this.#deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
     try {
-      const row = this.#sql.all('SELECT identifier, sealed FROM connections WHERE vendor = ?', INSTAGRAM)[0];
-      if (!row) throw new Refusal('The brand\'s Instagram account is no longer connected. Connect it, then post again.');
+      const row = this.#sql.all(
+        'SELECT identifier, sealed FROM connections WHERE vendor = ?',
+        INSTAGRAM,
+      )[0];
+      if (!row)
+        throw new Refusal(
+          "The brand's Instagram account is no longer connected. Connect it, then post again.",
+        );
       const caption = piece.handoff?.caption?.trim();
       if (!caption || !asked.video) throw new Refusal('There is no caption or video to post.');
       const token = await this.#deps.vault.open(row.sealed as string);
       const account = row.identifier as string;
-      const upload = await instagram.reelStart(token, account, { video: asked.video, caption }).catch(meta);
+      const upload = await instagram
+        .reelStart(token, account, { video: asked.video, caption })
+        .catch(meta);
       for (let waited = 0; ; waited += POST_CHECK_MS) {
         const status = await instagram.reelStatus(token, upload).catch(meta);
         if (status.status === 'finished') break;
-        if (status.status === 'failed') throw new Refusal(`Instagram could not take the video: ${status.error}`);
-        if (waited >= POST_WAIT_MS) throw new Refusal('Instagram is still taking the video. Tap Post now again in a few minutes.');
+        if (status.status === 'failed')
+          throw new Refusal(`Instagram could not take the video: ${status.error}`);
+        if (waited >= POST_WAIT_MS)
+          throw new Refusal(
+            'Instagram is still taking the video. Tap Post now again in a few minutes.',
+          );
         await wait(POST_CHECK_MS);
       }
       const post = await instagram.reelPublish(token, account, upload).catch(meta);
       const now = this.#now();
       save((p) => {
-        p.posts.push({ platform: 'instagram', at: iso(now), url: post.link || null, media: post.id });
+        p.posts.push({
+          platform: 'instagram',
+          at: iso(now),
+          url: post.link || null,
+          media: post.id,
+        });
         p.status = 'posted';
         p.made.post ??= iso(now);
         p.updated_at = iso(now);
         p.posting = null;
       });
-      this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'posted', asked.by,
-        JSON.stringify({ platform: 'instagram', posted_at: iso(now), url: post.link || null, media: post.id, hook: asked.hook, by: 'cmokit' }));
+      this.#sql.all(
+        'INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)',
+        piece.id,
+        now,
+        'posted',
+        asked.by,
+        JSON.stringify({
+          platform: 'instagram',
+          posted_at: iso(now),
+          url: post.link || null,
+          media: post.id,
+          hook: asked.hook,
+          by: 'cmokit',
+        }),
+      );
     } catch (error) {
       if (!(error instanceof Refusal)) console.error(`Posting piece ${piece.id} failed:`, error);
       save((p) => {
-        p.posting = { ...asked, status: 'failed', started, video: null, error: error instanceof Refusal ? error.message : 'Something went wrong while posting it.' };
+        p.posting = {
+          ...asked,
+          status: 'failed',
+          started,
+          video: null,
+          error:
+            error instanceof Refusal ? error.message : 'Something went wrong while posting it.',
+        };
       });
     }
   }
@@ -2168,10 +3155,16 @@ export class Customer {
    * Keeps where a user left the upload page to talk it over in Claude, and what they asked (ADR-0059),
    * for Claude to answer in any chat; a later question replaces it.
    */
-  async pieceLeave(person: string, id: string, step: number | 'voice', text: string): Promise<Uploads> {
+  async pieceLeave(
+    person: string,
+    id: string,
+    step: number | 'voice',
+    text: string,
+  ): Promise<Uploads> {
     const piece = this.#uploadable(id);
     const shown = uploads(piece);
-    if (step === 'voice' ? !shown.voice : !shown.beats.some((b) => b.beat === step)) throw new Refusal('That card is not on this piece\'s upload page.');
+    if (step === 'voice' ? !shown.voice : !shown.beats.some((b) => b.beat === step))
+      throw new Refusal("That card is not on this piece's upload page.");
     const asked = text.trim();
     if (!asked) throw new Refusal('Say what is on your mind.');
     if (asked.length > MAX_LEFT) throw new Refusal(`Keep it under ${MAX_LEFT} characters.`);
@@ -2188,16 +3181,27 @@ export class Customer {
    * approved, by them, as it now stands; both the edit and the approval are kept as signals. Empty
    * text takes a beat's on-screen text away; a script can't be empty. Text left as it was changes nothing.
    */
-  async pieceText(person: string, id: string, step: number | 'voice', text: string): Promise<Uploads> {
+  async pieceText(
+    person: string,
+    id: string,
+    step: number | 'voice',
+    text: string,
+  ): Promise<Uploads> {
     const piece = this.#uploadable(id);
-    if (piece.status === 'posted') throw new Refusal(`Piece ${piece.id} is already posted, so its text stays as it was.`);
-    if (piece.status !== 'approved') throw new Refusal(`Piece ${piece.id}'s brief isn't approved yet. Approve it on its card, then edit its text here.`);
+    if (piece.status === 'posted')
+      throw new Refusal(`Piece ${piece.id} is already posted, so its text stays as it was.`);
+    if (piece.status !== 'approved')
+      throw new Refusal(
+        `Piece ${piece.id}'s brief isn't approved yet. Approve it on its card, then edit its text here.`,
+      );
     const shown = uploads(piece);
-    if (step === 'voice' ? !shown.voice : !shown.beats.some((b) => b.beat === step)) throw new Refusal('That card is not on this piece\'s upload page.');
+    if (step === 'voice' ? !shown.voice : !shown.beats.some((b) => b.beat === step))
+      throw new Refusal("That card is not on this piece's upload page.");
     const given = text.trim();
     if (step === 'voice') {
       if (!given) throw new Refusal('Write the script, or ask Claude to rework it.');
-      if (given.length > MAX_SCRIPT) throw new Refusal(`Keep the script under ${MAX_SCRIPT} characters.`);
+      if (given.length > MAX_SCRIPT)
+        throw new Refusal(`Keep the script under ${MAX_SCRIPT} characters.`);
       if (!piece.handoff) throw new Refusal(`Piece ${piece.id} has no script to edit.`);
       if (piece.handoff.script === given) return shown;
       piece.handoff.script = given;
@@ -2208,8 +3212,18 @@ export class Customer {
       beat.text = given || null;
     }
     const now = this.#now();
-    this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'edited', person,
-      JSON.stringify(step === 'voice' ? { on: 'upload', script: given } : { on: 'upload', beat: step, text: given || null }));
+    this.#sql.all(
+      'INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)',
+      piece.id,
+      now,
+      'edited',
+      person,
+      JSON.stringify(
+        step === 'voice'
+          ? { on: 'upload', script: given }
+          : { on: 'upload', beat: step, text: given || null },
+      ),
+    );
     this.#approvePiece(piece, person, now);
     return uploads(piece);
   }
@@ -2220,36 +3234,67 @@ export class Customer {
    * upload before, if any, is replaced, and whatever was picked before stays as an option. Answers the
    * link replaced, so the clip kept for it can go when its file differs.
    */
-  async pieceUpload(person: string, id: string, beat: number, link: string): Promise<{ uploads: Uploads; replaced: string | null }> {
+  async pieceUpload(
+    person: string,
+    id: string,
+    beat: number,
+    link: string,
+  ): Promise<{ uploads: Uploads; replaced: string | null }> {
     const piece = this.#uploadable(id);
     const found = piece.beats.find((b) => b.beat === beat);
     if (!found) throw new Refusal(`Piece ${piece.id} has no beat ${beat}.`);
     const replaced = found.options.find((o) => isUploadLink(o.media))?.media ?? null;
     const options = [
-      ...found.options.filter((o) => !isUploadLink(o.media)).map((o) => (o.state === 'picked' ? { ...o, state: 'option' as const } : o)),
-      { media: link, source: 'own' as const, watched: true, state: 'picked' as const, why: 'Uploaded on the upload page.' },
+      ...found.options
+        .filter((o) => !isUploadLink(o.media))
+        .map((o) => (o.state === 'picked' ? { ...o, state: 'option' as const } : o)),
+      {
+        media: link,
+        source: 'own' as const,
+        watched: true,
+        state: 'picked' as const,
+        why: 'Uploaded on the upload page.',
+      },
     ];
-    const saved = await this.pieceSave(person, { id: piece.id, signal: 'media', beats: [{ beat, options }] });
+    const saved = await this.pieceSave(person, {
+      id: piece.id,
+      signal: 'media',
+      beats: [{ beat, options }],
+    });
     return { uploads: uploads(saved), replaced: replaced === link ? null : replaced };
   }
 
   /** Keeps a Reel's voiceover a user recorded or uploaded on the upload page (ADR-0059), and answers the link it replaced. */
-  async pieceVoice(person: string, id: string, link: string, starts?: unknown): Promise<{ uploads: Uploads; replaced: string | null }> {
+  async pieceVoice(
+    person: string,
+    id: string,
+    link: string,
+    starts?: unknown,
+  ): Promise<{ uploads: Uploads; replaced: string | null }> {
     const piece = this.#uploadable(id);
-    if (piece.kind !== 'reel') throw new Refusal(`Piece ${piece.id} is a ${piece.kind}; only a Reel has a voiceover.`);
+    if (piece.kind !== 'reel')
+      throw new Refusal(`Piece ${piece.id} is a ${piece.kind}; only a Reel has a voiceover.`);
     const marked = beatStarts(starts);
     const replaced = piece.voice && piece.voice.link !== link ? piece.voice.link : null;
     const now = this.#now();
     piece.voice = { link, by: person, at: iso(now), ...(marked ? { starts: marked } : {}) };
     piece.updated_at = iso(now);
     this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
-    this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'media', person, JSON.stringify({ voice: link }));
+    this.#sql.all(
+      'INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)',
+      piece.id,
+      now,
+      'media',
+      person,
+      JSON.stringify({ voice: link }),
+    );
     return { uploads: uploads(piece), replaced };
   }
 
   #uploadable(id: string): Piece {
     const piece = this.#piece(id);
-    if (piece.status === 'rejected') throw new Refusal(`Piece ${piece.id} was rejected, so it takes no clips.`);
+    if (piece.status === 'rejected')
+      throw new Refusal(`Piece ${piece.id} was rejected, so it takes no clips.`);
     return piece;
   }
 
@@ -2261,14 +3306,22 @@ export class Customer {
   async workStatus(filter: { experiment?: string } = {}, link?: string): Promise<WorkStatus> {
     const now = iso(this.#now());
     const named = !!filter.experiment;
-    const experiments = await Promise.all((named
-      ? [this.#experiment(filter.experiment!)]
-      : this.#experiments().filter((e) => e.status === 'proposed' || e.status === 'running')).map((e) => this.#shown(e)));
+    const experiments = await Promise.all(
+      (named
+        ? [this.#experiment(filter.experiment!)]
+        : this.#experiments().filter((e) => e.status === 'proposed' || e.status === 'running')
+      ).map((e) => this.#shown(e)),
+    );
     const pieces = await this.piecesList();
     const boosts = this.#boosts();
     const inView = new Set(experiments.map((e) => e.id));
-    const boosting = experiments.some((e) => e.design?.vehicle === 'paid')
-      || boosts.some((b) => pieces.some((p) => p.id === b.piece && (!named || (p.experiment && inView.has(p.experiment)))));
+    const boosting =
+      experiments.some((e) => e.design?.vehicle === 'paid') ||
+      boosts.some((b) =>
+        pieces.some(
+          (p) => p.id === b.piece && (!named || (p.experiment && inView.has(p.experiment))),
+        ),
+      );
     let setup: SetupRead = null;
     if (boosting && this.#deps.meta) {
       try {
@@ -2278,7 +3331,16 @@ export class Customer {
         setup = { error: error.message };
       }
     }
-    return workStatus({ experiments, pieces, boosts, setup, today: now.slice(0, 10), now, named, stepsOf: (p) => this.#making(p).steps });
+    return workStatus({
+      experiments,
+      pieces,
+      boosts,
+      setup,
+      today: now.slice(0, 10),
+      now,
+      named,
+      stepsOf: (p) => this.#making(p).steps,
+    });
   }
 
   /**
@@ -2288,30 +3350,56 @@ export class Customer {
    * Done on the post step records the piece as posted, now, on its first platform. The clips step is
    * marked a beat at a time, by Got it on each beat still to get, and is done once every beat is ready.
    */
-  async pieceStep(person: string, id: string, step: string, beat?: number, upload?: string): Promise<Making> {
+  async pieceStep(
+    person: string,
+    id: string,
+    step: string,
+    beat?: number,
+    upload?: string,
+  ): Promise<Making> {
     const making_ = (p: Piece) => this.#making(p, upload);
     const step_ = oneOf(step, MAKE_STEPS, 'step');
     let piece = this.#piece(id);
-    if (piece.status !== 'approved' && piece.status !== 'posted') throw new Refusal(`Piece ${piece.id} is ${piece.status}; only an approved piece is made and posted.`);
+    if (piece.status !== 'approved' && piece.status !== 'posted')
+      throw new Refusal(
+        `Piece ${piece.id} is ${piece.status}; only an approved piece is made and posted.`,
+      );
     const shown = making_(piece).steps.find((s) => s.step === step_);
     if (!shown) throw new Refusal(`Piece ${piece.id} has no ${step_} step.`);
-    if (step_ === 'render') throw new Refusal('CMOKit marks the video made once it has made it. Tap Make it on the make card.');
+    if (step_ === 'render')
+      throw new Refusal(
+        'CMOKit marks the video made once it has made it. Tap Make it on the make card.',
+      );
     if (step_ === 'clips') {
       if (beat === undefined) throw new Refusal('Give the beat whose clip the person has got.');
       const found = shown.beats?.find((b) => b.beat === beat);
       if (!found) throw new Refusal(`Piece ${piece.id} has no clip to get for beat ${beat}.`);
       if (found.ready) return making_(piece);
-      if (found.upload) throw new Refusal(`CMOKit puts this Reel together from the clips kept on CMOKit. Upload beat ${beat}'s clip on the upload page.`);
+      if (found.upload)
+        throw new Refusal(
+          `CMOKit puts this Reel together from the clips kept on CMOKit. Upload beat ${beat}'s clip on the upload page.`,
+        );
       const now = this.#now();
       piece.captured[String(beat)] = iso(now);
       piece.updated_at = iso(now);
       this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
-      this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'made', person, JSON.stringify({ step: step_, beat }));
+      this.#sql.all(
+        'INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)',
+        piece.id,
+        now,
+        'made',
+        person,
+        JSON.stringify({ step: step_, beat }),
+      );
       return making_(piece);
     }
     if (piece.made[step_]) return making_(piece);
-    const findable = !!this.#deps.instagram && piece.kind !== 'story' && piece.platforms.includes('instagram')
-      && !!captionKey(piece.handoff?.caption ?? '') && this.#sql.all('SELECT 1 FROM connections WHERE vendor = ?', INSTAGRAM).length > 0;
+    const findable =
+      !!this.#deps.instagram &&
+      piece.kind !== 'story' &&
+      piece.platforms.includes('instagram') &&
+      !!captionKey(piece.handoff?.caption ?? '') &&
+      this.#sql.all('SELECT 1 FROM connections WHERE vendor = ?', INSTAGRAM).length > 0;
     if (step_ === 'post' && findable) {
       const { account, unclear } = await this.postsFind(person);
       piece = this.#piece(id);
@@ -2319,9 +3407,13 @@ export class Customer {
       // A post the person gave Claude the link of is found already.
       if (!piece.posts.some((post) => post.platform === 'instagram' && post.url)) {
         if (unclear.some((u) => u.pieces.includes(piece.id))) {
-          throw new Refusal(`More than one piece has this caption, so CMOKit can't tell which post on @${account} is this one. Tell Claude the post's link.`);
+          throw new Refusal(
+            `More than one piece has this caption, so CMOKit can't tell which post on @${account} is this one. Tell Claude the post's link.`,
+          );
         }
-        throw new Refusal(`CMOKit doesn't see it on @${account} yet, under the caption saved here. Instagram can take a minute after you share; tap Done again once it is up.`);
+        throw new Refusal(
+          `CMOKit doesn't see it on @${account} yet, under the caption saved here. Instagram can take a minute after you share; tap Done again once it is up.`,
+        );
       }
     }
     if (step_ === 'post' && piece.status !== 'posted') {
@@ -2332,7 +3424,14 @@ export class Customer {
     piece.made[step_] = iso(now);
     piece.updated_at = iso(now);
     this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
-    this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'made', person, JSON.stringify({ step: step_ }));
+    this.#sql.all(
+      'INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)',
+      piece.id,
+      now,
+      'made',
+      person,
+      JSON.stringify({ step: step_ }),
+    );
     return making_(piece);
   }
 
@@ -2342,17 +3441,40 @@ export class Customer {
     return JSON.parse(row.record as string) as Piece;
   }
 
-  async piecesList(filter: { week?: string; status?: string; format?: string; audience?: string; offer?: string; kind?: string; experiment?: string } = {}): Promise<Piece[]> {
+  async piecesList(
+    filter: {
+      week?: string;
+      status?: string;
+      format?: string;
+      audience?: string;
+      offer?: string;
+      kind?: string;
+      experiment?: string;
+    } = {},
+  ): Promise<Piece[]> {
     if (filter.week !== undefined) filter = { ...filter, week: this.#week(filter.week) };
-    return this.#sql.all('SELECT record FROM pieces').map((row) => JSON.parse(row.record as string) as Piece)
-      .filter((p) => Object.entries(filter).every(([name, value]) => value === undefined || p[name as keyof typeof filter] === value))
+    return this.#sql
+      .all('SELECT record FROM pieces')
+      .map((row) => JSON.parse(row.record as string) as Piece)
+      .filter((p) =>
+        Object.entries(filter).every(
+          ([name, value]) => value === undefined || p[name as keyof typeof filter] === value,
+        ),
+      )
       .sort((a, b) => a.created_at.localeCompare(b.created_at));
   }
 
-  async signals(piece: string): Promise<{ at: string; kind: string; person: string; data: Record<string, unknown> }[]> {
-    return this.#sql.all('SELECT * FROM signals WHERE piece = ? ORDER BY at, rowid', piece).map((row) => ({
-      at: iso(row.at as number), kind: row.kind as string, person: row.person as string, data: JSON.parse(row.data as string),
-    }));
+  async signals(
+    piece: string,
+  ): Promise<{ at: string; kind: string; person: string; data: Record<string, unknown> }[]> {
+    return this.#sql
+      .all('SELECT * FROM signals WHERE piece = ? ORDER BY at, rowid', piece)
+      .map((row) => ({
+        at: iso(row.at as number),
+        kind: row.kind as string,
+        person: row.person as string,
+        data: JSON.parse(row.data as string),
+      }));
   }
 
   // Results (ADR-0025, ADR-0032).
@@ -2368,16 +3490,27 @@ export class Customer {
     const to = Date.parse(isoDate(period.to)) + DAY;
     if (!(from < to)) throw new Refusal('from must be on or before to.');
     const key = await this.#eventKey();
-    const counted = new Map<string, { registrations: number; check_ins: number; revenue: number; currency: string | null }>();
+    const counted = new Map<
+      string,
+      { registrations: number; check_ins: number; revenue: number; currency: string | null }
+    >();
     const unattributed = { registrations: 0, check_ins: 0, revenue: null as Money | null };
     const read: { event: string; name: string; start: string }[] = [];
     if (key) {
-      const events = await this.#deps.events.list(key, { after: iso(from), before: iso(to + 90 * DAY) });
+      const events = await this.#deps.events.list(key, {
+        after: iso(from),
+        before: iso(to + 90 * DAY),
+      });
       for (const event of events) {
         const found: Tally = await this.#deps.events.tally(key, event.id);
         read.push({ event: event.id, name: event.name, start: event.start });
         for (const [content, count] of Object.entries(found.byContent)) {
-          const into = counted.get(content) ?? { registrations: 0, check_ins: 0, revenue: 0, currency: found.currency };
+          const into = counted.get(content) ?? {
+            registrations: 0,
+            check_ins: 0,
+            revenue: 0,
+            currency: found.currency,
+          };
           into.registrations += count.registrations;
           into.check_ins += count.checkIns;
           into.revenue += count.revenue;
@@ -2386,17 +3519,24 @@ export class Customer {
         unattributed.registrations += found.unattributed.registrations;
         unattributed.check_ins += found.unattributed.checkIns;
         if (found.currency && found.unattributed.revenue) {
-          unattributed.revenue = { amount: (unattributed.revenue?.amount ?? 0) + major(found.unattributed.revenue, found.currency), currency: found.currency.toUpperCase() };
+          unattributed.revenue = {
+            amount:
+              (unattributed.revenue?.amount ?? 0) +
+              major(found.unattributed.revenue, found.currency),
+            currency: found.currency.toUpperCase(),
+          };
         }
       }
     }
     // The pieces are read after the event platform answers, so a piece saved meanwhile (posted,
     // reported) is written back with its new numbers, not the ones read before the calls (ADR-0030).
     const all = await this.piecesList();
-    const pieces = all.filter((p) => p.posts.some((post) => {
-      const at = Date.parse(post.at);
-      return at >= from && at < to;
-    }));
+    const pieces = all.filter((p) =>
+      p.posts.some((post) => {
+        const at = Date.parse(post.at);
+        return at >= from && at < to;
+      }),
+    );
     if (key) {
       const known = new Set(all.map((p) => p.id));
       for (const [content, count] of counted) {
@@ -2407,23 +3547,47 @@ export class Customer {
       for (const piece of pieces) {
         const count = counted.get(piece.id);
         piece.results = {
-          registrations: count?.registrations ?? 0, check_ins: count?.check_ins ?? 0,
-          revenue: count?.currency ? { amount: major(count.revenue, count.currency), currency: count.currency.toUpperCase() } : null,
+          registrations: count?.registrations ?? 0,
+          check_ins: count?.check_ins ?? 0,
+          revenue: count?.currency
+            ? {
+                amount: major(count.revenue, count.currency),
+                currency: count.currency.toUpperCase(),
+              }
+            : null,
           read_at: iso(this.#now()),
         };
         this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
       }
     }
-    const boosted = this.#sql.all('SELECT record FROM boosts ORDER BY at').map((r) => JSON.parse(r.record as string) as Boost)
+    const boosted = this.#sql
+      .all('SELECT record FROM boosts ORDER BY at')
+      .map((r) => JSON.parse(r.record as string) as Boost)
       .filter((b) => b.piece && b.status === 'running');
     const rows = pieces.map((p) => ({
-      id: p.id, week: p.week, offer: p.offer, format: p.format, kind: p.kind, audience: p.audience,
-      experiment: p.experiment ?? null, posted: p.posts.map((post) => post.at), trial: p.posts.some((post) => post.trial === true),
-      events: p.results, reported: p.reported,
+      id: p.id,
+      week: p.week,
+      offer: p.offer,
+      format: p.format,
+      kind: p.kind,
+      audience: p.audience,
+      experiment: p.experiment ?? null,
+      posted: p.posts.map((post) => post.at),
+      trial: p.posts.some((post) => post.trial === true),
+      events: p.results,
+      reported: p.reported,
       // Sends per reach, the share rate Instagram ranks discovery by, from the numbers reported.
       sends_per_reach: rate(p.reported.shares ?? 0, p.reported.reach ?? 0),
       // Each boost's results as boost_results last read them (PAID-06).
-      paid: boosted.filter((b) => b.piece === p.id).map((b) => ({ boost: b.id, start: b.start, end: b.end, currency: b.ad_account.currency, results: b.results ?? null })),
+      paid: boosted
+        .filter((b) => b.piece === p.id)
+        .map((b) => ({
+          boost: b.id,
+          start: b.start,
+          end: b.end,
+          currency: b.ad_account.currency,
+          results: b.results ?? null,
+        })),
     }));
     return {
       period: { from: isoDate(period.from), to: isoDate(period.to) },
@@ -2450,57 +3614,109 @@ export class Customer {
    * concluded or abandoned record is never rewritten, and a design is fixed once it starts.
    */
   async experimentSave(person: string, input: ExperimentInput): Promise<ExperimentShown> {
-    if (input.step === 'started') throw new Refusal('Only the person starts an experiment, by tapping Start or Approve the week on the plan card. Show it to them with experiment_show or plan_show.');
+    if (input.step === 'started')
+      throw new Refusal(
+        'Only the person starts an experiment, by tapping Start or Approve the week on the plan card. Show it to them with experiment_show or plan_show.',
+      );
     const step = oneOf(input.step, EXPERIMENT_SAVES, 'step');
     const now = iso(this.#now());
     let experiment: Experiment;
     if (step === 'proposed') {
-      if (input.id) throw new Refusal('An experiment is proposed once; leave out its id, or save its design with step designed.');
+      if (input.id)
+        throw new Refusal(
+          'An experiment is proposed once; leave out its id, or save its design with step designed.',
+        );
       const count = this.#sql.all('SELECT COUNT(*) AS n FROM experiments')[0]?.n as number;
       experiment = {
-        id: `EXP-${String(count + 1).padStart(3, '0')}`, status: 'proposed',
-        hypothesis: text(input.hypothesis, 'hypothesis').trim(), why: text(input.why, 'evidence and why this one, as why').trim(),
-        options: options(input.options), supersedes: null, offer: null, goal: null, design: null, pieces: [],
-        result: null, next: null, abandoned: null, history: [], created_at: now, updated_at: now,
+        id: `EXP-${String(count + 1).padStart(3, '0')}`,
+        status: 'proposed',
+        hypothesis: text(input.hypothesis, 'hypothesis').trim(),
+        why: text(input.why, 'evidence and why this one, as why').trim(),
+        options: options(input.options),
+        supersedes: null,
+        offer: null,
+        goal: null,
+        design: null,
+        pieces: [],
+        result: null,
+        next: null,
+        abandoned: null,
+        history: [],
+        created_at: now,
+        updated_at: now,
       };
-      if (input.supersedes !== undefined) experiment.supersedes = this.#experiment(input.supersedes).id;
+      if (input.supersedes !== undefined)
+        experiment.supersedes = this.#experiment(input.supersedes).id;
       if (input.offer !== undefined) experiment.offer = (await this.#offer(input.offer)).id;
     } else {
       experiment = this.#experiment(input.id);
       if (experiment.status === 'concluded' || experiment.status === 'abandoned') {
-        throw new Refusal(`Experiment ${experiment.id} is ${experiment.status} and is never rewritten; propose a new one that supersedes it.`);
+        throw new Refusal(
+          `Experiment ${experiment.id} is ${experiment.status} and is never rewritten; propose a new one that supersedes it.`,
+        );
       }
       switch (step) {
         case 'designed': {
-          if (experiment.status !== 'proposed') throw new Refusal(`Experiment ${experiment.id}'s design is fixed once it starts; abandon it and propose a refinement that supersedes it.`);
+          if (experiment.status !== 'proposed')
+            throw new Refusal(
+              `Experiment ${experiment.id}'s design is fixed once it starts; abandon it and propose a refinement that supersedes it.`,
+            );
           if (input.offer !== undefined) experiment.offer = (await this.#offer(input.offer)).id;
           if (input.options !== undefined) experiment.options = options(input.options);
           experiment.goal = null;
           if (experiment.offer) {
             const offer = await this.#offer(experiment.offer);
-            if (!offer.goal) throw new Refusal(`Offer ${offer.id} has no goal yet. Ask the person what it is for, propose it with brand_change, then design the experiment.`);
+            if (!offer.goal)
+              throw new Refusal(
+                `Offer ${offer.id} has no goal yet. Ask the person what it is for, propose it with brand_change, then design the experiment.`,
+              );
             experiment.goal = offer.goal;
           }
           experiment.design = design(input.design, experiment.goal);
           break;
         }
         case 'analyzed': {
-          if (experiment.status !== 'running') throw new Refusal(`Experiment ${experiment.id} has not started, so there is nothing to analyze.`);
+          if (experiment.status !== 'running')
+            throw new Refusal(
+              `Experiment ${experiment.id} has not started, so there is nothing to analyze.`,
+            );
           const shown = await this.#shown(experiment);
-          if (!shown.due) throw new Refusal(shown.read_on ? `Experiment ${experiment.id} is read on ${shown.read_on}, not before.` : `Experiment ${experiment.id} has no read date yet: it is read ${shown.words!.reads}.`);
+          if (!shown.due)
+            throw new Refusal(
+              shown.read_on
+                ? `Experiment ${experiment.id} is read on ${shown.read_on}, not before.`
+                : `Experiment ${experiment.id} has no read date yet: it is read ${shown.words!.reads}.`,
+            );
           let label: (typeof RESULT_LABELS)[number];
           if (shown.read) {
-            if (input.label !== undefined && input.label !== shown.read.label) throw new Refusal(`CMOKit labels it ${shown.read.label.replace('_', ' ')} from its win bar: ${shown.read.why} Leave out the label.`);
+            if (input.label !== undefined && input.label !== shown.read.label)
+              throw new Refusal(
+                `CMOKit labels it ${shown.read.label.replace('_', ' ')} from its win bar: ${shown.read.why} Leave out the label.`,
+              );
             label = shown.read.label;
           } else {
-            label = oneOf(input.label, RESULT_LABELS, 'label, which CMOKit can\'t work out with fewer than two pieces,');
+            label = oneOf(
+              input.label,
+              RESULT_LABELS,
+              "label, which CMOKit can't work out with fewer than two pieces,",
+            );
           }
-          experiment.result = { against_prediction: text(input.against_prediction, 'result against the prediction, as against_prediction').trim(), label };
+          experiment.result = {
+            against_prediction: text(
+              input.against_prediction,
+              'result against the prediction, as against_prediction',
+            ).trim(),
+            label,
+          };
           break;
         }
         case 'concluded':
-          if (!experiment.result) throw new Refusal(`Analyze experiment ${experiment.id} before concluding it.`);
-          experiment.next = { decision: oneOf(input.decision, DECISIONS, 'decision'), why: text(input.reason, 'reason for the decision, as reason').trim() };
+          if (!experiment.result)
+            throw new Refusal(`Analyze experiment ${experiment.id} before concluding it.`);
+          experiment.next = {
+            decision: oneOf(input.decision, DECISIONS, 'decision'),
+            why: text(input.reason, 'reason for the decision, as reason').trim(),
+          };
           experiment.status = 'concluded';
           break;
         case 'abandoned':
@@ -2518,11 +3734,19 @@ export class Customer {
    * each with its pieces, its read date and whether it has come, and the read of its win bar, so earlier
    * decisions are read before a new experiment is proposed.
    */
-  async experimentsList(filter: { status?: string; offer?: string; variable?: string; metric?: string } = {}): Promise<{ experiments: ExperimentShown[] }> {
-    const has = (value: string | undefined, words: string | undefined) => !words || (value ?? '').toLowerCase().includes(words.toLowerCase());
+  async experimentsList(
+    filter: { status?: string; offer?: string; variable?: string; metric?: string } = {},
+  ): Promise<{ experiments: ExperimentShown[] }> {
+    const has = (value: string | undefined, words: string | undefined) =>
+      !words || (value ?? '').toLowerCase().includes(words.toLowerCase());
     const shown = await Promise.all(this.#experiments().map((e) => this.#shown(e)));
-    const experiments = shown.filter((e) => (!filter.status || e.status === filter.status) && (!filter.offer || e.offer === filter.offer)
-      && has(e.design?.variable, filter.variable) && has(e.words?.metric, filter.metric));
+    const experiments = shown.filter(
+      (e) =>
+        (!filter.status || e.status === filter.status) &&
+        (!filter.offer || e.offer === filter.offer) &&
+        has(e.design?.variable, filter.variable) &&
+        has(e.words?.metric, filter.metric),
+    );
     return { experiments };
   }
 
@@ -2531,13 +3755,21 @@ export class Customer {
     const id = this.#week(week);
     const pieces = (await this.piecesList()).filter((p) => p.week === id);
     const ids = [...new Set(pieces.flatMap((p) => (p.experiment ? [p.experiment] : [])))];
-    return this.#plan({ id, ...weekDays(id) }, pieces, ids.map((e) => this.#experiment(e)));
+    return this.#plan(
+      { id, ...weekDays(id) },
+      pieces,
+      ids.map((e) => this.#experiment(e)),
+    );
   }
 
   /** One experiment for the plan card, with its pieces. It changes nothing. */
   async experimentShow(id: string): Promise<Plan> {
     const experiment = this.#experiment(id);
-    return this.#plan(null, (await this.piecesList()).filter((p) => p.experiment === experiment.id), [experiment]);
+    return this.#plan(
+      null,
+      (await this.piecesList()).filter((p) => p.experiment === experiment.id),
+      [experiment],
+    );
   }
 
   /**
@@ -2546,15 +3778,26 @@ export class Customer {
    * so the person starts only what they saw. One already running is left as it is.
    */
   async experimentsStart(person: string, input: { ids: string[]; seen: string }): Promise<Plan> {
-    if (!Array.isArray(input.ids) || !input.ids.length) throw new Refusal('Name the experiments to start.');
+    if (!Array.isArray(input.ids) || !input.ids.length)
+      throw new Refusal('Name the experiments to start.');
     const experiments = input.ids.map((id) => this.#experiment(id));
     const view = await this.experimentShow(experiments[0]!.id);
-    if (experiments.some((e) => !view.experiments.some((v) => v.id === e.id))) throw new Refusal('Start only the experiments the card shows.');
-    if (view.seen !== input.seen) throw new Refusal('The plan changed after this card showed it. Ask Claude to show it again, and start what you see.');
+    if (experiments.some((e) => !view.experiments.some((v) => v.id === e.id)))
+      throw new Refusal('Start only the experiments the card shows.');
+    if (view.seen !== input.seen)
+      throw new Refusal(
+        'The plan changed after this card showed it. Ask Claude to show it again, and start what you see.',
+      );
     for (const experiment of experiments) {
       if (experiment.status === 'running') continue;
-      if (experiment.status !== 'proposed') throw new Refusal(`Experiment ${experiment.id} is ${experiment.status}, so it can't start.`);
-      if (!experiment.design) throw new Refusal(`Experiment ${experiment.id} has no design yet. Ask Claude to design it first.`);
+      if (experiment.status !== 'proposed')
+        throw new Refusal(
+          `Experiment ${experiment.id} is ${experiment.status}, so it can't start.`,
+        );
+      if (!experiment.design)
+        throw new Refusal(
+          `Experiment ${experiment.id} has no design yet. Ask Claude to design it first.`,
+        );
     }
     const now = iso(this.#now());
     for (const experiment of experiments.filter((e) => e.status === 'proposed')) {
@@ -2573,7 +3816,10 @@ export class Customer {
   async planApprove(person: string, input: { week: string; seen: string }): Promise<Plan> {
     const view = await this.planShow(input.week);
     if (!view.waiting.experiments.length && !view.waiting.briefs.length) return view;
-    if (view.seen !== input.seen) throw new Refusal('The plan changed after this card showed it. Ask Claude to show it again, and approve what you see.');
+    if (view.seen !== input.seen)
+      throw new Refusal(
+        'The plan changed after this card showed it. Ask Claude to show it again, and approve what you see.',
+      );
     const experiments = view.waiting.experiments.map((id) => this.#experiment(id));
     const pieces = view.waiting.briefs.map((id) => this.#piece(id));
     const now = this.#now();
@@ -2592,30 +3838,72 @@ export class Customer {
     const experiments = await Promise.all(records.map((e) => this.#shown(e)));
     // What the card shows, hashed, so Approve or Start is refused if any of it changed since, even within
     // the same moment. A piece's updated_at moves whenever its brief, beats or hand-off are saved again.
-    const seen = (await hash(JSON.stringify({ pieces: pieces.map(({ id, status, brief, offer, experiment, updated_at }) => ({ id, status, brief, offer, experiment, updated_at })), experiments: records.map(({ id, status, hypothesis, design }) => ({ id, status, hypothesis, design })) }))).slice(0, 16);
-    const briefs = week ? await Promise.all(pieces.map((p) => (p.brief ? this.pieceShow(p.id) : null))) : pieces.map(() => null);
+    const seen = (
+      await hash(
+        JSON.stringify({
+          pieces: pieces.map(({ id, status, brief, offer, experiment, updated_at }) => ({
+            id,
+            status,
+            brief,
+            offer,
+            experiment,
+            updated_at,
+          })),
+          experiments: records.map(({ id, status, hypothesis, design }) => ({
+            id,
+            status,
+            hypothesis,
+            design,
+          })),
+        }),
+      )
+    ).slice(0, 16);
+    const briefs = week
+      ? await Promise.all(pieces.map((p) => (p.brief ? this.pieceShow(p.id) : null)))
+      : pieces.map(() => null);
     return {
       week,
       pieces: pieces.map((p, i) => ({
-        id: p.id, title: p.brief?.title ?? null, format: p.format, kind: p.kind, audience: p.audience, offer: p.offer,
-        offer_name: context.offers.find((o) => o.id === p.offer)?.name ?? p.offer, experiment: p.experiment, status: p.status,
+        id: p.id,
+        title: p.brief?.title ?? null,
+        format: p.format,
+        kind: p.kind,
+        audience: p.audience,
+        offer: p.offer,
+        offer_name: context.offers.find((o) => o.id === p.offer)?.name ?? p.offer,
+        experiment: p.experiment,
+        status: p.status,
         brief: briefs[i]!,
       })),
       experiments,
       waiting: {
-        experiments: experiments.filter((e) => e.status === 'proposed' && e.design).map((e) => e.id),
-        briefs: week ? pieces.filter((p) => p.status === 'drafted' && p.brief && !p.approved).map((p) => p.id) : [],
+        experiments: experiments
+          .filter((e) => e.status === 'proposed' && e.design)
+          .map((e) => e.id),
+        briefs: week
+          ? pieces.filter((p) => p.status === 'drafted' && p.brief && !p.approved).map((p) => p.id)
+          : [],
       },
       seen,
     };
   }
 
-  #keepExperiment(experiment: Experiment, step: (typeof EXPERIMENT_STEPS)[number], person: string, now: string) {
+  #keepExperiment(
+    experiment: Experiment,
+    step: (typeof EXPERIMENT_STEPS)[number],
+    person: string,
+    now: string,
+  ) {
     experiment.history.push({ step, at: now, by: person });
     experiment.updated_at = now;
     const { pieces: _pieces, ...record } = experiment as ExperimentShown;
-    for (const computed of ['read_on', 'due', 'words', 'read'] as const) delete (record as Partial<ExperimentShown>)[computed];
-    this.#sql.all('INSERT INTO experiments (id, record) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET record = excluded.record', experiment.id, JSON.stringify(record));
+    for (const computed of ['read_on', 'due', 'words', 'read'] as const)
+      delete (record as Partial<ExperimentShown>)[computed];
+    this.#sql.all(
+      'INSERT INTO experiments (id, record) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET record = excluded.record',
+      experiment.id,
+      JSON.stringify(record),
+    );
   }
 
   /** this or next week, from today, or an ISO week as given. */
@@ -2626,11 +3914,15 @@ export class Customer {
   }
 
   #experiments(): Experiment[] {
-    return this.#sql.all('SELECT record FROM experiments ORDER BY id').map((row) => ({ ...JSON.parse(row.record as string), pieces: [] }) as Experiment);
+    return this.#sql
+      .all('SELECT record FROM experiments ORDER BY id')
+      .map((row) => ({ ...JSON.parse(row.record as string), pieces: [] }) as Experiment);
   }
 
   #experiment(id: string | undefined): Experiment {
-    const row = id ? this.#sql.all('SELECT record FROM experiments WHERE id = ?', id)[0] : undefined;
+    const row = id
+      ? this.#sql.all('SELECT record FROM experiments WHERE id = ?', id)[0]
+      : undefined;
     if (!row) throw new Refusal(`There is no experiment ${id ?? '(no id given)'}.`);
     return { ...JSON.parse(row.record as string), pieces: [] } as Experiment;
   }
@@ -2643,15 +3935,30 @@ export class Customer {
     const today = iso(this.#now()).slice(0, 10);
     const running = experiment.status === 'running' || experiment.result !== null;
     return {
-      ...experiment, pieces: pieces.map((p) => p.id), read_on,
-      due: experiment.status === 'running' && !experiment.result && read_on !== null && read_on <= today,
+      ...experiment,
+      pieces: pieces.map((p) => p.id),
+      read_on,
+      due:
+        experiment.status === 'running' &&
+        !experiment.result &&
+        read_on !== null &&
+        read_on <= today,
       words: experiment.design ? designWords(experiment.design, experiment.goal) : null,
-      read: running && experiment.design ? judge(experiment.design, pieces, { goal: experiment.goal, joins: this.#joins(), boosts }) : null,
+      read:
+        running && experiment.design
+          ? judge(experiment.design, pieces, {
+              goal: experiment.goal,
+              joins: this.#joins(),
+              boosts,
+            })
+          : null,
     };
   }
 
   #boosts(): Boost[] {
-    return this.#sql.all('SELECT record FROM boosts ORDER BY at DESC').map((r) => JSON.parse(r.record as string) as Boost);
+    return this.#sql
+      .all('SELECT record FROM boosts ORDER BY at DESC')
+      .map((r) => JSON.parse(r.record as string) as Boost);
   }
 
   /** Waitlist joins by the piece they came from, by utm_content. */
@@ -2667,7 +3974,10 @@ export class Customer {
   async #offer(id: string): Promise<Offer> {
     const { context } = await this.brandRead();
     const offer = context.offers.find((o) => o.id === id);
-    if (!offer) throw new Refusal(`No offer ${id} is in the brand context; the offers are ${context.offers.map((o) => o.id).join(', ') || 'none yet'}.`);
+    if (!offer)
+      throw new Refusal(
+        `No offer ${id} is in the brand context; the offers are ${context.offers.map((o) => o.id).join(', ') || 'none yet'}.`,
+      );
     return offer;
   }
 
@@ -2683,10 +3993,18 @@ export class Customer {
     const joins = this.#joins();
     const pieces = await this.piecesList();
     return due.map((e) => ({
-      id: e.id, hypothesis: e.hypothesis, offer: e.offer, goal: e.goal, read_on: e.read_on,
-      metric: e.words!.metric, win_bar: e.words!.win_bar, tiebreakers: e.words!.tiebreakers,
+      id: e.id,
+      hypothesis: e.hypothesis,
+      offer: e.offer,
+      goal: e.goal,
+      read_on: e.read_on,
+      metric: e.words!.metric,
+      win_bar: e.words!.win_bar,
+      tiebreakers: e.words!.tiebreakers,
       counted_from: e.goal ? GOAL_SOURCES[e.goal.result] : null,
-      pieces: pieces.filter((p) => p.experiment === e.id).map((p) => ({ id: p.id, result: e.goal ? goalResult(e.goal.result, p, joins) : null })),
+      pieces: pieces
+        .filter((p) => p.experiment === e.id)
+        .map((p) => ({ id: p.id, result: e.goal ? goalResult(e.goal.result, p, joins) : null })),
       read: e.read,
     }));
   }
@@ -2700,8 +4018,16 @@ export class Customer {
 
   /** Sets the site addresses whose pages may add people; each is kept as its https origin. */
   async waitlistSetSites(sites: string[]): Promise<string[]> {
-    const origins = [...new Set(sites.map((site) => site.trim()).filter(Boolean).map(siteOrigin))];
-    if (origins.length > MAX_SITES) throw new Refusal(`A waitlist takes joins from at most ${MAX_SITES} site addresses.`);
+    const origins = [
+      ...new Set(
+        sites
+          .map((site) => site.trim())
+          .filter(Boolean)
+          .map(siteOrigin),
+      ),
+    ];
+    if (origins.length > MAX_SITES)
+      throw new Refusal(`A waitlist takes joins from at most ${MAX_SITES} site addresses.`);
     this.#set('waitlist_sites', JSON.stringify(origins));
     return origins;
   }
@@ -2714,13 +4040,31 @@ export class Customer {
   async waitlistJoin(email: string, details: WaitlistDetails = {}): Promise<WaitlistJoined> {
     const key = email.trim().toLowerCase();
     const found = this.#sql.all('SELECT code FROM waitlist WHERE email = ?', key)[0];
-    if (found) return { code: found.code as string, joined: false, place: this.#place(found.code as string) };
-    const referrer = details.ref ? this.#sql.all('SELECT code FROM waitlist WHERE code = ?', details.ref)[0] : undefined;
-    const code = randomToken().replace(/[^A-Za-z0-9]/g, '').slice(0, 10);
-    const source = details.source && Object.keys(details.source).length ? JSON.stringify(details.source) : null;
-    this.#sql.all(`INSERT INTO waitlist (email, shown, joined_at, code, referred_by, activated_at, source, page)
+    if (found)
+      return {
+        code: found.code as string,
+        joined: false,
+        place: this.#place(found.code as string),
+      };
+    const referrer = details.ref
+      ? this.#sql.all('SELECT code FROM waitlist WHERE code = ?', details.ref)[0]
+      : undefined;
+    const code = randomToken()
+      .replace(/[^A-Za-z0-9]/g, '')
+      .slice(0, 10);
+    const source =
+      details.source && Object.keys(details.source).length ? JSON.stringify(details.source) : null;
+    this.#sql.all(
+      `INSERT INTO waitlist (email, shown, joined_at, code, referred_by, activated_at, source, page)
       VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`,
-      key, email.trim(), this.#now(), code, (referrer?.code as string | undefined) ?? null, source, details.page ?? null);
+      key,
+      email.trim(),
+      this.#now(),
+      code,
+      (referrer?.code as string | undefined) ?? null,
+      source,
+      details.page ?? null,
+    );
     return { code, joined: true, place: this.#place(code) };
   }
 
@@ -2734,17 +4078,21 @@ export class Customer {
       joined: iso(row.joined_at as number),
       referrals: Number(row.referrals),
       activated: row.activated_at === null ? null : iso(row.activated_at as number),
-      declined: row.declined_at === null || row.declined_at === undefined ? null : iso(row.declined_at as number),
+      declined:
+        row.declined_at === null || row.declined_at === undefined
+          ? null
+          : iso(row.declined_at as number),
       // A handle typed into an older form was never proved, so only a proved one shows.
       instagram: row.instagram_id === null ? null : (row.instagram as string | null),
       engaged: Number(row.engaged ?? 0),
-      source: row.source ? JSON.parse(row.source as string) as Record<string, string> : {},
+      source: row.source ? (JSON.parse(row.source as string) as Record<string, string>) : {},
     }));
   }
 
   /** The waitlist in the order its users see it. */
   #ranked(): Row[] {
-    return this.#sql.all(`SELECT * FROM (SELECT w.shown, w.code, w.joined_at, w.activated_at, w.declined_at, w.instagram, w.instagram_id, w.source,
+    return this.#sql
+      .all(`SELECT * FROM (SELECT w.shown, w.code, w.joined_at, w.activated_at, w.declined_at, w.instagram, w.instagram_id, w.source,
         w.rowid AS position, (SELECT COUNT(*) FROM waitlist r WHERE r.referred_by = w.code) AS referrals,
         CASE WHEN w.instagram_id IS NULL THEN 0 ELSE COALESCE(w.engaged, 0) END AS engaged
       FROM waitlist w) ORDER BY referrals + engaged DESC, joined_at ASC, position ASC`);
@@ -2752,7 +4100,9 @@ export class Customer {
 
   /** A person's place in that order among those still waiting; null once they are activated or declined. */
   #place(code: string): number | null {
-    const waiting = this.#ranked().filter((row) => row.activated_at === null && row.declined_at === null);
+    const waiting = this.#ranked().filter(
+      (row) => row.activated_at === null && row.declined_at === null,
+    );
     const at = waiting.findIndex((row) => row.code === code);
     return at === -1 ? null : at + 1;
   }
@@ -2765,8 +4115,13 @@ export class Customer {
     const key = email.trim().toLowerCase();
     const row = this.#sql.all('SELECT declined_at FROM waitlist WHERE email = ?', key)[0];
     if (!row) return { found: false };
-    if (row.declined_at !== null) throw new Refusal('That person was declined. Restore them before activating them.');
-    this.#sql.all('UPDATE waitlist SET activated_at = ? WHERE email = ? AND activated_at IS NULL', this.#now(), key);
+    if (row.declined_at !== null)
+      throw new Refusal('That person was declined. Restore them before activating them.');
+    this.#sql.all(
+      'UPDATE waitlist SET activated_at = ? WHERE email = ? AND activated_at IS NULL',
+      this.#now(),
+      key,
+    );
     return { found: true };
   }
 
@@ -2779,8 +4134,14 @@ export class Customer {
     const key = email.trim().toLowerCase();
     const row = this.#sql.all('SELECT activated_at FROM waitlist WHERE email = ?', key)[0];
     if (!row) return { found: false };
-    if (declined && row.activated_at !== null) throw new Refusal('That person is already activated, so they cannot be declined.');
-    if (declined) this.#sql.all('UPDATE waitlist SET declined_at = ? WHERE email = ? AND declined_at IS NULL', this.#now(), key);
+    if (declined && row.activated_at !== null)
+      throw new Refusal('That person is already activated, so they cannot be declined.');
+    if (declined)
+      this.#sql.all(
+        'UPDATE waitlist SET declined_at = ? WHERE email = ? AND declined_at IS NULL',
+        this.#now(),
+        key,
+      );
     else this.#sql.all('UPDATE waitlist SET declined_at = NULL WHERE email = ?', key);
     return { found: true };
   }
@@ -2792,15 +4153,31 @@ export class Customer {
    * activates nobody new, and the person is still found after changing their handle.
    */
   async waitlistActivatedInstagram(id: string, handle: string): Promise<boolean> {
-    if (this.#sql.all('SELECT 1 FROM waitlist WHERE instagram_user = ? AND activated_at IS NOT NULL', id).length > 0) return true;
-    return this.#sql.all(`UPDATE waitlist SET instagram_user = ? WHERE rowid = (SELECT rowid FROM waitlist WHERE instagram = ?
+    if (
+      this.#sql.all(
+        'SELECT 1 FROM waitlist WHERE instagram_user = ? AND activated_at IS NOT NULL',
+        id,
+      ).length > 0
+    )
+      return true;
+    return (
+      this.#sql.all(
+        `UPDATE waitlist SET instagram_user = ? WHERE rowid = (SELECT rowid FROM waitlist WHERE instagram = ?
         AND instagram_id IS NOT NULL AND instagram_user IS NULL AND activated_at IS NOT NULL LIMIT 1) RETURNING 1`,
-      id, handle.replace(/^@/, '').toLowerCase()).length > 0;
+        id,
+        handle.replace(/^@/, '').toLowerCase(),
+      ).length > 0
+    );
   }
 
   /** Whether a user of the brand activated this address on its waitlist. */
   async waitlistActivated(email: string): Promise<boolean> {
-    return this.#sql.all('SELECT 1 FROM waitlist WHERE email = ? AND activated_at IS NOT NULL', email.trim().toLowerCase()).length > 0;
+    return (
+      this.#sql.all(
+        'SELECT 1 FROM waitlist WHERE email = ? AND activated_at IS NOT NULL',
+        email.trim().toLowerCase(),
+      ).length > 0
+    );
   }
 
   /**
@@ -2809,7 +4186,8 @@ export class Customer {
    */
   async waitlistForget(email: string | null, instagramUser: string | null): Promise<void> {
     if (email) this.#sql.all('DELETE FROM waitlist WHERE email = ?', email.trim().toLowerCase());
-    if (instagramUser) this.#sql.all('DELETE FROM waitlist WHERE instagram_user = ?', instagramUser);
+    if (instagramUser)
+      this.#sql.all('DELETE FROM waitlist WHERE instagram_user = ?', instagramUser);
   }
 
   // Instagram (ADR-0045). Only the brand connects its account. A person on the waitlist proves their
@@ -2823,17 +4201,28 @@ export class Customer {
   async instagramStart(person: string, kind: InstagramStart['kind'] = 'brand'): Promise<string> {
     this.#sql.all('DELETE FROM instagram_starts WHERE expires_at <= ?', this.#now());
     const token = randomToken();
-    this.#sql.all('INSERT INTO instagram_starts (hash, kind, subject, back, expires_at) VALUES (?, ?, ?, NULL, ?)',
-      await hash(token), kind, person, this.#now() + INSTAGRAM_START_MS);
+    this.#sql.all(
+      'INSERT INTO instagram_starts (hash, kind, subject, back, expires_at) VALUES (?, ?, ?, NULL, ?)',
+      await hash(token),
+      kind,
+      person,
+      this.#now() + INSTAGRAM_START_MS,
+    );
     return token;
   }
 
   /** The start a value names, used up, while it is unexpired. */
   async instagramTake(token: string): Promise<InstagramStart | undefined> {
     const tokenHash = await hash(token);
-    const row = this.#sql.all(`SELECT subject, kind FROM instagram_starts WHERE hash = ? AND kind IN ('brand', 'ads') AND expires_at > ?`, tokenHash, this.#now())[0];
+    const row = this.#sql.all(
+      `SELECT subject, kind FROM instagram_starts WHERE hash = ? AND kind IN ('brand', 'ads') AND expires_at > ?`,
+      tokenHash,
+      this.#now(),
+    )[0];
     this.#sql.all('DELETE FROM instagram_starts WHERE hash = ?', tokenHash);
-    return row ? { person: row.subject as string, kind: row.kind as InstagramStart['kind'] } : undefined;
+    return row
+      ? { person: row.subject as string, kind: row.kind as InstagramStart['kind'] }
+      : undefined;
   }
 
   /**
@@ -2841,12 +4230,35 @@ export class Customer {
    * it is linked to with that Page's token sealed, for its messages (ADR-0062). Without a Page, any kept
    * before is forgotten, as this sign-in did not share it.
    */
-  async instagramSave(person: string, id: string, username: string, token: string, page: InstagramPage | null = null): Promise<void> {
+  async instagramSave(
+    person: string,
+    id: string,
+    username: string,
+    token: string,
+    page: InstagramPage | null = null,
+  ): Promise<void> {
     const keep = `INSERT INTO connections (vendor, identifier, name, sealed, connected_by, connected_at) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (vendor) DO UPDATE SET identifier = excluded.identifier, name = excluded.name, sealed = excluded.sealed,
          connected_by = excluded.connected_by, connected_at = excluded.connected_at`;
-    this.#sql.all(keep, INSTAGRAM, id, `@${username}`, await this.#deps.vault.seal(token), person, this.#now());
-    if (page) this.#sql.all(keep, MESSAGES, page.id, page.name, await this.#deps.vault.seal(page.token), person, this.#now());
+    this.#sql.all(
+      keep,
+      INSTAGRAM,
+      id,
+      `@${username}`,
+      await this.#deps.vault.seal(token),
+      person,
+      this.#now(),
+    );
+    if (page)
+      this.#sql.all(
+        keep,
+        MESSAGES,
+        page.id,
+        page.name,
+        await this.#deps.vault.seal(page.token),
+        person,
+        this.#now(),
+      );
     else this.#sql.all('DELETE FROM connections WHERE vendor = ?', MESSAGES);
   }
 
@@ -2866,13 +4278,23 @@ export class Customer {
   // it was given are kept beside it, as Meta reported them when the brand connected.
 
   /** Keeps the token for the brand's ad accounts sealed, and the ad accounts it was given, which may be none. */
-  async metaSave(person: string, id: string, token: string, adAccounts: AdAccount[]): Promise<void> {
+  async metaSave(
+    person: string,
+    id: string,
+    token: string,
+    adAccounts: AdAccount[],
+  ): Promise<void> {
     const name = adAccounts.length ? adAccounts.map((a) => a.name).join(', ') : 'no ad account yet';
     this.#sql.all(
       `INSERT INTO connections (vendor, identifier, name, sealed, connected_by, connected_at) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (vendor) DO UPDATE SET identifier = excluded.identifier, name = excluded.name, sealed = excluded.sealed,
          connected_by = excluded.connected_by, connected_at = excluded.connected_at`,
-      META, id, name, await this.#deps.vault.seal(token), person, this.#now(),
+      META,
+      id,
+      name,
+      await this.#deps.vault.seal(token),
+      person,
+      this.#now(),
     );
     this.#set('meta_ad_accounts', JSON.stringify(adAccounts));
   }
@@ -2888,7 +4310,10 @@ export class Customer {
    * or not, with the browser guide that fixes it (PAID-04). It changes nothing, here or at Meta, and it
    * keeps nothing: Meta's answer is the state. `link` is where the brand connects Meta ads.
    */
-  async setupCheck(platform: string, link?: string): Promise<{ platform: PaidPlatform; checked_at: string; pieces: SetupPiece[] }> {
+  async setupCheck(
+    platform: string,
+    link?: string,
+  ): Promise<{ platform: PaidPlatform; checked_at: string; pieces: SetupPiece[] }> {
     const checked = oneOf(platform, PAID_PLATFORMS, 'platform');
     const { pieces } = await this.#paidSetup(link);
     return { platform: checked, checked_at: iso(this.#now()), pieces };
@@ -2898,13 +4323,33 @@ export class Customer {
    * The setup chain's pieces, and once they are all there, what a boost runs on: the token, the ad
    * account, and the Page with the brand's Instagram account.
    */
-  async #paidSetup(link?: string): Promise<{ pieces: SetupPiece[]; ready?: { token: string; account: MetaAdAccount; page: MetaPage & { instagram: { id: string; username: string } } } }> {
+  async #paidSetup(link?: string): Promise<{
+    pieces: SetupPiece[];
+    ready?: {
+      token: string;
+      account: MetaAdAccount;
+      page: MetaPage & { instagram: { id: string; username: string } };
+    };
+  }> {
     const ads = this.#deps.meta;
     if (!ads) throw new Refusal('This server does not offer Meta ads.');
     const done = (pieces: SetupPiece[]) => ({ pieces });
-    const row = this.#sql.all('SELECT identifier, sealed FROM connections WHERE vendor = ?', META)[0];
-    const connection = (detail: string): SetupPiece => ({ piece: 'meta ads', ready: false, detail, ...(link ? { link } : {}) });
-    if (!row) return done([connection('Not connected: the brand connects its ad accounts, Pages and Instagram account with Meta.')]);
+    const row = this.#sql.all(
+      'SELECT identifier, sealed FROM connections WHERE vendor = ?',
+      META,
+    )[0];
+    const connection = (detail: string): SetupPiece => ({
+      piece: 'meta ads',
+      ready: false,
+      detail,
+      ...(link ? { link } : {}),
+    });
+    if (!row)
+      return done([
+        connection(
+          'Not connected: the brand connects its ad accounts, Pages and Instagram account with Meta.',
+        ),
+      ]);
 
     let assets: MetaAssets;
     const token = await this.#deps.vault.open(row.sealed as string);
@@ -2912,15 +4357,21 @@ export class Customer {
       assets = await ads.assets(token, row.identifier as string);
     } catch (error) {
       if (error instanceof MetaError && TOKEN_ERRORS.has(error.code ?? -1)) {
-        return done([connection(`Meta refused CMOKit's access: ${error.message} Connect Meta ads again.`)]);
+        return done([
+          connection(`Meta refused CMOKit's access: ${error.message} Connect Meta ads again.`),
+        ]);
       }
       if (error instanceof MetaError) throw new Refusal(`Meta could not be read: ${error.message}`);
       throw error;
     }
 
-    const brand = this.#sql.all('SELECT identifier, name FROM connections WHERE vendor = ?', INSTAGRAM)[0];
+    const brand = this.#sql.all(
+      'SELECT identifier, name FROM connections WHERE vendor = ?',
+      INSTAGRAM,
+    )[0];
     const handle = brand ? (brand.name as string).replace(/^@/, '').toLowerCase() : null;
-    const ours = (ig: { id: string; username: string }) => !brand || ig.id === brand.identifier || ig.username === handle;
+    const ours = (ig: { id: string; username: string }) =>
+      !brand || ig.id === brand.identifier || ig.username === handle;
     const page = assets.pages.find((p) => p.instagram && ours(p.instagram));
     const linked = assets.pages.filter((p) => p.instagram);
 
@@ -2928,49 +4379,142 @@ export class Customer {
       { piece: 'meta ads', ready: true, detail: 'Connected.' },
       { piece: 'business portfolio', ready: true, detail: 'The brand connected through one.' },
       assets.pages.length
-        ? { piece: 'facebook page', ready: true, detail: `Shared: ${assets.pages.map((p) => p.name).join(', ')}.` }
-        : { piece: 'facebook page', ready: false, detail: 'No Page was shared. Create one, or connect Meta ads again and pick it.', guide: 'MG-3' },
+        ? {
+            piece: 'facebook page',
+            ready: true,
+            detail: `Shared: ${assets.pages.map((p) => p.name).join(', ')}.`,
+          }
+        : {
+            piece: 'facebook page',
+            ready: false,
+            detail: 'No Page was shared. Create one, or connect Meta ads again and pick it.',
+            guide: 'MG-3',
+          },
       page
-        ? { piece: 'instagram linked to the page', ready: true, detail: `@${page.instagram!.username} is linked to ${page.name}.` }
+        ? {
+            piece: 'instagram linked to the page',
+            ready: true,
+            detail: `@${page.instagram!.username} is linked to ${page.name}.`,
+          }
         : linked.length
-          ? { piece: 'instagram linked to the page', ready: false, guide: 'MG-4',
-            detail: `The shared Pages are linked to ${linked.map((p) => `@${p.instagram!.username}`).join(', ')}, not @${handle}.` }
-          : { piece: 'instagram linked to the page', ready: false, guide: brand ? 'MG-4' : 'MG-1',
-            detail: brand
-              ? `@${handle} is a professional account, but no shared Page is linked to it.`
-              : 'No shared Page has an Instagram account. A personal account must become professional first, then be linked.' },
+          ? {
+              piece: 'instagram linked to the page',
+              ready: false,
+              guide: 'MG-4',
+              detail: `The shared Pages are linked to ${linked.map((p) => `@${p.instagram!.username}`).join(', ')}, not @${handle}.`,
+            }
+          : {
+              piece: 'instagram linked to the page',
+              ready: false,
+              guide: brand ? 'MG-4' : 'MG-1',
+              detail: brand
+                ? `@${handle} is a professional account, but no shared Page is linked to it.`
+                : 'No shared Page has an Instagram account. A personal account must become professional first, then be linked.',
+            },
     ];
 
     const active = assets.adAccounts.filter((a) => a.code === 1);
     if (!active.length) {
-      pieces.push(assets.adAccounts.length
-        ? { piece: 'ad account', ready: false, guide: 'MG-7',
-          detail: `None is active: ${assets.adAccounts.map((a) => `${a.name} is ${a.status}${a.disableReason ? ` (reason ${a.disableReason})` : ''}`).join('; ')}.` }
-        : { piece: 'ad account', ready: false, detail: 'No ad account was shared. Create one in the portfolio, or connect Meta ads again and pick it.' });
+      pieces.push(
+        assets.adAccounts.length
+          ? {
+              piece: 'ad account',
+              ready: false,
+              guide: 'MG-7',
+              detail: `None is active: ${assets.adAccounts.map((a) => `${a.name} is ${a.status}${a.disableReason ? ` (reason ${a.disableReason})` : ''}`).join('; ')}.`,
+            }
+          : {
+              piece: 'ad account',
+              ready: false,
+              detail:
+                'No ad account was shared. Create one in the portfolio, or connect Meta ads again and pick it.',
+            },
+      );
       return done(pieces);
     }
     const ig = page?.instagram?.id;
-    const account = active.find((a) => ig && a.instagram.includes(ig) && a.tasks.some((t) => ADVERTISE.includes(t))) ?? active[0]!;
-    pieces.push({ piece: 'ad account', ready: true, detail: `${account.name} is active, in ${account.currency}.` });
+    const account =
+      active.find(
+        (a) => ig && a.instagram.includes(ig) && a.tasks.some((t) => ADVERTISE.includes(t)),
+      ) ?? active[0]!;
+    pieces.push({
+      piece: 'ad account',
+      ready: true,
+      detail: `${account.name} is active, in ${account.currency}.`,
+    });
     const advertises = account.tasks.some((t) => ADVERTISE.includes(t));
-    pieces.push(!ig
-      ? { piece: 'ad account can run instagram ads', ready: false, detail: 'It needs the Instagram account linked to a Page first.' }
-      : !account.instagram.includes(ig)
-        ? { piece: 'ad account can run instagram ads', ready: false, guide: 'MG-6', detail: `${account.name} is not assigned to @${page!.instagram!.username}.` }
-        : !advertises
-          ? { piece: 'ad account can run instagram ads', ready: false, guide: 'MG-6', detail: `CMOKit has no task on ${account.name} that runs ads.` }
-          : { piece: 'ad account can run instagram ads', ready: true, detail: `${account.name} can run ads as @${page!.instagram!.username}.` });
-    pieces.push(account.funded
-      ? { piece: 'payment method', ready: true, detail: `${account.name} has one.` }
-      : !account.tasks.includes('MANAGE')
-        // Meta shows the payment method only to a token with the Manage task.
-        ? { piece: 'payment method', ready: false, guide: 'MG-5', detail: `CMOKit can't see whether ${account.name} has one; check its payment settings.` }
-        : { piece: 'payment method', ready: false, guide: 'MG-5', detail: `${account.name} has none, so its ads would save but not deliver.` });
-    pieces.push(account.spendCap !== '0'
-      ? { piece: 'spend limit', ready: true, detail: `${account.spendCap} in the smallest unit of ${account.currency}.` }
-      : { piece: 'spend limit', ready: false, detail: 'None set. Suggest one before the first campaign, and set the one the person names.' });
+    pieces.push(
+      !ig
+        ? {
+            piece: 'ad account can run instagram ads',
+            ready: false,
+            detail: 'It needs the Instagram account linked to a Page first.',
+          }
+        : !account.instagram.includes(ig)
+          ? {
+              piece: 'ad account can run instagram ads',
+              ready: false,
+              guide: 'MG-6',
+              detail: `${account.name} is not assigned to @${page!.instagram!.username}.`,
+            }
+          : !advertises
+            ? {
+                piece: 'ad account can run instagram ads',
+                ready: false,
+                guide: 'MG-6',
+                detail: `CMOKit has no task on ${account.name} that runs ads.`,
+              }
+            : {
+                piece: 'ad account can run instagram ads',
+                ready: true,
+                detail: `${account.name} can run ads as @${page!.instagram!.username}.`,
+              },
+    );
+    pieces.push(
+      account.funded
+        ? { piece: 'payment method', ready: true, detail: `${account.name} has one.` }
+        : !account.tasks.includes('MANAGE')
+          ? // Meta shows the payment method only to a token with the Manage task.
+            {
+              piece: 'payment method',
+              ready: false,
+              guide: 'MG-5',
+              detail: `CMOKit can't see whether ${account.name} has one; check its payment settings.`,
+            }
+          : {
+              piece: 'payment method',
+              ready: false,
+              guide: 'MG-5',
+              detail: `${account.name} has none, so its ads would save but not deliver.`,
+            },
+    );
+    pieces.push(
+      account.spendCap !== '0'
+        ? {
+            piece: 'spend limit',
+            ready: true,
+            detail: `${account.spendCap} in the smallest unit of ${account.currency}.`,
+          }
+        : {
+            piece: 'spend limit',
+            ready: false,
+            detail:
+              'None set. Suggest one before the first campaign, and set the one the person names.',
+          },
+    );
     const usable = page && account.instagram.includes(ig!) && advertises;
-    return { pieces, ...(usable ? { ready: { token, account, page: page as MetaPage & { instagram: { id: string; username: string } } } } : {}) };
+    return {
+      pieces,
+      ...(usable
+        ? {
+            ready: {
+              token,
+              account,
+              page: page as MetaPage & { instagram: { id: string; username: string } },
+            },
+          }
+        : {}),
+    };
   }
 
   // Boosts (ADR-0054): one of the brand's posts run as an ad in its own ad account. The model proposes
@@ -2984,48 +4528,71 @@ export class Customer {
     const now = this.#now();
     const platform = oneOf(input.platform, PAID_PLATFORMS, 'platform');
     const budget = Number(input.budget);
-    if (!(budget > 0)) throw new Refusal('Give the budget as an amount above zero, in the ad account\'s currency.');
+    if (!(budget > 0))
+      throw new Refusal("Give the budget as an amount above zero, in the ad account's currency.");
     const per = oneOf(input.per, ['day', 'total'] as const, 'per');
     const start = input.start ? Math.max(Date.parse(isoDate(input.start)), now) : now;
     const end = Date.parse(isoDate(text(input.end, 'end')));
-    if (!(end > start + 3_600_000)) throw new Refusal('The end must come at least an hour after the start.');
+    if (!(end > start + 3_600_000))
+      throw new Refusal('The end must come at least an hour after the start.');
     // Meta's rule: a daily budget runs for more than a day.
-    if (input.per === 'day' && !(end > start + DAY)) throw new Refusal('A daily budget needs more than a day between the start and the end. Give a later end, or a total budget.');
+    if (input.per === 'day' && !(end > start + DAY))
+      throw new Refusal(
+        'A daily budget needs more than a day between the start and the end. Give a later end, or a total budget.',
+      );
     const name = oneOf(input.audience ?? 'primary', AUDIENCES, 'audience');
     const saved = (await this.brandRead()).context.targeting?.[name];
     const given = input.countries?.length ? { countries: input.countries } : {};
     if (!saved && !given.countries) {
-      throw new Refusal(`The ${name} audience has no targeting saved. Ask the person where it is and its ages, and save it with brand_change, or give countries for a one-off test.`);
+      throw new Refusal(
+        `The ${name} audience has no targeting saved. Ask the person where it is and its ages, and save it with brand_change, or give countries for a one-off test.`,
+      );
     }
     const aim = targeting({
       ...(given.countries ? given : { countries: saved?.countries, place: saved?.place }),
-      age_min: input.age_min ?? saved?.age_min, age_max: input.age_max ?? saved?.age_max, languages: saved?.languages,
+      age_min: input.age_min ?? saved?.age_min,
+      age_max: input.age_max ?? saved?.age_max,
+      languages: saved?.languages,
     });
     const own = !given.countries && input.age_min === undefined && input.age_max === undefined;
-    const categories = (input.special_ad_categories ?? []).map((c) => oneOf(c, SPECIAL_AD_CATEGORIES, 'special_ad_categories'));
+    const categories = (input.special_ad_categories ?? []).map((c) =>
+      oneOf(c, SPECIAL_AD_CATEGORIES, 'special_ad_categories'),
+    );
     const piece = input.piece ? this.#piece(input.piece) : null;
     const goal = oneOf(input.goal ?? 'engagement', BOOST_GOALS, 'goal');
     const code = input.ad_code?.trim() || null;
     // A partnership ad runs the creator's post as it is, for engagement on it.
-    if (code && goal !== 'engagement') throw new Refusal(`A partnership ad of a creator's post runs for engagement on the post. Boost the brand's own post for ${goal}.`);
-    const tracked = goal === 'visits' ? piece?.links.instagram ?? null : null;
+    if (code && goal !== 'engagement')
+      throw new Refusal(
+        `A partnership ad of a creator's post runs for engagement on the post. Boost the brand's own post for ${goal}.`,
+      );
+    const tracked = goal === 'visits' ? (piece?.links.instagram ?? null) : null;
     if (goal === 'visits' && !tracked) {
-      throw new Refusal(piece
-        ? `${piece.id} isn't posted on Instagram, so it has no Instagram link to send people to.`
-        : 'A boost for visits sends people to a piece\'s tracked link. Give the piece it promotes.');
+      throw new Refusal(
+        piece
+          ? `${piece.id} isn't posted on Instagram, so it has no Instagram link to send people to.`
+          : "A boost for visits sends people to a piece's tracked link. Give the piece it promotes.",
+      );
     }
     const tested = input.experiment || piece?.experiment || null;
     const experiment = tested ? this.#experiment(tested) : null;
     if (experiment && (experiment.status === 'concluded' || experiment.status === 'abandoned')) {
-      throw new Refusal(`${experiment.id} is ${experiment.status}. Propose a new experiment that supersedes it, or boost with no experiment.`);
+      throw new Refusal(
+        `${experiment.id} is ${experiment.status}. Propose a new experiment that supersedes it, or boost with no experiment.`,
+      );
     }
-    if (experiment && !experiment.design) throw new Refusal(`${experiment.id} has no design yet. Save its design with experiment_save first.`);
+    if (experiment && !experiment.design)
+      throw new Refusal(
+        `${experiment.id} has no design yet. Save its design with experiment_save first.`,
+      );
 
     const { pieces, ready } = await this.#paidSetup(link);
     const missing = pieces.find((p) => !p.ready && p.piece !== 'spend limit');
     if (missing || !ready) {
       const first = missing ?? pieces.find((p) => !p.ready)!;
-      throw new Refusal(`Not ready to boost: ${first.piece}: ${first.detail}${first.guide ? ` The paid skill's guide ${first.guide} fixes it.` : ''} Run setup_check after fixing it.`);
+      throw new Refusal(
+        `Not ready to boost: ${first.piece}: ${first.detail}${first.guide ? ` The paid skill's guide ${first.guide} fixes it.` : ''} Run setup_check after fixing it.`,
+      );
     }
     const { token, account } = ready;
     const languages: BoostAudience['languages'] = [];
@@ -3033,55 +4600,95 @@ export class Customer {
       const found = await this.#deps.meta!.locales(token, language).catch(meta);
       const match = found.find((l) => l.name.toLowerCase() === language.toLowerCase());
       if (!match) {
-        throw new Refusal(`Meta has no language named ${language}.${found.length ? ` Its closest: ${found.slice(0, 5).map((l) => l.name).join(', ')}.` : ''} Save the audience's languages by Meta's names.`);
+        throw new Refusal(
+          `Meta has no language named ${language}.${
+            found.length
+              ? ` Its closest: ${found
+                  .slice(0, 5)
+                  .map((l) => l.name)
+                  .join(', ')}.`
+              : ''
+          } Save the audience's languages by Meta's names.`,
+        );
       }
       languages.push({ key: match.key, name: match.name });
     }
     // Meta runs an ad aimed at the EU only once it says who pays for it and who it benefits, both together.
-    const eu = (aim.countries ?? []).some((c) => (EU as readonly string[]).includes(c)) || (aim.place ? (EU as readonly string[]).includes(aim.place.country) : false);
+    const eu =
+      (aim.countries ?? []).some((c) => (EU as readonly string[]).includes(c)) ||
+      (aim.place ? (EU as readonly string[]).includes(aim.place.country) : false);
     let dsa: Boost['dsa'] = null;
     if (eu) {
       const payor = input.payor?.trim() || account.dsa?.payor || '';
       const beneficiary = input.beneficiary?.trim() || account.dsa?.beneficiary || '';
       if (!payor || !beneficiary) {
-        throw new Refusal('An ad aimed at the EU must say who pays for it and who it benefits. Ask the person, and give both as payor and beneficiary, such as the business that pays and the brand it promotes.');
+        throw new Refusal(
+          'An ad aimed at the EU must say who pays for it and who it benefits. Ask the person, and give both as payor and beneficiary, such as the business that pays and the brand it promotes.',
+        );
       }
       dsa = { payor, beneficiary };
     }
     let post: { id: string; link: string; caption: string; kind: string };
     if (code) {
-      if (!account.business) throw new Refusal(`${account.name} belongs to no business portfolio, which Meta needs to find a creator's post by its partnership ad code. The paid skill's guide MG-2 fixes it.`);
-      const found = await this.#deps.meta!.partnership(token, account.business, ready.page.instagram.id, code).catch(meta);
-      if (!found) throw new Refusal('Meta found no Instagram post for that partnership ad code. Ask the creator to copy it again from the post (the paid skill\'s guide MG-8).');
-      if (found.eligibility !== 'AD_READY') throw new Refusal(`Meta can't run that post as an ad now (${found.eligibility}): ${found.errors.join('; ') || 'it gave no reason'}.`);
+      if (!account.business)
+        throw new Refusal(
+          `${account.name} belongs to no business portfolio, which Meta needs to find a creator's post by its partnership ad code. The paid skill's guide MG-2 fixes it.`,
+        );
+      const found = await this.#deps
+        .meta!.partnership(token, account.business, ready.page.instagram.id, code)
+        .catch(meta);
+      if (!found)
+        throw new Refusal(
+          "Meta found no Instagram post for that partnership ad code. Ask the creator to copy it again from the post (the paid skill's guide MG-8).",
+        );
+      if (found.eligibility !== 'AD_READY')
+        throw new Refusal(
+          `Meta can't run that post as an ad now (${found.eligibility}): ${found.errors.join('; ') || 'it gave no reason'}.`,
+        );
       post = { id: found.id, link: found.link, caption: found.caption, kind: found.kind };
     } else {
-      post = await this.#post(input.post || piece?.posts.find((p) => p.platform === 'instagram' && p.url)?.url || '');
+      post = await this.#post(
+        input.post || piece?.posts.find((p) => p.platform === 'instagram' && p.url)?.url || '',
+      );
       const can = await this.#deps.meta!.boostable(token, post.id).catch(meta);
-      if (!can.eligible) throw new Refusal(`Meta can't boost that post: ${can.reasons.join('; ') || 'it gave no reason'}.`);
+      if (!can.eligible)
+        throw new Refusal(
+          `Meta can't boost that post: ${can.reasons.join('; ') || 'it gave no reason'}.`,
+        );
     }
 
     const tests = experiment ? await this.#shown(experiment) : null;
     const currency = account.currency;
     const current = account.spendCap === '0' ? null : major(Number(account.spendCap), currency);
     const limit = input.spend_limit ?? current;
-    if (limit === null) throw new Refusal(`${account.name} has no spend limit. Suggest one, and give the one the person names as spend_limit.`);
+    if (limit === null)
+      throw new Refusal(
+        `${account.name} has no spend limit. Suggest one, and give the one the person names as spend_limit.`,
+      );
     if (!(limit > 0)) throw new Refusal('Give the spend limit as an amount above zero.');
     const days = Math.ceil((end - start) / DAY);
     const most = per === 'day' ? round(budget * days, currency) : budget;
 
     const boost: Boost = {
-      id: `b${randomToken().replace(/[^a-z0-9]/g, '').slice(0, 9)}`,
+      id: `b${randomToken()
+        .replace(/[^a-z0-9]/g, '')
+        .slice(0, 9)}`,
       platform,
       status: 'proposed',
       piece: piece?.id ?? null,
       goal,
       link: tracked,
       inbox: goal === 'messages' ? ready.page.instagram.username : null,
-      experiment: tests?.words ? {
-        id: tests.id, hypothesis: tests.hypothesis, metric: tests.words.metric,
-        win_bar: tests.words.win_bar, read_on: tests.read_on, reads: tests.words.reads,
-      } : null,
+      experiment: tests?.words
+        ? {
+            id: tests.id,
+            hypothesis: tests.hypothesis,
+            metric: tests.words.metric,
+            win_bar: tests.words.win_bar,
+            read_on: tests.read_on,
+            reads: tests.words.reads,
+          }
+        : null,
       post: { id: post.id, link: post.link, caption: post.caption, kind: post.kind },
       ad_account: { id: account.id, name: account.name, currency },
       budget: { amount: budget, per },
@@ -3089,8 +4696,12 @@ export class Customer {
       start: iso(start),
       end: iso(end),
       audience: {
-        name: own ? name : null, countries: aim.countries ?? [], place: aim.place ?? null,
-        age_min: aim.age_min ?? 18, age_max: aim.age_max ?? 65, languages,
+        name: own ? name : null,
+        countries: aim.countries ?? [],
+        place: aim.place ?? null,
+        age_min: aim.age_min ?? 18,
+        age_max: aim.age_max ?? 65,
+        languages,
       },
       dsa,
       partnership: code ? { code } : null,
@@ -3116,32 +4727,51 @@ export class Customer {
     const post = piece.posts.find((p) => p.platform === 'instagram' && p.url)?.url ?? null;
     if (!post) return { piece: piece.id, ready: false, chat: 'record this post on Instagram' };
     const tested = piece.experiment ? this.#experiment(piece.experiment) : null;
-    if (tested && (tested.status === 'concluded' || tested.status === 'abandoned' || !tested.design)) {
-      return { piece: piece.id, ready: false, chat: `decide which experiment this boost tests, as ${tested.id} can't take it` };
+    if (
+      tested &&
+      (tested.status === 'concluded' || tested.status === 'abandoned' || !tested.design)
+    ) {
+      return {
+        piece: piece.id,
+        ready: false,
+        chat: `decide which experiment this boost tests, as ${tested.id} can't take it`,
+      };
     }
     const { context } = await this.brandRead();
     const { pieces, ready } = await this.#paidSetup(link);
     const missing = pieces.find((p) => !p.ready && p.piece !== 'spend limit');
-    if (missing || !ready) return { piece: piece.id, ready: false, chat: 'help you finish the Meta setup for boosts' };
+    if (missing || !ready)
+      return { piece: piece.id, ready: false, chat: 'help you finish the Meta setup for boosts' };
     const { account } = ready;
     // An audience aimed at the EU needs who pays and who benefits; the form offers it only where the ad
     // account already says both.
-    const inEu = (t: Targeting) => (t.countries ?? []).some((c) => (EU as readonly string[]).includes(c))
-      || (t.place ? (EU as readonly string[]).includes(t.place.country) : false);
+    const inEu = (t: Targeting) =>
+      (t.countries ?? []).some((c) => (EU as readonly string[]).includes(c)) ||
+      (t.place ? (EU as readonly string[]).includes(t.place.country) : false);
     const audiences = AUDIENCES.filter((name) => {
       const saved = context.targeting?.[name];
       return saved && (!inEu(saved) || account.dsa);
     });
-    if (!audiences.length) return { piece: piece.id, ready: false, chat: 'save who your audience is for boosts' };
+    if (!audiences.length)
+      return { piece: piece.id, ready: false, chat: 'save who your audience is for boosts' };
     const offer = context.offers.find((o) => o.id === piece.offer);
     const tracked = piece.links.instagram ?? null;
     const visits = offer?.goal && offer.goal.result !== 'follows' && tracked;
-    const limit = account.spendCap === '0' ? null : major(Number(account.spendCap), account.currency);
+    const limit =
+      account.spendCap === '0' ? null : major(Number(account.spendCap), account.currency);
     return {
-      piece: piece.id, ready: true, post, goal: visits ? 'visits' : 'engagement',
+      piece: piece.id,
+      ready: true,
+      post,
+      goal: visits ? 'visits' : 'engagement',
       goals: tracked ? ['engagement', 'visits', 'messages'] : ['engagement', 'messages'],
-      link: tracked, instagram: ready.page.instagram.username, experiment: tested?.id ?? null,
-      currency: account.currency, account: account.name, spend_limit: limit, audiences,
+      link: tracked,
+      instagram: ready.page.instagram.username,
+      experiment: tested?.id ?? null,
+      currency: account.currency,
+      account: account.name,
+      spend_limit: limit,
+      audiences,
       end: iso(this.#now() + 7 * DAY).slice(0, 10),
     };
   }
@@ -3158,16 +4788,21 @@ export class Customer {
   async #approve(person: string, id: string): Promise<{ boost: Boost }> {
     const boost = this.#boost(id);
     if (boost.change) return this.#changeApprove(person, boost);
-    if (boost.status !== 'proposed') throw new Refusal(`That boost is ${boost.status}, not waiting for approval.`);
+    if (boost.status !== 'proposed')
+      throw new Refusal(`That boost is ${boost.status}, not waiting for approval.`);
     if (Date.parse(boost.expires_at) <= this.#now()) {
       boost.status = 'expired';
       this.#boostSave(boost);
-      throw new Refusal('That proposal expired. Propose the boost again, so its numbers are read afresh.');
+      throw new Refusal(
+        'That proposal expired. Propose the boost again, so its numbers are read afresh.',
+      );
     }
     const { pieces, ready } = await this.#paidSetup();
     const missing = pieces.find((p) => !p.ready && p.piece !== 'spend limit');
     if (missing || !ready || ready.account.id !== boost.ad_account.id) {
-      throw new Refusal(`The setup changed since the boost was proposed${missing ? `: ${missing.piece}: ${missing.detail}` : ''}. Run setup_check, then propose it again.`);
+      throw new Refusal(
+        `The setup changed since the boost was proposed${missing ? `: ${missing.piece}: ${missing.detail}` : ''}. Run setup_check, then propose it again.`,
+      );
     }
     const ads = this.#deps.meta!;
     const { token, account, page } = ready;
@@ -3177,23 +4812,39 @@ export class Customer {
     try {
       // Meta reads the limit in the currency's smallest unit and takes it written in the currency itself.
       const limit = minor(boost.spend_limit.amount, boost.ad_account.currency);
-      if (String(limit) !== account.spendCap) await ads.spendCap(token, account.id, boost.spend_limit.amount);
-      await ads.boost(token, {
-        account: account.id, page: page.id, instagram: page.instagram.id, media: boost.post.id,
-        name: `CMOKit boost ${boost.id}${boost.piece ? ` (${boost.piece})` : ''}`,
-        budget: minor(boost.budget.amount, boost.ad_account.currency), per: boost.budget.per,
-        start: boost.start, end: boost.end,
-        audience: {
-          countries: boost.audience.countries,
-          place: boost.audience.place ? { address: boost.audience.place.address, radius_km: boost.audience.place.radius_km } : null, age_min: boost.audience.age_min,
-          age_max: boost.audience.age_max, locales: boost.audience.languages.map((l) => l.key),
+      if (String(limit) !== account.spendCap)
+        await ads.spendCap(token, account.id, boost.spend_limit.amount);
+      await ads.boost(
+        token,
+        {
+          account: account.id,
+          page: page.id,
+          instagram: page.instagram.id,
+          media: boost.post.id,
+          name: `CMOKit boost ${boost.id}${boost.piece ? ` (${boost.piece})` : ''}`,
+          budget: minor(boost.budget.amount, boost.ad_account.currency),
+          per: boost.budget.per,
+          start: boost.start,
+          end: boost.end,
+          audience: {
+            countries: boost.audience.countries,
+            place: boost.audience.place
+              ? { address: boost.audience.place.address, radius_km: boost.audience.place.radius_km }
+              : null,
+            age_min: boost.audience.age_min,
+            age_max: boost.audience.age_max,
+            locales: boost.audience.languages.map((l) => l.key),
+          },
+          ...(boost.dsa ? { dsa: boost.dsa } : {}),
+          special_ad_categories: boost.special_ad_categories,
+          ...(boost.goal === 'visits' && boost.link ? { link: boost.link } : {}),
+          ...(boost.goal === 'messages' ? { messages: true } : {}),
+          ...(boost.partnership ? { code: boost.partnership.code } : {}),
         },
-        ...(boost.dsa ? { dsa: boost.dsa } : {}),
-        special_ad_categories: boost.special_ad_categories,
-        ...(boost.goal === 'visits' && boost.link ? { link: boost.link } : {}),
-        ...(boost.goal === 'messages' ? { messages: true } : {}),
-        ...(boost.partnership ? { code: boost.partnership.code } : {}),
-      }, (made) => { Object.assign(boost.made!, made); });
+        (made) => {
+          Object.assign(boost.made!, made);
+        },
+      );
       boost.status = 'running';
     } catch (error) {
       if (!(error instanceof MetaError)) throw error;
@@ -3214,13 +4865,20 @@ export class Customer {
    * from Meta and kept with it, so the weekly review reads them with the piece's (PAID-06).
    */
   async boostResults(filter: { piece?: string } = {}): Promise<{ boosts: Boost[] }> {
-    const boosts = this.#sql.all('SELECT record FROM boosts ORDER BY at DESC').map((r) => JSON.parse(r.record as string) as Boost)
+    const boosts = this.#sql
+      .all('SELECT record FROM boosts ORDER BY at DESC')
+      .map((r) => JSON.parse(r.record as string) as Boost)
       .filter((b) => !filter.piece || b.piece === filter.piece);
-    const running = boosts.filter((b) => (b.status === 'running' || b.status === 'paused') && b.made?.ad);
+    const running = boosts.filter(
+      (b) => (b.status === 'running' || b.status === 'paused') && b.made?.ad,
+    );
     if (running.length) {
-      const { ads, token } = await this.#ads('read the boosts\' results');
+      const { ads, token } = await this.#ads("read the boosts' results");
       for (const boost of running) {
-        const results = { ...(await ads.results(token, boost.made!.ad!).catch(meta)), read_at: iso(this.#now()) };
+        const results = {
+          ...(await ads.results(token, boost.made!.ad!).catch(meta)),
+          read_at: iso(this.#now()),
+        };
         // The boost is read again after Meta answers, so a pause or change made meanwhile stays (ADR-0030).
         const row = this.#sql.all('SELECT record FROM boosts WHERE id = ?', boost.id)[0];
         if (!row) continue;
@@ -3238,21 +4896,39 @@ export class Customer {
    * budget and an earlier end only lower spend, so they take effect at once. A restart, a higher budget or
    * a later end can raise it, so it waits on the boost card for the person's approval, as a proposal does.
    */
-  async boostChange(person: string, id: string, input: BoostChangeInput): Promise<{ boost: Boost }> {
+  async boostChange(
+    person: string,
+    id: string,
+    input: BoostChangeInput,
+  ): Promise<{ boost: Boost }> {
     return this.#exclusive(id, () => this.#change(person, id, input));
   }
 
   async #change(person: string, id: string, input: BoostChangeInput): Promise<{ boost: Boost }> {
     const boost = this.#boost(id);
-    if ((boost.status !== 'running' && boost.status !== 'paused') || !boost.made?.campaign || !boost.made.ad_set) {
+    if (
+      (boost.status !== 'running' && boost.status !== 'paused') ||
+      !boost.made?.campaign ||
+      !boost.made.ad_set
+    ) {
       throw new Refusal(`That boost is ${boost.status}, so there is nothing running to change.`);
     }
     const now = this.#now();
-    if (Date.parse(boost.end) <= now) throw new Refusal('That boost has ended. Propose a new one to run it again.');
-    const action = input.action === undefined ? undefined : oneOf(input.action, ['pause', 'restart', 'stop'] as const, 'action');
+    if (Date.parse(boost.end) <= now)
+      throw new Refusal('That boost has ended. Propose a new one to run it again.');
+    const action =
+      input.action === undefined
+        ? undefined
+        : oneOf(input.action, ['pause', 'restart', 'stop'] as const, 'action');
     const asked = input.budget !== undefined || input.end !== undefined;
-    if (action && asked) throw new Refusal('Pause, restart or stop the boost, or change its budget or end: one at a time.');
-    if (!action && !asked) throw new Refusal('Say what to change: pause, restart or stop the boost, or give a new budget or end.');
+    if (action && asked)
+      throw new Refusal(
+        'Pause, restart or stop the boost, or change its budget or end: one at a time.',
+      );
+    if (!action && !asked)
+      throw new Refusal(
+        'Say what to change: pause, restart or stop the boost, or give a new budget or end.',
+      );
     const made = { campaign: boost.made.campaign, ad_set: boost.made.ad_set };
     const { currency } = boost.ad_account;
     // A new ask replaces a change still waiting for approval.
@@ -3263,9 +4939,12 @@ export class Customer {
       return this.#changePropose(person, boost, { restart: true, most: boost.most });
     }
     if (action) {
-      if (action === 'pause' && boost.status === 'paused') throw new Refusal('That boost is already paused.');
+      if (action === 'pause' && boost.status === 'paused')
+        throw new Refusal('That boost is already paused.');
       const { ads, token } = await this.#ads('change the boost');
-      await ads.change(token, made, { status: action === 'pause' ? 'PAUSED' : 'ARCHIVED' }).catch(meta);
+      await ads
+        .change(token, made, { status: action === 'pause' ? 'PAUSED' : 'ARCHIVED' })
+        .catch(meta);
       boost.status = action === 'pause' ? 'paused' : 'stopped';
       boost.changed = { by: person, at: iso(now) };
       this.#boostSaveAfter(boost);
@@ -3273,34 +4952,62 @@ export class Customer {
     }
 
     const budget = input.budget === undefined ? boost.budget.amount : Number(input.budget);
-    if (!(budget > 0)) throw new Refusal('Give the budget as an amount above zero, in the ad account\'s currency.');
-    const end = input.end === undefined ? Date.parse(boost.end) : Date.parse(isoDate(text(input.end, 'end')));
+    if (!(budget > 0))
+      throw new Refusal("Give the budget as an amount above zero, in the ad account's currency.");
+    const end =
+      input.end === undefined ? Date.parse(boost.end) : Date.parse(isoDate(text(input.end, 'end')));
     if (!(end > now + 3_600_000)) throw new Refusal('The end must be at least an hour from now.');
     const start = Date.parse(boost.start);
     // Meta's rule: a daily budget runs for more than a day.
-    if (boost.budget.per === 'day' && !(end > start + DAY)) throw new Refusal('A daily budget needs more than a day between the start and the end. Give a later end.');
-    const most = boost.budget.per === 'day' ? round(budget * Math.ceil((end - start) / DAY), currency) : budget;
+    if (boost.budget.per === 'day' && !(end > start + DAY))
+      throw new Refusal(
+        'A daily budget needs more than a day between the start and the end. Give a later end.',
+      );
+    const most =
+      boost.budget.per === 'day'
+        ? round(budget * Math.ceil((end - start) / DAY), currency)
+        : budget;
     const change = {
       ...(budget !== boost.budget.amount ? { budget } : {}),
       ...(end !== Date.parse(boost.end) ? { end: iso(end) } : {}),
     };
-    if (!('budget' in change) && !('end' in change)) throw new Refusal('That is the budget and end the boost already has.');
-    if (budget > boost.budget.amount || end > Date.parse(boost.end)) return this.#changePropose(person, boost, { ...change, most });
+    if (!('budget' in change) && !('end' in change))
+      throw new Refusal('That is the budget and end the boost already has.');
+    if (budget > boost.budget.amount || end > Date.parse(boost.end))
+      return this.#changePropose(person, boost, { ...change, most });
 
     const { ads, token } = await this.#ads('change the boost');
-    await ads.change(token, made, {
-      ...(change.budget !== undefined ? { budget: { amount: minor(change.budget, currency), per: boost.budget.per } } : {}),
-      ...(change.end ? { end: change.end } : {}),
-    }).catch(meta);
-    Object.assign(boost, { budget: { ...boost.budget, amount: budget }, end: iso(end), most, changed: { by: person, at: iso(now) } });
+    await ads
+      .change(token, made, {
+        ...(change.budget !== undefined
+          ? { budget: { amount: minor(change.budget, currency), per: boost.budget.per } }
+          : {}),
+        ...(change.end ? { end: change.end } : {}),
+      })
+      .catch(meta);
+    Object.assign(boost, {
+      budget: { ...boost.budget, amount: budget },
+      end: iso(end),
+      most,
+      changed: { by: person, at: iso(now) },
+    });
     this.#boostSaveAfter(boost);
     return { boost };
   }
 
   /** Keeps a change that can raise spend for the boost card to show with its Approve button. */
-  #changePropose(person: string, boost: Boost, change: { restart?: true; budget?: number; end?: string; most: number }): { boost: Boost } {
+  #changePropose(
+    person: string,
+    boost: Boost,
+    change: { restart?: true; budget?: number; end?: string; most: number },
+  ): { boost: Boost } {
     const now = this.#now();
-    boost.change = { ...change, proposed_by: person, proposed_at: iso(now), expires_at: iso(now + PROPOSAL_MS) };
+    boost.change = {
+      ...change,
+      proposed_by: person,
+      proposed_at: iso(now),
+      expires_at: iso(now + PROPOSAL_MS),
+    };
     this.#boostSave(boost);
     return { boost };
   }
@@ -3313,16 +5020,28 @@ export class Customer {
       this.#boostSave(boost);
       throw new Refusal('That change expired. Ask for it again, so it is read afresh.');
     }
-    if ((boost.status !== 'running' && boost.status !== 'paused') || !boost.made?.campaign || !boost.made.ad_set) {
+    if (
+      (boost.status !== 'running' && boost.status !== 'paused') ||
+      !boost.made?.campaign ||
+      !boost.made.ad_set
+    ) {
       throw new Refusal(`That boost is ${boost.status}, so there is nothing running to change.`);
     }
     const { ads, token } = await this.#ads('change the boost');
     const { currency } = boost.ad_account;
-    await ads.change(token, { campaign: boost.made.campaign, ad_set: boost.made.ad_set }, {
-      ...(change.restart ? { status: 'ACTIVE' as const } : {}),
-      ...(change.budget !== undefined ? { budget: { amount: minor(change.budget, currency), per: boost.budget.per } } : {}),
-      ...(change.end ? { end: change.end } : {}),
-    }).catch(meta);
+    await ads
+      .change(
+        token,
+        { campaign: boost.made.campaign, ad_set: boost.made.ad_set },
+        {
+          ...(change.restart ? { status: 'ACTIVE' as const } : {}),
+          ...(change.budget !== undefined
+            ? { budget: { amount: minor(change.budget, currency), per: boost.budget.per } }
+            : {}),
+          ...(change.end ? { end: change.end } : {}),
+        },
+      )
+      .catch(meta);
     if (change.restart) boost.status = 'running';
     if (change.budget !== undefined) boost.budget = { ...boost.budget, amount: change.budget };
     if (change.end) boost.end = change.end;
@@ -3350,22 +5069,53 @@ export class Customer {
    */
   async postsFind(person: string): Promise<PostsFound> {
     const instagram = this.#deps.instagram;
-    const row = this.#sql.all('SELECT identifier, name, sealed FROM connections WHERE vendor = ?', INSTAGRAM)[0];
-    if (!instagram || !row) throw new Refusal('Connect the brand\'s Instagram account first, so CMOKit can find what was posted.');
+    const row = this.#sql.all(
+      'SELECT identifier, name, sealed FROM connections WHERE vendor = ?',
+      INSTAGRAM,
+    )[0];
+    if (!instagram || !row)
+      throw new Refusal(
+        "Connect the brand's Instagram account first, so CMOKit can find what was posted.",
+      );
     const all = await this.piecesList();
-    const seen = new Set(all.flatMap((p) => p.posts.flatMap((post) => [post.media, post.url && shortcode(post.url)])).filter(Boolean));
-    const candidates = all.filter((p) => (p.status === 'approved' || p.status === 'posted') && p.kind !== 'story'
-      && p.platforms.includes('instagram') && captionKey(p.handoff?.caption ?? ''));
-    const media = await instagram.recent(await this.#deps.vault.open(row.sealed as string), row.identifier as string).catch(meta);
-    const answer: PostsFound = { account: (row.name as string).replace(/^@/, ''), found: [], waiting: [], unclear: [] };
+    const seen = new Set(
+      all
+        .flatMap((p) => p.posts.flatMap((post) => [post.media, post.url && shortcode(post.url)]))
+        .filter(Boolean),
+    );
+    const candidates = all.filter(
+      (p) =>
+        (p.status === 'approved' || p.status === 'posted') &&
+        p.kind !== 'story' &&
+        p.platforms.includes('instagram') &&
+        captionKey(p.handoff?.caption ?? ''),
+    );
+    const media = await instagram
+      .recent(await this.#deps.vault.open(row.sealed as string), row.identifier as string)
+      .catch(meta);
+    const answer: PostsFound = {
+      account: (row.name as string).replace(/^@/, ''),
+      found: [],
+      waiting: [],
+      unclear: [],
+    };
     const now = this.#now();
     for (const post of media.slice().reverse()) {
       if (!post.at || seen.has(post.id) || seen.has(shortcode(post.link))) continue;
-      const matched = candidates.filter((p) => post.at >= p.created_at && captionKey(post.caption).includes(captionKey(p.handoff!.caption!)));
-      if (matched.length > 1) answer.unclear.push({ link: post.link, pieces: matched.map((p) => p.id) });
+      const matched = candidates.filter(
+        (p) =>
+          post.at >= p.created_at &&
+          captionKey(post.caption).includes(captionKey(p.handoff!.caption!)),
+      );
+      if (matched.length > 1)
+        answer.unclear.push({ link: post.link, pieces: matched.map((p) => p.id) });
       if (matched.length !== 1) continue;
       const piece = this.#piece(matched[0]!.id);
-      const recorded = { url: post.link, media: post.id, ...(post.cover ? { cover: post.cover } : {}) };
+      const recorded = {
+        url: post.link,
+        media: post.id,
+        ...(post.cover ? { cover: post.cover } : {}),
+      };
       // A post marked done on the make card before CMOKit could find it gets its link now.
       const unlinked = piece.posts.find((p) => p.platform === 'instagram' && !p.url && !p.media);
       if (unlinked) Object.assign(unlinked, recorded, { at: post.at });
@@ -3374,13 +5124,32 @@ export class Customer {
       piece.made.post ??= iso(now);
       piece.updated_at = iso(now);
       this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
-      this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'posted', person,
-        JSON.stringify({ platform: 'instagram', posted_at: post.at, url: post.link, media: post.id, found: true }));
-      answer.found.push({ piece: piece.id, link: post.link, cover: post.cover, at: post.at, kind: post.kind });
+      this.#sql.all(
+        'INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)',
+        piece.id,
+        now,
+        'posted',
+        person,
+        JSON.stringify({
+          platform: 'instagram',
+          posted_at: post.at,
+          url: post.link,
+          media: post.id,
+          found: true,
+        }),
+      );
+      answer.found.push({
+        piece: piece.id,
+        link: post.link,
+        cover: post.cover,
+        at: post.at,
+        kind: post.kind,
+      });
     }
     for (const p of candidates) {
       const piece = this.#piece(p.id);
-      if (!piece.posts.some((post) => post.platform === 'instagram' && post.url)) answer.waiting.push({ piece: piece.id, caption: piece.handoff!.caption! });
+      if (!piece.posts.some((post) => post.platform === 'instagram' && post.url))
+        answer.waiting.push({ piece: piece.id, caption: piece.handoff!.caption! });
     }
     return answer;
   }
@@ -3388,11 +5157,26 @@ export class Customer {
   /** One of the brand's Instagram posts, by its link or media ID, as the brand's Instagram connection reads it. */
   async #post(post: string): Promise<{ id: string; link: string; caption: string; kind: string }> {
     const instagram = this.#deps.instagram;
-    const row = this.#sql.all('SELECT identifier, sealed FROM connections WHERE vendor = ?', INSTAGRAM)[0];
-    if (!instagram || !row) throw new Refusal('Connect the brand\'s Instagram account first, so CMOKit can find the post.');
+    const row = this.#sql.all(
+      'SELECT identifier, sealed FROM connections WHERE vendor = ?',
+      INSTAGRAM,
+    )[0];
+    if (!instagram || !row)
+      throw new Refusal(
+        "Connect the brand's Instagram account first, so CMOKit can find the post.",
+      );
     if (!post.trim()) throw new Refusal('Give the post to boost: its Instagram link.');
-    const found = await instagram.post(await this.#deps.vault.open(row.sealed as string), row.identifier as string, post.trim()).catch(meta);
-    if (!found) throw new Refusal('That post is not among the brand\'s recent Instagram posts. Give its link as Instagram shows it.');
+    const found = await instagram
+      .post(
+        await this.#deps.vault.open(row.sealed as string),
+        row.identifier as string,
+        post.trim(),
+      )
+      .catch(meta);
+    if (!found)
+      throw new Refusal(
+        "That post is not among the brand's recent Instagram posts. Give its link as Instagram shows it.",
+      );
     return found;
   }
 
@@ -3407,7 +5191,10 @@ export class Customer {
    * double approval cannot make two campaigns (ADR-0030).
    */
   async #exclusive<T>(id: string, run: () => Promise<T>): Promise<T> {
-    if (this.#busy.has(id)) throw new Refusal('That boost is being changed at Meta right now. Read it again in a moment.');
+    if (this.#busy.has(id))
+      throw new Refusal(
+        'That boost is being changed at Meta right now. Read it again in a moment.',
+      );
     this.#busy.add(id);
     try {
       return await run();
@@ -3425,8 +5212,12 @@ export class Customer {
   }
 
   #boostSave(boost: Boost): void {
-    this.#sql.all('INSERT INTO boosts (id, at, record) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET record = excluded.record',
-      boost.id, Date.parse(boost.proposed_at), JSON.stringify(boost));
+    this.#sql.all(
+      'INSERT INTO boosts (id, at, record) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET record = excluded.record',
+      boost.id,
+      Date.parse(boost.proposed_at),
+      JSON.stringify(boost),
+    );
   }
 
   /**
@@ -3437,13 +5228,23 @@ export class Customer {
    */
   async #revokeAtMeta(vendors: (typeof INSTAGRAM | typeof META)[]): Promise<void> {
     const apps = { [INSTAGRAM]: this.#deps.instagram, [META]: this.#deps.meta };
-    const failed = (error: unknown) => { console.error('Revoking a brand\'s token at Meta failed:', error); };
+    const failed = (error: unknown) => {
+      console.error("Revoking a brand's token at Meta failed:", error);
+    };
     const tokens = new Map<string, string>();
-    for (const row of this.#sql.all('SELECT vendor, sealed FROM connections WHERE vendor IN (?, ?)', INSTAGRAM, META)) {
+    for (const row of this.#sql.all(
+      'SELECT vendor, sealed FROM connections WHERE vendor IN (?, ?)',
+      INSTAGRAM,
+      META,
+    )) {
       const token = await this.#deps.vault.open(row.sealed as string).catch(failed);
       if (token) tokens.set(row.vendor as string, token);
     }
-    const kept = new Set([...tokens].filter(([vendor]) => !vendors.includes(vendor as typeof INSTAGRAM)).map(([, token]) => token));
+    const kept = new Set(
+      [...tokens]
+        .filter(([vendor]) => !vendors.includes(vendor as typeof INSTAGRAM))
+        .map(([, token]) => token),
+    );
     for (const vendor of vendors) {
       const token = tokens.get(vendor);
       const app = apps[vendor];
@@ -3468,7 +5269,11 @@ export class Customer {
   /** The brand's recent Instagram conversations, newest first, each with its latest messages and any reply drafted. */
   async messagesRead(): Promise<Inbox> {
     const { instagram, page, account, handle } = await this.#messaging();
-    return this.#inbox(handle, account, await instagram.threads(page, account).catch(messagesRefused));
+    return this.#inbox(
+      handle,
+      account,
+      await instagram.threads(page, account).catch(messagesRefused),
+    );
   }
 
   /**
@@ -3476,20 +5281,33 @@ export class Customer {
    * answers the inbox with them. Each answers the newest message from them as it stands now, so a draft
    * goes stale when they write again. Nothing is sent.
    */
-  async messagesShow(person: string, drafts: { conversation?: unknown; text?: unknown }[] = []): Promise<Inbox> {
+  async messagesShow(
+    person: string,
+    drafts: { conversation?: unknown; text?: unknown }[] = [],
+  ): Promise<Inbox> {
     const { instagram, page, account, handle } = await this.#messaging();
     const threads = await instagram.threads(page, account).catch(messagesRefused);
     for (const draft of drafts) {
       const conversation = typeof draft.conversation === 'string' ? draft.conversation : '';
       const thread = threads.find((t) => t.id === conversation);
-      if (!thread) throw new Refusal(`There is no conversation ${conversation || '(no id given)'} among the brand's recent Instagram messages.`);
+      if (!thread)
+        throw new Refusal(
+          `There is no conversation ${conversation || '(no id given)'} among the brand's recent Instagram messages.`,
+        );
       const theirs = thread.messages.find((m) => m.from !== account);
-      if (!theirs) throw new Refusal(`@${thread.with.username} has not written to the brand, so there is nothing to answer.`);
+      if (!theirs)
+        throw new Refusal(
+          `@${thread.with.username} has not written to the brand, so there is nothing to answer.`,
+        );
       const text = replyText(draft.text);
       this.#sql.all(
         `INSERT INTO message_drafts (conversation, answers, text, saved_by, saved_at) VALUES (?, ?, ?, ?, ?)
          ON CONFLICT (conversation) DO UPDATE SET answers = excluded.answers, text = excluded.text, saved_by = excluded.saved_by, saved_at = excluded.saved_at`,
-        thread.id, theirs.id, text, person, this.#now(),
+        thread.id,
+        theirs.id,
+        text,
+        person,
+        this.#now(),
       );
     }
     return this.#inbox(handle, account, threads);
@@ -3500,7 +5318,10 @@ export class Customer {
    * card. It answers the message `answers` names: when they wrote again since, when the brand already
    * answered, or when Instagram's 24 hours have passed, nothing is sent.
    */
-  async messageSend(person: string, input: { conversation?: unknown; text?: unknown; answers?: unknown }): Promise<{ sent: { to: string }; inbox: Inbox }> {
+  async messageSend(
+    person: string,
+    input: { conversation?: unknown; text?: unknown; answers?: unknown },
+  ): Promise<{ sent: { to: string }; inbox: Inbox }> {
     const { instagram, page, account, handle } = await this.#messaging();
     const conversation = typeof input.conversation === 'string' ? input.conversation : '';
     if (!conversation) throw new Refusal('Name the conversation to answer.');
@@ -3508,55 +5329,114 @@ export class Customer {
     const thread = await instagram.thread(page, account, conversation).catch(messagesRefused);
     const who = `@${thread.with.username}`;
     const theirs = thread.messages.find((m) => m.from !== account);
-    if (!theirs || !thread.with.id) throw new Refusal(`${who} has not written to the brand, so there is nothing to answer. Nothing was sent.`);
-    if (thread.messages[0]?.from === account) throw new Refusal(`The brand already answered ${who}'s last message. Nothing was sent.`);
-    if (theirs.id !== input.answers) throw new Refusal(`${who} wrote again since this reply was drafted. Read it first: nothing was sent.`);
+    if (!theirs || !thread.with.id)
+      throw new Refusal(
+        `${who} has not written to the brand, so there is nothing to answer. Nothing was sent.`,
+      );
+    if (thread.messages[0]?.from === account)
+      throw new Refusal(`The brand already answered ${who}'s last message. Nothing was sent.`);
+    if (theirs.id !== input.answers)
+      throw new Refusal(
+        `${who} wrote again since this reply was drafted. Read it first: nothing was sent.`,
+      );
     if (this.#now() >= Date.parse(theirs.at) + REPLY_WINDOW_MS) {
-      throw new Refusal(`The reply window closed: Instagram lets CMOKit reply only within 24 hours of ${who}'s last message. Nothing was sent.`);
+      throw new Refusal(
+        `The reply window closed: Instagram lets CMOKit reply only within 24 hours of ${who}'s last message. Nothing was sent.`,
+      );
     }
     const id = await instagram.reply(page, thread.with.id, text).catch(messagesRefused);
     this.#sql.all('DELETE FROM message_drafts WHERE conversation = ?', conversation);
     // Meta may list the conversation before it shows the reply, so the answer shows it already.
     const threads = await instagram.threads(page, account).catch(messagesRefused);
     const listed = threads.find((t) => t.id === conversation);
-    if (listed && listed.messages[0]?.from !== account) listed.messages.unshift({ id, from: account, text, at: iso(this.#now()) });
+    if (listed && listed.messages[0]?.from !== account)
+      listed.messages.unshift({ id, from: account, text, at: iso(this.#now()) });
     return { sent: { to: thread.with.username }, inbox: this.#inbox(handle, account, threads) };
   }
 
   /** What reading the brand's messages needs: Meta's app, the brand's Page with its token, and its account's ID and handle. */
-  async #messaging(): Promise<{ instagram: InstagramApp; page: InstagramPage; account: string; handle: string }> {
+  async #messaging(): Promise<{
+    instagram: InstagramApp;
+    page: InstagramPage;
+    account: string;
+    handle: string;
+  }> {
     const instagram = this.#deps.instagram;
-    const row = this.#sql.all('SELECT identifier, name FROM connections WHERE vendor = ?', INSTAGRAM)[0];
-    if (!instagram || !row) throw new Refusal('Connect the brand\'s Instagram account first, so CMOKit can read its messages.');
-    const kept = this.#sql.all('SELECT identifier, name, sealed FROM connections WHERE vendor = ?', MESSAGES)[0];
-    if (!kept) throw new Refusal('Disconnect Instagram on the setup card, then connect it again, so CMOKit can read the brand\'s messages.');
-    const page = { id: kept.identifier as string, name: kept.name as string, token: await this.#deps.vault.open(kept.sealed as string) };
-    return { instagram, page, account: row.identifier as string, handle: (row.name as string).replace(/^@/, '') };
+    const row = this.#sql.all(
+      'SELECT identifier, name FROM connections WHERE vendor = ?',
+      INSTAGRAM,
+    )[0];
+    if (!instagram || !row)
+      throw new Refusal(
+        "Connect the brand's Instagram account first, so CMOKit can read its messages.",
+      );
+    const kept = this.#sql.all(
+      'SELECT identifier, name, sealed FROM connections WHERE vendor = ?',
+      MESSAGES,
+    )[0];
+    if (!kept)
+      throw new Refusal(
+        "Disconnect Instagram on the setup card, then connect it again, so CMOKit can read the brand's messages.",
+      );
+    const page = {
+      id: kept.identifier as string,
+      name: kept.name as string,
+      token: await this.#deps.vault.open(kept.sealed as string),
+    };
+    return {
+      instagram,
+      page,
+      account: row.identifier as string,
+      handle: (row.name as string).replace(/^@/, ''),
+    };
   }
-
 
   /** The inbox as the messages card shows it, from Meta's conversations and the drafts kept. */
   #inbox(handle: string, account: string, threads: DirectThread[]): Inbox {
-    const drafts = new Map(this.#sql.all('SELECT conversation, answers, text, saved_at FROM message_drafts').map((row) => [row.conversation as string, row]));
+    const drafts = new Map(
+      this.#sql
+        .all('SELECT conversation, answers, text, saved_at FROM message_drafts')
+        .map((row) => [row.conversation as string, row]),
+    );
     const now = this.#now();
     return {
       account: handle,
-      threads: threads.filter((t) => t.with.id && t.messages.length).map((t) => {
-        const theirs = t.messages.find((m) => m.from !== account);
-        const closes = theirs ? Date.parse(theirs.at) + REPLY_WINDOW_MS : NaN;
-        const state: InboxThread['state'] = t.messages[0]!.from === account || !theirs ? 'replied' : now < closes ? 'new' : 'closed';
-        const kept = drafts.get(t.id);
-        return {
-          id: t.id,
-          with: t.with.username,
-          state,
-          closes: Number.isNaN(closes) ? null : iso(closes),
-          answers: theirs?.id ?? null,
-          messages: t.messages.slice().reverse().map((m) => ({ from: m.from === account ? 'brand' as const : 'them' as const, text: m.text, at: m.at })),
-          draft: kept ? { text: kept.text as string, saved: iso(kept.saved_at as number), stale: state === 'replied' || kept.answers !== theirs?.id } : null,
-          link: `https://ig.me/m/${encodeURIComponent(t.with.username)}`,
-        };
-      }),
+      threads: threads
+        .filter((t) => t.with.id && t.messages.length)
+        .map((t) => {
+          const theirs = t.messages.find((m) => m.from !== account);
+          const closes = theirs ? Date.parse(theirs.at) + REPLY_WINDOW_MS : NaN;
+          const state: InboxThread['state'] =
+            t.messages[0]!.from === account || !theirs
+              ? 'replied'
+              : now < closes
+                ? 'new'
+                : 'closed';
+          const kept = drafts.get(t.id);
+          return {
+            id: t.id,
+            with: t.with.username,
+            state,
+            closes: Number.isNaN(closes) ? null : iso(closes),
+            answers: theirs?.id ?? null,
+            messages: t.messages
+              .slice()
+              .reverse()
+              .map((m) => ({
+                from: m.from === account ? ('brand' as const) : ('them' as const),
+                text: m.text,
+                at: m.at,
+              })),
+            draft: kept
+              ? {
+                  text: kept.text as string,
+                  saved: iso(kept.saved_at as number),
+                  stale: state === 'replied' || kept.answers !== theirs?.id,
+                }
+              : null,
+            link: `https://ig.me/m/${encodeURIComponent(t.with.username)}`,
+          };
+        }),
     };
   }
 
@@ -3565,7 +5445,10 @@ export class Customer {
     const row = this.#sql.all('SELECT name FROM connections WHERE vendor = ?', INSTAGRAM)[0];
     if (!row) return null;
     const counted = this.#setting('instagram_counted');
-    return { username: (row.name as string).replace(/^@/, ''), counted: counted ? JSON.parse(counted) : null };
+    return {
+      username: (row.name as string).replace(/^@/, ''),
+      counted: counted ? JSON.parse(counted) : null,
+    };
   }
 
   /**
@@ -3575,30 +5458,56 @@ export class Customer {
    */
   async instagramCount(): Promise<{ reels: number; people: number }> {
     const instagram = this.#deps.instagram;
-    const row = this.#sql.all('SELECT identifier, sealed FROM connections WHERE vendor = ?', INSTAGRAM)[0];
-    if (!instagram || !row) throw new Refusal('Connect the brand\'s Instagram account first.');
+    const row = this.#sql.all(
+      'SELECT identifier, sealed FROM connections WHERE vendor = ?',
+      INSTAGRAM,
+    )[0];
+    if (!instagram || !row) throw new Refusal("Connect the brand's Instagram account first.");
     const token = await this.#deps.vault.open(row.sealed as string);
-    const { reels, comments } = await instagram.reelComments(token, row.identifier as string).catch((error) => {
-      if (error instanceof MetaError) throw new Refusal(`Instagram could not be read: ${error.message}`);
-      throw error;
-    });
+    const { reels, comments } = await instagram
+      .reelComments(token, row.identifier as string)
+      .catch((error) => {
+        if (error instanceof MetaError)
+          throw new Refusal(`Instagram could not be read: ${error.message}`);
+        throw error;
+      });
 
-    const codes = new Set(this.#sql.all('SELECT code FROM waitlist WHERE instagram_id IS NULL').map((r) => r.code as string));
+    const codes = new Set(
+      this.#sql
+        .all('SELECT code FROM waitlist WHERE instagram_id IS NULL')
+        .map((r) => r.code as string),
+    );
     for (const { username, text } of comments) {
       const code = text.match(/[A-Za-z0-9]+/g)?.find((word) => codes.has(word));
       if (!code) continue;
-      if (this.#sql.all('SELECT 1 FROM waitlist WHERE instagram = ? AND instagram_id IS NOT NULL', username).length > 0) continue;
+      if (
+        this.#sql.all(
+          'SELECT 1 FROM waitlist WHERE instagram = ? AND instagram_id IS NOT NULL',
+          username,
+        ).length > 0
+      )
+        continue;
       // instagram_id marks a proved handle; a commenter has no ID CMOKit can read, so it holds the handle.
-      this.#sql.all('UPDATE waitlist SET instagram = ?, instagram_id = ? WHERE code = ?', username, username, code);
+      this.#sql.all(
+        'UPDATE waitlist SET instagram = ?, instagram_id = ? WHERE code = ?',
+        username,
+        username,
+        code,
+      );
       codes.delete(code);
     }
 
     const per = new Map<string, Set<string>>();
-    for (const { reel, username } of comments) per.set(username, (per.get(username) ?? new Set()).add(reel));
+    for (const { reel, username } of comments)
+      per.set(username, (per.get(username) ?? new Set()).add(reel));
     this.#sql.all('UPDATE waitlist SET engaged = NULL');
     let people = 0;
     for (const [username, commented] of per) {
-      people += this.#sql.all('UPDATE waitlist SET engaged = ? WHERE instagram = ? AND instagram_id IS NOT NULL RETURNING 1', commented.size, username).length;
+      people += this.#sql.all(
+        'UPDATE waitlist SET engaged = ? WHERE instagram = ? AND instagram_id IS NOT NULL RETURNING 1',
+        commented.size,
+        username,
+      ).length;
     }
     this.#set('instagram_counted', JSON.stringify({ at: iso(this.#now()), reels, people }));
     return { reels, people };
@@ -3624,26 +5533,58 @@ export class Customer {
     const row = (page: string, source: Record<string, string>) => {
       const key = `${page} ${sourceKey(source)}`;
       let found = rows.get(key);
-      if (!found) rows.set(key, found = { page, source, visits: 0, joined: 0, proved: 0, activated: 0, join_rate: null });
+      if (!found)
+        rows.set(
+          key,
+          (found = {
+            page,
+            source,
+            visits: 0,
+            joined: 0,
+            proved: 0,
+            activated: 0,
+            join_rate: null,
+          }),
+        );
       return found;
     };
-    for (const count of await this.#visits.counts(from, to)) row(count.page, count.source).visits += count.visits;
+    for (const count of await this.#visits.counts(from, to))
+      row(count.page, count.source).visits += count.visits;
     const start = Date.parse(`${from}T00:00:00Z`);
     const end = Date.parse(`${to}T00:00:00Z`) + DAY;
-    for (const person of this.#sql.all('SELECT page, source, instagram_id, activated_at FROM waitlist WHERE joined_at >= ? AND joined_at < ?', start, end)) {
-      const found = row((person.page as string | null) ?? '', person.source ? JSON.parse(person.source as string) as Record<string, string> : {});
+    for (const person of this.#sql.all(
+      'SELECT page, source, instagram_id, activated_at FROM waitlist WHERE joined_at >= ? AND joined_at < ?',
+      start,
+      end,
+    )) {
+      const found = row(
+        (person.page as string | null) ?? '',
+        person.source ? (JSON.parse(person.source as string) as Record<string, string>) : {},
+      );
       found.joined += 1;
       if (person.instagram_id !== null) found.proved += 1;
       if (person.activated_at !== null) found.activated += 1;
     }
-    const totals = { visits: 0, joined: 0, proved: 0, activated: 0, join_rate: null as number | null };
+    const totals = {
+      visits: 0,
+      joined: 0,
+      proved: 0,
+      activated: 0,
+      join_rate: null as number | null,
+    };
     for (const r of rows.values()) {
       r.join_rate = rate(r.joined, r.visits);
-      totals.visits += r.visits; totals.joined += r.joined; totals.proved += r.proved; totals.activated += r.activated;
+      totals.visits += r.visits;
+      totals.joined += r.joined;
+      totals.proved += r.proved;
+      totals.activated += r.activated;
     }
     totals.join_rate = rate(totals.joined, totals.visits);
     return {
-      from, to, counting_since: await this.#visits.since(), totals,
+      from,
+      to,
+      counting_since: await this.#visits.since(),
+      totals,
       rows: [...rows.values()].sort((a, b) => b.visits - a.visits || b.joined - a.joined),
     };
   }
@@ -3654,26 +5595,71 @@ export class Customer {
     const { version, context } = await this.brandRead();
     const pieces = await this.piecesList();
     const record = {
-      users: this.#sql.all('SELECT person, added_at FROM users').map((r) => ({ person: r.person, added: iso(r.added_at as number) })),
-      connections: this.#sql.all('SELECT vendor, identifier, name, connected_at FROM connections')
-        .map((r) => ({ vendor: r.vendor, calendar: r.identifier, name: r.name, connected: iso(r.connected_at as number) })),
+      users: this.#sql
+        .all('SELECT person, added_at FROM users')
+        .map((r) => ({ person: r.person, added: iso(r.added_at as number) })),
+      connections: this.#sql
+        .all('SELECT vendor, identifier, name, connected_at FROM connections')
+        .map((r) => ({
+          vendor: r.vendor,
+          calendar: r.identifier,
+          name: r.name,
+          connected: iso(r.connected_at as number),
+        })),
       brand: await this.brandHistory(),
-      terms: this.#sql.all('SELECT person, version, at FROM terms').map((r) => ({ person: r.person, version: r.version, accepted: iso(r.at as number) })),
-      claude: this.#sql.all('SELECT person, first_at FROM claude').map((r) => ({ person: r.person, connected: iso(r.first_at as number) })),
+      terms: this.#sql
+        .all('SELECT person, version, at FROM terms')
+        .map((r) => ({ person: r.person, version: r.version, accepted: iso(r.at as number) })),
+      claude: this.#sql
+        .all('SELECT person, first_at FROM claude')
+        .map((r) => ({ person: r.person, connected: iso(r.first_at as number) })),
       waitlist: { sites: await this.waitlistSites(), people: await this.waitlistList() },
       visits: await this.#visits.counts('0000-01-01', '9999-12-31'),
-      pieces: await Promise.all(pieces.map(async (p) => ({ ...p, signals: await this.signals(p.id) }))),
-      boosts: this.#sql.all('SELECT record FROM boosts ORDER BY at').map((r) => JSON.parse(r.record as string) as Boost),
+      pieces: await Promise.all(
+        pieces.map(async (p) => ({ ...p, signals: await this.signals(p.id) })),
+      ),
+      boosts: this.#sql
+        .all('SELECT record FROM boosts ORDER BY at')
+        .map((r) => JSON.parse(r.record as string) as Boost),
       experiments: (await this.experimentsList()).experiments,
     };
     const lines = [`# Brand context, version ${version}`, ''];
     for (const section of SECTIONS) {
-      if (context.sections[section]) lines.push(`## ${section}`, '', context.sections[section]!, '');
+      if (context.sections[section])
+        lines.push(`## ${section}`, '', context.sections[section]!, '');
     }
-    lines.push('## offers', '', ...context.offers.map((o) => `- **${o.name}** (\`${o.id}\`, ${o.pattern})${o.destination ? `: ${o.destination}` : ''}`), '');
-    lines.push('# History', '', ...record.brand.map((v) => `- Version ${v.version}, ${v.at}, by ${v.approved_by}: ${v.reason}`), '');
-    lines.push('# Pieces', '', ...pieces.map((p) => `- ${p.id}: ${p.week}, ${p.offer}, ${p.format} ${p.kind}, ${p.status}`), '');
-    lines.push('# Experiments', '', ...record.experiments.map((e) => `- ${e.id} (${e.status}): ${e.hypothesis}${e.next ? ` Decided: ${e.next.decision}, ${e.next.why}` : ''}`), '');
+    lines.push(
+      '## offers',
+      '',
+      ...context.offers.map(
+        (o) =>
+          `- **${o.name}** (\`${o.id}\`, ${o.pattern})${o.destination ? `: ${o.destination}` : ''}`,
+      ),
+      '',
+    );
+    lines.push(
+      '# History',
+      '',
+      ...record.brand.map(
+        (v) => `- Version ${v.version}, ${v.at}, by ${v.approved_by}: ${v.reason}`,
+      ),
+      '',
+    );
+    lines.push(
+      '# Pieces',
+      '',
+      ...pieces.map((p) => `- ${p.id}: ${p.week}, ${p.offer}, ${p.format} ${p.kind}, ${p.status}`),
+      '',
+    );
+    lines.push(
+      '# Experiments',
+      '',
+      ...record.experiments.map(
+        (e) =>
+          `- ${e.id} (${e.status}): ${e.hypothesis}${e.next ? ` Decided: ${e.next.decision}, ${e.next.why}` : ''}`,
+      ),
+      '',
+    );
     return { json: JSON.stringify(record, null, 2), markdown: lines.join('\n') };
   }
 
@@ -3683,7 +5669,9 @@ export class Customer {
    */
   async backup(): Promise<StoreBackup> {
     const tables: StoreBackup['tables'] = {};
-    for (const { name } of this.#sql.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name")) {
+    for (const { name } of this.#sql.all(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name",
+    )) {
       tables[name as string] = this.#sql.all(`SELECT * FROM "${name}"`).map((row) => ({ ...row }));
     }
     return { version: schemaVersion(this.#sql), tables };
@@ -3696,10 +5684,14 @@ export class Customer {
    */
   async restore(copy: StoreBackup): Promise<{ rows: Record<string, number> }> {
     if (!Number.isInteger(copy.version) || copy.version < 0 || copy.version > MIGRATIONS.length) {
-      throw new Refusal(`The copy is at schema version ${copy.version}, which this code doesn't know.`);
+      throw new Refusal(
+        `The copy is at schema version ${copy.version}, which this code doesn't know.`,
+      );
     }
     this.#sql.transaction(() => {
-      for (const { name } of this.#sql.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'")) {
+      for (const { name } of this.#sql.all(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'",
+      )) {
         this.#sql.all(`DROP TABLE "${name}"`);
       }
     });
@@ -3712,7 +5704,10 @@ export class Customer {
         if (table === 'migrations') continue;
         for (const row of copied) {
           const columns = Object.keys(row);
-          this.#sql.all(`INSERT INTO "${table}" (${columns.map((c) => `"${c}"`).join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, ...columns.map((c) => row[c]));
+          this.#sql.all(
+            `INSERT INTO "${table}" (${columns.map((c) => `"${c}"`).join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
+            ...columns.map((c) => row[c]),
+          );
         }
         rows[table] = copied.length;
       }
@@ -3733,8 +5728,10 @@ export class Customer {
     for (const row of this.#sql.all('SELECT email, instagram_user FROM waitlist')) {
       const email = row.email as string | null;
       const instagram = row.instagram_user as string | null;
-      if (email && gone.has(await forgottenHash('email', email))) this.#sql.all('DELETE FROM waitlist WHERE email = ?', email);
-      if (instagram && gone.has(await forgottenHash('instagram', instagram))) this.#sql.all('DELETE FROM waitlist WHERE instagram_user = ?', instagram);
+      if (email && gone.has(await forgottenHash('email', email)))
+        this.#sql.all('DELETE FROM waitlist WHERE email = ?', email);
+      if (instagram && gone.has(await forgottenHash('instagram', instagram)))
+        this.#sql.all('DELETE FROM waitlist WHERE instagram_user = ?', instagram);
     }
   }
 
@@ -3748,16 +5745,26 @@ export class Customer {
     const { version, tables } = await this.backup();
     const kept: StoreBackup['tables'] = {};
     for (const table of COPIED) if (tables[table]) kept[table] = tables[table];
-    kept.settings = (tables.settings ?? []).filter((row) => COPIED_SETTINGS.includes(row.name as string));
+    kept.settings = (tables.settings ?? []).filter((row) =>
+      COPIED_SETTINGS.includes(row.name as string),
+    );
     const waitlist = tables.waitlist ?? [];
     const codes = new Map(waitlist.map((row, i) => [row.code as string, `joined${i + 1}`]));
     kept.waitlist = waitlist.map((row, i) => ({
-      email: `joined${i + 1}@example.com`, shown: `joined${i + 1}@example.com`, code: `joined${i + 1}`,
-      referred_by: row.referred_by ? codes.get(row.referred_by as string) ?? null : null,
-      joined_at: row.joined_at, activated_at: row.activated_at, declined_at: row.declined_at ?? null,
-      source: row.source ?? null, engaged: row.engaged ?? null,
+      email: `joined${i + 1}@example.com`,
+      shown: `joined${i + 1}@example.com`,
+      code: `joined${i + 1}`,
+      referred_by: row.referred_by ? (codes.get(row.referred_by as string) ?? null) : null,
+      joined_at: row.joined_at,
+      activated_at: row.activated_at,
+      declined_at: row.declined_at ?? null,
+      source: row.source ?? null,
+      engaged: row.engaged ?? null,
     }));
-    const connected = (tables.connections ?? []).map((row) => ({ vendor: row.vendor as string, name: row.name as string }));
+    const connected = (tables.connections ?? []).map((row) => ({
+      vendor: row.vendor as string,
+      name: row.name as string,
+    }));
     return { version, tables: kept, connected };
   }
 
@@ -3766,13 +5773,26 @@ export class Customer {
    * media becomes the clip's link, saved as a media signal by the recording run, so the change is in
    * the piece's history. An option that already holds the link is left as it is.
    */
-  async pieceClip(by: string, id: string, beat: number, moment: string, link: string): Promise<Piece> {
+  async pieceClip(
+    by: string,
+    id: string,
+    beat: number,
+    moment: string,
+    link: string,
+  ): Promise<Piece> {
     const piece = this.#piece(id);
     const found = piece.beats.find((b) => b.beat === beat);
-    const option = found?.options.find((o) => o.source === 'screen' && (o.media === `moment: ${moment}` || o.media === link));
-    if (!found || !option) throw new Refusal(`Beat ${beat} of piece ${id} has no screen option for the moment ${moment}.`);
+    const option = found?.options.find(
+      (o) => o.source === 'screen' && (o.media === `moment: ${moment}` || o.media === link),
+    );
+    if (!found || !option)
+      throw new Refusal(
+        `Beat ${beat} of piece ${id} has no screen option for the moment ${moment}.`,
+      );
     if (option.media === link) return piece;
-    const options = found.options.map((o) => (o === option ? { ...o, media: link, watched: false } : o));
+    const options = found.options.map((o) =>
+      o === option ? { ...o, media: link, watched: false } : o,
+    );
     return this.pieceSave(by, { id, signal: 'media', beats: [{ beat, options }] });
   }
 
@@ -3780,18 +5800,40 @@ export class Customer {
 
   /** Keeps one row of the card trace, and only the latest TRACE_ROWS. */
   async traceAdd(row: Omit<TraceRow, 'at'>): Promise<void> {
-    this.#sql.all('INSERT INTO card_trace (at, source, event, fields) VALUES (?, ?, ?, ?)', this.#now(), row.source, row.event, JSON.stringify(row.fields));
-    this.#sql.all('DELETE FROM card_trace WHERE id <= (SELECT MAX(id) FROM card_trace) - ?', TRACE_ROWS);
+    this.#sql.all(
+      'INSERT INTO card_trace (at, source, event, fields) VALUES (?, ?, ?, ?)',
+      this.#now(),
+      row.source,
+      row.event,
+      JSON.stringify(row.fields),
+    );
+    this.#sql.all(
+      'DELETE FROM card_trace WHERE id <= (SELECT MAX(id) FROM card_trace) - ?',
+      TRACE_ROWS,
+    );
   }
 
   /** The card trace's latest rows, oldest first, from a time on when given. */
   async traceRead(filter: { since?: string; limit?: number } = {}): Promise<TraceRow[]> {
     const since = filter.since ? Date.parse(filter.since) : 0;
-    if (Number.isNaN(since)) throw new Refusal('Give the time to read from as an ISO date and time, such as 2026-01-01T09:00:00Z.');
+    if (Number.isNaN(since))
+      throw new Refusal(
+        'Give the time to read from as an ISO date and time, such as 2026-01-01T09:00:00Z.',
+      );
     const limit = Math.min(Math.max(Math.floor(filter.limit ?? 100), 1), TRACE_ROWS);
-    return this.#sql.all('SELECT at, source, event, fields FROM card_trace WHERE at >= ? ORDER BY id DESC LIMIT ?', since, limit)
+    return this.#sql
+      .all(
+        'SELECT at, source, event, fields FROM card_trace WHERE at >= ? ORDER BY id DESC LIMIT ?',
+        since,
+        limit,
+      )
       .reverse()
-      .map((r) => ({ at: iso(r.at as number), source: r.source as TraceSource, event: r.event as string, fields: JSON.parse(r.fields as string) as TraceRow['fields'] }));
+      .map((r) => ({
+        at: iso(r.at as number),
+        source: r.source as TraceSource,
+        event: r.event as string,
+        fields: JSON.parse(r.fields as string) as TraceRow['fields'],
+      }));
   }
 
   /** Deletes everything the customer's object holds, after revoking its Meta tokens at Meta. */
@@ -3811,7 +5853,8 @@ export class Customer {
       await this.erase();
       return { erased: true };
     }
-    for (const table of ['users', 'terms', 'claude', 'links']) this.#sql.all(`DELETE FROM ${table} WHERE person = ?`, person);
+    for (const table of ['users', 'terms', 'claude', 'links'])
+      this.#sql.all(`DELETE FROM ${table} WHERE person = ?`, person);
     this.#sql.all('DELETE FROM instagram_starts WHERE subject = ?', person);
     return { erased: false };
   }
@@ -3830,44 +5873,65 @@ function siteOrigin(site: string): string {
   const typed = /^[a-z][a-z0-9+.-]*:\/\//i.test(site) ? site : `https://${site}`;
   if (!URL.canParse(typed)) throw new Refusal(`${site} is not a site address.`);
   const url = new URL(typed);
-  if (url.protocol !== 'https:' || url.username || url.password) throw new Refusal(`${site} must be an https address.`);
+  if (url.protocol !== 'https:' || url.username || url.password)
+    throw new Refusal(`${site} must be an https address.`);
   return url.origin;
 }
 
 /** An audience's targeting, checked: countries or a place, not both, ages from 18 to 65, and languages by name. */
 function targeting(input: Targeting): Targeting {
   const countries = (input.countries ?? []).map((c) => String(c).toUpperCase());
-  if (countries.some((c) => !/^[A-Z]{2}$/.test(c))) throw new Refusal('Give the audience\'s countries as two-letter codes, such as US.');
+  if (countries.some((c) => !/^[A-Z]{2}$/.test(c)))
+    throw new Refusal("Give the audience's countries as two-letter codes, such as US.");
   const place = input.place;
-  if (countries.length && place) throw new Refusal('Aim the audience at countries or at a place, not both.');
-  if (!countries.length && !place) throw new Refusal('Give the audience\'s countries, or a place and the distance around it.');
+  if (countries.length && place)
+    throw new Refusal('Aim the audience at countries or at a place, not both.');
+  if (!countries.length && !place)
+    throw new Refusal("Give the audience's countries, or a place and the distance around it.");
   let near: Place | undefined;
   if (place) {
     const country = String(place.country ?? '').toUpperCase();
     const radius = Number(place.radius_km);
-    if (!String(place.address ?? '').trim()) throw new Refusal('Give the place as a street address, such as 1 Main St, Hudson, NY, US. Meta takes no PO box alone.');
-    if (!/^[A-Z]{2}$/.test(country)) throw new Refusal('Give the place\'s country as a two-letter code, such as US.');
+    if (!String(place.address ?? '').trim())
+      throw new Refusal(
+        'Give the place as a street address, such as 1 Main St, Hudson, NY, US. Meta takes no PO box alone.',
+      );
+    if (!/^[A-Z]{2}$/.test(country))
+      throw new Refusal("Give the place's country as a two-letter code, such as US.");
     // Meta's range for a radius around an address.
-    if (!(radius >= 1 && radius <= 80)) throw new Refusal('The distance around a place runs from 1 to 80 km.');
+    if (!(radius >= 1 && radius <= 80))
+      throw new Refusal('The distance around a place runs from 1 to 80 km.');
     near = { address: String(place.address).trim(), country, radius_km: radius };
   }
   const ageMin = input.age_min ?? 18;
   const ageMax = input.age_max ?? 65;
-  if (!(Number.isInteger(ageMin) && Number.isInteger(ageMax) && ageMin >= 18 && ageMax <= 65 && ageMin <= ageMax)) {
+  if (!(
+    Number.isInteger(ageMin) &&
+    Number.isInteger(ageMax) &&
+    ageMin >= 18 &&
+    ageMax <= 65 &&
+    ageMin <= ageMax
+  )) {
     throw new Refusal('Ages run from 18 to 65, where 65 means 65 and over.');
   }
   const languages = (input.languages ?? []).map((l) => String(l).trim()).filter(Boolean);
   if (languages.length > 50) throw new Refusal('An audience takes at most 50 languages.');
   return {
-    ...(countries.length ? { countries } : {}), ...(near ? { place: near } : {}),
-    age_min: ageMin, age_max: ageMax, ...(languages.length ? { languages } : {}),
+    ...(countries.length ? { countries } : {}),
+    ...(near ? { place: near } : {}),
+    age_min: ageMin,
+    age_max: ageMax,
+    ...(languages.length ? { languages } : {}),
   };
 }
 
 function offers(list: Offer[]): Offer[] {
   const seen = new Set<string>();
   return list.map((offer) => {
-    if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(offer.id ?? '')) throw new Refusal(`Offer id ${offer.id} must be lower-case letters, digits and hyphens; it is the campaign on every tracked link.`);
+    if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(offer.id ?? ''))
+      throw new Refusal(
+        `Offer id ${offer.id} must be lower-case letters, digits and hyphens; it is the campaign on every tracked link.`,
+      );
     if (seen.has(offer.id)) throw new Refusal(`Offer id ${offer.id} appears twice.`);
     seen.add(offer.id);
     if (!offer.name?.trim()) throw new Refusal(`Offer ${offer.id} needs a name.`);
@@ -3876,7 +5940,9 @@ function offers(list: Offer[]): Offer[] {
       if (problem) throw new Refusal(`Offer ${offer.id}'s destination ${problem}.`);
     }
     return {
-      id: offer.id, name: offer.name.trim(), pattern: oneOf(offer.pattern, PATTERNS, 'pattern'),
+      id: offer.id,
+      name: offer.name.trim(),
+      pattern: oneOf(offer.pattern, PATTERNS, 'pattern'),
       ...(offer.destination ? { destination: offer.destination } : {}),
       ...(offer.aliases?.length ? { aliases: offer.aliases } : {}),
       ...(offer.promote === false ? { promote: false } : {}),
@@ -3888,49 +5954,95 @@ function offers(list: Offer[]): Offer[] {
 
 function goal(offer: string, given: Goal): Goal {
   const result = oneOf(given.result, GOAL_RESULTS, `Offer ${offer}'s goal result`);
-  if (given.target !== undefined && !(typeof given.target === 'number' && Number.isFinite(given.target) && given.target > 0)) {
+  if (
+    given.target !== undefined &&
+    !(typeof given.target === 'number' && Number.isFinite(given.target) && given.target > 0)
+  ) {
     throw new Refusal(`Offer ${offer}'s goal target must be a number above zero.`);
   }
-  if (given.by !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(given.by)) throw new Refusal(`Offer ${offer}'s goal date must be YYYY-MM-DD.`);
+  if (given.by !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(given.by))
+    throw new Refusal(`Offer ${offer}'s goal date must be YYYY-MM-DD.`);
   if (given.by !== undefined) isoDate(given.by);
-  return { result, ...(given.target !== undefined ? { target: given.target } : {}), ...(given.by !== undefined ? { by: given.by } : {}) };
+  return {
+    result,
+    ...(given.target !== undefined ? { target: given.target } : {}),
+    ...(given.by !== undefined ? { by: given.by } : {}),
+  };
 }
 
 function options(given: ExperimentInput['options']): Experiment['options'] {
   if (given === undefined) return [];
-  if (!Array.isArray(given)) throw new Refusal('options must be a list, each with its option and the reason it was passed over.');
-  return given.map((o) => ({ option: text(o?.option, 'option').trim(), reason: text(o?.reason, `reason ${o?.option ?? 'an option'} was passed over`).trim() }));
+  if (!Array.isArray(given))
+    throw new Refusal(
+      'options must be a list, each with its option and the reason it was passed over.',
+    );
+  return given.map((o) => ({
+    option: text(o?.option, 'option').trim(),
+    reason: text(o?.reason, `reason ${o?.option ?? 'an option'} was passed over`).trim(),
+  }));
 }
 
 /** A piece's beats as given to `piece_save`'s media signal: each numbered once, at most one pick each, and a why on every pick and drop. */
 function beats(given: unknown): Beat[] {
-  if (!Array.isArray(given) || given.length === 0) throw new Refusal('Give the beats: each with its number and its options.');
+  if (!Array.isArray(given) || given.length === 0)
+    throw new Refusal('Give the beats: each with its number and its options.');
   const seen = new Set<number>();
   return given.map((b) => {
     const beat = (b as { beat?: unknown })?.beat;
-    if (typeof beat !== 'number' || !Number.isInteger(beat) || beat < 1) throw new Refusal('Each beat needs its number, counting from 1.');
-    if (seen.has(beat)) throw new Refusal(`Beat ${beat} is given twice; give each beat once, with all its options.`);
+    if (typeof beat !== 'number' || !Number.isInteger(beat) || beat < 1)
+      throw new Refusal('Each beat needs its number, counting from 1.');
+    if (seen.has(beat))
+      throw new Refusal(`Beat ${beat} is given twice; give each beat once, with all its options.`);
     seen.add(beat);
-    const { need, shot, chat, example, options } = b as { need?: unknown; shot?: unknown; chat?: unknown; example?: unknown; options?: unknown };
-    if (need !== undefined && typeof need !== 'string') throw new Refusal(`Beat ${beat}'s need must be a line of text.`);
-    if (shot !== undefined && typeof shot !== 'string') throw new Refusal(`Beat ${beat}'s recording steps must be text.`);
-    if (!Array.isArray(options)) throw new Refusal(`Give beat ${beat}'s options as a list, empty if there are none yet.`);
+    const { need, shot, chat, example, options } = b as {
+      need?: unknown;
+      shot?: unknown;
+      chat?: unknown;
+      example?: unknown;
+      options?: unknown;
+    };
+    if (need !== undefined && typeof need !== 'string')
+      throw new Refusal(`Beat ${beat}'s need must be a line of text.`);
+    if (shot !== undefined && typeof shot !== 'string')
+      throw new Refusal(`Beat ${beat}'s recording steps must be text.`);
+    if (!Array.isArray(options))
+      throw new Refusal(`Give beat ${beat}'s options as a list, empty if there are none yet.`);
     const list: MediaOption[] = options.map((o) => {
       const option = (o ?? {}) as Record<string, unknown>;
-      const media = text(typeof option.media === 'string' ? option.media : undefined, `media of each option for beat ${beat}`).trim();
-      const state = oneOf(option.state as string | undefined ?? 'option', MEDIA_STATES, 'state');
+      const media = text(
+        typeof option.media === 'string' ? option.media : undefined,
+        `media of each option for beat ${beat}`,
+      ).trim();
+      const state = oneOf((option.state as string | undefined) ?? 'option', MEDIA_STATES, 'state');
       const why = typeof option.why === 'string' && option.why.trim() ? option.why.trim() : null;
-      if (state !== 'option' && !why) throw new Refusal(`Say why ${media} was ${state} for beat ${beat}.`);
-      if (option.watched !== undefined && typeof option.watched !== 'boolean') throw new Refusal('watched must be true or false.');
-      return { media, source: oneOf(option.source as string | undefined, MEDIA_SOURCES, 'source'), watched: option.watched === true, state, why };
+      if (state !== 'option' && !why)
+        throw new Refusal(`Say why ${media} was ${state} for beat ${beat}.`);
+      if (option.watched !== undefined && typeof option.watched !== 'boolean')
+        throw new Refusal('watched must be true or false.');
+      return {
+        media,
+        source: oneOf(option.source as string | undefined, MEDIA_SOURCES, 'source'),
+        watched: option.watched === true,
+        state,
+        why,
+      };
     });
-    if (list.filter((o) => o.state === 'picked').length > 1) throw new Refusal(`Beat ${beat} has more than one pick; pick one, and leave or drop the rest.`);
+    if (list.filter((o) => o.state === 'picked').length > 1)
+      throw new Refusal(
+        `Beat ${beat} has more than one pick; pick one, and leave or drop the rest.`,
+      );
     const replayed = chatOf(chat, beat);
     const shown = exampleOf(example, beat);
     return {
-      beat, seconds: null, need: typeof need === 'string' && need.trim() ? need.trim() : null, text: null, line: null,
-      ...(typeof shot === 'string' && shot.trim() ? { shot: shot.trim() } : {}), ...(replayed ? { chat: replayed } : {}),
-      ...(shown ? { example: shown } : {}), options: list,
+      beat,
+      seconds: null,
+      need: typeof need === 'string' && need.trim() ? need.trim() : null,
+      text: null,
+      line: null,
+      ...(typeof shot === 'string' && shot.trim() ? { shot: shot.trim() } : {}),
+      ...(replayed ? { chat: replayed } : {}),
+      ...(shown ? { example: shown } : {}),
+      options: list,
     };
   });
 }
@@ -3938,7 +6050,8 @@ function beats(given: unknown): Beat[] {
 /** A beat's chat as `piece_save` gives it, or undefined when it gives none. */
 function chatOf(given: unknown, beat: number): Chat | undefined {
   if (given === undefined || given === null) return undefined;
-  if (typeof given !== 'object' || Array.isArray(given)) throw new Refusal(`Give beat ${beat}'s chat as its title, asked, answer and tap.`);
+  if (typeof given !== 'object' || Array.isArray(given))
+    throw new Refusal(`Give beat ${beat}'s chat as its title, asked, answer and tap.`);
   const field = (name: 'title' | 'asked' | 'answer' | 'tap'): string | null => {
     const value = (given as Record<string, unknown>)[name];
     if (value === undefined || value === null) return null;
@@ -3954,35 +6067,73 @@ function chatOf(given: unknown, beat: number): Chat | undefined {
 function exampleOf(given: unknown, beat: number): Example | undefined {
   if (given === undefined || given === null) return undefined;
   const list = (given as { boosts?: unknown }).boosts;
-  if (typeof given !== 'object' || Array.isArray(given) || !Array.isArray(list) || !list.length || list.length > 4) {
+  if (
+    typeof given !== 'object' ||
+    Array.isArray(given) ||
+    !Array.isArray(list) ||
+    !list.length ||
+    list.length > 4
+  ) {
     throw new Refusal(`Give beat ${beat}'s example as its boosts, one to four.`);
   }
   const amount = (value: unknown, name: string, whole = false): number => {
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || (whole && !Number.isInteger(value))) {
-      throw new Refusal(`Beat ${beat}'s example ${name} must be ${whole ? 'a whole number' : 'a number'} of zero or more.`);
+    if (
+      typeof value !== 'number' ||
+      !Number.isFinite(value) ||
+      value < 0 ||
+      (whole && !Number.isInteger(value))
+    ) {
+      throw new Refusal(
+        `Beat ${beat}'s example ${name} must be ${whole ? 'a whole number' : 'a number'} of zero or more.`,
+      );
     }
     return value;
   };
   return {
     boosts: list.map((b) => {
       const boost = (b ?? {}) as Record<string, unknown>;
-      const status = oneOf(boost.status as string | undefined, ['proposed', 'running'] as const, 'example boost status');
+      const status = oneOf(
+        boost.status as string | undefined,
+        ['proposed', 'running'] as const,
+        'example boost status',
+      );
       const budget = amount(boost.budget, 'budget');
       const days = amount(boost.days, 'days', true);
-      if (!budget || !days) throw new Refusal(`Beat ${beat}'s example boosts each need a budget a day and the days they run.`);
+      if (!budget || !days)
+        throw new Refusal(
+          `Beat ${beat}'s example boosts each need a budget a day and the days they run.`,
+        );
       const results = boost.results as Record<string, unknown> | undefined | null;
-      if (status === 'running' && !results) throw new Refusal(`Beat ${beat}'s running example boost needs its results.`);
-      if (status === 'proposed' && (results || boost.change)) throw new Refusal(`Beat ${beat}'s proposed example boost has no results or change yet.`);
-      const change = boost.change === undefined || boost.change === null ? null : amount(boost.change, 'change');
-      if (change !== null && change <= budget) throw new Refusal(`Beat ${beat}'s example change is a higher budget a day than ${budget}.`);
-      if (boost.caption !== undefined && boost.caption !== null && typeof boost.caption !== 'string') throw new Refusal(`Beat ${beat}'s example caption must be text.`);
+      if (status === 'running' && !results)
+        throw new Refusal(`Beat ${beat}'s running example boost needs its results.`);
+      if (status === 'proposed' && (results || boost.change))
+        throw new Refusal(`Beat ${beat}'s proposed example boost has no results or change yet.`);
+      const change =
+        boost.change === undefined || boost.change === null ? null : amount(boost.change, 'change');
+      if (change !== null && change <= budget)
+        throw new Refusal(`Beat ${beat}'s example change is a higher budget a day than ${budget}.`);
+      if (
+        boost.caption !== undefined &&
+        boost.caption !== null &&
+        typeof boost.caption !== 'string'
+      )
+        throw new Refusal(`Beat ${beat}'s example caption must be text.`);
       return {
-        status, budget, days, caption: typeof boost.caption === 'string' && boost.caption.trim() ? boost.caption.trim() : null,
-        results: results ? {
-          spend: amount(results.spend, 'spend'), reach: amount(results.reach, 'reach', true),
-          impressions: amount(results.impressions, 'impressions', true), link_clicks: amount(results.link_clicks, 'link clicks', true),
-        } : null,
-        change, ring: boost.ring === true,
+        status,
+        budget,
+        days,
+        caption:
+          typeof boost.caption === 'string' && boost.caption.trim() ? boost.caption.trim() : null,
+        results: results
+          ? {
+              spend: amount(results.spend, 'spend'),
+              reach: amount(results.reach, 'reach', true),
+              impressions: amount(results.impressions, 'impressions', true),
+              link_clicks: amount(results.link_clicks, 'link clicks', true),
+            }
+          : null,
+        change,
+        ring: boost.ring === true,
       };
     }),
   };
@@ -3996,7 +6147,10 @@ const TABLE = /^\s*\|.*\|\s*$\n^\s*\|?\s*:?-{3,}/m;
 
 /** The brief as `piece_save` gives it on drafted and edited: its fields, and its beat sheet. */
 function briefOf(given: BriefInput | undefined): { brief: Brief; sheet: SheetLine[] } {
-  if (!given || typeof given !== 'object' || Array.isArray(given)) throw new Refusal('Give the brief as its fields: title, emotion, structure, seconds, cut, promote, ai, flags, notes and beats.');
+  if (!given || typeof given !== 'object' || Array.isArray(given))
+    throw new Refusal(
+      'Give the brief as its fields: title, emotion, structure, seconds, cut, promote, ai, flags, notes and beats.',
+    );
   const line = (value: unknown, name: string): string | null => {
     if (value === undefined || value === null) return null;
     if (typeof value !== 'string') throw new Refusal(`The brief's ${name} must be text.`);
@@ -4004,45 +6158,71 @@ function briefOf(given: BriefInput | undefined): { brief: Brief; sheet: SheetLin
   };
   const number = (value: unknown, name: string): number | null => {
     if (value === undefined || value === null) return null;
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Refusal(`The brief's ${name} must be a number of zero or more.`);
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
+      throw new Refusal(`The brief's ${name} must be a number of zero or more.`);
     return value;
   };
   const title = line(given.title, 'title');
-  if (!title) throw new Refusal('Give the brief its title, such as the piece\'s working name.');
+  if (!title) throw new Refusal("Give the brief its title, such as the piece's working name.");
   const notes = line(given.notes, 'notes');
-  if (notes && TABLE.test(notes)) throw new Refusal('Keep the beat sheet in the brief\'s beats, not as a table in its notes.');
-  if (given.promote !== undefined && given.promote !== null && typeof given.promote !== 'boolean') throw new Refusal('The brief\'s promote must be true or false.');
+  if (notes && TABLE.test(notes))
+    throw new Refusal("Keep the beat sheet in the brief's beats, not as a table in its notes.");
+  if (given.promote !== undefined && given.promote !== null && typeof given.promote !== 'boolean')
+    throw new Refusal("The brief's promote must be true or false.");
   let ai: Brief['ai'] = null;
   if (given.ai !== undefined && given.ai !== null) {
-    if (typeof given.ai !== 'object') throw new Refusal('Give the brief\'s ai as its level and check.');
-    ai = { level: oneOf(given.ai.level as string | undefined, AI_LEVELS, 'ai level'), check: line(given.ai.check, 'AI check') };
+    if (typeof given.ai !== 'object')
+      throw new Refusal("Give the brief's ai as its level and check.");
+    ai = {
+      level: oneOf(given.ai.level as string | undefined, AI_LEVELS, 'ai level'),
+      check: line(given.ai.check, 'AI check'),
+    };
   }
-  if (given.flags !== undefined && (!Array.isArray(given.flags) || given.flags.some((f) => typeof f !== 'string' || !f.trim()))) {
-    throw new Refusal('Give the light check\'s flags as a list of text, empty for none.');
+  if (
+    given.flags !== undefined &&
+    (!Array.isArray(given.flags) || given.flags.some((f) => typeof f !== 'string' || !f.trim()))
+  ) {
+    throw new Refusal("Give the light check's flags as a list of text, empty for none.");
   }
   const seconds = number(given.seconds, 'seconds');
-  const cut = given.cut === undefined || given.cut === null ? null : oneOf(given.cut as string, CUTS, 'cut');
+  const cut =
+    given.cut === undefined || given.cut === null ? null : oneOf(given.cut as string, CUTS, 'cut');
   const brief: Brief = {
-    title, emotion: line(given.emotion, 'emotion'), structure: line(given.structure, 'structure'), seconds: seconds || null,
+    title,
+    emotion: line(given.emotion, 'emotion'),
+    structure: line(given.structure, 'structure'),
+    seconds: seconds || null,
     ...(cut ? { cut } : {}),
-    promote: typeof given.promote === 'boolean' ? given.promote : null, ai, flags: ((given.flags ?? []) as string[]).map((f) => f.trim()), notes,
+    promote: typeof given.promote === 'boolean' ? given.promote : null,
+    ai,
+    flags: ((given.flags ?? []) as string[]).map((f) => f.trim()),
+    notes,
   };
   const beats = given.beats ?? [];
-  if (!Array.isArray(beats)) throw new Refusal('Give the brief\'s beats as a list: each beat\'s number, seconds, on-screen text, spoken line and shot need.');
+  if (!Array.isArray(beats))
+    throw new Refusal(
+      "Give the brief's beats as a list: each beat's number, seconds, on-screen text, spoken line and shot need.",
+    );
   const seen = new Set<number>();
   const sheet = beats.map((b): SheetLine => {
     const beat = b?.beat;
-    if (typeof beat !== 'number' || !Number.isInteger(beat) || beat < 1) throw new Refusal('Each of the brief\'s beats needs its number, counting from 1.');
+    if (typeof beat !== 'number' || !Number.isInteger(beat) || beat < 1)
+      throw new Refusal("Each of the brief's beats needs its number, counting from 1.");
     if (seen.has(beat)) throw new Refusal(`Beat ${beat} is in the brief twice.`);
     seen.add(beat);
     const from = number(b.from, `beat ${beat} from`);
     const to = number(b.to, `beat ${beat} to`);
-    if ((from === null) !== (to === null)) throw new Refusal(`Give beat ${beat} both from and to, or neither.`);
-    if (from !== null && to !== null && to <= from) throw new Refusal(`Beat ${beat} must end after it starts.`);
+    if ((from === null) !== (to === null))
+      throw new Refusal(`Give beat ${beat} both from and to, or neither.`);
+    if (from !== null && to !== null && to <= from)
+      throw new Refusal(`Beat ${beat} must end after it starts.`);
     const shot = line(b.shot, `beat ${beat} recording steps`);
     return {
-      beat, seconds: from !== null && to !== null ? { from, to } : null,
-      text: line(b.text, `beat ${beat} on-screen text`), line: line(b.line, `beat ${beat} spoken line`), need: line(b.need, `beat ${beat} shot need`),
+      beat,
+      seconds: from !== null && to !== null ? { from, to } : null,
+      text: line(b.text, `beat ${beat} on-screen text`),
+      line: line(b.line, `beat ${beat} spoken line`),
+      need: line(b.need, `beat ${beat} shot need`),
       ...(shot ? { shot } : {}),
     };
   });
@@ -4058,11 +6238,29 @@ function mergeSheet(beats: Beat[], sheet: SheetLine[], replace = false): Beat[] 
   const merged = beats.map((b) => {
     const s = sheet.find((l) => l.beat === b.beat);
     // How to record a beat is not the brief's wording, so a sheet without it keeps the beat's.
-    const shot = (replace ? s?.shot ?? b.shot : b.shot ?? s?.shot);
-    if (replace) return { ...b, seconds: s?.seconds ?? null, text: s?.text ?? null, line: s?.line ?? null, need: s?.need ?? b.need, ...(shot ? { shot } : {}) };
-    return s ? { ...b, seconds: b.seconds ?? s.seconds, text: b.text ?? s.text, line: b.line ?? s.line, need: b.need ?? s.need, ...(shot ? { shot } : {}) } : b;
+    const shot = replace ? (s?.shot ?? b.shot) : (b.shot ?? s?.shot);
+    if (replace)
+      return {
+        ...b,
+        seconds: s?.seconds ?? null,
+        text: s?.text ?? null,
+        line: s?.line ?? null,
+        need: s?.need ?? b.need,
+        ...(shot ? { shot } : {}),
+      };
+    return s
+      ? {
+          ...b,
+          seconds: b.seconds ?? s.seconds,
+          text: b.text ?? s.text,
+          line: b.line ?? s.line,
+          need: b.need ?? s.need,
+          ...(shot ? { shot } : {}),
+        }
+      : b;
   });
-  for (const s of sheet) if (!merged.some((b) => b.beat === s.beat)) merged.push({ ...s, options: [] });
+  for (const s of sheet)
+    if (!merged.some((b) => b.beat === s.beat)) merged.push({ ...s, options: [] });
   return merged.sort((a, b) => a.beat - b.beat);
 }
 
@@ -4071,22 +6269,40 @@ function mergeSheet(beats: Beat[], sheet: SheetLine[], replace = false): Beat[] 
  * rest, and the beat sheet read from its table where the table has a beat column. A table read is taken
  * out of the notes; one that can't be read stays.
  */
-export function briefFromMarkdown(id: string, markdown: string): { brief: Brief; sheet: SheetLine[] } {
+export function briefFromMarkdown(
+  id: string,
+  markdown: string,
+): { brief: Brief; sheet: SheetLine[] } {
   const lines = markdown.split('\n');
   const heading = lines.findIndex((l) => /^#\s+\S/.test(l));
   const title = heading >= 0 ? lines[heading]!.replace(/^#\s+/, '').trim() : `Piece ${id}`;
   if (heading >= 0) lines.splice(heading, 1);
   const sheet: SheetLine[] = [];
-  const start = lines.findIndex((l, i) => /^\s*\|/.test(l) && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1] ?? ''));
+  const start = lines.findIndex(
+    (l, i) => /^\s*\|/.test(l) && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1] ?? ''),
+  );
   if (start >= 0) {
     let end = start;
     while (end < lines.length && /^\s*\|/.test(lines[end]!)) end++;
-    const cells = (row: string) => row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+    const cells = (row: string) =>
+      row
+        .trim()
+        .replace(/^\|/, '')
+        .replace(/\|$/, '')
+        .split('|')
+        .map((c) => c.trim());
     const header = cells(lines[start]!).map((c) => c.toLowerCase());
-    const column = (...names: string[]) => header.findIndex((h) => names.some((n) => h.includes(n)));
-    const at = { beat: column('beat', 'slide', 'frame'), seconds: column('second', 'time'), need: column('shot', 'need'), text: column('on-screen', 'text'), line: column('spoken', 'voice', 'line') };
+    const column = (...names: string[]) =>
+      header.findIndex((h) => names.some((n) => h.includes(n)));
+    const at = {
+      beat: column('beat', 'slide', 'frame'),
+      seconds: column('second', 'time'),
+      need: column('shot', 'need'),
+      text: column('on-screen', 'text'),
+      line: column('spoken', 'voice', 'line'),
+    };
     const cell = (row: string[], i: number) => {
-      const value = i >= 0 ? row[i]?.trim() ?? '' : '';
+      const value = i >= 0 ? (row[i]?.trim() ?? '') : '';
       return value && !/^\(.*\)$/.test(value) ? value : null;
     };
     if (at.beat >= 0) {
@@ -4096,13 +6312,35 @@ export function briefFromMarkdown(id: string, markdown: string): { brief: Brief;
         const span = cell(row, at.seconds)?.match(/(\d+(?:\.\d+)?)\s*(?:to|-|–)\s*(\d+(?:\.\d+)?)/);
         const from = span ? Number(span[1]) : NaN;
         const to = span ? Number(span[2]) : NaN;
-        sheet.push({ beat, seconds: to > from ? { from, to } : null, text: cell(row, at.text), line: cell(row, at.line), need: cell(row, at.need) });
+        sheet.push({
+          beat,
+          seconds: to > from ? { from, to } : null,
+          text: cell(row, at.text),
+          line: cell(row, at.line),
+          need: cell(row, at.need),
+        });
       }
       if (sheet.length) lines.splice(start, end - start);
     }
   }
-  const notes = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() || null;
-  return { brief: { title, emotion: null, structure: null, seconds: null, promote: null, ai: null, flags: [], notes }, sheet };
+  const notes =
+    lines
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim() || null;
+  return {
+    brief: {
+      title,
+      emotion: null,
+      structure: null,
+      seconds: null,
+      promote: null,
+      ai: null,
+      flags: [],
+      notes,
+    },
+    sheet,
+  };
 }
 
 /**
@@ -4110,7 +6348,8 @@ export function briefFromMarkdown(id: string, markdown: string): { brief: Brief;
  * so a value left out is cleared. Each beat's on-screen text is the brief's beat sheet's.
  */
 function withHandoff(piece: Piece, given: HandoffInput): void {
-  if (!given || typeof given !== 'object') throw new Refusal('Give the hand-off values as an object.');
+  if (!given || typeof given !== 'object')
+    throw new Refusal('Give the hand-off values as an object.');
   const line = (value: unknown, name: string): string | null => {
     if (value === undefined || value === null) return null;
     if (typeof value !== 'string') throw new Refusal(`${name} must be text.`);
@@ -4119,41 +6358,76 @@ function withHandoff(piece: Piece, given: HandoffInput): void {
   const hooks = (given.hooks ?? []).map((h, i) => {
     const hookText = line(h?.text, `Hook ${i + 1}'s on-screen text`);
     if (!hookText) throw new Refusal(`Give hook ${i + 1}'s on-screen text.`);
-    return { text: hookText, line: line(h?.line, `Hook ${i + 1}'s spoken line`), frame: line(h?.frame, `Hook ${i + 1}'s first frame`) };
+    return {
+      text: hookText,
+      line: line(h?.line, `Hook ${i + 1}'s spoken line`),
+      frame: line(h?.frame, `Hook ${i + 1}'s first frame`),
+    };
   });
-  if (given.alt_text !== undefined && (!Array.isArray(given.alt_text) || given.alt_text.some((a) => typeof a !== 'string' || !a.trim()))) {
+  if (
+    given.alt_text !== undefined &&
+    (!Array.isArray(given.alt_text) ||
+      given.alt_text.some((a) => typeof a !== 'string' || !a.trim()))
+  ) {
     throw new Refusal('Give alt_text as a list of text, one for each photo or slide.');
   }
   const altText = (given.alt_text ?? []).map((a) => a.trim());
   const tooLong = altText.findIndex((a) => a.length > 100);
-  if (tooLong >= 0) throw new Refusal(`Alt text ${tooLong + 1} is ${altText[tooLong]!.length} characters; keep each under 100.`);
+  if (tooLong >= 0)
+    throw new Refusal(
+      `Alt text ${tooLong + 1} is ${altText[tooLong]!.length} characters; keep each under 100.`,
+    );
   let music: Handoff['music'] = null;
   if (given.music !== undefined) {
-    const search = line(given.music?.search, 'The music\'s search words');
-    if (!search) throw new Refusal('Give the music\'s search words, even once a track is picked.');
-    music = { search, title: line(given.music?.title, 'The track\'s title'), artist: line(given.music?.artist, 'The track\'s artist') };
+    const search = line(given.music?.search, "The music's search words");
+    if (!search) throw new Refusal("Give the music's search words, even once a track is picked.");
+    music = {
+      search,
+      title: line(given.music?.title, "The track's title"),
+      artist: line(given.music?.artist, "The track's artist"),
+    };
   }
   piece.handoff = {
-    hooks, script: line(given.script, 'The script'), cover: line(given.cover, 'The cover\'s text'), caption: line(given.caption, 'The caption'),
-    alt_text: altText, story: line(given.story, 'The Story sticker\'s text'), comment_word: line(given.comment_word, 'The comment word'), music,
+    hooks,
+    script: line(given.script, 'The script'),
+    cover: line(given.cover, "The cover's text"),
+    caption: line(given.caption, 'The caption'),
+    alt_text: altText,
+    story: line(given.story, "The Story sticker's text"),
+    comment_word: line(given.comment_word, 'The comment word'),
+    music,
   };
 }
 
 function design(given: ExperimentInput['design'], goal: Goal | null): Design {
-  if (!given || typeof given !== 'object') throw new Refusal('Give the design: variable, held, metric, prediction, vehicle, detects, win_bar, tiebreakers and certainty.');
-  const field = (name: 'variable' | 'held' | 'prediction' | 'detects') => text(typeof given[name] === 'string' ? given[name] as string : undefined, `design's ${name}`).trim();
+  if (!given || typeof given !== 'object')
+    throw new Refusal(
+      'Give the design: variable, held, metric, prediction, vehicle, detects, win_bar, tiebreakers and certainty.',
+    );
+  const field = (name: 'variable' | 'held' | 'prediction' | 'detects') =>
+    text(
+      typeof given[name] === 'string' ? (given[name] as string) : undefined,
+      `design's ${name}`,
+    ).trim();
   const metric = metricOf(given.metric, 'metric', goal);
   const bar = given.win_bar as Partial<WinBar> | undefined;
   if (!bar || typeof bar !== 'object') throw new Refusal('Give the win bar as at_least and times.');
   const rates = RATES.includes(metric.count);
   const atLeast = rates ? 0 : bar.at_least;
-  if (!Number.isInteger(atLeast) || (atLeast as number) < 0) throw new Refusal('The win bar\'s at_least must be a whole number of results, 0 or more.');
-  if (typeof bar.times !== 'number' || !(bar.times > 1)) throw new Refusal('The win bar\'s times must be a number above 1, such as 1.5.');
+  if (!Number.isInteger(atLeast) || (atLeast as number) < 0)
+    throw new Refusal("The win bar's at_least must be a whole number of results, 0 or more.");
+  if (typeof bar.times !== 'number' || !(bar.times > 1))
+    throw new Refusal("The win bar's times must be a number above 1, such as 1.5.");
   const tiebreakers = given.tiebreakers ?? [];
-  if (!Array.isArray(tiebreakers)) throw new Refusal('tiebreakers must be a list of metrics, in order.');
+  if (!Array.isArray(tiebreakers))
+    throw new Refusal('tiebreakers must be a list of metrics, in order.');
   return {
-    variable: field('variable'), held: field('held'), metric, prediction: field('prediction'),
-    vehicle: oneOf(given.vehicle as string, VEHICLES, 'vehicle'), detects: field('detects'),
+    variable: field('variable'),
+    held: field('held'),
+    metric,
+    prediction: field('prediction'),
+    vehicle: oneOf(given.vehicle as string, VEHICLES, 'vehicle'),
+    detects: field('detects'),
     win_bar: { at_least: atLeast as number, times: bar.times },
     tiebreakers: tiebreakers.map((t, i) => metricOf(t, `tiebreaker ${i + 1}`, goal)),
     certainty: oneOf(given.certainty as string, CERTAINTIES, 'certainty'),
@@ -4163,19 +6437,43 @@ function design(given: ExperimentInput['design'], goal: Goal | null): Design {
 /** A metric as given, checked: a count CMOKit can read, divided by what it can be divided by. */
 function metricOf(given: unknown, name: string, goal: Goal | null): Metric {
   const metric = given as Partial<Metric> | undefined;
-  if (!metric || typeof metric !== 'object') throw new Refusal(`Give the ${name} as a count and what it is per.`);
+  if (!metric || typeof metric !== 'object')
+    throw new Refusal(`Give the ${name} as a count and what it is per.`);
   const count = oneOf(metric.count, COUNTS, `The ${name}'s count`);
   const per = oneOf(metric.per, PERS, `The ${name}'s per`);
-  if (count === 'goal' && !goal) throw new Refusal(`The ${name} counts the goal, but the experiment's offer has no goal.`);
-  if (RATES.includes(count) && per !== 'piece') throw new Refusal(`${countWords(count, goal)} is already a rate, so the ${name} is per piece.`);
-  if (!RATES.includes(count) && per === 'piece' && count !== 'goal') throw new Refusal(`Divide the ${name}'s ${countWords(count, goal)} by reach or dollar so pieces with different reach compare fairly.`);
+  if (count === 'goal' && !goal)
+    throw new Refusal(`The ${name} counts the goal, but the experiment's offer has no goal.`);
+  if (RATES.includes(count) && per !== 'piece')
+    throw new Refusal(`${countWords(count, goal)} is already a rate, so the ${name} is per piece.`);
+  if (!RATES.includes(count) && per === 'piece' && count !== 'goal')
+    throw new Refusal(
+      `Divide the ${name}'s ${countWords(count, goal)} by reach or dollar so pieces with different reach compare fairly.`,
+    );
   return { count, per };
 }
 
-function group(rows: { [key: string]: unknown; events: Piece['results']; reported: Piece['reported'] }[], by: 'format' | 'audience' | 'kind' | 'offer') {
-  const groups: Record<string, { pieces: number; registrations: number; check_ins: number; views: number; reported_conversions: number }> = {};
+function group(
+  rows: { [key: string]: unknown; events: Piece['results']; reported: Piece['reported'] }[],
+  by: 'format' | 'audience' | 'kind' | 'offer',
+) {
+  const groups: Record<
+    string,
+    {
+      pieces: number;
+      registrations: number;
+      check_ins: number;
+      views: number;
+      reported_conversions: number;
+    }
+  > = {};
   for (const row of rows) {
-    const into = (groups[row[by] as string] ??= { pieces: 0, registrations: 0, check_ins: 0, views: 0, reported_conversions: 0 });
+    const into = (groups[row[by] as string] ??= {
+      pieces: 0,
+      registrations: 0,
+      check_ins: 0,
+      views: 0,
+      reported_conversions: 0,
+    });
     into.pieces += 1;
     into.registrations += row.events?.registrations ?? 0;
     into.check_ins += row.events?.check_ins ?? 0;
@@ -4193,15 +6491,21 @@ function group(rows: { [key: string]: unknown; events: Piece['results']; reporte
 export function beatStarts(given: unknown): number[] | null {
   if (!Array.isArray(given) || given.length < 1 || given.length > MAX_BEAT_STARTS) return null;
   const at = given.map(Number);
-  if (at.some((t) => !Number.isFinite(t) || t < 0) || at.some((t, i) => i > 0 && t <= at[i - 1]!)) return null;
+  if (at.some((t) => !Number.isFinite(t) || t < 0) || at.some((t, i) => i > 0 && t <= at[i - 1]!))
+    return null;
   return at.map((t) => Math.round(t * 1000) / 1000);
 }
 
 /** The most beats a take says the starts of: more than any Reel has. */
 const MAX_BEAT_STARTS = 60;
 
-function oneOf<T extends string>(value: string | undefined, allowed: readonly T[], name: string): T {
-  if (!allowed.includes(value as T)) throw new Refusal(`${name} must be one of ${allowed.join(', ')}`);
+function oneOf<T extends string>(
+  value: string | undefined,
+  allowed: readonly T[],
+  name: string,
+): T {
+  if (!allowed.includes(value as T))
+    throw new Refusal(`${name} must be one of ${allowed.join(', ')}`);
   return value as T;
 }
 
@@ -4234,7 +6538,9 @@ function captionKey(caption: string): string {
 /** A Meta refusal to read or answer the brand's messages, as what to do about it. */
 function messagesRefused(error: unknown): never {
   if (error instanceof MetaError) {
-    throw new Refusal(`Instagram refused: ${error.message}. If messages are not on yet: ${MESSAGE_SWITCH}`);
+    throw new Refusal(
+      `Instagram refused: ${error.message}. If messages are not on yet: ${MESSAGE_SWITCH}`,
+    );
   }
   throw error;
 }
@@ -4243,20 +6549,29 @@ function messagesRefused(error: unknown): never {
 function replyText(value: unknown): string {
   const text = typeof value === 'string' ? value.trim() : '';
   if (!text) throw new Refusal('Write the reply first: it is empty.');
-  if ([...text].length > MESSAGE_MAX) throw new Refusal(`The reply is ${[...text].length} characters, and Instagram takes at most ${MESSAGE_MAX.toLocaleString('en')}.`);
+  if ([...text].length > MESSAGE_MAX)
+    throw new Refusal(
+      `The reply is ${[...text].length} characters, and Instagram takes at most ${MESSAGE_MAX.toLocaleString('en')}.`,
+    );
   return text;
 }
 
 /** A Meta refusal, as the person's to hear. */
 function meta(error: unknown): never {
-  if (error instanceof MetaError) throw new Refusal(`Meta refused: ${error.message}${error.detail ? ` (${error.detail})` : ''}`);
+  if (error instanceof MetaError)
+    throw new Refusal(`Meta refused: ${error.message}${error.detail ? ` (${error.detail})` : ''}`);
   throw error;
 }
 
 /** The digits after the point in a currency, as Intl knows them; two for one it doesn't. */
 function digitsOf(currency: string): number {
   try {
-    return new Intl.NumberFormat('en', { style: 'currency', currency: currency.toUpperCase() }).resolvedOptions().maximumFractionDigits ?? 2;
+    return (
+      new Intl.NumberFormat('en', {
+        style: 'currency',
+        currency: currency.toUpperCase(),
+      }).resolvedOptions().maximumFractionDigits ?? 2
+    );
   } catch {
     return 2;
   }
@@ -4274,7 +6589,11 @@ function round(amount: number, currency: string): number {
 function major(minor: number, currency: string): number {
   let digits = 2;
   try {
-    digits = new Intl.NumberFormat('en', { style: 'currency', currency: currency.toUpperCase() }).resolvedOptions().maximumFractionDigits ?? 2;
+    digits =
+      new Intl.NumberFormat('en', {
+        style: 'currency',
+        currency: currency.toUpperCase(),
+      }).resolvedOptions().maximumFractionDigits ?? 2;
   } catch {
     // A currency Intl does not know keeps two decimals.
   }

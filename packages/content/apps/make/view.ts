@@ -6,12 +6,19 @@ import type { Making, MakeBeat, MakeRender, MakeStep } from '../../src/make.ts';
 
 export type { BoostOptions } from '../../src/customer.ts';
 
-export type { Making, MakeBeat, MakeChange, MakeItem, MakeRender, MakeStep } from '../../src/make.ts';
+export type {
+  Making,
+  MakeBeat,
+  MakeChange,
+  MakeItem,
+  MakeRender,
+  MakeStep,
+} from '../../src/make.ts';
 
 /** What piece_make and piece_step answer, or undefined for anything else. */
 export const makingOf = (data: unknown): Making | undefined => {
   const value = data as Partial<Making> | undefined;
-  return value?.piece?.id && Array.isArray(value.steps) ? value as Making : undefined;
+  return value?.piece?.id && Array.isArray(value.steps) ? (value as Making) : undefined;
 };
 
 /** The step to show: the first not done, or the last once all are. */
@@ -46,12 +53,16 @@ export function readyOf(beats: MakeBeat[]): string {
 
 /** Who makes the Reel, in a line, above the switch (CNT-39). */
 export function makerLine(maker: 'cmokit' | 'edits'): string {
-  return maker === 'cmokit' ? 'CMOKit puts this one together from your clips.' : 'You put this one together in Edits.';
+  return maker === 'cmokit'
+    ? 'CMOKit puts this one together from your clips.'
+    : 'You put this one together in Edits.';
 }
 
 /** Whether the card should look again soon: while CMOKit is making a video. */
 export function rendering(making: Making): boolean {
-  return making.steps.some((s) => s.render?.status === 'queued' || s.render?.status === 'rendering');
+  return making.steps.some(
+    (s) => s.render?.status === 'queued' || s.render?.status === 'rendering',
+  );
 }
 
 /** Whether a post to Instagram is under way: asked for on Post now, and not yet up or failed. */
@@ -63,7 +74,8 @@ export function posting(making: Making): boolean {
 export const working = (making: Making): boolean => rendering(making) || posting(making);
 
 /** The render step's view, on a Reel CMOKit makes. */
-export const renderOf = (making: Making): MakeRender | undefined => making.steps.find((s) => s.render)?.render;
+export const renderOf = (making: Making): MakeRender | undefined =>
+  making.steps.find((s) => s.render)?.render;
 
 /** Where the Reel stands, in the card's badge, or null where the steps say it all. */
 export function badgeOf(making: Making, editing = false): string | null {
@@ -76,7 +88,7 @@ export function badgeOf(making: Making, editing = false): string | null {
 }
 
 /** The line under the render step while CMOKit makes the video, so the person knows they need not wait. */
-export const WAITING = 'It shows here when it\'s ready. You can leave; it keeps going.';
+export const WAITING = "It shows here when it's ready. You can leave; it keeps going.";
 
 /** What comes once the video is made: watching it, then each step after the render step. */
 export function thenOf(making: Making): string[] {
@@ -103,7 +115,10 @@ export function captionOf(making: Making): string | null {
 export const CAPTION_MAX = 2200;
 
 /** What piece_caption is sent from the caption edit, or why it can't be saved yet. */
-export function captionArgs(id: string, text: string): { args: { id: string; caption: string } } | { missing: string } {
+export function captionArgs(
+  id: string,
+  text: string,
+): { args: { id: string; caption: string } } | { missing: string } {
   const caption = text.trim();
   if (!caption) return { missing: 'Give it a caption.' };
   if (caption.length > CAPTION_MAX) return { missing: `Keep it to ${CAPTION_MAX} characters.` };
@@ -120,40 +135,53 @@ export const handleOf = (instagram: string): string => `@${instagram.replace(/^@
 export function contextOf(making: Making): string {
   const name = `"${making.piece.title}"`;
   const render = renderOf(making);
-  if (making.piece.status === 'posted') return `${name} is posted. The make card shows the post; next is any step after posting.`;
-  if (posting(making)) return `${name} is being posted to Instagram now. The make card shows it once it is up.`;
+  if (making.piece.status === 'posted')
+    return `${name} is posted. The make card shows the post; next is any step after posting.`;
+  if (posting(making))
+    return `${name} is being posted to Instagram now. The make card shows it once it is up.`;
   if (making.posting?.status === 'failed') {
     return `Posting ${name} to Instagram did not work: ${making.posting.error ?? 'no reason given'}. The person can tap Post to Instagram again on the make card.`;
   }
   if (!render) return `${name} is approved. The make card lists the steps to make and post it.`;
   switch (render.status) {
     case 'queued':
-    case 'rendering': return `CMOKit is making the video for ${name}. It shows on the make card when it is ready.`;
-    case 'ready': return `The video for ${name} is ready on the make card. The person watches it there, then taps Post to Instagram, or Change if something is off.`;
-    case 'stale': return `The clips, text or voice of ${name} changed since its video was made. The person taps Make it again on the make card.`;
-    case 'failed': return `The video for ${name} did not render: ${render.error ?? 'no reason given'}. The person taps Make it again on the make card.`;
-    default: return `${name} is approved. The make card shows what is left before CMOKit can make the video.`;
+    case 'rendering':
+      return `CMOKit is making the video for ${name}. It shows on the make card when it is ready.`;
+    case 'ready':
+      return `The video for ${name} is ready on the make card. The person watches it there, then taps Post to Instagram, or Change if something is off.`;
+    case 'stale':
+      return `The clips, text or voice of ${name} changed since its video was made. The person taps Make it again on the make card.`;
+    case 'failed':
+      return `The video for ${name} did not render: ${render.error ?? 'no reason given'}. The person taps Make it again on the make card.`;
+    default:
+      return `${name} is approved. The make card shows what is left before CMOKit can make the video.`;
   }
 }
-
 
 /** What boost_options answers, or undefined for anything else. */
 export const boostOptionsOf = (data: unknown): BoostOptions | undefined => {
   const value = data as Partial<BoostOptions> | undefined;
-  return value?.piece && typeof value.ready === 'boolean' ? value as BoostOptions : undefined;
+  return value?.piece && typeof value.ready === 'boolean' ? (value as BoostOptions) : undefined;
 };
 
 /** The boost form's fields as the person fills them in. */
 export interface BoostForm {
   goal: BoostGoal;
-  budget: string; per: 'day' | 'total'; end: string; audience: string; spendLimit: string;
+  budget: string;
+  per: 'day' | 'total';
+  end: string;
+  audience: string;
+  spendLimit: string;
   /** The special ad category the post is about, or '' for none. */
-  category: '' | 'HOUSING' | 'EMPLOYMENT' | 'FINANCIAL_PRODUCTS_SERVICES' | 'ISSUES_ELECTIONS_POLITICS';
+  category:
+    '' | 'HOUSING' | 'EMPLOYMENT' | 'FINANCIAL_PRODUCTS_SERVICES' | 'ISSUES_ELECTIONS_POLITICS';
 }
 
 export const CATEGORIES = [
-  { value: 'HOUSING', label: 'Housing' }, { value: 'EMPLOYMENT', label: 'Jobs' },
-  { value: 'FINANCIAL_PRODUCTS_SERVICES', label: 'Credit or financial products' }, { value: 'ISSUES_ELECTIONS_POLITICS', label: 'Politics, elections or social issues' },
+  { value: 'HOUSING', label: 'Housing' },
+  { value: 'EMPLOYMENT', label: 'Jobs' },
+  { value: 'FINANCIAL_PRODUCTS_SERVICES', label: 'Credit or financial products' },
+  { value: 'ISSUES_ELECTIONS_POLITICS', label: 'Politics, elections or social issues' },
 ] as const;
 
 /** Each goal the form offers, by the name it shows: where visits and messages send people. */
@@ -163,11 +191,21 @@ export function goalName(options: Extract<BoostOptions, { ready: true }>, goal: 
   return 'Engagement on the post';
 }
 
-export const AUDIENCE_NAMES: Record<string, string> = { primary: 'Main audience', secondary: 'Second audience' };
+export const AUDIENCE_NAMES: Record<string, string> = {
+  primary: 'Main audience',
+  secondary: 'Second audience',
+};
 
 /** The form's starting values: the offer's goal, no budget yet, a day's, ending a week out, at the first audience. */
-export const boostFormOf = (options: Extract<BoostOptions, { ready: true }>): BoostForm =>
-  ({ goal: options.goal, budget: '', per: 'day', end: options.end, audience: options.audiences[0] ?? 'primary', spendLimit: '', category: '' });
+export const boostFormOf = (options: Extract<BoostOptions, { ready: true }>): BoostForm => ({
+  goal: options.goal,
+  budget: '',
+  per: 'day',
+  end: options.end,
+  audience: options.audiences[0] ?? 'primary',
+  spendLimit: '',
+  category: '',
+});
 
 /** The earliest end the form takes, as YYYY-MM-DD: a daily budget runs more than a day, so two days out; else tomorrow. */
 export function earliestEnd(per: BoostForm['per'], today: Date = new Date()): string {
@@ -179,19 +217,35 @@ export function earliestEnd(per: BoostForm['per'], today: Date = new Date()): st
  * What boost_propose is sent from the form, or why the form can't propose yet, in a few words for the
  * card: every value boostPropose would otherwise refuse is checked here first.
  */
-export function boostArgs(options: Extract<BoostOptions, { ready: true }>, form: BoostForm, today: Date = new Date()): { args: Record<string, unknown> } | { missing: string } {
+export function boostArgs(
+  options: Extract<BoostOptions, { ready: true }>,
+  form: BoostForm,
+  today: Date = new Date(),
+): { args: Record<string, unknown> } | { missing: string } {
   const budget = Number(form.budget);
   if (!form.budget.trim() || !(budget > 0)) return { missing: 'Give a budget.' };
   if (!form.end || form.end < earliestEnd(form.per, today)) {
-    return { missing: form.per === 'day' ? 'A daily budget needs an end at least two days out.' : 'Give an end from tomorrow on.' };
+    return {
+      missing:
+        form.per === 'day'
+          ? 'A daily budget needs an end at least two days out.'
+          : 'Give an end from tomorrow on.',
+    };
   }
   const limit = Number(form.spendLimit);
-  if (options.spend_limit === null && (!form.spendLimit.trim() || !(limit > 0))) return { missing: 'Give the ad account a spend limit.' };
+  if (options.spend_limit === null && (!form.spendLimit.trim() || !(limit > 0)))
+    return { missing: 'Give the ad account a spend limit.' };
   return {
     args: {
-      platform: 'meta', piece: options.piece, post: options.post, goal: form.goal,
+      platform: 'meta',
+      piece: options.piece,
+      post: options.post,
+      goal: form.goal,
       ...(options.experiment ? { experiment: options.experiment } : {}),
-      budget, per: form.per, end: form.end, audience: form.audience,
+      budget,
+      per: form.per,
+      end: form.end,
+      audience: form.audience,
       special_ad_categories: form.category ? [form.category] : [],
       ...(options.spend_limit === null ? { spend_limit: limit } : {}),
     },

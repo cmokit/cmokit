@@ -15,12 +15,36 @@ import { Notice } from '../ui/notice.tsx';
 import { Details, type Outcome } from './body.tsx';
 import { CutSection } from './cut.tsx';
 import { EditForm } from './edit.tsx';
-import { BeatView, Caption, ChangesPanel, Flip, StatusGrid, Storyboard, type Acts, type View } from './storyboard.tsx';
-import { about, approvable, approval, changeChat, editable, state, waiting, type BriefShown, type editOf } from './view.ts';
+import {
+  BeatView,
+  Caption,
+  ChangesPanel,
+  Flip,
+  StatusGrid,
+  Storyboard,
+  type Acts,
+  type View,
+} from './storyboard.tsx';
+import {
+  about,
+  approvable,
+  approval,
+  changeChat,
+  editable,
+  state,
+  waiting,
+  type BriefShown,
+  type editOf,
+} from './view.ts';
 
 export type { Outcome } from './body.tsx';
 
-export function BriefCard({ shown, approve, edit, open }: {
+export function BriefCard({
+  shown,
+  approve,
+  edit,
+  open,
+}: {
   shown: BriefShown | null;
   /**
    * Records the person's approval of the brief as shown, or of the changes with these ids since they last
@@ -54,19 +78,27 @@ export function BriefCard({ shown, approve, edit, open }: {
     setNotice(outcome ? { ...outcome, at } : null);
     return outcome;
   };
-  const told = (at: string) => (outcome: Outcome | null) => setNotice(outcome ? { ...outcome, at } : null);
-  const said = (at: string) => notice?.at === at
-    ? <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.text}</Notice>
-    : null;
+  const told = (at: string) => (outcome: Outcome | null) =>
+    setNotice(outcome ? { ...outcome, at } : null);
+  const said = (at: string) =>
+    notice?.at === at ? (
+      <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>
+        {notice.text}
+      </Notice>
+    ) : null;
 
   const acts: Acts = {
     busy,
     accept: (ids, at) => {
-      void run(at, () => approve(shown, ids)).then((failed) => { if (!failed && !ids) setView({ kind: 'board' }); });
+      void run(at, () => approve(shown, ids)).then((failed) => {
+        if (!failed && !ids) setView({ kind: 'board' });
+      });
     },
     said,
     go: setView,
-    open: (url) => { void open(url).then(told('top')); },
+    open: (url) => {
+      void open(url).then(told('top'));
+    },
   };
   const left = waiting(shown);
   const shows: View = view.kind === 'flip' && left.length === 0 ? { kind: 'board' } : view;
@@ -75,18 +107,37 @@ export function BriefCard({ shown, approve, edit, open }: {
     <div className="flex flex-col gap-3 p-3 sm:p-4">
       <header className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h2 className="m-0 font-display text-lg font-semibold tracking-tight [overflow-wrap:anywhere]">{brief.title}</h2>
+          <h2 className="m-0 font-display text-lg font-semibold tracking-tight [overflow-wrap:anywhere]">
+            {brief.title}
+          </h2>
           <p className="m-0 text-xs text-muted">{about(shown)}</p>
         </div>
         <Badge variant={badge.variant}>{badge.text}</Badge>
       </header>
       {said('top')}
       {editing && (
-        <EditForm shown={shown} busy={busy} said={said('edit')} cancel={() => { setNotice(null); setEditing(false); }}
-          save={(change) => { void run('edit', () => edit(shown, change)).then((failed) => { if (!failed) { setEditing(false); setView({ kind: 'board' }); } }); }} />
+        <EditForm
+          shown={shown}
+          busy={busy}
+          said={said('edit')}
+          cancel={() => {
+            setNotice(null);
+            setEditing(false);
+          }}
+          save={(change) => {
+            void run('edit', () => edit(shown, change)).then((failed) => {
+              if (!failed) {
+                setEditing(false);
+                setView({ kind: 'board' });
+              }
+            });
+          }}
+        />
       )}
       {!editing && shows.kind === 'flip' && <Flip shown={shown} at={shows.at} acts={acts} />}
-      {!editing && shows.kind === 'beat' && <BeatView shown={shown} beat={shows.beat} acts={acts} />}
+      {!editing && shows.kind === 'beat' && (
+        <BeatView shown={shown} beat={shows.beat} acts={acts} />
+      )}
       {!editing && shows.kind === 'board' && (
         <>
           <StatusGrid shown={shown} />
@@ -94,21 +145,43 @@ export function BriefCard({ shown, approve, edit, open }: {
           <Storyboard shown={shown} acts={acts} />
           <Caption shown={shown} />
           <CutSection shown={shown} />
-          <Details shown={shown} open={open} told={told('details')} summary="The test, shots, values to paste and notes" />
+          <Details
+            shown={shown}
+            open={open}
+            told={told('details')}
+            summary="The test, shots, values to paste and notes"
+          />
           {said('details')}
         </>
       )}
       {!editing && approval(shown) && <p className="m-0 text-xs text-muted">{approval(shown)}</p>}
       {said('actions')}
       {!editing && shows.kind === 'board' && approvable(shown) && left.length === 0 && (
-        <Button variant="primary" size="md" disabled={busy} onClick={() => run('actions', () => approve(shown))}>
+        <Button
+          variant="primary"
+          size="md"
+          disabled={busy}
+          onClick={() => run('actions', () => approve(shown))}
+        >
           {busy ? 'Approving…' : 'Approve'}
         </Button>
       )}
       {!editing && shows.kind === 'board' && editable(shown) && (
-        <Button variant="outline" size="md" disabled={busy} onClick={() => { setNotice(null); setEditing(true); }}>Change</Button>
+        <Button
+          variant="outline"
+          size="md"
+          disabled={busy}
+          onClick={() => {
+            setNotice(null);
+            setEditing(true);
+          }}
+        >
+          Change
+        </Button>
       )}
-      {(approvable(shown) || shown.piece.status === 'approved') && <AskInChat to={changeChat(shown)} />}
+      {(approvable(shown) || shown.piece.status === 'approved') && (
+        <AskInChat to={changeChat(shown)} />
+      )}
     </div>
   );
 }

@@ -22,8 +22,15 @@ test('a request makes the tables itself when another request is still making the
     },
   };
   void ensureSchema(db);
-  const later = await Promise.race([ensureSchema(db).then(() => 'made'), new Promise((done) => setTimeout(() => done('waited on the other request'), 100))]);
+  const later = await Promise.race([
+    ensureSchema(db).then(() => 'made'),
+    new Promise((done) => setTimeout(() => done('waited on the other request'), 100)),
+  ]);
   assert.equal(later, 'made');
   await ensureSchema(db);
-  assert.deepEqual(batches, [`${SCHEMA.length}`, `${SCHEMA.length}`], 'made twice while unmade, then never again');
+  assert.deepEqual(
+    batches,
+    [`${SCHEMA.length}`, `${SCHEMA.length}`],
+    'made twice while unmade, then never again',
+  );
 });

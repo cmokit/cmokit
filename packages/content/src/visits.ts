@@ -29,7 +29,9 @@ export interface VisitStore {
 
 /** The tracking tags as one key, in name order, so the same tags always meet. */
 export function sourceKey(source: Record<string, string>): string {
-  return JSON.stringify(Object.fromEntries(Object.entries(source).sort(([a], [b]) => a.localeCompare(b))));
+  return JSON.stringify(
+    Object.fromEntries(Object.entries(source).sort(([a], [b]) => a.localeCompare(b))),
+  );
 }
 
 /** The first adapter: the counts in the brand's own SQLite records, one row per day, page and source. */
@@ -38,15 +40,31 @@ export function recordVisits(sql: Sql): VisitStore {
     count INTEGER NOT NULL, PRIMARY KEY (day, page, source))`);
   return {
     async add({ day, page, source }) {
-      sql.all(`INSERT INTO visits (day, page, source, count) VALUES (?, ?, ?, 1)
-        ON CONFLICT (day, page, source) DO UPDATE SET count = count + 1`, day, page, sourceKey(source));
+      sql.all(
+        `INSERT INTO visits (day, page, source, count) VALUES (?, ?, ?, 1)
+        ON CONFLICT (day, page, source) DO UPDATE SET count = count + 1`,
+        day,
+        page,
+        sourceKey(source),
+      );
     },
     async counts(from, to) {
-      return sql.all('SELECT page, source, SUM(count) AS visits FROM visits WHERE day >= ? AND day <= ? GROUP BY page, source', from, to)
-        .map((row) => ({ page: row.page as string, source: JSON.parse(row.source as string) as Record<string, string>, visits: Number(row.visits) }));
+      return sql
+        .all(
+          'SELECT page, source, SUM(count) AS visits FROM visits WHERE day >= ? AND day <= ? GROUP BY page, source',
+          from,
+          to,
+        )
+        .map((row) => ({
+          page: row.page as string,
+          source: JSON.parse(row.source as string) as Record<string, string>,
+          visits: Number(row.visits),
+        }));
     },
     async since() {
-      return (sql.all('SELECT MIN(day) AS day FROM visits')[0]?.day as string | null | undefined) ?? null;
+      return (
+        (sql.all('SELECT MIN(day) AS day FROM visits')[0]?.day as string | null | undefined) ?? null
+      );
     },
   };
 }

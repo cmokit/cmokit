@@ -36,7 +36,9 @@ export function keepPlays(result: unknown): void {
  */
 export function usePlays(app: App | null | undefined, links: (string | null | undefined)[]): Plays {
   const [asked, setAsked] = useState<Plays>({});
-  const wanted = [...new Set(links.filter((l): l is string => !!l && /^https?:\/\/\S+\/media\//.test(l)))].sort();
+  const wanted = [
+    ...new Set(links.filter((l): l is string => !!l && /^https?:\/\/\S+\/media\//.test(l))),
+  ].sort();
   const missing = wanted.filter((l) => !kept[l]);
   const key = missing.join('\n');
   useEffect(() => {
@@ -45,12 +47,20 @@ export function usePlays(app: App | null | undefined, links: (string | null | un
     callTool(app, withBrand({ name: 'media_play', arguments: { links: missing } }))
       .then((result) => {
         const got = (result as Result).structuredContent?.plays;
-        if (current && !(result as Result).isError && got && typeof got === 'object') setAsked(got as Plays);
+        if (current && !(result as Result).isError && got && typeof got === 'object')
+          setAsked(got as Plays);
       })
       .catch(() => undefined);
-    return () => { current = false; };
+    return () => {
+      current = false;
+    };
   }, [app, key]);
-  return Object.fromEntries(wanted.flatMap((l) => { const play = kept[l] ?? asked[l]; return play ? [[l, play]] : []; }));
+  return Object.fromEntries(
+    wanted.flatMap((l) => {
+      const play = kept[l] ?? asked[l];
+      return play ? [[l, play]] : [];
+    }),
+  );
 }
 
 /** Seconds as a clock, such as 0:14. */
@@ -63,7 +73,13 @@ export function clock(seconds: number): string {
  * The video a link names, playing on the card: a tile with a play button until tapped, then the
  * phone's own player, inline. Nothing when the card has no signed link for it.
  */
-export function Player({ link, label, big = false, small = false, open }: {
+export function Player({
+  link,
+  label,
+  big = false,
+  small = false,
+  open,
+}: {
   link: string;
   /** What the video is, shown under it with its length once known. */
   label: string;
@@ -86,7 +102,9 @@ export function Player({ link, label, big = false, small = false, open }: {
     return (
       <div className="flex items-center gap-2 rounded-md bg-sunk px-3 py-2">
         <p className="m-0 min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">{caption}</p>
-        <Button variant="primary" onClick={() => open(play.watch)}>Watch it</Button>
+        <Button variant="primary" onClick={() => open(play.watch)}>
+          Watch it
+        </Button>
       </div>
     );
   }
@@ -99,14 +117,36 @@ export function Player({ link, label, big = false, small = false, open }: {
 
   return (
     <figure className="m-0 flex flex-col gap-1.5">
-      <div className={`relative aspect-[9/16] overflow-hidden rounded-md bg-[#000] ${big ? 'w-full max-w-[240px]' : small ? 'w-[90px]' : 'w-32'}`}>
-        <video ref={video} src={`${play.play}#t=0.1`} preload="metadata" playsInline controls={started} aria-label={label}
-          onLoadedMetadata={(event) => { const d = event.currentTarget.duration; if (Number.isFinite(d) && d > 0) setSeconds(d); }}
-          onError={() => setFailed(true)} className="h-full w-full object-contain" />
+      <div
+        className={`relative aspect-[9/16] overflow-hidden rounded-md bg-[#000] ${big ? 'w-full max-w-[240px]' : small ? 'w-[90px]' : 'w-32'}`}
+      >
+        <video
+          ref={video}
+          src={`${play.play}#t=0.1`}
+          preload="metadata"
+          playsInline
+          controls={started}
+          aria-label={label}
+          onLoadedMetadata={(event) => {
+            const d = event.currentTarget.duration;
+            if (Number.isFinite(d) && d > 0) setSeconds(d);
+          }}
+          onError={() => setFailed(true)}
+          className="h-full w-full object-contain"
+        />
         {!started && (
-          <button type="button" aria-label={`Play ${label}`} onClick={start}
-            className="absolute inset-0 flex cursor-pointer flex-col items-center justify-center gap-2 border-0 bg-[#0005] p-0 text-[#fff]">
-            <span aria-hidden="true" className="flex h-12 w-12 items-center justify-center rounded-full bg-[#fffe] pl-1 text-lg text-[#1f1c18]">▶</span>
+          <button
+            type="button"
+            aria-label={`Play ${label}`}
+            onClick={start}
+            className="absolute inset-0 flex cursor-pointer flex-col items-center justify-center gap-2 border-0 bg-[#0005] p-0 text-[#fff]"
+          >
+            <span
+              aria-hidden="true"
+              className="flex h-12 w-12 items-center justify-center rounded-full bg-[#fffe] pl-1 text-lg text-[#1f1c18]"
+            >
+              ▶
+            </span>
             {big && <span className="text-xs font-medium">Tap to play here</span>}
           </button>
         )}

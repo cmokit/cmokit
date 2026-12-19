@@ -36,7 +36,8 @@ export interface Change extends Edit {
 /** How a cut reads on the brief card. */
 export const CUT_NAMES: Record<Cut, string> = { tight: 'Tight', natural: 'Natural' };
 
-const blank = (text: string | null | undefined): string | null => (text?.trim() ? text.trim() : null);
+const blank = (text: string | null | undefined): string | null =>
+  text?.trim() ? text.trim() : null;
 
 /** Words long enough to tell an edit apart, lower-cased. */
 const words = (text: string | null): Set<string> =>
@@ -54,15 +55,24 @@ function paragraphs(label: string, before: string | null, after: string | null):
   const b = after?.split(/\n\s*\n/) ?? [];
   if (a.length > 1 && a.length === b.length) {
     const changed = a.map((p, i) => i).filter((i) => a[i]!.trim() !== b[i]!.trim());
-    return { label, before: changed.map((i) => a[i]!.trim()).join('\n\n'), after: changed.map((i) => b[i]!.trim()).join('\n\n') };
+    return {
+      label,
+      before: changed.map((i) => a[i]!.trim()).join('\n\n'),
+      after: changed.map((i) => b[i]!.trim()).join('\n\n'),
+    };
   }
   return { label, before, after };
 }
 
 /** Each change to the brief since it was approved, in the order the piece runs, linked edits counted once. */
-export function changes(approved: Approved, now: { brief?: Brief | null; beats: Beat[]; handoff: Handoff | null }): Change[] {
+export function changes(
+  approved: Approved,
+  now: { brief?: Brief | null; beats: Beat[]; handoff: Handoff | null },
+): Change[] {
   const beatChanges: Change[] = [];
-  const numbers = [...new Set([...approved.beats, ...now.beats].map((b) => b.beat))].sort((x, y) => x - y);
+  const numbers = [...new Set([...approved.beats, ...now.beats].map((b) => b.beat))].sort(
+    (x, y) => x - y,
+  );
   for (const n of numbers) {
     const was = approved.beats.find((b) => b.beat === n);
     const is = now.beats.find((b) => b.beat === n);
@@ -84,20 +94,43 @@ export function changes(approved: Approved, now: { brief?: Brief | null; beats: 
   };
   const hooks = Math.max(was?.hooks.length ?? 0, is?.hooks.length ?? 0);
   for (let i = 0; i < hooks; i++) {
-    other(`hook-${i + 1}`, { label: hooks > 1 ? `Hook ${i + 1}` : 'Hook', before: blank(was?.hooks[i]?.text), after: blank(is?.hooks[i]?.text) });
+    other(`hook-${i + 1}`, {
+      label: hooks > 1 ? `Hook ${i + 1}` : 'Hook',
+      before: blank(was?.hooks[i]?.text),
+      after: blank(is?.hooks[i]?.text),
+    });
   }
   const caption = { before: blank(was?.caption), after: blank(is?.caption) };
-  if (caption.before !== caption.after) other('caption', paragraphs('Caption', caption.before, caption.after));
+  if (caption.before !== caption.after)
+    other('caption', paragraphs('Caption', caption.before, caption.after));
   other('voiceover', { label: 'Voiceover', before: blank(was?.script), after: blank(is?.script) });
   other('cover', { label: 'Cover text', before: blank(was?.cover), after: blank(is?.cover) });
   const alts = Math.max(was?.alt_text.length ?? 0, is?.alt_text.length ?? 0);
-  for (let i = 0; i < alts; i++) other(`alt-${i + 1}`, { label: `Alt text, ${i + 1}`, before: blank(was?.alt_text[i]), after: blank(is?.alt_text[i]) });
+  for (let i = 0; i < alts; i++)
+    other(`alt-${i + 1}`, {
+      label: `Alt text, ${i + 1}`,
+      before: blank(was?.alt_text[i]),
+      after: blank(is?.alt_text[i]),
+    });
   other('story', { label: 'Story sticker', before: blank(was?.story), after: blank(is?.story) });
-  other('comment', { label: 'Comment word', before: blank(was?.comment_word), after: blank(is?.comment_word) });
-  const track = (h: Handoff | null) => (h?.music ? (h.music.title ? `${h.music.title}${h.music.artist ? ` by ${h.music.artist}` : ''}` : `Search for ${h.music.search}`) : null);
+  other('comment', {
+    label: 'Comment word',
+    before: blank(was?.comment_word),
+    after: blank(is?.comment_word),
+  });
+  const track = (h: Handoff | null) =>
+    h?.music
+      ? h.music.title
+        ? `${h.music.title}${h.music.artist ? ` by ${h.music.artist}` : ''}`
+        : `Search for ${h.music.search}`
+      : null;
   other('music', { label: 'Music', before: track(was), after: track(is) });
   const cut = (brief: Brief | null | undefined) => CUT_NAMES[brief?.cut ?? CUT];
-  other('cut', { label: 'How this Reel is cut', before: cut(approved.brief), after: cut(now.brief) });
+  other('cut', {
+    label: 'How this Reel is cut',
+    before: cut(approved.brief),
+    after: cut(now.brief),
+  });
 
   // A change elsewhere that adds the same words as a beat's change came with it: it joins that beat's change.
   const standalone: Change[] = [];
@@ -108,9 +141,13 @@ export function changes(approved: Approved, now: { brief?: Brief | null; beats: 
     for (const beat of beatChanges) {
       const theirs = added(beat);
       const shared = [...mine].filter((w) => theirs.has(w)).length;
-      if (shared > most) { best = beat; most = shared; }
+      if (shared > most) {
+        best = beat;
+        most = shared;
+      }
     }
-    if (best && change.id !== 'music' && change.id !== 'cut') best.with.push({ label: change.label, before: change.before, after: change.after });
+    if (best && change.id !== 'music' && change.id !== 'cut')
+      best.with.push({ label: change.label, before: change.before, after: change.after });
     else standalone.push(change);
   }
   const hooksFirst = standalone.filter((c) => c.id.startsWith('hook-'));
