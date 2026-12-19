@@ -1,0 +1,5 @@
+# Commits that only reformatted code. `git config blame.ignoreRevsFile .git-blame-ignore-revs` makes
+# git blame look past them; GitHub does so on its own.
+
+# Format: Prettier formats the code (#197)
+4a9b3c0399ac9a37b2951c0c3c5e4f7cefd11107

@@ -357,7 +357,6 @@ const INSTAGRAM_CALLBACK = '/instagram/callback';
 /** The value Meta hands back names the brand, so one redirect address serves every brand. */
 const INSTAGRAM_STATE = new RegExp(`^${SLUG}\\.([A-Za-z0-9_-]{32})$`);
 const instagramState = (slug: string, token: string) => `${slug}.${token}`;
-const AMBIGUOUS = 'This account has more than one brand. Sign in again to choose one.';
 
 /** A sign-in that names no one customer. */
 class Ambiguous extends Error {}
