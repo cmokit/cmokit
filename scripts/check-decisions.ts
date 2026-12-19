@@ -1,8 +1,10 @@
 // Checks the mechanical rules of ADR-0001 over the vision, the requirements and the decision records.
 // Run with `npm run check:decisions`. Exits non-zero, listing every violation, if any rule is broken.
 
+import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { statusProblems, type Corpus } from './decision-status.ts';
 
 const root = join(import.meta.dirname, '..');
 const decisionsDir = join(root, 'docs/decisions');
@@ -128,6 +130,22 @@ for (const record of records) {
 }
 for (const row of rows) {
   if (!records.some((r) => r.number === row.number)) fail('README.md', `row ${row.number} has no record file`);
+}
+
+// Statuses (ADR-0001): compared with the branch a change goes into, named by DECISIONS_BASE (CI sets it
+// on a pull request). A new record starts proposed; an existing record's status changes only in a pull
+// request that changes nothing but statuses.
+const base = process.env.DECISIONS_BASE;
+if (base) {
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+  const baseFiles = git('ls-tree', '--name-only', `${base}:docs/decisions`).split('\n').filter((f) => RECORD_FILE.test(f));
+  const before: Corpus = {
+    records: new Map(baseFiles.map((f) => [f, git('show', `${base}:docs/decisions/${f}`)])),
+    index: git('show', `${base}:docs/decisions/README.md`),
+  };
+  const after: Corpus = { records: new Map(files.map((f) => [f, read(join(decisionsDir, f))])), index };
+  const changed = git('diff', '--name-only', base).split('\n').filter(Boolean);
+  for (const problem of statusProblems(before, after, changed)) errors.push(problem);
 }
 
 if (errors.length > 0) {

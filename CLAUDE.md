@@ -5,8 +5,21 @@ change. Index: `docs/decisions/README.md`. If a task appears to require breaking
 
 ## Documentation
 
-Every kind of document has one home (ADR-0001). Derivation runs vision → requirements → decision
-records → these rules, and citation never runs against it. Documents state what is true now.
+`docs/decisions/` holds decision records in [MADR 4.0.0](https://adr.github.io/madr/). `CLAUDE.md`
+files hold the rules; the records hold the reasoning. Read the cited record before proposing a change
+to a rule. Every kind of document has one home (ADR-0001).
+
+**`CLAUDE.md` plus the decision records are the constitution.** A second rules document is a second
+source of truth, and it diverges silently. Each new rule is a decision record plus a one-line rule
+here that cites it.
+
+**Only the maintainer accepts a record.** A new record starts `proposed` and stays there until the
+maintainer accepts it, once what it decides is built, evaluated and run in production for a while.
+Never change a record's status, never propose accepting one, and never put a status change in a
+pull request with anything else; CI fails it. (`docs/decisions/README.md`, "Status of this corpus")
+
+Derivation runs vision → requirements → decision records → these rules, and citation never runs
+against it. Documents state what is true now.
 
 ## Names
 

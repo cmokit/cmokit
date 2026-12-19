@@ -16,20 +16,22 @@ and lifecycle Workers, the site on its host, and the tools behind them.
 
 ## Reporting a bug
 
-Open an issue. Include what you did, what you expected, what happened instead, and the versions of
-the `@cmokit` packages, Node and Wrangler you were running.
+Open an issue with the "Something doesn't work" form. Include what you did, what you expected, what
+happened instead, and the versions of the `@cmokit` packages, Node and Wrangler you were running.
 
 **Do not open a public issue for a security vulnerability.** Report it privately, as
 [`SECURITY.md`](SECURITY.md) says.
 
 ## Suggesting a change
 
-Open an issue before writing code for anything larger than a fix, so the approach can be agreed
-before you spend time on it.
+Open an issue with the "Propose a change" form before writing code for anything larger than a fix,
+so the approach can be agreed before you spend time on it.
 
 A decision that future work should be bound by belongs in a decision record rather than a code
 comment. [`docs/decisions/README.md`](docs/decisions/README.md) explains the format and
-[`adr-template.md`](docs/decisions/adr-template.md) is the starting point.
+[`adr-template.md`](docs/decisions/adr-template.md) is the starting point. A new record starts
+`proposed`, and only the maintainer accepts one; CI fails a pull request that changes a record's
+status alongside anything else.
 
 ## Getting started
 
@@ -125,6 +127,7 @@ Some documents are generated from source: their first line names the script that
 - Work on a branch of your fork. Never commit to `main`.
 - Open the pull request from your fork against `cmokit/cmokit`.
 - One logical change per commit, with a subject line that says what is now true.
+- Fill in the pull request template: what was true before, what is true after, and why.
 - Cite the requirement or `ADR-` id when a change implements or follows one. Requirement ids are
   defined in [`requirements.md`](docs/product/requirements.md).
 - Say which checks you ran locally, and flag anything you could not verify.
@@ -133,7 +136,8 @@ Some documents are generated from source: their first line names the script that
 
 ## Review
 
-A maintainer will review. Expect as many questions about reasoning as about code: *which record
+A maintainer will review, and [`.github/CODEOWNERS`](.github/CODEOWNERS) names the paths that always
+wait for one: CI, the rules and records, sign-in, the stored data's shape, and hosted CMOKit. Expect as many questions about reasoning as about code: *which record
 does this follow, and does it still hold?* is the substance of the review.
 
 ## Releasing
@@ -147,4 +151,5 @@ approvals are made from a maintainer's own machine.
 ## Licensing
 
 CMOKit is [Apache 2.0](LICENSE). Contributions are accepted under the same license, which
-Apache 2.0 § 5 makes the default. There is no separate CLA to sign.
+Apache 2.0 § 5 makes the default. There is no separate CLA to sign, and no sign-off line to add
+(ADR-0069).

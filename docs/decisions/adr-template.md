@@ -28,7 +28,9 @@ is a signal to apply the test, not a violation by itself.
 
 `status: draft` means pre-initial-commit: still being written, not yet offered
 for review, and freely editable. The immutability rule does not bind until a
-record is accepted. `proposed` means finished and awaiting a decision.
+record is accepted. `proposed` means finished and awaiting a decision. A record
+committed to the repository starts `proposed`, and only the maintainer accepts
+one, in a pull request that changes nothing but statuses; CI fails anything else.
 
 `kind: requirement-driven` means the product forces the question; such a record
 MUST cite at least one requirement id. `kind: substrate` means a choice any project of

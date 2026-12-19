@@ -1,0 +1,27 @@
+# Paths a person reviews, whatever an automated reviewer concludes.
+#
+# The "Pull requests are reviewed" ruleset requires a code owner's approval, so a pull request
+# touching any of these waits for the maintainer. GitHub enforces the boundary.
+#
+# Only three pattern forms: an anchored directory (/hosted/), an anchored file (/REVIEW.md), or a
+# bare name at any depth (CLAUDE.md).
+
+# CI, this file, the dependency schedule and the gates themselves. A change that weakens CI is a
+# blocker, so it is never approved by anyone else.
+/.github/                                 @geoffscott
+/scripts/                                 @geoffscott
+/REVIEW.md                                @geoffscott
+
+# The constitution: the rules, the records that hold their reasoning, and what they derive from.
+CLAUDE.md                                 @geoffscott
+/docs/decisions/                          @geoffscott
+/docs/product/                            @geoffscott
+
+# Sign-in, accounts and the ways in (ADR-0018).
+/packages/issuer/                         @geoffscott
+
+# Every brand's stored data changes shape here.
+/packages/content/src/migrations.ts       @geoffscott
+
+# Hosted CMOKit's Workers and their configuration (ADR-0008).
+/hosted/                                  @geoffscott
