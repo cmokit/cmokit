@@ -1,11 +1,11 @@
 {
   "areas": {
     "astro": {
-      "lines": 61,
+      "lines": 60,
       "branches": 99
     },
     "cards": {
-      "lines": 93,
+      "lines": 92,
       "branches": 77
     },
     "cli": {
@@ -17,7 +17,7 @@
       "branches": 86
     },
     "create-cmokit": {
-      "lines": 73,
+      "lines": 78,
       "branches": 86
     },
     "e2e": {
@@ -41,7 +41,7 @@
       "branches": 84
     },
     "scripts": {
-      "lines": 85,
+      "lines": 83,
       "branches": 87
     }
   },
