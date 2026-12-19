@@ -58,6 +58,13 @@ test('declarations leave out comments and blank lines, so rewording a comment ch
   );
 });
 
+test('a trailing comma in a list is layout, not a change', () => {
+  assert.equal(
+    declarations("export { a, b, } from './x.ts';\nexport type L = [1, 2,];"),
+    "export { a, b } from './x.ts';\nexport type L = [1, 2];",
+  );
+});
+
 test("a package's types contract names each file, in path order", () => {
   const contract = typesContract('@x/y', [
     { path: 'dist/b.d.ts', text: 'export type B = 2;' },

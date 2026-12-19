@@ -36,10 +36,14 @@ export function toolsContract(tools: { name: string }[]): string {
   )}\n`;
 }
 
-/** Declarations with their comments and blank lines left out, so a reworded comment is no change. */
+/**
+ * Declarations with their comments, blank lines and trailing commas left out, so a reworded comment or
+ * a reformatted list is no change.
+ */
 export function declarations(text: string): string {
   return text
     .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/,(\s*[}\])])/g, '$1')
     .split('\n')
     .filter((line) => !/^\s*\/\//.test(line) && line.trim() !== '')
     .join('\n');
