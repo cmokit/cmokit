@@ -1,6 +1,7 @@
 {
   "name": "@cmokit/content",
   "version": "0.1.0",
+  "private": true,
   "description": "The content server, as a Cloudflare Worker: the content plugin's remote MCP connector, each customer's brand context, pieces and connections in a Durable Object of its own, and events read from the event platform.",
   "license": "Apache-2.0",
   "author": "Growth Science LLC",

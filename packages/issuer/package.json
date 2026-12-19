@@ -1,6 +1,7 @@
 {
   "name": "@cmokit/issuer",
   "version": "0.1.0",
+  "private": true,
   "description": "CMOKit's issuer, as a Cloudflare Worker: signs a person in with an email code, Google, GitHub or Meta, keeps no password, and issues the tokens the content server checks.",
   "license": "Apache-2.0",
   "author": "Growth Science LLC",

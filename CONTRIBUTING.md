@@ -1,6 +1,7 @@
 # Contributing to CMOKit
 
-Thanks for your interest. Bug reports, documentation fixes and code are all welcome.
+Thanks for your interest. Bug reports, documentation fixes and code are all welcome. Everyone taking
+part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 This file covers the **process** of contributing, and deliberately holds no project rules. Those
 live in [`CLAUDE.md`](CLAUDE.md) and the [decision records](docs/decisions/README.md); restating
@@ -128,6 +129,11 @@ Some documents are generated from source: their first line names the script that
 - Open the pull request from your fork against `cmokit/cmokit`.
 - One logical change per commit, with a subject line that says what is now true.
 - Fill in the pull request template: what was true before, what is true after, and why.
+- If the change alters what a published package ships, add a changeset with `npx changeset`: the
+  packages, a patch or minor bump for each (a minor for a breaking change, while they are 0.x), and
+  one line for the release notes. If it needs no release, add `npx changeset --empty`.
+- If it changes an MCP tool or a published package's types, run `npm run build && npm run contracts`
+  and commit `docs/contracts/` with it.
 - Cite the requirement or `ADR-` id when a change implements or follows one. Requirement ids are
   defined in [`requirements.md`](docs/product/requirements.md).
 - Say which checks you ran locally, and flag anything you could not verify.
@@ -142,11 +148,12 @@ does this follow, and does it still hold?* is the substance of the review.
 
 ## Releasing
 
-Maintainers only. Publishing a GitHub release stages every package whose version is not yet on npm,
-through [`.github/workflows/publish.yml`](.github/workflows/publish.yml). Nothing is live until a
-maintainer approves each staged version under two-factor authentication, on npmjs.com (Staged
-Packages) or with `npm stage approve <stage-id>`. A cloud session cannot complete that sign-in, so
-approvals are made from a maintainer's own machine.
+Maintainers only (ADR-0070). `npm run release` turns the changesets into new versions and changelogs;
+commit the result as a release pull request that changes nothing else. When it merges and CI passes,
+[`.github/workflows/publish.yml`](.github/workflows/publish.yml) stages each new version on npm, then
+tags it and creates its GitHub release. Nothing is live until a maintainer approves each staged version
+under two-factor authentication, on npmjs.com (Staged Packages) or with `npm stage approve <stage-id>`.
+A cloud session cannot complete that sign-in, so approvals are made from a maintainer's own machine.
 
 ## Licensing
 

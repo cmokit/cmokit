@@ -35,6 +35,7 @@ skill reads as `<plugin>:<skill>`.
 * A plugin for each kind of work, such as a content plugin beside a coding-agent plugin
 * Something the starter ships into each site, under `AGT-03`
 * A separate repository of its own
+* A version in the plugin's manifest
 
 ## Decision Outcome
 
@@ -47,7 +48,9 @@ one thing named for the product, and every skill in it works in chat.
 > works in chat, and it needs none of the engine's packages or configuration. Where `AGT-02`'s
 > coding-agent skill and its local server go is decided when that skill is built, against these
 > drivers. A coding agent may also connect to the content server, to read a customer's brand context
-> for the variant pages it writes (`CNT-27`); experiments work without it.
+> for the variant pages it writes (`CNT-27`); experiments work without it. The plugin carries no
+> version: its version is the commit, so every install, Claude Code's included, follows the skills as
+> they merge, in step with the server they call.
 
 ### Consequences
 
@@ -55,12 +58,17 @@ one thing named for the product, and every skill in it works in chat.
 * Good, because a new chat skill joins the plugin and asks nothing more of the person.
 * Bad, because every skill in the plugin loads for everyone who installs it, so a skill most creators
   don't use still sits in their chat.
+* Good, because a skill and the server tool it calls change together, and no install keeps an old
+  skill against a new server.
+* Bad, because a Claude Code install updates only once its person turns on auto-update for the
+  marketplace or updates it by hand.
 * Neutral, because the plugin was renamed from its first name before launch, when only the
   maintainer had it installed.
 
 ### Confirmation
 
-A check fails the build if the plugin declares a local MCP server.
+A check fails the build if the plugin declares a local MCP server, or if its manifest pins a
+version.
 
 ## Pros and Cons of the Options
 
@@ -86,6 +94,14 @@ A check fails the build if the plugin declares a local MCP server.
 
 * Good, because a creator browsing it sees only the plugin.
 * Bad, because the server and the skills change together and would be released from two places.
+
+### A version in the plugin's manifest
+
+* Good, because an install names exactly what it holds.
+* Bad, because a Claude Code install stays on its first copy until the version changes, so every skill
+  change would need a version change too, or the skill and the server drift apart.
+* Bad, because Claude's apps ignore it and update on every merge, so the version would describe only
+  Claude Code's copies.
 
 ## More Information
 

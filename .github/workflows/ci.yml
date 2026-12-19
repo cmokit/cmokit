@@ -58,6 +58,7 @@ jobs:
           while IFS= read -r path; do
             [ -n "$path" ] || continue
             case "$path" in
+              docs/contracts/*) kind=code ;;
               */*.md) case "$path" in docs/*|.claude/*) kind=prose ;; *) kind=code ;; esac ;;
               *.md|docs/*|.claude/*) kind=prose ;;
               *) kind=code ;;
@@ -85,7 +86,7 @@ jobs:
       # On a pull request, the records' statuses are checked against its base (ADR-0001).
       - run: npm run check
         env:
-          DECISIONS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+          PR_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
 
   test:
     name: tests and coverage
@@ -185,6 +186,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      # What each package would publish, and its published types against docs/contracts/ (ADR-0070,
+      # ADR-0071).
+      - run: npm run check:packages
+      - run: npm run check:contracts
       - run: npm run build:starter
       - run: npm run check:hosted
 

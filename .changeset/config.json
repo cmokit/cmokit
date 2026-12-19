@@ -1,0 +1,11 @@
+{
+  "$schema": "../node_modules/@changesets/config/schema.json",
+  "baseBranch": "main",
+  "access": "public",
+  "changelog": "@changesets/changelog-git",
+  "commit": false,
+  "format": false,
+  "updateInternalDependencies": "patch",
+  "privatePackages": { "version": false, "tag": false },
+  "changedFilePatterns": ["src/**", "template/**", "!template/node_modules/**", "package.json", "README.md"]
+}

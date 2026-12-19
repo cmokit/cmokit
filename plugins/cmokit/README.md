@@ -35,4 +35,11 @@ Where Claude runs the plugin somewhere that can't reach that address, add it you
 connector in Claude's settings; the account page shows it to copy.
 When something is missing, the skill says what and how to turn it on.
 
+## Updates
+
+The plugin carries no version, so every change merged into this repository reaches it, in step with
+CMOKit's hosted server. Claude's apps update it on their own. In Claude Code, run
+`claude plugin marketplace update cmokit` to update it, or turn on auto-update for the `cmokit`
+marketplace, which is off by default for marketplaces outside Anthropic's own.
+
 The decisions behind it are ADR-0021, ADR-0022, ADR-0024, ADR-0025, ADR-0029, ADR-0034, ADR-0050 and ADR-0054.

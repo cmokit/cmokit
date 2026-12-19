@@ -132,10 +132,10 @@ for (const row of rows) {
   if (!records.some((r) => r.number === row.number)) fail('README.md', `row ${row.number} has no record file`);
 }
 
-// Statuses (ADR-0001): compared with the branch a change goes into, named by DECISIONS_BASE (CI sets it
+// Statuses (ADR-0001): compared with the branch a change goes into, named by PR_BASE (CI sets it
 // on a pull request). A new record starts proposed; an existing record's status changes only in a pull
 // request that changes nothing but statuses.
-const base = process.env.DECISIONS_BASE;
+const base = process.env.PR_BASE;
 if (base) {
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
   const baseFiles = git('ls-tree', '--name-only', `${base}:docs/decisions`).split('\n').filter((f) => RECORD_FILE.test(f));
