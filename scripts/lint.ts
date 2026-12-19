@@ -103,6 +103,10 @@ if (import.meta.main) {
       maxBuffer: 256 * 1024 * 1024,
     },
   );
+  if (run.status === null || !run.stdout) {
+    console.error(`oxlint did not run: ${run.error?.message ?? run.stderr}`);
+    process.exit(1);
+  }
   const path = join(root, 'scripts', 'lint-budget.json');
   const result = judge(run.stdout, JSON.parse(readFileSync(path, 'utf8')), update);
   if (update) writeFileSync(path, `${JSON.stringify(result.budget, null, 2)}\n`);
