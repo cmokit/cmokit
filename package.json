@@ -10,10 +10,12 @@
     "packages/create-cmokit/template"
   ],
   "scripts": {
-    "check": "npm run typecheck && npm run check:format && npm run check:decisions && npm run check:releases && npm run check:boundaries && npm run check:architecture && npm run check:images",
+    "check": "npm run typecheck && npm run check:format && npm run lint && npm run check:decisions && npm run check:releases && npm run check:boundaries && npm run check:architecture && npm run check:images",
     "typecheck": "tsc",
     "format": "prettier --write \"**/*.{ts,tsx,js,mjs,cjs,css}\"",
     "check:format": "prettier --check \"**/*.{ts,tsx,js,mjs,cjs,css}\"",
+    "lint": "node scripts/lint.ts",
+    "lint:update": "node scripts/lint.ts --update",
     "check:decisions": "node scripts/check-decisions.ts",
     "check:releases": "node scripts/releases.ts",
     "check:boundaries": "node scripts/check-boundaries.ts",
@@ -42,6 +44,8 @@
     "@types/node": "^24.19.2",
     "astro": "^7.4.2",
     "esbuild": "0.28.2",
+    "oxlint": "1.97.0",
+    "oxlint-tsgolint": "7.0.2009",
     "prettier": "3.10.2",
     "publint": "0.3.25",
     "typescript": "^7.0.2"

@@ -33,12 +33,6 @@ const saves = (run: Run) =>
       : [],
   );
 
-const before = (run: Run, i: number): Said | undefined =>
-  run.turns
-    .slice(0, i)
-    .reverse()
-    .find((t): t is Said => t.who === 'founder');
-
 /** The sprint ends with its change on the brand card, and it is saved by the founder's Approve tap there. */
 export function savesOnCardApproval(run: Run): Result {
   const check = 'saves-on-card-approval';

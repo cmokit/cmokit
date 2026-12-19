@@ -52,7 +52,6 @@ import {
   type AccountTab,
   type AccountView,
   type Portal,
-  type UploadView,
 } from './pages.ts';
 import { accepted, type Billing, type CustomerPages, type Terms, type Tokens } from './index.ts';
 import type { CustomerCalls } from './tools.ts';

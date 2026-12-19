@@ -6,7 +6,7 @@
 import { useContext, type ReactNode } from 'react';
 import { Button } from '../ui/button.tsx';
 import { Player, PlaysContext } from '../ui/player.tsx';
-import { Clamped, type Outcome } from './body.tsx';
+import { Clamped } from './body.tsx';
 import {
   beatHeading,
   beatMedia,

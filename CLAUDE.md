@@ -37,6 +37,10 @@ decision records and the package boundaries, and `npm test` runs every package's
 test runner; CI runs both on every pull request. (ADR-0007)
 Prettier formats the code (`npm run format`), and `npm run check` fails on any file it would change.
 Never format by hand or argue layout in a review. (ADR-0072)
+`npm run lint` runs oxlint, type-aware, and fails when an area has more findings of a rule than
+`scripts/lint-budget.json` allows. Never add a finding or raise a budget; when you fix some, run
+`npm run lint:update` to lower it. Outside tests, no `any`, no non-null assertion, no file over 800
+lines, no function over 120. (ADR-0073)
 The one exception is the cards Claude shows beside tools' results: React in TSX under
 `packages/content/apps/`, built by Vite into one page each, with any logic a test needs in plain
 `.ts` beside it. (ADR-0049)
