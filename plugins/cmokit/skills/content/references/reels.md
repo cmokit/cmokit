@@ -97,8 +97,9 @@ watched through beats a longer one left early.
 Spoken pace: social video is read at 140 to 160 words a minute (Teleprompter.com, third party, Oct
 2026), about 2.5 words a second. Give each beat the seconds its spoken line takes at that pace, plus
 a breath, and no more: a 10 word line is about 4 seconds (ours). When CMOKit makes the video, it cuts
-the voiceover's long pauses and fits the beats to the voice as read, so a beat planned too long only
-slows the teleprompter. That is its tight cut, the default; a brief whose `cut` is `natural` keeps the
+the voiceover's long pauses and cuts each beat where the person started reading its line on the
+teleprompter, at the speed they set while practicing, so a beat planned too long only slows the
+teleprompter until they speed it up. That is its tight cut, the default; a brief whose `cut` is `natural` keeps the
 pauses as recorded and plays each beat as one shot, for a person who asks for a slower, unedited feel
 (ours).
 

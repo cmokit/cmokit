@@ -58,9 +58,11 @@ clips and videos in the bucket ADR-0058 and ADR-0059 already use.
 > first measures the job's files (each clip's length, and where the voiceover is silent, by FFmpeg's
 > `silencedetect`), then runs FFmpeg on them and streams back a 1080 by 1920, 30 fps, H.264 and AAC MP4.
 > From the measures (`pace.ts`), the voiceover's silence before the first word and after the last is
-> cut to a tenth of a second and any pause longer than 0.4 seconds to a fifth; the beats' planned
-> seconds are scaled to the trimmed voice, each cut moved to the pause nearest it, and the last beat
-> holds 0.6 seconds after the last word. Each beat is split into shots of at most 2.5 seconds, every
+> cut to a tenth of a second and any pause longer than 0.4 seconds to a fifth; each cut between beats
+> aims where the take says the next beat's line came to the teleprompter (ADR-0059), in the trimmed
+> voice's time, or, for a recording with no such starts, at the beats' planned seconds scaled to the
+> trimmed voice, and moves to the pause nearest that aim; the last beat holds 0.6 seconds after the
+> last word. Each beat is split into shots of at most 2.5 seconds, every
 > other one zoomed in 8%, so the picture changes as Reels' does. That is the brief's tight cut, its
 > default; a brief may say natural instead, which keeps the voice's pauses as recorded and plays each
 > beat as one shot with no zoom, and the skill says natural only when the person asks. The brief card
@@ -110,7 +112,9 @@ clips and videos in the bucket ADR-0058 and ADR-0059 already use.
 `packages/content/test/pace.test.ts` checks, against generated takes, beats and clips, that silences
 are read, long pauses cut, beats cut at pauses and fitted to the voice, shots split, and clips sped up
 or looped within their limits, and that a natural cut keeps the pauses and one shot a beat.
-`packages/content/test/reel-cut.test.ts` checks the brief's cut, its section and choice on the brief
+`packages/content/test/take-starts.test.ts` checks that each cut goes to the pause nearest where the
+next beat's line was read, or to where it was read with no pause near, and that the video follows a
+take's starts only with one a beat. `packages/content/test/reel-cut.test.ts` checks the brief's cut, its section and choice on the brief
 card, the person's pick waiting for Approve and kept when the brief is saved again, and the video made
 as the brief says. `packages/content/test/render.test.ts` checks the text wrapping, where
 each beat's text and clip go (worked out and, where FFmpeg is installed, rendered), FFmpeg's arguments

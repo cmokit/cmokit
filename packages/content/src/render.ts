@@ -10,7 +10,7 @@
 import type { Piece } from './customer.ts';
 import { chosen } from './make.ts';
 import { keyOfLink } from './media.ts';
-import { CUT, beatLengths, kept, pauses, readLength, shotSpans, silences, speedOf, spoken, zoomOf, type Cut, type Span } from './pace.ts';
+import { CUT, beatLengths, kept, pauses, readLength, shotSpans, silences, speedOf, spoken, trimmed, zoomOf, type Cut, type Span } from './pace.ts';
 
 export const WIDTH = 1080;
 export const HEIGHT = 1920;
@@ -77,7 +77,7 @@ export interface RenderJob {
   args: string[];
   seconds: number;
   /** The beats, voice and cut the arguments are worked out from, for paced to work them out again once measured. */
-  plan: { beats: BeatSpec[]; voice: string | null; cut: Cut };
+  plan: { beats: BeatSpec[]; voice: string | null; cut: Cut; starts: number[] | null };
 }
 
 /** Text as lines of at most LINE letters, breaking between words where it can. */
@@ -231,11 +231,11 @@ export function ffmpegArgs(beats: BeatSpec[], voice: string | VoiceSpec | null, 
 
 /**
  * A job's arguments once its files are measured: the voice's long pauses cut (kept, for a natural cut),
- * each beat cut to the voice (pace.ts), and each clip sped up or slowed to fill its beat. Without a voice the planned
+ * each beat cut to the voice where the take says its line was read, or else where the plan puts it (pace.ts), and each clip sped up or slowed to fill its beat. Without a voice the planned
  * seconds stand; a file the renderer could not measure plays as it is.
  */
 export function paced(job: Pick<RenderJob, 'plan'>, probe: Probe): { args: string[]; seconds: number } {
-  const { beats, voice, cut } = job.plan;
+  const { beats, voice, cut, starts } = job.plan;
   let keep: Span[] | undefined;
   let lengths = beats.map((b) => b.seconds);
   if (voice) {
@@ -246,7 +246,7 @@ export function paced(job: Pick<RenderJob, 'plan'>, probe: Probe): { args: strin
       const said = spoken(spans);
       if (said > 0) {
         keep = spans;
-        lengths = beatLengths(lengths, said, pauses(silent, spans));
+        lengths = beatLengths(lengths, said, pauses(silent, spans), starts ? starts.map((s) => trimmed(s, spans)) : null);
       }
     }
   }
@@ -290,6 +290,8 @@ export function renderJobs(piece: Piece): RenderJob[] | { problem: string } {
   if (voiceKey) inputs.push({ name: voice!, key: voiceKey });
   const hooks = piece.handoff?.hooks.length ? piece.handoff.hooks.map((h) => h.text) : [null];
   const cut = piece.brief?.cut ?? CUT;
+  // Where each beat's line came to the teleprompter in the take, kept only while it has one a beat.
+  const starts = voice && piece.voice?.starts?.length === specs.length ? piece.voice.starts : null;
   return hooks.map((hook, h) => {
     const texts: RenderJob['texts'] = [];
     const beatSpecs: BeatSpec[] = specs.map((s, i) => {
@@ -304,7 +306,7 @@ export function renderJobs(piece: Piece): RenderJob[] | { problem: string } {
         }),
       };
     });
-    return { hook: h + 1, inputs, texts, args: ffmpegArgs(beatSpecs, voice, cut), seconds, plan: { beats: beatSpecs, voice, cut } };
+    return { hook: h + 1, inputs, texts, args: ffmpegArgs(beatSpecs, voice, cut), seconds, plan: { beats: beatSpecs, voice, cut, starts } };
   });
 }
 

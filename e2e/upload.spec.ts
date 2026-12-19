@@ -87,7 +87,7 @@ test('a creator uploads a Reel\'s clips and voiceover from their phone', async (
   await test.step('Practice the script on the teleprompter, which records nothing', async () => {
     await card('Voiceover').getByRole('switch', { name: 'Teleprompter' }).click();
     await expect(card('Voiceover').getByText('Practice, not recording')).toBeVisible();
-    await card('Voiceover').getByRole('button', { name: 'Fast' }).click();
+    await card('Voiceover').getByRole('slider', { name: /^Speed/ }).fill('125');
     await card('Voiceover').getByRole('button', { name: 'Play' }).click();
     await expect(card('Voiceover').getByRole('heading', { name: 'Practice done' })).toBeVisible({ timeout: 15_000 });
     await expect(card('Voiceover').getByRole('button', { name: 'Practice again' })).toBeVisible();

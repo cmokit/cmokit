@@ -1,19 +1,30 @@
 // The voiceover card's teleprompter (ADR-0059): the script scrolls through a reading band at a steady
-// pace, set in words a minute, so its last line reaches the band as its last word is read; or, where
-// every beat has a spoken line and seconds, each beat's line comes to the band as its beat starts.
+// pace, so its last line reaches the band as its last word is read; or, where every beat has a spoken
+// line and seconds, each beat's line comes to the band as its beat starts. The person sets the speed,
+// as a share of the planned pace, while they practice, and records at it; a take read to the beats
+// keeps when each beat's line came to the band, which is where the video cuts to that beat.
 
-/** The speeds a person picks from, in words a minute: a calm voiceover reads at about 150. */
-export const SPEEDS = { Slow: 120, Normal: 150, Fast: 180 } as const;
-export type Speed = keyof typeof SPEEDS;
+/** The speed the person sets, in percent of the planned pace: from slower to faster, in steps. */
+export const SPEED = { least: 75, most: 125, step: 5, normal: 100 } as const;
+
+/** The pace at 100%, in words a minute: a calm voiceover reads at about 150. */
+export const WORDS_A_MINUTE = 150;
+
+/** A speed the slider can stand at: within its range, on a step, and the normal speed for anything not a number. */
+export function speedOf(asked: number): number {
+  if (!Number.isFinite(asked)) return SPEED.normal;
+  const stepped = Math.round(asked / SPEED.step) * SPEED.step;
+  return Math.min(SPEED.most, Math.max(SPEED.least, stepped));
+}
 
 /** How many words the script has. */
 export const words = (script: string): number => script.split(/\s+/).filter(Boolean).length;
 
 /** How long the script takes to read at a speed, in seconds. */
-export const reading = (script: string, speed: Speed): number => (Math.max(1, words(script)) / SPEEDS[speed]) * 60;
+export const reading = (script: string, speed: number): number => (Math.max(1, words(script)) / (WORDS_A_MINUTE * speedOf(speed) / 100)) * 60;
 
 /** How far the script moves each second, in pixels, to cover `distance` in the time it takes to read. */
-export const pace = (script: string, speed: Speed, distance: number): number => Math.max(0, distance) / reading(script, speed);
+export const pace = (script: string, speed: number, distance: number): number => Math.max(0, distance) / reading(script, speed);
 
 /** Where the script is after `elapsed` more seconds at `perSecond`, stopping at the end. */
 export const advance = (at: number, perSecond: number, elapsed: number, distance: number): number =>
@@ -82,3 +93,22 @@ export function widths(beats: Paced[]): number[] {
 /** How much of each beat's segment is filled `at` seconds in, from 0 to 1. */
 export const filled = (beats: Paced[], at: number): number[] => windows(beats).map((w) =>
   w.to <= w.from ? (at >= w.to ? 1 : 0) : Math.min(1, Math.max(0, (at - w.from) / (w.to - w.from))));
+
+/** The beats read at a speed: each beat's planned times stretched or shrunk by it, so 80% takes a quarter longer. */
+export const atSpeed = (beats: Paced[], speed: number): Paced[] => {
+  const share = speedOf(speed) / 100;
+  return beats.map((b) => ({ ...b, from: b.from / share, to: b.to / share }));
+};
+
+/** One beat of a take: where in it the beat's line came to the band, and its share of the take after it. */
+export interface Start { beat: number; at: number; share: number }
+
+/**
+ * Where each beat starts in a take, for the bar under its player: each beat by its number, when its line
+ * came to the band, and its share of the take until the next one did, or until the take ended.
+ */
+export function starts(at: number[], length: number): Start[] {
+  const end = Math.max(length, at.at(-1) ?? 0);
+  if (!(end > 0)) return at.map((t, i) => ({ beat: i + 1, at: t, share: 1 / at.length }));
+  return at.map((t, i) => ({ beat: i + 1, at: t, share: Math.max(0, (i < at.length - 1 ? at[i + 1]! : end) - t) / end }));
+}

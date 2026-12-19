@@ -293,7 +293,11 @@ export interface Piece {
   /** When the person tapped Got it on each beat's clip on the make card, by beat number; a media save on a beat clears its own. */
   captured: Record<string, string>;
   /** A Reel's voiceover, recorded or uploaded by a user on the upload page (ADR-0059): its link, who and when; null until then. */
-  voice: { link: string; by: string; at: string } | null;
+  /**
+   * Its voiceover, who saved it and when; a take read to the beats on the teleprompter also keeps when each
+   * beat's line came to the band, in seconds from the take's start, which is where the video cuts to it.
+   */
+  voice: { link: string; by: string; at: string; starts?: number[] } | null;
   /** Who makes a Reel (CNT-39): CMOKit, or the person in Edits; null for the brand's default. */
   maker: Maker | null;
   /**
@@ -2230,12 +2234,13 @@ export class Customer {
   }
 
   /** Keeps a Reel's voiceover a user recorded or uploaded on the upload page (ADR-0059), and answers the link it replaced. */
-  async pieceVoice(person: string, id: string, link: string): Promise<{ uploads: Uploads; replaced: string | null }> {
+  async pieceVoice(person: string, id: string, link: string, starts?: unknown): Promise<{ uploads: Uploads; replaced: string | null }> {
     const piece = this.#uploadable(id);
     if (piece.kind !== 'reel') throw new Refusal(`Piece ${piece.id} is a ${piece.kind}; only a Reel has a voiceover.`);
+    const marked = beatStarts(starts);
     const replaced = piece.voice && piece.voice.link !== link ? piece.voice.link : null;
     const now = this.#now();
-    piece.voice = { link, by: person, at: iso(now) };
+    piece.voice = { link, by: person, at: iso(now), ...(marked ? { starts: marked } : {}) };
     piece.updated_at = iso(now);
     this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
     this.#sql.all('INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)', piece.id, now, 'media', person, JSON.stringify({ voice: link }));
@@ -4179,6 +4184,21 @@ function group(rows: { [key: string]: unknown; events: Piece['results']; reporte
   }
   return groups;
 }
+
+/**
+ * When each beat's line came to the teleprompter's band in a take, as the upload page sends it: a list
+ * of seconds from the take's start, one a beat, the first from 0, each later than the one before. Anything
+ * else is not kept, so the video cuts as it would for a recording chosen as a file.
+ */
+export function beatStarts(given: unknown): number[] | null {
+  if (!Array.isArray(given) || given.length < 1 || given.length > MAX_BEAT_STARTS) return null;
+  const at = given.map(Number);
+  if (at.some((t) => !Number.isFinite(t) || t < 0) || at.some((t, i) => i > 0 && t <= at[i - 1]!)) return null;
+  return at.map((t) => Math.round(t * 1000) / 1000);
+}
+
+/** The most beats a take says the starts of: more than any Reel has. */
+const MAX_BEAT_STARTS = 60;
 
 function oneOf<T extends string>(value: string | undefined, allowed: readonly T[], name: string): T {
   if (!allowed.includes(value as T)) throw new Refusal(`${name} must be one of ${allowed.join(', ')}`);

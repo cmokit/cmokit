@@ -117,22 +117,29 @@ export function pauses(silent: Span[], spans: Span[]): number[] {
 }
 
 /**
- * Each beat's length, led by the voice: the beats' planned seconds are scaled to how long the trimmed
- * voice runs, and each cut moves to the pause nearest its planned place, if one is within half the
- * shorter of the two beats either side. Every beat is at least MIN_BEAT, and the last holds TAIL after
- * the last word. With no voice to follow, the planned seconds stand.
+ * Each beat's length, led by the voice. Each cut aims where the person started reading the next beat,
+ * where the take says (read, in the trimmed voice's time, one a beat), or else at the beats' planned
+ * seconds scaled to how long the trimmed voice runs; and moves to the pause nearest that aim, if one is
+ * within half the shorter of the two beats either side. Every beat is at least MIN_BEAT, and the last
+ * holds TAIL after the last word. With no voice to follow, the planned seconds stand.
  */
-export function beatLengths(planned: number[], voice: number, at: number[]): number[] {
+export function beatLengths(planned: number[], voice: number, at: number[], read: number[] | null = null): number[] {
   const total = sum(planned);
   if (!(voice > 0) || !(total > 0) || voice < planned.length * MIN_BEAT) return planned;
   const scale = voice / total;
-  const cuts: number[] = [];
-  let start = 0;
+  const aims: number[] = [];
   let reached = 0;
   for (let i = 0; i < planned.length - 1; i++) {
     reached += planned[i]!;
-    const target = reached * scale;
-    const reach = (Math.min(planned[i]!, planned[i + 1]!) * scale) / 2;
+    aims.push(read?.length === planned.length ? read[i + 1]! : reached * scale);
+  }
+  // The beats as aimed, before any cut moves to a pause.
+  const aimed = [...aims, voice].map((end, i) => end - (i ? aims[i - 1]! : 0));
+  const cuts: number[] = [];
+  let start = 0;
+  for (let i = 0; i < planned.length - 1; i++) {
+    const target = aims[i]!;
+    const reach = Math.max(0, Math.min(aimed[i]!, aimed[i + 1]!)) / 2;
     const lowest = start + MIN_BEAT;
     const highest = voice - (planned.length - 1 - i) * MIN_BEAT;
     let cut = Math.min(Math.max(target, lowest), highest);

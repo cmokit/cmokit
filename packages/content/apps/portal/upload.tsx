@@ -12,7 +12,7 @@ import type { UploadView } from '../../src/pages.ts';
 import { Button, buttonVariants } from '../ui/button.tsx';
 import { Notice } from '../ui/notice.tsx';
 import { cn } from '../ui/cn.ts';
-import { SPEEDS, advance, beatAt, clock, filled, pace, paced, timeLeft, widths, windows, type Paced, type Speed } from './teleprompter.ts';
+import { SPEED, advance, atSpeed, beatAt, clock, filled, pace, paced, speedOf, starts, timeLeft, widths, windows, type Paced } from './teleprompter.ts';
 import { FAILED, outcome, recordingType } from './recording.ts';
 
 type Uploads = Pick<UploadView, 'piece' | 'beats' | 'voice' | 'left'>;
@@ -45,7 +45,7 @@ async function call<T>(path: string, init: RequestInit): Promise<T> {
 }
 
 /** Sends one file in parts, as the server asks, and answers what the piece now has. */
-async function send(view: UploadView, target: Target, file: Blob, progress: (sent: number) => void): Promise<Uploads> {
+async function send(view: UploadView, target: Target, file: Blob, progress: (sent: number) => void, at?: number[]): Promise<Uploads> {
   const type = file.type || BY_ENDING[(file as File).name?.split('.').pop()?.toLowerCase() ?? ''] || '';
   const started = await call<{ key: string; upload: string; part: number }>('/upload/start', {
     method: 'POST', headers: { 'content-type': 'application/json' },
@@ -68,7 +68,7 @@ async function send(view: UploadView, target: Target, file: Blob, progress: (sen
       progress(Math.min(file.size, at + started.part));
     }
     const done = await call<{ uploads: Uploads }>('/upload/done', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...named, parts }),
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...named, parts, ...(at ? { starts: at } : {}) }),
     });
     return done.uploads;
   } catch (error) {
@@ -91,8 +91,8 @@ function useSender(view: UploadView, target: Target, landed: (uploads: Uploads) 
     addEventListener('beforeunload', stay);
     return () => removeEventListener('beforeunload', stay);
   }, [!!sending]);
-  /** Sends a file, and answers whether it landed. */
-  const start = async (file: Blob): Promise<boolean> => {
+  /** Sends a file, with where each beat starts in it for a take read to the beats, and answers whether it landed. */
+  const start = async (file: Blob, at?: number[]): Promise<boolean> => {
     setError(null);
     const max = 'voice' in target ? view.maxVoice : view.maxClip;
     const refused = file.size > max ? `That file is ${size(file.size)}; the most it takes is ${size(max)}. Trim it on your phone and choose it again.`
@@ -103,7 +103,7 @@ function useSender(view: UploadView, target: Target, landed: (uploads: Uploads) 
     }
     setSending({ sent: 0, total: file.size });
     try {
-      landed(await send(view, target, file, (sent) => setSending({ sent, total: file.size })));
+      landed(await send(view, target, file, (sent) => setSending({ sent, total: file.size }), at));
       return true;
     } catch (stopped) {
       setError(stopped instanceof Stopped ? stopped.message : 'Something went wrong on this page. Reload it and choose the file again.');
@@ -411,17 +411,21 @@ function Voice({ view, voice, hidden, left, landed }: {
   const [records, setRecords] = useState(false);
   const [phase, setPhase] = useState<Phase>('read');
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState<Speed>('Normal');
+  const [speed, setSpeed] = useState<number>(SPEED.normal);
   // Each practice and each take starts the teleprompter from the top.
   const [round, setRound] = useState(0);
   const [count, setCount] = useState(3);
   const [seconds, setSeconds] = useState(0);
-  const [take, setTake] = useState<{ blob: Blob; url: string } | null>(null);
+  // A take, with how long it ran and, read to the beats, when each beat's line came to the band.
+  const [take, setTake] = useState<{ blob: Blob; url: string; length: number; starts: number[] | null } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   // Whether the person stopped the take under way, rather than the microphone stopping it.
   const stopped = useRef(false);
   const mic = useRef<MediaStream | null>(null);
+  // When the take started, and when each beat's line came to the band since, in seconds.
+  const began = useRef(0);
+  const marks = useRef<number[]>([]);
   useEffect(() => setRecords(typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia), []);
   useEffect(() => () => { if (take) URL.revokeObjectURL(take.url); }, [take]);
   useEffect(() => () => mic.current?.getTracks().forEach((t) => t.stop()), []);
@@ -476,13 +480,16 @@ function Voice({ view, voice, hidden, left, landed }: {
       const blob = new Blob(chunks, { type: made.mimeType || type || 'audio/mp4' });
       const { keep, problem } = outcome({ size: blob.size, failed, stopped: stopped.current });
       setProblem(problem);
-      if (keep) setTake({ blob, url: URL.createObjectURL(blob) });
+      const length = (performance.now() - began.current) / 1000;
+      if (keep) setTake({ blob, url: URL.createObjectURL(blob), length, starts: beats && marks.current.length === beats.length ? marks.current : null });
       setPhase('practiced');
     };
     // The take is gathered whole when it stops, with no timeslice: WebKit drops a recording's end when it
     // stops while a timeslice's data is being fetched (https://bugs.webkit.org/show_bug.cgi?id=328266).
     stopped.current = false;
     made.start();
+    began.current = performance.now();
+    marks.current = [];
     recorder.current = made;
     setSeconds(0);
     setPhase('recording');
@@ -508,7 +515,7 @@ function Voice({ view, voice, hidden, left, landed }: {
   const save = async () => {
     setProblem(null);
     // A recording that did not land stays, to save again.
-    if (take && await start(take.blob)) {
+    if (take && await start(take.blob, take.starts ?? undefined)) {
       setTake(null);
       setPhase('read');
     }
@@ -516,8 +523,8 @@ function Voice({ view, voice, hidden, left, landed }: {
 
   const prompting = phase !== 'read';
   const taking = phase === 'countdown' || phase === 'recording';
-  // Where every beat has a spoken line and seconds, the teleprompter keeps to the beats.
-  const beats = voice.beats;
+  // Where every beat has a spoken line and seconds, the teleprompter keeps to the beats, at the person's speed.
+  const beats = voice.beats ? atSpeed(voice.beats, speed) : null;
   const turn = (on: boolean) => {
     setPlaying(false);
     if (on) {
@@ -539,6 +546,7 @@ function Voice({ view, voice, hidden, left, landed }: {
         <>
           <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">Play your recording</h2>
           <audio controls src={take.url} onError={broken} className="mt-3 w-full" />
+          {take.starts && <Starts at={take.starts} length={take.length} />}
           <div className="mt-4 space-y-3">
             <Button variant="primary" size="md" className="w-full" onClick={save}>Save this recording</Button>
             <Button variant="ghost" size="md" className="w-full" onClick={record}>Record again</Button>
@@ -585,12 +593,13 @@ function Voice({ view, voice, hidden, left, landed }: {
                 {phase === 'countdown' ? 'Get ready' : `Recording ${clock(seconds)}`}
               </span>
             )}
-          {taking ? <span className="text-sm text-muted">{beats ? 'Paced to the beats' : `${speed} speed`}</span> : <Switch on onChange={turn} />}
+          {taking ? <span className="text-sm text-muted">Speed {speed}%</span> : <Switch on onChange={turn} />}
         </div>
         {beats ? (
           <BeatPrompter key={`${taking ? 'take' : 'practice'}-${round}`} beats={beats}
             running={phase === 'recording' || (phase === 'practice' && playing)} recording={taking}
-            count={phase === 'countdown' ? count : null} onEnd={() => { if (phase === 'practice') setPhase('practiced'); }} />
+            count={phase === 'countdown' ? count : null} onEnd={() => { if (phase === 'practice') setPhase('practiced'); }}
+            onBeat={(i) => { if (phase === 'recording' && i === marks.current.length) marks.current.push((performance.now() - began.current) / 1000); }} />
         ) : (
           <Prompter key={`${taking ? 'take' : 'practice'}-${round}`} script={voice.script} speed={speed}
             running={phase === 'recording' || (phase === 'practice' && playing)} recording={taking}
@@ -604,21 +613,14 @@ function Voice({ view, voice, hidden, left, landed }: {
                 ? <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><rect x="4" y="3" width="4" height="14" rx="1" fill="currentColor" /><rect x="12" y="3" width="4" height="14" rx="1" fill="currentColor" /></svg>
                 : <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><path d="M6 3.5v13l11-6.5z" fill="currentColor" /></svg>}
             </button>
-            {beats ? <p className="m-0 text-muted">Paced to the beats</p> : (
-              <div role="group" aria-label="Speed" className="flex flex-1 gap-1 rounded-full bg-sunk p-1">
-                {(Object.keys(SPEEDS) as Speed[]).map((s) => (
-                  <button key={s} type="button" aria-pressed={s === speed} onClick={() => setSpeed(s)}
-                    className={cn('h-10 flex-1 cursor-pointer rounded-full text-sm font-medium', s === speed && 'bg-surface ring-1 ring-line')}>{s}</button>
-                ))}
-              </div>
-            )}
+            <SpeedSlider speed={speed} onChange={setSpeed} />
           </div>
         )}
         {phase === 'practiced' && (
           <div className="mt-3 space-y-3">
             {records ? (
               <>
-                <p className="text-center text-sm text-muted">{beats ? 'Paced to the beats. It counts down 3, 2, 1, then follows the beats.' : `Same speed: ${speed}. It counts down 3, 2, 1, then scrolls.`}</p>
+                <p className="text-center text-sm text-muted">{`Speed ${speed}%. It counts down 3, 2, 1, then ${beats ? 'follows the beats' : 'scrolls'}.`}</p>
                 <Button variant="primary" size="md" className="w-full" onClick={record}>
                   <span className="h-2.5 w-2.5 rounded-full bg-on-accent" aria-hidden="true" />Record the voiceover
                 </Button>
@@ -647,6 +649,38 @@ function Voice({ view, voice, hidden, left, landed }: {
   );
 }
 
+/** The teleprompter's speed, as a share of the planned pace, from slower to faster. */
+function SpeedSlider({ speed, onChange }: { speed: number; onChange: (speed: number) => void }) {
+  return (
+    <label className="flex flex-1 flex-col gap-0.5">
+      <span className="flex justify-between text-sm"><span className="font-medium">Speed</span><span className="text-muted">{speed}%</span></span>
+      <input type="range" min={SPEED.least} max={SPEED.most} step={SPEED.step} value={speed} aria-valuetext={`${speed}%`}
+        onChange={(event) => onChange(speedOf(Number(event.currentTarget.value)))} className="h-8 w-full cursor-pointer accent-accent" />
+      <span aria-hidden="true" className="flex justify-between text-xs text-muted"><span>Slower</span><span>Faster</span></span>
+    </label>
+  );
+}
+
+/** Where each beat starts in a take read to the beats, under its player: a bar of the beats, each with its number and time. */
+function Starts({ at, length }: { at: number[]; length: number }) {
+  const shown = starts(at, length);
+  return (
+    <div className="mt-3 flex flex-col gap-1">
+      <span className="text-[13px] font-medium text-muted">Where each beat starts</span>
+      <div aria-hidden="true" className="flex gap-[3px]">
+        {shown.map((s) => <span key={s.beat} className={cn('h-[22px] rounded', s.beat % 2 ? 'bg-accent' : 'bg-accent/75')} style={{ flex: `${s.share} 1 0` }} />)}
+      </div>
+      <ol className="m-0 flex list-none gap-[3px] p-0 text-xs leading-tight text-muted">
+        {shown.map((s) => (
+          <li key={s.beat} className="min-w-0" style={{ flex: `${s.share} 1 0` }}>
+            <span className="sr-only">Beat </span>{s.beat}<br /><span className="sr-only"> starts at </span>{clock(s.at)}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 /** The Teleprompter switch: off reads the whole script, on shows it a few lines at a time. */
 function Switch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   return (
@@ -666,8 +700,10 @@ function Switch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void
  * in the beat, and under the teleprompter, the beats as segments of a bar filling as they are read. It
  * pauses with practice, and ends as the last beat does.
  */
-function BeatPrompter({ beats, running, recording, count, onEnd }: {
+function BeatPrompter({ beats, running, recording, count, onEnd, onBeat }: {
   beats: Paced[]; running: boolean; recording: boolean; count: number | null; onEnd: () => void;
+  /** Told each beat's number from 0 as its line comes to the band, the first as it starts. */
+  onBeat?: (beat: number) => void;
 }) {
   const [at, setAt] = useState(0);
   const now = useRef(0);
@@ -690,6 +726,10 @@ function BeatPrompter({ beats, running, recording, count, onEnd }: {
   }, [running, total]);
   const i = beatAt(beats, at);
   const beat = beats[i]!;
+  const told = useRef(onBeat);
+  told.current = onBeat;
+  // Each beat's line, as it comes to the band while the teleprompter runs.
+  useEffect(() => { if (running) told.current?.(i); }, [i, running]);
   const share = widths(beats);
   const fill = filled(beats, at);
   const dim = 'text-[#f2efe8]/30';
@@ -735,7 +775,7 @@ function BeatPrompter({ beats, running, recording, count, onEnd }: {
  * are dimmed; the last line reaches the band as the last word is read, and the scroll stops there.
  */
 function Prompter({ script, speed, running, recording, count, onEnd }: {
-  script: string; speed: Speed; running: boolean; recording: boolean; count: number | null; onEnd: () => void;
+  script: string; speed: number; running: boolean; recording: boolean; count: number | null; onEnd: () => void;
 }) {
   const text = useRef<HTMLDivElement>(null);
   const band = useRef<HTMLDivElement>(null);

@@ -97,7 +97,7 @@ export interface CustomerPages {
   /** A piece's upload page, and keeping a clip or voiceover a user uploaded there (ADR-0059). */
   pieceUploads(id: string): Promise<Uploads>;
   pieceUpload(person: string, id: string, beat: number, link: string): Promise<{ uploads: Uploads; replaced: string | null }>;
-  pieceVoice(person: string, id: string, link: string): Promise<{ uploads: Uploads; replaced: string | null }>;
+  pieceVoice(person: string, id: string, link: string, starts?: unknown): Promise<{ uploads: Uploads; replaced: string | null }>;
   pieceLeave(person: string, id: string, step: number | 'voice', text: string): Promise<Uploads>;
   pieceText(person: string, id: string, step: number | 'voice', text: string): Promise<Uploads>;
   /** Each connection's page on the account page, and the event platform's connect and disconnect there (ADR-0019). */
