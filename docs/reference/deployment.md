@@ -109,7 +109,8 @@ id, which is not a secret. The `cmokit waitlist` command reads the lifecycle's `
 ## The hosted deploy
 
 The `deploy-hosted` workflow in this repository deploys hosted CMOKit's issuer and content server
-from `hosted/` on every push to `main`, or when a maintainer runs it. Each Worker has a custom
+from `hosted/` once CI passes on a push to `main`, or when a maintainer runs it. Each Worker version is
+tagged with the commit it was built from. Each Worker has a custom
 domain, `auth.cmokit.ai` and `mcp.cmokit.ai`, and the content server also serves the account page at
 `app.cmokit.ai`, so the first deploy creates their DNS records. It
 reads these from the repository's `production` environment, which only `main` can deploy from; [Set

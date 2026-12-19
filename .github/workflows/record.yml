@@ -1,7 +1,7 @@
 # The recorded flows (ADR-0057): each card in a stand-in host and the account page, run in Chromium
 # against the content server on a local stack with a fictional demo brand and stand-ins for every
 # outside service, paced for a person to follow, with every passing run cut into clips. A pull
-# request that changes what the flows show records the phone and attaches the clips as the
+# request that changes code records the phone and attaches the clips as the
 # `recordings` artifact; main records the phone and the laptop and replaces the assets of the
 # `recordings` prerelease, the fixed address they are published at. A flow that fails fails the run,
 # so a card that breaks in a browser fails CI even when nobody watches the video. Every run also
@@ -10,38 +10,20 @@
 # recorder meets a real brand.
 name: record
 
+# Called by CI on every pull request and push to main that changes code (ADR-0065), and run by hand
+# from the Actions tab.
 on:
-  pull_request:
-    paths:
-      - packages/content/apps/**
-      - packages/content/src/**
-      - packages/issuer/src/look.ts
-      - e2e/**
-      - playwright.config.ts
-      - package-lock.json
-      - .github/workflows/record.yml
-  push:
-    branches: [main]
-    paths:
-      - packages/content/apps/**
-      - packages/content/src/**
-      - packages/issuer/src/look.ts
-      - e2e/**
-      - playwright.config.ts
-      - package-lock.json
-      - .github/workflows/record.yml
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: record-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   record:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

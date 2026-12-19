@@ -33,8 +33,8 @@ not on that file's list. Floors only go up: when coverage passes one, `npm run t
 Never lower a floor or add a file to the list without a maintainer's word. (ADR-0064)
 `npm run e2e` runs the recorded flows in `e2e/`: each card and the account page in Chromium, against
 a local stack with a fictional demo brand and stand-ins for every outside service. It needs
-`npm run build` first and Chromium (`npx playwright install chromium`). CI records them on a pull
-request that changes what they show; a change to a card keeps its flow passing. (ADR-0057)
+`npm run build` first and Chromium (`npx playwright install chromium`). CI records them on every pull
+request that changes code; a change to a card keeps its flow passing. (ADR-0057)
 Its `reel` project plays the marketing recorder's moments against the demo brand at 1080 by 1920; a
 change to a card keeps every moment that shows it passing. (ADR-0058)
 
@@ -42,6 +42,8 @@ change to a card keeps every moment that shows it passing. (ADR-0058)
 
 Open a pull request ready for review, never as a draft, once `npm run check` and `npm test` pass,
 and stop. Merge only when a maintainer tells you to. (ADR-0038)
+A change reaches `main` only through a pull request on which the one required check, All gates,
+passed. A new gate is a job in `.github/workflows/ci.yml` listed in All gates' `needs`. (ADR-0065)
 
 ## Packages
 
@@ -113,6 +115,9 @@ a package exists. (ADR-0002)
   the Worker that wires them do. (`NFR-03`, ADR-0010, ADR-0012)
 
 ## Deployment
+
+- **A merge deploys only once All gates pass on it.** Hosted CMOKit deploys the commit of `main` CI
+  passed on, and each Worker version is tagged with that commit. (ADR-0066)
 
 - **The environment reaches the Workers through variables and secrets alone.** CMOKit's reviewed
   configuration is bundled at deploy and holds no secret; everything else is a Worker variable or

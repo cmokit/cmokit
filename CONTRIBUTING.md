@@ -111,8 +111,9 @@ npm test        # every package's tests, with Node's test runner, and each area'
 npm run build && npm run build:starter
 ```
 
-[`.github/workflows/check.yml`](.github/workflows/check.yml) runs these on every pull request, and
-is the authority on what has to pass.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs these on every pull request, with the
+recorded flows and the renderer's image, and is the authority on what has to pass: its All gates check
+must pass before a pull request can merge (ADR-0065).
 
 Some documents are generated from source: their first line names the script that writes them, and
 `npm run check` fails when one is stale. After changing what one describes, edit its script, run

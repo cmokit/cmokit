@@ -59,8 +59,8 @@ with nothing outside CI, before the change merges.
 > caption, asserting on the records the flow changes and on what the card asked of the host. Every run
 > records video; `E2E_PACE` paces it for a person. A reporter keeps the steps of passing runs, and
 > `e2e/cut-clips.ts` cuts each into the whole run as MP4 and GIF and each step as MP4, PNG still and
-> WebVTT caption, as CFOKit's do. The `record` workflow runs on a pull request that changes what the
-> flows show, on the phone only, and attaches the clips as its `recordings` artifact; on main, and by
+> WebVTT caption, as CFOKit's do. The `record` workflow runs on every pull request that changes code,
+> on the phone only, as one of CI's gates (ADR-0065), and attaches the clips as its `recordings` artifact; on main, and by
 > hand, it records the phone and the laptop and replaces the assets of the `recordings` prerelease:
 > each flow's whole run as MP4 and GIF, and every step's clip, still and caption in `steps.zip`.
 
@@ -80,8 +80,8 @@ with nothing outside CI, before the change merges.
 
 ### Confirmation
 
-The `record` workflow (`.github/workflows/record.yml`) runs `npx playwright test` and fails when a flow
-fails. `scripts/test/clips.test.ts` checks each clip's span, name and caption track. `npm run e2e`
+The `record` workflow (`.github/workflows/record.yml`), called by CI, runs `npx playwright test` and
+fails when a flow fails, which fails All gates. `scripts/test/clips.test.ts` checks each clip's span, name and caption track. `npm run e2e`
 runs the flows locally.
 
 ## Pros and Cons of the Options

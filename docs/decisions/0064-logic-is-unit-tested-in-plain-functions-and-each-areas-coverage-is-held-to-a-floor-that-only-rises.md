@@ -86,7 +86,7 @@ How it works, as `scripts/coverage.ts` builds it:
 
 ### Confirmation
 
-Enforced by CI: `.github/workflows/check.yml` runs `npm test` on every pull request, and it fails on
+Enforced by CI: `.github/workflows/ci.yml` runs `npm test` on every pull request, and it fails on
 any floor or untested-file problem. The rule that expectations are worked out from the inputs is
 enforced by review. Lowering a floor or adding a file to the list is a reviewed change to
 `scripts/coverage-floor.json`.
