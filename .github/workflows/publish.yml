@@ -87,6 +87,6 @@ jobs:
             fi
             (cd "packages/${dir}" && npm stage publish)
             gh api "repos/${REPO}/git/refs" -f "ref=refs/tags/${tag}" -f "sha=${RELEASE_SHA}" >/dev/null
-            node scripts/check-releases.ts notes "${dir}" | gh release create "${tag}" --repo "${REPO}" --verify-tag --title "${tag}" --notes-file -
+            node scripts/releases.ts notes "${dir}" | gh release create "${tag}" --repo "${REPO}" --verify-tag --title "${tag}" --notes-file -
             echo "::notice::${tag} is staged on npm for a maintainer's approval, and released"
           done

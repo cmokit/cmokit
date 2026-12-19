@@ -1,4 +1,4 @@
-// The published types of @cmokit/lifecycle, written by scripts/write-contracts.ts. Do not edit.
+// The published types of @cmokit/lifecycle, written by scripts/contracts.ts. Do not edit.
 
 // dist/index.d.ts
 import { type Resolved } from '@cmokit/cli';

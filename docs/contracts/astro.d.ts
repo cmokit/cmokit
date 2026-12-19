@@ -1,4 +1,4 @@
-// The published types of @cmokit/astro, written by scripts/write-contracts.ts. Do not edit.
+// The published types of @cmokit/astro, written by scripts/contracts.ts. Do not edit.
 
 // dist/client.d.ts
 import { type CaptureResult } from 'posthog-js';

@@ -142,6 +142,11 @@ Some documents are generated from source: their first line names the script that
 
 ## Review
 
+When a pull request is ready to merge, the maintainer adds the `merge` label, and a reviewing model
+checks it against `CLAUDE.md` and [`REVIEW.md`](REVIEW.md) and comments with what it found. It can
+only hold a pull request back; whether one may merge without the maintainer is decided by a fixed
+policy that reads no prose (ADR-0038).
+
 A maintainer will review, and [`.github/CODEOWNERS`](.github/CODEOWNERS) names the paths that always
 wait for one: CI, the rules and records, sign-in, the stored data's shape, and hosted CMOKit. Expect as many questions about reasoning as about code: *which record
 does this follow, and does it still hold?* is the substance of the review.
