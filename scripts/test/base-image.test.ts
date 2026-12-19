@@ -7,23 +7,38 @@ import { test } from 'node:test';
 import { amd64Digest, fromImage, readBase, REGISTRY, RENDERER_DOCKERFILE } from '../base-image.ts';
 
 const digest = (fill: string) => `sha256:${fill.repeat(64).slice(0, 64)}`;
-const dockerfile = (...from: string[]) => [`# A renderer`, ...from.map((f) => `FROM ${f}`), 'RUN true', 'CMD ["node"]'].join('\n');
+const dockerfile = (...from: string[]) =>
+  [`# A renderer`, ...from.map((f) => `FROM ${f}`), 'RUN true', 'CMD ["node"]'].join('\n');
 
 test('a FROM line names its image, past any platform flag and without its stage name', () => {
   for (const image of ['node:24', `${REGISTRY}/node:24@${digest('a')}`]) {
-    for (const line of [`FROM ${image}`, `from ${image} AS build`, `  FROM --platform=linux/amd64 ${image}`]) {
+    for (const line of [
+      `FROM ${image}`,
+      `from ${image} AS build`,
+      `  FROM --platform=linux/amd64 ${image}`,
+    ]) {
       assert.equal(fromImage(line), image, line);
     }
   }
-  for (const line of ['RUN apt-get update', '# FROM node:24', '']) assert.equal(fromImage(line), null, line);
+  for (const line of ['RUN apt-get update', '# FROM node:24', ''])
+    assert.equal(fromImage(line), null, line);
 });
 
 test('a copy under our registry pinned by tag and digest is read as that copy of the official image', () => {
-  for (const [name, tag] of [['node', '24-bookworm-slim'], ['debian', 'bookworm'], ['node', '24.1.0']]) {
+  for (const [name, tag] of [
+    ['node', '24-bookworm-slim'],
+    ['debian', 'bookworm'],
+    ['node', '24.1.0'],
+  ]) {
     const pin = digest('0123456789abcdef');
     const { base, problems } = readBase(dockerfile(`${REGISTRY}/${name}:${tag}@${pin}`));
     assert.deepEqual(problems, []);
-    assert.deepEqual(base, { copy: `${REGISTRY}/${name}`, upstream: `docker.io/library/${name}`, tag, digest: pin });
+    assert.deepEqual(base, {
+      copy: `${REGISTRY}/${name}`,
+      upstream: `docker.io/library/${name}`,
+      tag,
+      digest: pin,
+    });
   }
 });
 
@@ -57,7 +72,11 @@ test('the linux/amd64 image is found wherever it sits in the index, among other 
   ];
   const want = digest('f');
   for (let at = 0; at <= others.length; at++) {
-    const manifests = [...others.slice(0, at), { digest: want, platform: { os: 'linux', architecture: 'amd64' } }, ...others.slice(at)];
+    const manifests = [
+      ...others.slice(0, at),
+      { digest: want, platform: { os: 'linux', architecture: 'amd64' } },
+      ...others.slice(at),
+    ];
     assert.equal(amd64Digest({ manifests }), want, `at ${at}`);
   }
 });
@@ -65,7 +84,10 @@ test('the linux/amd64 image is found wherever it sits in the index, among other 
 test('an index with no linux/amd64 image, two of them, or none with a sha256 digest is refused', () => {
   const amd64 = (d: string) => ({ digest: d, platform: { os: 'linux', architecture: 'amd64' } });
   assert.throws(() => amd64Digest({ manifests: [] }), /0 linux\/amd64/);
-  assert.throws(() => amd64Digest({ manifests: [amd64(digest('a')), amd64(digest('b'))] }), /2 linux\/amd64/);
+  assert.throws(
+    () => amd64Digest({ manifests: [amd64(digest('a')), amd64(digest('b'))] }),
+    /2 linux\/amd64/,
+  );
   assert.throws(() => amd64Digest({ manifests: [amd64('sha512:abc')] }), /no sha256 digest/);
   assert.throws(() => amd64Digest({ schemaVersion: 2, layers: [] }), /not an image index/);
 });

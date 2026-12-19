@@ -5,5 +5,8 @@ import type { AccountTab, AccountView } from '../../src/pages.ts';
 import './portal.css';
 import { Portal } from './portal.tsx';
 
-const { view, tab } = JSON.parse(document.getElementById('portal-view')!.textContent!) as { view: AccountView; tab: AccountTab };
+const { view, tab } = JSON.parse(document.getElementById('portal-view')!.textContent!) as {
+  view: AccountView;
+  tab: AccountTab;
+};
 hydrateRoot(document.getElementById('root')!, <Portal view={view} tab={tab} />);

@@ -10,22 +10,36 @@ import { keepPlays } from './player.tsx';
 import { trace } from './trace.ts';
 
 export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
-export type Result = { structuredContent?: unknown; content?: { type: string; text?: string }[]; isError?: boolean; _meta?: Record<string, unknown> };
+export type Result = {
+  structuredContent?: unknown;
+  content?: { type: string; text?: string }[];
+  isError?: boolean;
+  _meta?: Record<string, unknown>;
+};
 
-export const NOT_YET: Outcome = { tone: 'error', text: 'The card is not connected to Claude yet. Try again in a moment.' };
-export const textOf = (result: Result): string => result.content?.find((c) => c.type === 'text')?.text ?? 'That did not work.';
+export const NOT_YET: Outcome = {
+  tone: 'error',
+  text: 'The card is not connected to Claude yet. Try again in a moment.',
+};
+export const textOf = (result: Result): string =>
+  result.content?.find((c) => c.type === 'text')?.text ?? 'That did not work.';
 
 /** Opens a page outside Claude by the host's open-link; null once it opened. */
 export async function openHost(app: App | null | undefined, url: string): Promise<Outcome | null> {
   if (!app) return NOT_YET;
-  return await openLink(app, url) ? null : { tone: 'error', text: 'Claude did not open the link.' };
+  return (await openLink(app, url))
+    ? null
+    : { tone: 'error', text: 'Claude did not open the link.' };
 }
 
 /**
  * Opens the next step's card in this card's frame (ADR-0049): calls the tool that shows it, on CMOKit
  * itself at the tap address, and answers its result for the frame to show, or what failed.
  */
-export async function openCard(app: App | null | undefined, call: { name: string; arguments: Record<string, unknown> }): Promise<{ opened: Result } | { failed: Outcome }> {
+export async function openCard(
+  app: App | null | undefined,
+  call: { name: string; arguments: Record<string, unknown> },
+): Promise<{ opened: Result } | { failed: Outcome }> {
   if (!app) return { failed: NOT_YET };
   trace('click', { button: `open-${call.name}`, connected: true });
   try {
@@ -34,7 +48,9 @@ export async function openCard(app: App | null | undefined, call: { name: string
     keepPlays(result);
     return { opened: result };
   } catch (failed) {
-    return { failed: { tone: 'error', text: `Could not reach CMOKit: ${(failed as Error).message}` } };
+    return {
+      failed: { tone: 'error', text: `Could not reach CMOKit: ${(failed as Error).message}` },
+    };
   }
 }
 
@@ -42,4 +58,5 @@ export async function openCard(app: App | null | undefined, call: { name: string
  * The answer a card shows for the one its host handed it: the same thing read again as it stands now,
  * as a host may hand a card an answer long out of date (ui/fresh.ts), or the handed one if the read fails.
  */
-export const shownNow = (app: App, handed: unknown): Promise<Result> => current(handed as Result, (call) => callTool(app, withBrand(call)));
+export const shownNow = (app: App, handed: unknown): Promise<Result> =>
+  current(handed as Result, (call) => callTool(app, withBrand(call)));

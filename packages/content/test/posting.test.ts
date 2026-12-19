@@ -4,17 +4,38 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { instagramApp, reelUploadOf, type InstagramApp, type ReelUpload } from '../src/instagram.ts';
+import {
+  instagramApp,
+  reelUploadOf,
+  type InstagramApp,
+  type ReelUpload,
+} from '../src/instagram.ts';
 import { POST_CHECK_MS, POST_WAIT_MS } from '../src/customer.ts';
 import { TOOLS } from '../src/tools.ts';
 import type { RenderFile, Renderer } from '../src/render.ts';
-import { badgeOf, captionArgs, captionOf, CAPTION_MAX, contextOf, handleOf, postsHere, thenOf, WAITING, working } from '../apps/make/view.ts';
+import {
+  badgeOf,
+  captionArgs,
+  captionOf,
+  CAPTION_MAX,
+  contextOf,
+  handleOf,
+  postsHere,
+  thenOf,
+  WAITING,
+  working,
+} from '../apps/make/view.ts';
 import { approvePiece, mediaStore, NO_POSTING, readyCustomer } from './fixtures.ts';
 
 const ORIGIN = 'https://app.example';
 const CAPTION = 'Every plan in one place.\nJoin the waitlist: link in bio.';
 const HOOKS = [{ text: 'Your notes are lying to you' }, { text: 'Stop planning in five apps' }];
-const option = (media: string, extra: Record<string, unknown> = {}) => ({ media, source: 'own', state: 'option', ...extra });
+const option = (media: string, extra: Record<string, unknown> = {}) => ({
+  media,
+  source: 'own',
+  state: 'option',
+  ...extra,
+});
 
 /** A renderer that measures nothing and answers the bytes it was sent. */
 const sent = new Map<string, RenderFile[]>();
@@ -25,7 +46,8 @@ const renderer: Renderer = {
   },
   async render({ id, files }) {
     const bytes: Uint8Array[] = [];
-    for (const file of [...(sent.get(id) ?? []), ...files]) bytes.push(new Uint8Array(await new Response(await file.open()).arrayBuffer()));
+    for (const file of [...(sent.get(id) ?? []), ...files])
+      bytes.push(new Uint8Array(await new Response(await file.open()).arrayBuffer()));
     return new Response(new Blob(bytes as BlobPart[])).body!;
   },
 };
@@ -38,15 +60,34 @@ function instagram(statuses: ReelUpload[] = [{ status: 'finished' }], publish?: 
   const calls: { call: string; args: unknown[] }[] = [];
   let checked = 0;
   const app: InstagramApp = {
-    loginUrl: () => '', connect: async () => ({ token: '', id: '', username: '', page: null }), reelComments: async () => ({ reels: 0, comments: [] }),
-    post: async () => null, threads: async () => [], thread: async () => { throw new Error('No conversations'); }, reply: async () => '', recent: async () => [],
+    loginUrl: () => '',
+    connect: async () => ({ token: '', id: '', username: '', page: null }),
+    reelComments: async () => ({ reels: 0, comments: [] }),
+    post: async () => null,
+    threads: async () => [],
+    thread: async () => {
+      throw new Error('No conversations');
+    },
+    reply: async () => '',
+    recent: async () => [],
     ...NO_POSTING,
-    async reelStart(...args) { calls.push({ call: 'start', args }); return 'upload-1'; },
-    async reelStatus(...args) { calls.push({ call: 'status', args }); return statuses[Math.min(checked++, statuses.length - 1)]!; },
+    async reelStart(...args) {
+      calls.push({ call: 'start', args });
+      return 'upload-1';
+    },
+    async reelStatus(...args) {
+      calls.push({ call: 'status', args });
+      return statuses[Math.min(checked++, statuses.length - 1)]!;
+    },
     async reelPublish(...args) {
       calls.push({ call: 'publish', args });
       if (publish) publish();
-      return { id: 'R1', link: 'https://www.instagram.com/reel/R1/', caption: CAPTION, kind: 'Reel' };
+      return {
+        id: 'R1',
+        link: 'https://www.instagram.com/reel/R1/',
+        caption: CAPTION,
+        kind: 'Reel',
+      };
     },
   };
   return { app, calls };
@@ -57,21 +98,66 @@ async function made(ig = instagram(), connected = true) {
   const media = mediaStore();
   let scheduled = 0;
   const waits: number[] = [];
-  const ready = await readyCustomer({}, {
-    renderer, media: media.store, instagram: ig.app, schedule: () => { scheduled += 1; },
-    wait: async (ms) => { waits.push(ms); ready.later(ms); },
-  });
+  const ready = await readyCustomer(
+    {},
+    {
+      renderer,
+      media: media.store,
+      instagram: ig.app,
+      schedule: () => {
+        scheduled += 1;
+      },
+      wait: async (ms) => {
+        waits.push(ms);
+        ready.later(ms);
+      },
+    },
+  );
   const { customer } = ready;
   if (connected) await customer.instagramSave('ada', 'ig-1', 'acmebrand', 'portfolio-token');
-  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://supper.example/' });
   await customer.pieceSave('ada', {
-    id: 'p1', signal: 'media', beats: [
-      { beat: 1, need: 'the messy notes app', options: [option('film the notes app', { source: 'film', state: 'picked', why: 'The real thing' })] },
-      { beat: 2, need: 'the promise', options: [option('Text card: One place', { source: 'card', state: 'picked', why: 'The real thing' })] },
+    signal: 'planned',
+    week: '2026-W46',
+    offer: 'supper',
+    format: 'teaser',
+    kind: 'reel',
+    destination: 'https://supper.example/',
+  });
+  await customer.pieceSave('ada', {
+    id: 'p1',
+    signal: 'media',
+    beats: [
+      {
+        beat: 1,
+        need: 'the messy notes app',
+        options: [
+          option('film the notes app', { source: 'film', state: 'picked', why: 'The real thing' }),
+        ],
+      },
+      {
+        beat: 2,
+        need: 'the promise',
+        options: [
+          option('Text card: One place', {
+            source: 'card',
+            state: 'picked',
+            why: 'The real thing',
+          }),
+        ],
+      },
     ],
   });
   await customer.pieceSave('ada', {
-    id: 'p1', signal: 'drafted', brief: { title: 'Show the mess', seconds: 6, beats: [{ beat: 1, text: 'My week' }, { beat: 2, text: 'One place for every plan' }] } as never,
+    id: 'p1',
+    signal: 'drafted',
+    brief: {
+      title: 'Show the mess',
+      seconds: 6,
+      beats: [
+        { beat: 1, text: 'My week' },
+        { beat: 2, text: 'One place for every plan' },
+      ],
+    } as never,
     handoff: { hooks: HOOKS, caption: CAPTION, script: 'Your notes are a mess.' } as never,
   });
   await approvePiece(customer, 'ada', 'p1');
@@ -86,11 +172,23 @@ async function made(ig = instagram(), connected = true) {
 
 /** The tools as the make card calls them, with the play links the server signs. */
 const tool = (name: string) => TOOLS.find((t) => t.name === name)!;
-const PLAY = (link: string) => ({ play: `${link}?play=signed`, watch: `${link}?watch=signed`, expires: '2026-11-09T18:00:00.000Z' });
-const context = (customer: unknown) => ({ person: 'ada', base: '', customer, media: { brand: 'acme', origin: ORIGIN, play: async (link: string) => PLAY(link) } }) as never;
+const PLAY = (link: string) => ({
+  play: `${link}?play=signed`,
+  watch: `${link}?watch=signed`,
+  expires: '2026-11-09T18:00:00.000Z',
+});
+const context = (customer: unknown) =>
+  ({
+    person: 'ada',
+    base: '',
+    customer,
+    media: { brand: 'acme', origin: ORIGIN, play: async (link: string) => PLAY(link) },
+  }) as never;
 
-test('Post now posts the hook\'s video with its caption after the call answers, and the piece is posted', async () => {
-  const setup = await made(instagram([{ status: 'working' }, { status: 'working' }, { status: 'finished' }]));
+test("Post now posts the hook's video with its caption after the call answers, and the piece is posted", async () => {
+  const setup = await made(
+    instagram([{ status: 'working' }, { status: 'working' }, { status: 'finished' }]),
+  );
   const { customer, ig } = setup;
   let making = await customer.pieceMake('p1');
   const video = making.steps.find((s) => s.render)!.render!.videos.find((v) => v.hook === 2)!;
@@ -98,7 +196,10 @@ test('Post now posts the hook\'s video with its caption after the call answers, 
   assert.equal(postsHere(making), true, 'the post step shows the videos to post');
   const asked = setup.scheduled();
 
-  making = await tool('piece_post').call({ id: 'p1', hook: 2 }, context(customer)) as typeof making;
+  making = (await tool('piece_post').call(
+    { id: 'p1', hook: 2 },
+    context(customer),
+  )) as typeof making;
   assert.deepEqual(making.posting, { status: 'queued', hook: 2, error: null });
   assert.equal(setup.scheduled(), asked + 1, 'it runs after the call answers');
   assert.equal(ig.calls.length, 0, 'nothing reaches Instagram until the post runs');
@@ -108,16 +209,32 @@ test('Post now posts the hook\'s video with its caption after the call answers, 
   assert.equal(setup.scheduled(), once, 'a post waiting is not asked for twice');
 
   assert.equal(await customer.postRun(), 1);
-  assert.deepEqual(ig.calls[0], { call: 'start', args: ['portfolio-token', 'ig-1', { video: PLAY(video.link).play, caption: CAPTION }] },
-    'Instagram takes the hook\'s own video, by a link signed for it, with the approved caption');
-  assert.deepEqual(ig.calls.map((c) => c.call), ['start', 'status', 'status', 'status', 'publish']);
-  assert.deepEqual(setup.waits, [POST_CHECK_MS, POST_CHECK_MS], 'it waits between checks while Instagram takes the video');
+  assert.deepEqual(
+    ig.calls[0],
+    {
+      call: 'start',
+      args: ['portfolio-token', 'ig-1', { video: PLAY(video.link).play, caption: CAPTION }],
+    },
+    "Instagram takes the hook's own video, by a link signed for it, with the approved caption",
+  );
+  assert.deepEqual(
+    ig.calls.map((c) => c.call),
+    ['start', 'status', 'status', 'status', 'publish'],
+  );
+  assert.deepEqual(
+    setup.waits,
+    [POST_CHECK_MS, POST_CHECK_MS],
+    'it waits between checks while Instagram takes the video',
+  );
   assert.deepEqual(ig.calls.at(-1)!.args, ['portfolio-token', 'ig-1', 'upload-1']);
 
   const [piece] = await customer.piecesList();
   assert.equal(piece!.status, 'posted');
   assert.equal(piece!.posting, null);
-  assert.deepEqual(piece!.posts.map((p) => [p.url, p.media]), [['https://www.instagram.com/reel/R1/', 'R1']]);
+  assert.deepEqual(
+    piece!.posts.map((p) => [p.url, p.media]),
+    [['https://www.instagram.com/reel/R1/', 'R1']],
+  );
   const signal = (await customer.signals('p1')).at(-1)!;
   assert.equal(signal.kind, 'posted');
   assert.equal((signal.data as { hook: number }).hook, 2);
@@ -127,7 +244,10 @@ test('Post now posts the hook\'s video with its caption after the call answers, 
   assert.deepEqual(making.piece.post, { link: 'https://www.instagram.com/reel/R1/', cover: null });
   assert.equal(badgeOf(making), 'Posted');
   assert.equal(postsHere(making), false, 'a posted Reel offers no Post to Instagram');
-  await assert.rejects(tool('piece_post').call({ id: 'p1', hook: 1 }, context(customer)), /already posted/);
+  await assert.rejects(
+    tool('piece_post').call({ id: 'p1', hook: 1 }, context(customer)),
+    /already posted/,
+  );
 });
 
 test('a post Instagram refuses says why on the card, and Post now tries again', async () => {
@@ -137,11 +257,18 @@ test('a post Instagram refuses says why on the card, and Post now tries again', 
   await tool('piece_post').call({ id: 'p1', hook: 1 }, context(customer));
   await customer.postRun();
   let making = await customer.pieceMake('p1');
-  assert.deepEqual(making.posting, { status: 'failed', hook: 1, error: `Instagram could not take the video: ${reason}` });
+  assert.deepEqual(making.posting, {
+    status: 'failed',
+    hook: 1,
+    error: `Instagram could not take the video: ${reason}`,
+  });
   assert.equal(making.piece.status, 'approved');
   assert.equal(working(making), false);
   assert.match(contextOf(making), new RegExp(reason.replace('.', '\\.')), 'Claude hears why');
-  making = await tool('piece_post').call({ id: 'p1', hook: 1 }, context(customer)) as typeof making;
+  making = (await tool('piece_post').call(
+    { id: 'p1', hook: 1 },
+    context(customer),
+  )) as typeof making;
   assert.equal(making.posting!.status, 'queued');
 });
 
@@ -149,28 +276,64 @@ test('a video Instagram is still taking past the wait fails with what to do, and
   const slow = await made(instagram([{ status: 'working' }]));
   await tool('piece_post').call({ id: 'p1', hook: 1 }, context(slow.customer));
   await slow.customer.postRun();
-  assert.equal(slow.waits.length, POST_WAIT_MS / POST_CHECK_MS, 'it checks until the wait runs out, and no longer');
-  assert.equal((await slow.customer.pieceMake('p1')).posting!.error, 'Instagram is still taking the video. Tap Post now again in a few minutes.');
+  assert.equal(
+    slow.waits.length,
+    POST_WAIT_MS / POST_CHECK_MS,
+    'it checks until the wait runs out, and no longer',
+  );
+  assert.equal(
+    (await slow.customer.pieceMake('p1')).posting!.error,
+    'Instagram is still taking the video. Tap Post now again in a few minutes.',
+  );
 
-  const broken = await made(instagram([{ status: 'finished' }], () => { throw new Error('socket hang up'); }));
+  const broken = await made(
+    instagram([{ status: 'finished' }], () => {
+      throw new Error('socket hang up');
+    }),
+  );
   await tool('piece_post').call({ id: 'p1', hook: 1 }, context(broken.customer));
   await broken.customer.postRun();
-  assert.equal((await broken.customer.pieceMake('p1')).posting!.error, 'Something went wrong while posting it.', 'what went wrong inside stays off the card');
+  assert.equal(
+    (await broken.customer.pieceMake('p1')).posting!.error,
+    'Something went wrong while posting it.',
+    'what went wrong inside stays off the card',
+  );
 });
 
 test('Post now is refused where CMOKit cannot post the Reel, saying what to do', async () => {
   const unconnected = await made(instagram(), false);
-  assert.equal((await unconnected.customer.pieceMake('p1')).instagram, undefined, 'no account to post to, so the card offers no Post to Instagram');
-  await assert.rejects(tool('piece_post').call({ id: 'p1', hook: 1 }, context(unconnected.customer)), /Connect the brand's Instagram account first/);
+  assert.equal(
+    (await unconnected.customer.pieceMake('p1')).instagram,
+    undefined,
+    'no account to post to, so the card offers no Post to Instagram',
+  );
+  await assert.rejects(
+    tool('piece_post').call({ id: 'p1', hook: 1 }, context(unconnected.customer)),
+    /Connect the brand's Instagram account first/,
+  );
 
   const { customer } = await made();
-  await assert.rejects(tool('piece_post').call({ id: 'p1', hook: 3 }, context(customer)), /no video for hook 3/);
-  const unsigned = { person: 'ada', base: '', customer, media: { brand: 'acme', origin: ORIGIN } } as never;
-  await assert.rejects(tool('piece_post').call({ id: 'p1', hook: 1 }, unsigned), /cannot give Instagram a link/);
+  await assert.rejects(
+    tool('piece_post').call({ id: 'p1', hook: 3 }, context(customer)),
+    /no video for hook 3/,
+  );
+  const unsigned = {
+    person: 'ada',
+    base: '',
+    customer,
+    media: { brand: 'acme', origin: ORIGIN },
+  } as never;
+  await assert.rejects(
+    tool('piece_post').call({ id: 'p1', hook: 1 }, unsigned),
+    /cannot give Instagram a link/,
+  );
 
   // A clip changed since the video was made: the video on the card is not what would post.
   await customer.pieceUpload('ada', 'p1', 1, `${ORIGIN}/media/acme/p1/up-1-bbbbbbbb.mp4`);
-  await assert.rejects(tool('piece_post').call({ id: 'p1', hook: 1 }, context(customer)), /no video for hook 1|changed since it was made/);
+  await assert.rejects(
+    tool('piece_post').call({ id: 'p1', hook: 1 }, context(customer)),
+    /no video for hook 1|changed since it was made/,
+  );
 });
 
 test('the caption changed on the card is the one posted, the brief stays approved, and the video stays as made', async () => {
@@ -179,34 +342,77 @@ test('the caption changed on the card is the one posted, the brief stays approve
   const before = await customer.pieceMake('p1');
   assert.equal(captionOf(before), CAPTION, 'the card shows the approved caption');
   const changed = `${CAPTION}\n\nSee you there.`;
-  const making = await tool('piece_caption').call({ id: 'p1', caption: `  ${changed}  ` }, context(customer)) as typeof before;
+  const making = (await tool('piece_caption').call(
+    { id: 'p1', caption: `  ${changed}  ` },
+    context(customer),
+  )) as typeof before;
   assert.equal(captionOf(making), changed, 'kept as written, trimmed');
   assert.equal(making.piece.status, 'approved');
   assert.equal(badgeOf(making), 'Video ready', 'a caption is not in the video');
-  await assert.rejects(tool('piece_caption').call({ id: 'p1', caption: '   ' }, context(customer)), /Write the caption/);
-  await assert.rejects(tool('piece_caption').call({ id: 'p1', caption: 'x'.repeat(CAPTION_MAX + 1) }, context(customer)), /2200 characters/);
+  await assert.rejects(
+    tool('piece_caption').call({ id: 'p1', caption: '   ' }, context(customer)),
+    /Write the caption/,
+  );
+  await assert.rejects(
+    tool('piece_caption').call(
+      { id: 'p1', caption: 'x'.repeat(CAPTION_MAX + 1) },
+      context(customer),
+    ),
+    /2200 characters/,
+  );
 
   await tool('piece_post').call({ id: 'p1', hook: 1 }, context(customer));
-  await assert.rejects(tool('piece_caption').call({ id: 'p1', caption: 'Too late' }, context(customer)), /being posted now/);
+  await assert.rejects(
+    tool('piece_caption').call({ id: 'p1', caption: 'Too late' }, context(customer)),
+    /being posted now/,
+  );
   await customer.postRun();
   assert.equal((ig.calls[0]!.args[2] as { caption: string }).caption, changed);
 });
 
 test('the card checks a caption before saving it, as the server would', () => {
-  assert.deepEqual(captionArgs('p1', '  A caption  '), { args: { id: 'p1', caption: 'A caption' } });
+  assert.deepEqual(captionArgs('p1', '  A caption  '), {
+    args: { id: 'p1', caption: 'A caption' },
+  });
   assert.deepEqual(captionArgs('p1', ' \n '), { missing: 'Give it a caption.' });
-  assert.deepEqual(captionArgs('p1', 'x'.repeat(CAPTION_MAX + 1)), { missing: `Keep it to ${CAPTION_MAX} characters.` });
+  assert.deepEqual(captionArgs('p1', 'x'.repeat(CAPTION_MAX + 1)), {
+    missing: `Keep it to ${CAPTION_MAX} characters.`,
+  });
   assert.equal(handleOf('@acmebrand'), '@acmebrand');
   assert.equal(handleOf('acmebrand'), '@acmebrand');
 });
 
 test('while the video is made, the card says the person can leave and what comes after, from the steps themselves', async () => {
   const media = mediaStore();
-  const { customer } = await readyCustomer({}, { renderer, media: media.store, schedule: () => undefined });
-  await customer.pieceSave('ada', { signal: 'planned', week: '2026-W46', offer: 'supper', format: 'teaser', kind: 'reel', destination: 'https://supper.example/' });
-  await customer.pieceSave('ada', { id: 'p1', signal: 'media', beats: [{ beat: 1, need: 'the promise', options: [option('Text card: One place', { source: 'card', state: 'picked', why: 'Plain' })] }] });
+  const { customer } = await readyCustomer(
+    {},
+    { renderer, media: media.store, schedule: () => undefined },
+  );
   await customer.pieceSave('ada', {
-    id: 'p1', signal: 'drafted', brief: { title: 'Show the mess', seconds: 3, beats: [{ beat: 1, text: 'One place' }] } as never,
+    signal: 'planned',
+    week: '2026-W46',
+    offer: 'supper',
+    format: 'teaser',
+    kind: 'reel',
+    destination: 'https://supper.example/',
+  });
+  await customer.pieceSave('ada', {
+    id: 'p1',
+    signal: 'media',
+    beats: [
+      {
+        beat: 1,
+        need: 'the promise',
+        options: [
+          option('Text card: One place', { source: 'card', state: 'picked', why: 'Plain' }),
+        ],
+      },
+    ],
+  });
+  await customer.pieceSave('ada', {
+    id: 'p1',
+    signal: 'drafted',
+    brief: { title: 'Show the mess', seconds: 3, beats: [{ beat: 1, text: 'One place' }] } as never,
     handoff: { hooks: [HOOKS[0]], caption: CAPTION, story: 'Join us' } as never,
   });
   await approvePiece(customer, 'ada', 'p1');
@@ -224,38 +430,79 @@ test('while the video is made, the card says the person can leave and what comes
   const after = making.steps.slice(making.steps.indexOf(render) + 1).map((s) => s.title);
   assert.deepEqual(thenOf(making), ['Watch it, and change it if you like', ...after]);
   assert.ok(after.length >= 1, 'posting comes after it');
-  assert.equal(making.steps.some((s) => s.step === 'music'), false, 'no track step: Instagram\'s music is added in Edits');
+  assert.equal(
+    making.steps.some((s) => s.step === 'music'),
+    false,
+    "no track step: Instagram's music is added in Edits",
+  );
   assert.match(contextOf(making), /making the video for "Show the mess"/);
 });
 
 test('the Graph client starts a Reel from its link, reads where Instagram is with it, and publishes it', async () => {
   const asked: { url: URL; method: string; body: URLSearchParams | null }[] = [];
   const app = instagramApp({
-    appId: 'app', appSecret: 'secret', configId: 'cfg', redirectUri: 'https://app.example/instagram/callback',
+    appId: 'app',
+    appSecret: 'secret',
+    configId: 'cfg',
+    redirectUri: 'https://app.example/instagram/callback',
     fetch: (async (input: string, init?: RequestInit) => {
       const url = new URL(input);
-      asked.push({ url, method: init?.method ?? 'GET', body: init?.body ? new URLSearchParams(init.body as URLSearchParams) : null });
+      asked.push({
+        url,
+        method: init?.method ?? 'GET',
+        body: init?.body ? new URLSearchParams(init.body as URLSearchParams) : null,
+      });
       if (url.pathname.endsWith('/17841/media')) return Response.json({ id: 'container-9' });
       if (url.pathname.endsWith('/17841/media_publish')) return Response.json({ id: 'R9' });
-      if (url.pathname.endsWith('/container-9')) return Response.json({ status_code: 'IN_PROGRESS', id: 'container-9' });
-      return Response.json({ id: 'R9', permalink: 'https://www.instagram.com/reel/R9/', caption: CAPTION, media_type: 'VIDEO', media_product_type: 'REELS' });
+      if (url.pathname.endsWith('/container-9'))
+        return Response.json({ status_code: 'IN_PROGRESS', id: 'container-9' });
+      return Response.json({
+        id: 'R9',
+        permalink: 'https://www.instagram.com/reel/R9/',
+        caption: CAPTION,
+        media_type: 'VIDEO',
+        media_product_type: 'REELS',
+      });
     }) as typeof fetch,
   });
   const video = 'https://app.example/media/acme/p1/render-1-aaaaaaaa.mp4?play=signed';
   assert.equal(await app.reelStart('tok', '17841', { video, caption: CAPTION }), 'container-9');
   assert.equal(asked[0]!.method, 'POST');
-  assert.deepEqual(Object.fromEntries(asked[0]!.body!), { media_type: 'REELS', video_url: video, caption: CAPTION, access_token: 'tok' });
+  assert.deepEqual(Object.fromEntries(asked[0]!.body!), {
+    media_type: 'REELS',
+    video_url: video,
+    caption: CAPTION,
+    access_token: 'tok',
+  });
   assert.deepEqual(await app.reelStatus('tok', 'container-9'), { status: 'working' });
   assert.equal(asked[1]!.url.searchParams.get('fields'), 'status_code,status');
-  assert.deepEqual(await app.reelPublish('tok', '17841', 'container-9'), { id: 'R9', link: 'https://www.instagram.com/reel/R9/', caption: CAPTION, kind: 'Reel' });
-  assert.deepEqual(Object.fromEntries(asked[2]!.body!), { creation_id: 'container-9', access_token: 'tok' });
+  assert.deepEqual(await app.reelPublish('tok', '17841', 'container-9'), {
+    id: 'R9',
+    link: 'https://www.instagram.com/reel/R9/',
+    caption: CAPTION,
+    kind: 'Reel',
+  });
+  assert.deepEqual(Object.fromEntries(asked[2]!.body!), {
+    creation_id: 'container-9',
+    access_token: 'tok',
+  });
 });
 
 test('where Instagram is with a Reel, from its status code', () => {
-  for (const code of ['FINISHED', 'PUBLISHED']) assert.deepEqual(reelUploadOf({ status_code: code }), { status: 'finished' });
+  for (const code of ['FINISHED', 'PUBLISHED'])
+    assert.deepEqual(reelUploadOf({ status_code: code }), { status: 'finished' });
   assert.deepEqual(reelUploadOf({ status_code: 'IN_PROGRESS' }), { status: 'working' });
   assert.deepEqual(reelUploadOf({}), { status: 'working' }, 'no code yet is still working');
-  assert.deepEqual(reelUploadOf({ status_code: 'ERROR', status: 'Error: video too short' }), { status: 'failed', error: 'Error: video too short' });
-  assert.equal((reelUploadOf({ status_code: 'EXPIRED' }) as { error: string }).error, 'The upload expired before it was published.');
-  assert.equal((reelUploadOf({ status_code: 'ERROR' }) as { error: string }).error, 'Instagram could not take the video.');
+  assert.deepEqual(reelUploadOf({ status_code: 'ERROR', status: 'Error: video too short' }), {
+    status: 'failed',
+    error: 'Error: video too short',
+  });
+  assert.equal(
+    (reelUploadOf({ status_code: 'EXPIRED' }) as { error: string }).error,
+    'The upload expired before it was published.',
+  );
+  assert.equal(
+    (reelUploadOf({ status_code: 'ERROR' }) as { error: string }).error,
+    'Instagram could not take the video.',
+  );
 });

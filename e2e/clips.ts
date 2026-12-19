@@ -39,13 +39,21 @@ export const LEAD_IN = 0.5;
 export function clipsOf(videoStart: Date, steps: RecordedStep[], leadIn = LEAD_IN): Clip[] {
   return steps.map((step, i) => {
     const from = (step.startTime.getTime() - videoStart.getTime()) / 1000;
-    return { index: i + 1, title: step.title, start: Math.max(0, from - leadIn), end: from + step.duration / 1000 };
+    return {
+      index: i + 1,
+      title: step.title,
+      start: Math.max(0, from - leadIn),
+      end: from + step.duration / 1000,
+    };
   });
 }
 
 /** The file name a clip is published under, without its extension: `setup-mobile-01-see-what-is-left`. */
 export function clipName(recording: string, clip: Clip): string {
-  const slug = clip.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const slug = clip.title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
   return `${recording}-${String(clip.index).padStart(2, '0')}-${slug}`;
 }
 

@@ -34,14 +34,34 @@ export interface RendererOptions {
 const SILENCE = 'silencedetect=noise=-35dB:d=0.15';
 
 /** Runs a program in a folder and answers what it wrote, or null when it failed or ran too long. */
-function output(program: string, args: string[], cwd: string, from: 'stdout' | 'stderr'): Promise<string | null> {
+function output(
+  program: string,
+  args: string[],
+  cwd: string,
+  from: 'stdout' | 'stderr',
+): Promise<string | null> {
   return new Promise((resolve) => {
-    const child = spawn(program, args, { cwd, stdio: ['ignore', from === 'stdout' ? 'pipe' : 'ignore', from === 'stderr' ? 'pipe' : 'ignore'] });
+    const child = spawn(program, args, {
+      cwd,
+      stdio: [
+        'ignore',
+        from === 'stdout' ? 'pipe' : 'ignore',
+        from === 'stderr' ? 'pipe' : 'ignore',
+      ],
+    });
     let said = '';
-    child[from]!.on('data', (chunk: Buffer) => { said += chunk.toString(); });
+    child[from]!.on('data', (chunk: Buffer) => {
+      said += chunk.toString();
+    });
     const timer = setTimeout(() => child.kill('SIGKILL'), RENDER_MS);
-    child.on('error', () => { clearTimeout(timer); resolve(null); });
-    child.on('close', (code) => { clearTimeout(timer); resolve(code === 0 ? said : null); });
+    child.on('error', () => {
+      clearTimeout(timer);
+      resolve(null);
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve(code === 0 ? said : null);
+    });
   });
 }
 
@@ -52,11 +72,25 @@ const lastTime = (said: string) => {
 };
 
 /** How long a file runs: its container's length, or, where the container does not say (a browser's recording), how long it reads for. */
-async function lengthOf(options: RendererOptions, file: string, folder: string): Promise<number | null> {
-  const said = await output(options.ffprobe ?? 'ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file], folder, 'stdout');
+async function lengthOf(
+  options: RendererOptions,
+  file: string,
+  folder: string,
+): Promise<number | null> {
+  const said = await output(
+    options.ffprobe ?? 'ffprobe',
+    ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file],
+    folder,
+    'stdout',
+  );
   const seconds = Number(said?.trim());
   if (said && Number.isFinite(seconds) && seconds > 0) return seconds;
-  const read = await output(options.ffmpeg ?? 'ffmpeg', ['-hide_banner', '-nostdin', '-i', file, '-f', 'null', '-'], folder, 'stderr');
+  const read = await output(
+    options.ffmpeg ?? 'ffmpeg',
+    ['-hide_banner', '-nostdin', '-i', file, '-f', 'null', '-'],
+    folder,
+    'stderr',
+  );
   const time = read ? lastTime(read) : null;
   return time && time > 0 ? time : null;
 }
@@ -66,29 +100,62 @@ const text = (out: ServerResponse, status: number, body: string) => {
 };
 
 /** Runs FFmpeg in a folder, answering its last lines of output when it fails, and whether it ran out of time. */
-function run(ffmpeg: string, args: string[], cwd: string): Promise<{ problem: string; late: boolean } | null> {
+function run(
+  ffmpeg: string,
+  args: string[],
+  cwd: string,
+): Promise<{ problem: string; late: boolean } | null> {
   return new Promise((resolve) => {
-    const child = spawn(ffmpeg, ['-hide_banner', '-nostdin', '-y', '-loglevel', 'error', ...args], { cwd, stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = spawn(ffmpeg, ['-hide_banner', '-nostdin', '-y', '-loglevel', 'error', ...args], {
+      cwd,
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
     let errors = '';
-    child.stderr.on('data', (chunk: Buffer) => { errors = (errors + chunk.toString()).slice(-4000); });
+    child.stderr.on('data', (chunk: Buffer) => {
+      errors = (errors + chunk.toString()).slice(-4000);
+    });
     let late = false;
-    const timer = setTimeout(() => { late = true; child.kill('SIGKILL'); }, RENDER_MS);
-    child.on('error', (error) => { clearTimeout(timer); resolve({ problem: error.message, late }); });
+    const timer = setTimeout(() => {
+      late = true;
+      child.kill('SIGKILL');
+    }, RENDER_MS);
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      resolve({ problem: error.message, late });
+    });
     child.on('close', (code, signal) => {
       clearTimeout(timer);
-      resolve(code === 0 ? null : { problem: errors.trim() || `FFmpeg stopped (${signal ?? code}).`, late });
+      resolve(
+        code === 0
+          ? null
+          : { problem: errors.trim() || `FFmpeg stopped (${signal ?? code}).`, late },
+      );
     });
   });
 }
 
-async function handle(options: RendererOptions, request: IncomingMessage, out: ServerResponse): Promise<void> {
-  const parts = (request.url ?? '/').split('?')[0]!.split('/').filter(Boolean).map(decodeURIComponent);
+async function handle(
+  options: RendererOptions,
+  request: IncomingMessage,
+  out: ServerResponse,
+): Promise<void> {
+  const parts = (request.url ?? '/')
+    .split('?')[0]!
+    .split('/')
+    .filter(Boolean)
+    .map(decodeURIComponent);
   if (request.method === 'GET') return text(out, 200, 'ok');
   const [jobs, id, what, name] = parts;
   if (jobs !== 'jobs' || !id || !JOB.test(id)) return text(out, 404, 'Not found');
   const folder = join(options.root, id);
 
-  if (request.method === 'PUT' && what === 'files' && name && FILE.test(name) && name !== 'font.otf') {
+  if (
+    request.method === 'PUT' &&
+    what === 'files' &&
+    name &&
+    FILE.test(name) &&
+    name !== 'font.otf'
+  ) {
     await mkdir(folder, { recursive: true });
     await pipeline(request, createWriteStream(join(folder, name)));
     return text(out, 200, 'kept');
@@ -97,16 +164,36 @@ async function handle(options: RendererOptions, request: IncomingMessage, out: S
   if (request.method === 'POST' && what === 'probe' && !name) {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk as Buffer);
-    const { lengths, voice } = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { lengths?: unknown; voice?: unknown };
-    if (!Array.isArray(lengths) || !lengths.every((n) => typeof n === 'string' && FILE.test(n))) return text(out, 400, 'Give the files to measure.');
-    if (voice !== null && voice !== undefined && (typeof voice !== 'string' || !FILE.test(voice))) return text(out, 400, 'Give the voice as a file.');
+    const { lengths, voice } = JSON.parse(Buffer.concat(chunks).toString() || '{}') as {
+      lengths?: unknown;
+      voice?: unknown;
+    };
+    if (!Array.isArray(lengths) || !lengths.every((n) => typeof n === 'string' && FILE.test(n)))
+      return text(out, 400, 'Give the files to measure.');
+    if (voice !== null && voice !== undefined && (typeof voice !== 'string' || !FILE.test(voice)))
+      return text(out, 400, 'Give the voice as a file.');
     await mkdir(folder, { recursive: true });
     const measured: Record<string, number | null> = {};
-    for (const file of new Set([...lengths as string[], ...(voice ? [voice] : [])])) measured[file] = await lengthOf(options, file, folder);
+    for (const file of new Set([...(lengths as string[]), ...(voice ? [voice] : [])]))
+      measured[file] = await lengthOf(options, file, folder);
     // What silencedetect says of the voice, and the last progress line, which says how long it read, for the content server to read.
-    const said = voice ? (await output(options.ffmpeg ?? 'ffmpeg', ['-hide_banner', '-nostdin', '-i', voice, '-vn', '-af', SILENCE, '-f', 'null', '-'], folder, 'stderr') ?? '').split(/[\r\n]+/) : [];
-    const silence = [...said.filter((line) => line.includes('silence_')), ...said.filter((line) => line.includes('time=')).slice(-1)].join('\n');
-    out.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ lengths: measured, silence }));
+    const said = voice
+      ? (
+          (await output(
+            options.ffmpeg ?? 'ffmpeg',
+            ['-hide_banner', '-nostdin', '-i', voice, '-vn', '-af', SILENCE, '-f', 'null', '-'],
+            folder,
+            'stderr',
+          )) ?? ''
+        ).split(/[\r\n]+/)
+      : [];
+    const silence = [
+      ...said.filter((line) => line.includes('silence_')),
+      ...said.filter((line) => line.includes('time=')).slice(-1),
+    ].join('\n');
+    out
+      .writeHead(200, { 'content-type': 'application/json' })
+      .end(JSON.stringify({ lengths: measured, silence }));
     return;
   }
 
@@ -114,7 +201,8 @@ async function handle(options: RendererOptions, request: IncomingMessage, out: S
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk as Buffer);
     const { args } = JSON.parse(Buffer.concat(chunks).toString() || '{}') as { args?: unknown };
-    if (!Array.isArray(args) || !args.every((a) => typeof a === 'string')) return text(out, 400, 'Give the arguments.');
+    if (!Array.isArray(args) || !args.every((a) => typeof a === 'string'))
+      return text(out, 400, 'Give the arguments.');
     await mkdir(folder, { recursive: true });
     try {
       await symlink(options.font, join(folder, 'font.otf')).catch(() => undefined);
@@ -160,6 +248,9 @@ export async function startRenderer(port: number, options: RendererOptions): Pro
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const port = Number(process.env.PORT ?? 8080);
-  await startRenderer(port, { root: process.env.RENDER_JOBS ?? '/tmp/jobs', font: process.env.RENDER_FONT ?? '/usr/local/share/renderer/font.otf' });
+  await startRenderer(port, {
+    root: process.env.RENDER_JOBS ?? '/tmp/jobs',
+    font: process.env.RENDER_FONT ?? '/usr/local/share/renderer/font.otf',
+  });
   console.log(`The renderer is listening on ${port}.`);
 }

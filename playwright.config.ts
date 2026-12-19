@@ -31,12 +31,26 @@ export default defineConfig({
   // three times its size, filmed at the 1080 by 1920 of a Reel by the recorder itself, since
   // Playwright's own video keeps a page's size in CSS pixels (e2e/recorder/frames.ts).
   projects: [
-    { name: 'mobile', testIgnore: 'recorder/**', use: { ...devices['Pixel 7'], viewport: PHONE, video: { mode: 'on', size: PHONE } } },
-    { name: 'desktop', testIgnore: 'recorder/**', use: { ...devices['Desktop Chrome'], viewport: LAPTOP, video: { mode: 'on', size: LAPTOP } } },
+    {
+      name: 'mobile',
+      testIgnore: 'recorder/**',
+      use: { ...devices['Pixel 7'], viewport: PHONE, video: { mode: 'on', size: PHONE } },
+    },
+    {
+      name: 'desktop',
+      testIgnore: 'recorder/**',
+      use: { ...devices['Desktop Chrome'], viewport: LAPTOP, video: { mode: 'on', size: LAPTOP } },
+    },
     {
       name: 'reel',
       testMatch: 'recorder/*.spec.ts',
-      use: { ...devices['Pixel 7'], viewport: REEL, deviceScaleFactor: 3, trace: 'off', video: 'off' },
+      use: {
+        ...devices['Pixel 7'],
+        viewport: REEL,
+        deviceScaleFactor: 3,
+        trace: 'off',
+        video: 'off',
+      },
     },
   ],
   webServer: {

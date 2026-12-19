@@ -14,12 +14,22 @@ export function aesGcmVault(base64Key: string): Vault {
   return {
     async seal(plain) {
       const iv = crypto.getRandomValues(new Uint8Array(12));
-      const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await key, new TextEncoder().encode(plain)));
+      const sealed = new Uint8Array(
+        await crypto.subtle.encrypt(
+          { name: 'AES-GCM', iv },
+          await key,
+          new TextEncoder().encode(plain),
+        ),
+      );
       return base64(new Uint8Array([...iv, ...sealed]));
     },
     async open(text) {
       const bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, await key, bytes.slice(12));
+      const plain = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: bytes.slice(0, 12) },
+        await key,
+        bytes.slice(12),
+      );
       return new TextDecoder().decode(plain);
     },
   };
@@ -33,7 +43,9 @@ function base64(bytes: Uint8Array): string {
 
 /** A SHA-256 hash as hex, for one-time link tokens, which are kept only hashed. */
 export async function hash(text: string): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+  const digest = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)),
+  );
   return [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 

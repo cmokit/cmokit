@@ -14,7 +14,10 @@ import { schemaFor } from './helpers.ts';
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier === 'cloudflare:workers') {
-      return { url: 'data:text/javascript,export class WorkerEntrypoint { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }', shortCircuit: true };
+      return {
+        url: 'data:text/javascript,export class WorkerEntrypoint { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }',
+        shortCircuit: true,
+      };
     }
     return next(specifier, context);
   },
@@ -33,7 +36,12 @@ function kv() {
   return {
     store,
     async list(options: { prefix?: string } = {}) {
-      return { keys: [...store.keys()].filter((k) => k.startsWith(options.prefix ?? '')).map((name) => ({ name })), list_complete: true };
+      return {
+        keys: [...store.keys()]
+          .filter((k) => k.startsWith(options.prefix ?? ''))
+          .map((name) => ({ name })),
+        list_complete: true,
+      };
     },
     async delete(key: string) {
       store.delete(key);
@@ -41,7 +49,9 @@ function kv() {
   };
 }
 
-function namespace(Class: new (ctx: any, env: unknown) => { fetch(r: Request): Promise<Response> }) {
+function namespace(
+  Class: new (ctx: any, env: unknown) => { fetch(r: Request): Promise<Response> },
+) {
   const objects = new Map<string, { fetch(r: Request): Promise<Response> }>();
   return {
     idFromName: (name: string) => name,
@@ -50,7 +60,18 @@ function namespace(Class: new (ctx: any, env: unknown) => { fetch(r: Request): P
         let object = objects.get(id as string);
         if (!object) {
           const db = new DatabaseSync(':memory:');
-          object = new Class({ storage: { sql: { exec: (q: string, ...p: unknown[]) => ({ toArray: () => db.prepare(q).all(...(p as never[])) }) } } }, {});
+          object = new Class(
+            {
+              storage: {
+                sql: {
+                  exec: (q: string, ...p: unknown[]) => ({
+                    toArray: () => db.prepare(q).all(...(p as never[])),
+                  }),
+                },
+              },
+            },
+            {},
+          );
           objects.set(id as string, object);
         }
         return object.fetch(new Request(input, init));
@@ -59,15 +80,30 @@ function namespace(Class: new (ctx: any, env: unknown) => { fetch(r: Request): P
   };
 }
 
-const call = async (ns: ReturnType<typeof namespace>, name: string, method: string, ...args: unknown[]) =>
-  ((await (await ns.get(name).fetch(`https://object/${method}`, { method: 'POST', body: JSON.stringify(args) })).json()) as { result: unknown }).result;
+const call = async (
+  ns: ReturnType<typeof namespace>,
+  name: string,
+  method: string,
+  ...args: unknown[]
+) =>
+  (
+    (await (
+      await ns
+        .get(name)
+        .fetch(`https://object/${method}`, { method: 'POST', body: JSON.stringify(args) })
+    ).json()) as { result: unknown }
+  ).result;
 
 /**
  * A browser: keeps the issuer's cookies, posts forms from the issuer's pages, and follows redirects
  * within the issuer. Asked whether they are new to CMOKit after a sign-in makes an account, it says yes,
  * unless told to stop there so a test can answer.
  */
-function browser(worker: { fetch(r: Request): Promise<Response> }, agent?: string, newcomer: 'yes' | 'ask' = 'yes') {
+function browser(
+  worker: { fetch(r: Request): Promise<Response> },
+  agent?: string,
+  newcomer: 'yes' | 'ask' = 'yes',
+) {
   const jar = new Map<string, string>();
   return async (path: string, init: { form?: Record<string, string>; origin?: string } = {}) => {
     let url = new URL(path, ISSUER).toString();
@@ -80,7 +116,13 @@ function browser(worker: { fetch(r: Request): Promise<Response> }, agent?: strin
         headers.set('content-type', 'application/x-www-form-urlencoded');
         headers.set('origin', init.origin ?? ISSUER);
       }
-      const response = await worker.fetch(new Request(url, { method: form ? 'POST' : 'GET', headers, body: form ? new URLSearchParams(form) : undefined }));
+      const response = await worker.fetch(
+        new Request(url, {
+          method: form ? 'POST' : 'GET',
+          headers,
+          body: form ? new URLSearchParams(form) : undefined,
+        }),
+      );
       for (const cookie of response.headers.getSetCookie()) {
         const [pair] = cookie.split(';');
         const [name, value] = [pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)];
@@ -88,24 +130,40 @@ function browser(worker: { fetch(r: Request): Promise<Response> }, agent?: strin
         else jar.set(name, value);
       }
       const location = response.headers.get('location');
-      if (newcomer === 'yes' && response.status === 200 && /action="\/new"/.test(await response.clone().text())) {
+      if (
+        newcomer === 'yes' &&
+        response.status === 200 &&
+        /action="\/new"/.test(await response.clone().text())
+      ) {
         url = `${ISSUER}/new`;
         form = { oauth_query: hidden(await response.text(), 'oauth_query'), answer: 'new' };
         continue;
       }
-      if (response.status !== 302 || !location || !new URL(location, ISSUER).toString().startsWith(`${ISSUER}/`)) return response;
+      if (
+        response.status !== 302 ||
+        !location ||
+        !new URL(location, ISSUER).toString().startsWith(`${ISSUER}/`)
+      )
+        return response;
       url = new URL(location, ISSUER).toString();
       form = undefined;
     }
   };
 }
 
-const unescape = (value: string) => value.replace(/&#(\d+);/g, (_, c) => String.fromCharCode(Number(c)));
-const hidden = (html: string, name: string) => unescape(html.match(new RegExp(`name="${name}" value="([^"]*)"`))?.[1] ?? '');
+const unescape = (value: string) =>
+  value.replace(/&#(\d+);/g, (_, c) => String.fromCharCode(Number(c)));
+const hidden = (html: string, name: string) =>
+  unescape(html.match(new RegExp(`name="${name}" value="([^"]*)"`))?.[1] ?? '');
 
 async function s256(verifier: string) {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
-  return btoa(String.fromCharCode(...digest)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const digest = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)),
+  );
+  return btoa(String.fromCharCode(...digest))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
 }
 
 function setup(extra: Partial<Env> = {}) {
@@ -115,11 +173,24 @@ function setup(extra: Partial<Env> = {}) {
   const db = new DatabaseSync(':memory:');
   const grants = kv();
   const env = {
-    DB: db, CREDENTIAL_KEY: KEY, OAUTH_KV: grants, IDENTITIES: identities, PEOPLE: people, ISSUER_URL: ISSUER, AUDIENCE,
-    SENDGRID_API_KEY: 'sg-key', MAIL_FROM: 'signin@cmokit.example', ...extra,
+    DB: db,
+    CREDENTIAL_KEY: KEY,
+    OAUTH_KV: grants,
+    IDENTITIES: identities,
+    PEOPLE: people,
+    ISSUER_URL: ISSUER,
+    AUDIENCE,
+    SENDGRID_API_KEY: 'sg-key',
+    MAIL_FROM: 'signin@cmokit.example',
+    ...extra,
   } as unknown as Env;
-  const worker = new Issuer({ waitUntil() {}, passThroughOnException() {} }, env) as unknown as InstanceType<typeof Issuer> & { fetch(r: Request): Promise<Response> };
-  const personBy = (email: string) => (db.prepare('SELECT id FROM "user" WHERE email = ?').get(email) as { id: string } | undefined)?.id ?? null;
+  const worker = new Issuer(
+    { waitUntil() {}, passThroughOnException() {} },
+    env,
+  ) as unknown as InstanceType<typeof Issuer> & { fetch(r: Request): Promise<Response> };
+  const personBy = (email: string) =>
+    (db.prepare('SELECT id FROM "user" WHERE email = ?').get(email) as { id: string } | undefined)
+      ?.id ?? null;
   return { worker, env, db, people, identities, grants, personBy };
 }
 
@@ -130,37 +201,81 @@ function outside(answers: Record<string, unknown> = {}) {
   const real = globalThis.fetch;
   globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
-    calls.push({ url, init: input instanceof Request ? { method: input.method, body: await input.clone().text() } : init });
+    calls.push({
+      url,
+      init:
+        input instanceof Request
+          ? { method: input.method, body: await input.clone().text() }
+          : init,
+    });
     if (url === 'https://api.sendgrid.com/v3/mail/send') {
       mail.push(JSON.parse(String(init?.body)));
       return new Response(null, { status: 202 });
     }
     const answer = Object.entries(answers).find(([prefix]) => url.startsWith(prefix));
-    if (answer) return typeof answer[1] === 'string' ? new Response(answer[1], { headers: { 'content-type': 'text/html' } }) : Response.json(answer[1]);
+    if (answer)
+      return typeof answer[1] === 'string'
+        ? new Response(answer[1], { headers: { 'content-type': 'text/html' } })
+        : Response.json(answer[1]);
     throw new Error(`unexpected fetch ${url}`);
   };
-  return { mail, calls, restore: () => { globalThis.fetch = real; } };
+  return {
+    mail,
+    calls,
+    restore: () => {
+      globalThis.fetch = real;
+    },
+  };
 }
 
-async function register(worker: { fetch(r: Request): Promise<Response> }, redirects: string[], name = 'Claude Code') {
-  const response = await worker.fetch(new Request(`${ISSUER}/oauth2/register`, {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ client_name: name, redirect_uris: redirects, token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] }),
-  }));
-  return { status: response.status, body: await response.json() as { client_id?: string } };
+async function register(
+  worker: { fetch(r: Request): Promise<Response> },
+  redirects: string[],
+  name = 'Claude Code',
+) {
+  const response = await worker.fetch(
+    new Request(`${ISSUER}/oauth2/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        client_name: name,
+        redirect_uris: redirects,
+        token_endpoint_auth_method: 'none',
+        grant_types: ['authorization_code', 'refresh_token'],
+        response_types: ['code'],
+      }),
+    }),
+  );
+  return { status: response.status, body: (await response.json()) as { client_id?: string } };
 }
 
-async function authorizeUrl(clientId: string, redirect: string, verifier: string, extra: Record<string, string> = {}) {
+async function authorizeUrl(
+  clientId: string,
+  redirect: string,
+  verifier: string,
+  extra: Record<string, string> = {},
+) {
   return `/oauth2/authorize?${new URLSearchParams({
-    response_type: 'code', client_id: clientId, redirect_uri: redirect, state: 'claude-state',
-    code_challenge: await s256(verifier), code_challenge_method: 'S256', resource: AUDIENCE, ...extra,
+    response_type: 'code',
+    client_id: clientId,
+    redirect_uri: redirect,
+    state: 'claude-state',
+    code_challenge: await s256(verifier),
+    code_challenge_method: 'S256',
+    resource: AUDIENCE,
+    ...extra,
   })}`;
 }
 
 type Go = ReturnType<typeof browser>;
 
 /** Opens the sign-in screen for a new client of Claude's, as Claude's first request does. */
-async function open(worker: any, go: Go = browser(worker), redirect = CLAUDE, extra: Record<string, string> = {}) {
+async function open(
+  worker: any,
+  go: Go = browser(worker),
+  redirect = CLAUDE,
+  extra: Record<string, string> = {},
+) {
   const verifier = 'v'.repeat(64);
   const { body: client } = await register(worker, [redirect]);
   const page = await go(await authorizeUrl(client.client_id!, redirect, verifier, extra));
@@ -168,34 +283,69 @@ async function open(worker: any, go: Go = browser(worker), redirect = CLAUDE, ex
 }
 
 /** Signs in by email code from Claude's first request to the response that follows the right code. */
-async function emailSignIn(worker: any, address: string, mail: any[], extra: Record<string, string> = {}, redirect = CLAUDE) {
+async function emailSignIn(
+  worker: any,
+  address: string,
+  mail: any[],
+  extra: Record<string, string> = {},
+  redirect = CLAUDE,
+) {
   const opened = await open(worker, undefined, redirect);
   assert.equal(opened.page.status, 200);
-  const codePage = await opened.go('/sign-in', { form: { oauth_query: hidden(opened.html, 'oauth_query'), way: 'email', address, ...extra } });
+  const codePage = await opened.go('/sign-in', {
+    form: { oauth_query: hidden(opened.html, 'oauth_query'), way: 'email', address, ...extra },
+  });
   const html = await codePage.text();
   const sent = mail.at(-1);
   const code = sent.subject.slice(0, 6);
-  const done = await opened.go('/code', { form: { oauth_query: hidden(html, 'oauth_query'), address: hidden(html, 'address'), code } });
+  const done = await opened.go('/code', {
+    form: { oauth_query: hidden(html, 'oauth_query'), address: hidden(html, 'address'), code },
+  });
   return { ...opened, done, codePage: html, sent };
 }
 
-async function tokensFor(worker: any, location: string, clientId: string, verifier: string, redirect = CLAUDE) {
+async function tokensFor(
+  worker: any,
+  location: string,
+  clientId: string,
+  verifier: string,
+  redirect = CLAUDE,
+) {
   const url = new URL(location);
   assert.equal(url.origin + url.pathname, redirect);
   assert.equal(url.searchParams.get('state'), 'claude-state');
   assert.equal(url.searchParams.get('iss'), ISSUER);
-  const response = await worker.fetch(new Request(`${ISSUER}/oauth2/token`, {
-    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'authorization_code', code: url.searchParams.get('code')!, redirect_uri: redirect, client_id: clientId, code_verifier: verifier, resource: AUDIENCE }),
-  }));
+  const response = await worker.fetch(
+    new Request(`${ISSUER}/oauth2/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: url.searchParams.get('code')!,
+        redirect_uri: redirect,
+        client_id: clientId,
+        code_verifier: verifier,
+        resource: AUDIENCE,
+      }),
+    }),
+  );
   assert.equal(response.status, 200, await response.clone().text());
-  return await response.json() as { access_token: string; refresh_token?: string; expires_in: number };
+  return (await response.json()) as {
+    access_token: string;
+    refresh_token?: string;
+    expires_in: number;
+  };
 }
 
-const tokenFor = async (...args: Parameters<typeof tokensFor>) => (await tokensFor(...args)).access_token;
+const tokenFor = async (...args: Parameters<typeof tokensFor>) =>
+  (await tokensFor(...args)).access_token;
 
 test('the schema the Worker makes is the one Better Auth migrates to for this configuration', async () => {
-  assert.deepEqual(await schemaFor(), [...SCHEMA], 'run scripts/schema.ts after changing auth.ts or upgrading Better Auth');
+  assert.deepEqual(
+    await schemaFor(),
+    [...SCHEMA],
+    'run scripts/schema.ts after changing auth.ts or upgrading Better Auth',
+  );
 });
 
 test('an email code signs a person in, and the token for Claude names them and no brand', async () => {
@@ -206,10 +356,18 @@ test('an email code signs a person in, and the token for Claude names them and n
     // so they can start a subscription (ADR-0017).
     const first = await emailSignIn(worker, 'Ada@Example.com', net.mail);
     assert.equal(first.done.status, 302);
-    const none = await tokensFor(worker, first.done.headers.get('location')!, first.clientId, first.verifier);
+    const none = await tokensFor(
+      worker,
+      first.done.headers.get('location')!,
+      first.clientId,
+      first.verifier,
+    );
     const person = personBy('ada@example.com')!;
     assert.ok(person);
-    assert.deepEqual((await worker.validateToken(AUDIENCE, none.access_token))!.props, { person, customer: null });
+    assert.deepEqual((await worker.validateToken(AUDIENCE, none.access_token))!.props, {
+      person,
+      customer: null,
+    });
     assert.ok(none.refresh_token, 'the connection can refresh its token');
     assert.deepEqual(await worker.customers(person), []);
     // The address the code proved is what activation without a checkout is decided by (CUS-03).
@@ -222,16 +380,24 @@ test('an email code signs a person in, and the token for Claude names them and n
 
     const second = await emailSignIn(worker, 'ada@example.com', net.mail);
     assert.equal(second.done.status, 302);
-    const token = await tokenFor(worker, second.done.headers.get('location')!, second.clientId, second.verifier);
+    const token = await tokenFor(
+      worker,
+      second.done.headers.get('location')!,
+      second.clientId,
+      second.verifier,
+    );
     const valid = await worker.validateToken(AUDIENCE, token);
     assert.equal(valid!.userId, person);
     // Claude's connection names no brand, even with one: each call names the brand it acts on (HST-21).
     assert.deepEqual(valid!.props, { person, customer: null });
     assert.equal(valid!.audience, AUDIENCE);
     assert.ok(!token.includes('acme'));
-    assert.equal(await worker.validateToken('https://elsewhere.example/mcp', token), null, 'a token works only for its audience');
+    assert.equal(
+      await worker.validateToken('https://elsewhere.example/mcp', token),
+      null,
+      'a token works only for its audience',
+    );
     assert.equal(await worker.validateToken(AUDIENCE, 'not-a-token'), null);
-
   } finally {
     net.restore();
   }
@@ -244,19 +410,39 @@ test('a refresh retried or raced with the token just rotated gets the same answe
     await emailSignIn(worker, 'ada@example.com', net.mail);
     await worker.addCustomer(personBy('ada@example.com')!, 'acme');
     const signedIn = await emailSignIn(worker, 'ada@example.com', net.mail);
-    const tokens = await tokensFor(worker, signedIn.done.headers.get('location')!, signedIn.clientId, signedIn.verifier);
-    const refresh = (token: string) => worker.fetch(new Request(`${ISSUER}/oauth2/token`, {
-      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: token, client_id: signedIn.clientId, resource: AUDIENCE }),
-    }));
+    const tokens = await tokensFor(
+      worker,
+      signedIn.done.headers.get('location')!,
+      signedIn.clientId,
+      signedIn.verifier,
+    );
+    const refresh = (token: string) =>
+      worker.fetch(
+        new Request(`${ISSUER}/oauth2/token`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            grant_type: 'refresh_token',
+            refresh_token: token,
+            client_id: signedIn.clientId,
+            resource: AUDIENCE,
+          }),
+        }),
+      );
     const first = await refresh(tokens.refresh_token!);
     assert.equal(first.status, 200, await first.clone().text());
-    const rotated = await first.json() as { access_token: string; refresh_token: string };
+    const rotated = (await first.json()) as { access_token: string; refresh_token: string };
     // Two of Claude's conversations refreshing at once send the old token twice.
     const again = await refresh(tokens.refresh_token!);
     assert.equal(again.status, 200, await again.clone().text());
-    assert.equal((await again.json() as { refresh_token: string }).refresh_token, rotated.refresh_token);
-    assert.ok(await worker.validateToken(AUDIENCE, rotated.access_token), 'the connection still works');
+    assert.equal(
+      ((await again.json()) as { refresh_token: string }).refresh_token,
+      rotated.refresh_token,
+    );
+    assert.ok(
+      await worker.validateToken(AUDIENCE, rotated.access_token),
+      'the connection still works',
+    );
     const next = await refresh(rotated.refresh_token);
     assert.equal(next.status, 200, await next.clone().text());
   } finally {
@@ -271,16 +457,35 @@ test('a refreshed token names the same person, after the sign-in ended', async (
     await emailSignIn(worker, 'ada@example.com', net.mail);
     await worker.addCustomer(personBy('ada@example.com')!, 'acme');
     const signedIn = await emailSignIn(worker, 'ada@example.com', net.mail);
-    const tokens = await tokensFor(worker, signedIn.done.headers.get('location')!, signedIn.clientId, signedIn.verifier);
+    const tokens = await tokensFor(
+      worker,
+      signedIn.done.headers.get('location')!,
+      signedIn.clientId,
+      signedIn.verifier,
+    );
     db.prepare('DELETE FROM "session"').run();
-    assert.ok(await worker.validateToken(AUDIENCE, tokens.access_token), 'the token outlives the sign-in');
-    const response = await worker.fetch(new Request(`${ISSUER}/oauth2/token`, {
-      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token!, client_id: signedIn.clientId, resource: AUDIENCE }),
-    }));
+    assert.ok(
+      await worker.validateToken(AUDIENCE, tokens.access_token),
+      'the token outlives the sign-in',
+    );
+    const response = await worker.fetch(
+      new Request(`${ISSUER}/oauth2/token`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'refresh_token',
+          refresh_token: tokens.refresh_token!,
+          client_id: signedIn.clientId,
+          resource: AUDIENCE,
+        }),
+      }),
+    );
     assert.equal(response.status, 200, await response.clone().text());
-    const refreshed = await response.json() as { access_token: string };
-    assert.deepEqual((await worker.validateToken(AUDIENCE, refreshed.access_token))!.props, { person: personBy('ada@example.com'), customer: null });
+    const refreshed = (await response.json()) as { access_token: string };
+    assert.deepEqual((await worker.validateToken(AUDIENCE, refreshed.access_token))!.props, {
+      person: personBy('ada@example.com'),
+      customer: null,
+    });
   } finally {
     net.restore();
   }
@@ -294,7 +499,10 @@ test('a code is mailed from the issuer outside every unsubscribe group, and the 
     await worker.addCustomer(personBy('ada@example.com')!, 'acme');
     const again = await emailSignIn(worker, 'ada@example.com', net.mail);
     const unknown = await emailSignIn(worker, 'nobody@example.com', net.mail);
-    const strip = (html: string) => html.replace(/name="oauth_query" value="[^"]*"/, '').replace(/ada@example\.com|nobody@example\.com/g, 'ADDRESS');
+    const strip = (html: string) =>
+      html
+        .replace(/name="oauth_query" value="[^"]*"/, '')
+        .replace(/ada@example\.com|nobody@example\.com/g, 'ADDRESS');
     assert.equal(strip(again.codePage), strip(unknown.codePage));
     assert.equal(strip(known.codePage), strip(unknown.codePage));
 
@@ -302,7 +510,10 @@ test('a code is mailed from the issuer outside every unsubscribe group, and the 
     assert.equal(sent.asm, undefined);
     assert.equal(sent.from.email, 'signin@cmokit.example');
     assert.deepEqual(sent.personalizations, [{ to: [{ email: 'nobody@example.com' }] }]);
-    const auth = net.calls.find((c) => c.url.includes('sendgrid'))!.init!.headers as Record<string, string>;
+    const auth = net.calls.find((c) => c.url.includes('sendgrid'))!.init!.headers as Record<
+      string,
+      string
+    >;
     assert.equal(auth.authorization, 'Bearer sg-key');
   } finally {
     net.restore();
@@ -314,16 +525,32 @@ test('a wrong code asks again, and after five wrong tries the code is locked', a
   const net = outside();
   try {
     const { html: signIn, go } = await open(worker);
-    let html = await (await go('/sign-in', { form: { oauth_query: hidden(signIn, 'oauth_query'), way: 'email', address: 'ada@example.com' } })).text();
+    let html = await (
+      await go('/sign-in', {
+        form: {
+          oauth_query: hidden(signIn, 'oauth_query'),
+          way: 'email',
+          address: 'ada@example.com',
+        },
+      })
+    ).text();
     const code = net.mail.at(-1).subject.slice(0, 6);
     const wrong = code === '000000' ? '111111' : '000000';
     for (let i = 1; i <= 5; i++) {
-      const response = await go('/code', { form: { oauth_query: hidden(html, 'oauth_query'), address: 'ada@example.com', code: wrong } });
+      const response = await go('/code', {
+        form: { oauth_query: hidden(html, 'oauth_query'), address: 'ada@example.com', code: wrong },
+      });
       html = await response.text();
       assert.match(html, /doesn&#39;t match/);
     }
-    const late = await go('/code', { form: { oauth_query: hidden(html, 'oauth_query'), address: 'ada@example.com', code } });
-    assert.match(await late.text(), /expired or was tried too many times/, 'the right code no longer works either');
+    const late = await go('/code', {
+      form: { oauth_query: hidden(html, 'oauth_query'), address: 'ada@example.com', code },
+    });
+    assert.match(
+      await late.text(),
+      /expired or was tried too many times/,
+      'the right code no longer works either',
+    );
   } finally {
     net.restore();
   }
@@ -336,7 +563,15 @@ test('codes sent from one network, and to one address, are limited', async () =>
     let limited = false;
     for (let i = 0; i < 21; i++) {
       const { html: signIn, go } = await open(worker);
-      const html = await (await go('/sign-in', { form: { oauth_query: hidden(signIn, 'oauth_query'), way: 'email', address: `person${i}@example.com` } })).text();
+      const html = await (
+        await go('/sign-in', {
+          form: {
+            oauth_query: hidden(signIn, 'oauth_query'),
+            way: 'email',
+            address: `person${i}@example.com`,
+          },
+        })
+      ).text();
       if (/Too many codes/.test(html)) limited = true;
     }
     assert.equal(net.mail.length, 20);
@@ -346,7 +581,15 @@ test('codes sent from one network, and to one address, are limited', async () =>
     const sent: string[] = [];
     for (let i = 0; i < 6; i++) {
       const { html: signIn, go } = await open(other.worker);
-      const html = await (await go('/sign-in', { form: { oauth_query: hidden(signIn, 'oauth_query'), way: 'email', address: 'ada@example.com' } })).text();
+      const html = await (
+        await go('/sign-in', {
+          form: {
+            oauth_query: hidden(signIn, 'oauth_query'),
+            way: 'email',
+            address: 'ada@example.com',
+          },
+        })
+      ).text();
       sent.push(/Too many codes/.test(html) ? 'limited' : 'sent');
     }
     assert.deepEqual(sent, ['sent', 'sent', 'sent', 'sent', 'sent', 'limited']);
@@ -365,15 +608,26 @@ test("a client naming any redirect but Claude's callback or a loopback address i
   assert.equal((await register(worker, ['http://evil.example/callback'])).status, 400);
 });
 
-test("Claude registers by its metadata document, and the sign-in screen names it by its domain", async () => {
+test('Claude registers by its metadata document, and the sign-in screen names it by its domain', async () => {
   const { worker } = setup();
   const CLIENT = 'https://claude.ai/oauth/mcp-oauth-client-metadata';
-  const net = outside({ [CLIENT]: { client_id: CLIENT, client_name: 'Claude', redirect_uris: [CLAUDE], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] } });
+  const net = outside({
+    [CLIENT]: {
+      client_id: CLIENT,
+      client_name: 'Claude',
+      redirect_uris: [CLAUDE],
+      token_endpoint_auth_method: 'none',
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+    },
+  });
   try {
     const page = await browser(worker)(await authorizeUrl(CLIENT, CLAUDE, 'v'.repeat(64)));
     assert.equal(page.status, 200);
     assert.match(await page.text(), /<strong>Claude<\/strong>, from claude\.ai,/);
-    const elsewhere = await browser(worker)(await authorizeUrl(CLIENT, 'https://evil.example/callback', 'v'.repeat(64)));
+    const elsewhere = await browser(worker)(
+      await authorizeUrl(CLIENT, 'https://evil.example/callback', 'v'.repeat(64)),
+    );
     assert.equal(elsewhere.status, 400);
   } finally {
     net.restore();
@@ -382,17 +636,37 @@ test("Claude registers by its metadata document, and the sign-in screen names it
 
 test('the metadata names the endpoints, and nothing else of Better Auth answers from outside', async () => {
   const { worker } = setup();
-  const response = await worker.fetch(new Request(`${ISSUER}/.well-known/oauth-authorization-server`));
+  const response = await worker.fetch(
+    new Request(`${ISSUER}/.well-known/oauth-authorization-server`),
+  );
   assert.equal(response.status, 200);
-  const metadata = await response.json() as Record<string, unknown>;
+  const metadata = (await response.json()) as Record<string, unknown>;
   assert.equal(metadata.issuer, ISSUER);
   assert.equal(metadata.authorization_endpoint, `${ISSUER}/oauth2/authorize`);
   assert.equal(metadata.token_endpoint, `${ISSUER}/oauth2/token`);
   assert.equal(metadata.registration_endpoint, `${ISSUER}/oauth2/register`);
   assert.equal(metadata.client_id_metadata_document_supported, true);
-  for (const path of ['/get-session', '/sign-up/email', '/list-accounts', '/oauth2/get-clients', '/sign-in/social']) {
+  for (const path of [
+    '/get-session',
+    '/sign-up/email',
+    '/list-accounts',
+    '/oauth2/get-clients',
+    '/sign-in/social',
+  ]) {
     assert.equal((await worker.fetch(new Request(`${ISSUER}${path}`))).status, 404, path);
-    assert.equal((await worker.fetch(new Request(`${ISSUER}${path}`, { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } }))).status, 404, path);
+    assert.equal(
+      (
+        await worker.fetch(
+          new Request(`${ISSUER}${path}`, {
+            method: 'POST',
+            body: '{}',
+            headers: { 'content-type': 'application/json' },
+          }),
+        )
+      ).status,
+      404,
+      path,
+    );
   }
 });
 
@@ -401,11 +675,20 @@ test('Google, GitHub and Facebook are offered only when configured, ask for iden
   const { html: page } = await open(bare.worker);
   assert.doesNotMatch(page, /Continue with|Email me a code/);
 
-  const { worker } = setup({ GOOGLE_CLIENT_ID: 'g-id', GOOGLE_CLIENT_SECRET: 'g-secret', GITHUB_CLIENT_ID: 'h-id', GITHUB_CLIENT_SECRET: 'h-secret', META_APP_ID: 'm-id', META_APP_SECRET: 'm-secret' });
+  const { worker } = setup({
+    GOOGLE_CLIENT_ID: 'g-id',
+    GOOGLE_CLIENT_SECRET: 'g-secret',
+    GITHUB_CLIENT_ID: 'h-id',
+    GITHUB_CLIENT_SECRET: 'h-secret',
+    META_APP_ID: 'm-id',
+    META_APP_SECRET: 'm-secret',
+  });
   const scopes: Record<string, string[]> = {};
   for (const way of ['google', 'github', 'facebook']) {
     const { html: signIn, go } = await open(worker);
-    const response = await go('/sign-in', { form: { oauth_query: hidden(signIn, 'oauth_query'), way } });
+    const response = await go('/sign-in', {
+      form: { oauth_query: hidden(signIn, 'oauth_query'), way },
+    });
     assert.equal(response.status, 302);
     const location = new URL(response.headers.get('location')!);
     assert.equal(location.searchParams.get('redirect_uri'), `${ISSUER}/callback`);
@@ -420,14 +703,22 @@ test('Google, GitHub and Facebook are offered only when configured, ask for iden
 });
 
 test('signing in with Google at an address an email code proved reaches the same account', async () => {
-  const { worker, personBy, db } = setup({ GOOGLE_CLIENT_ID: 'g-id', GOOGLE_CLIENT_SECRET: 'g-secret' });
+  const { worker, personBy, db } = setup({
+    GOOGLE_CLIENT_ID: 'g-id',
+    GOOGLE_CLIENT_SECRET: 'g-secret',
+  });
   const net = outside({
-    'https://oauth2.googleapis.com/token': { access_token: 'google-access', id_token: googleIdToken({ sub: 'g-123', email: 'ada@example.com', email_verified: true }) },
+    'https://oauth2.googleapis.com/token': {
+      access_token: 'google-access',
+      id_token: googleIdToken({ sub: 'g-123', email: 'ada@example.com', email_verified: true }),
+    },
   });
   try {
     await emailSignIn(worker, 'ada@example.com', net.mail);
     const { html: signIn, go, clientId, verifier } = await open(worker);
-    const away = await go('/sign-in', { form: { oauth_query: hidden(signIn, 'oauth_query'), way: 'google' } });
+    const away = await go('/sign-in', {
+      form: { oauth_query: hidden(signIn, 'oauth_query'), way: 'google' },
+    });
     const state = new URL(away.headers.get('location')!).searchParams.get('state')!;
     const back = await go(`/callback?${new URLSearchParams({ state, code: 'google-code' })}`);
     assert.equal(back.status, 302, await back.clone().text());
@@ -440,7 +731,13 @@ test('signing in with Google at an address an email code proved reaches the same
     assert.equal((await worker.validateToken(AUDIENCE, token))!.userId, person);
     assert.deepEqual(await worker.waysIn(person), ['email:ada@example.com', 'google:g-123']);
     // No provider's token is kept.
-    assert.deepEqual(db.prepare('SELECT accessToken, refreshToken, idToken FROM account').all().map((r) => ({ ...r })), [{ accessToken: null, refreshToken: null, idToken: null }]);
+    assert.deepEqual(
+      db
+        .prepare('SELECT accessToken, refreshToken, idToken FROM account')
+        .all()
+        .map((r) => ({ ...r })),
+      [{ accessToken: null, refreshToken: null, idToken: null }],
+    );
   } finally {
     net.restore();
   }
@@ -455,15 +752,21 @@ function googleIdToken(claims: Record<string, unknown>): string {
 test('a provider that sends the person back with an error says the sign-in did not go on', async () => {
   const { worker } = setup({ GITHUB_CLIENT_ID: 'h-id', GITHUB_CLIENT_SECRET: 'h-secret' });
   const { html: signIn, go } = await open(worker);
-  const away = await go('/sign-in', { form: { oauth_query: hidden(signIn, 'oauth_query'), way: 'github' } });
+  const away = await go('/sign-in', {
+    form: { oauth_query: hidden(signIn, 'oauth_query'), way: 'github' },
+  });
   const state = new URL(away.headers.get('location')!).searchParams.get('state')!;
   const back = await go(`/callback?${new URLSearchParams({ state, error: 'access_denied' })}`);
   assert.equal(back.status, 400);
   assert.match(await back.text(), /Signing in was cancelled/);
-  assert.equal((await go(`/callback?${new URLSearchParams({ state, code: 'x' })}`)).status, 400, 'the callback works once');
+  assert.equal(
+    (await go(`/callback?${new URLSearchParams({ state, code: 'x' })}`)).status,
+    400,
+    'the callback works once',
+  );
 });
 
-test("a person with two brands connects Claude to all of them, and chooses one on the account page", async () => {
+test('a person with two brands connects Claude to all of them, and chooses one on the account page', async () => {
   const { worker, personBy } = setup({ APP_URL: APP });
   const net = outside();
   try {
@@ -475,26 +778,56 @@ test("a person with two brands connects Claude to all of them, and chooses one o
     // Claude is asked nothing: its connection names no brand, and each call names the one it acts on.
     const claude = await emailSignIn(worker, 'ada@example.com', net.mail);
     assert.equal(claude.done.status, 302);
-    const connected = await tokenFor(worker, claude.done.headers.get('location')!, claude.clientId, claude.verifier);
-    assert.deepEqual((await worker.validateToken(AUDIENCE, connected))!.props, { person, customer: null });
+    const connected = await tokenFor(
+      worker,
+      claude.done.headers.get('location')!,
+      claude.clientId,
+      claude.verifier,
+    );
+    assert.deepEqual((await worker.validateToken(AUDIENCE, connected))!.props, {
+      person,
+      customer: null,
+    });
 
-    const { done, go } = await emailSignIn(worker, 'ada@example.com', net.mail, {}, `${APP}/callback`);
+    const { done, go } = await emailSignIn(
+      worker,
+      'ada@example.com',
+      net.mail,
+      {},
+      `${APP}/callback`,
+    );
     const chooser = await done.text();
     // Each brand is shown by the name the person gave it; one never named says so.
     assert.match(chooser, /value="acme"[^>]*> Unnamed brand</);
     assert.match(chooser, /value="globex"[^>]*> Globex</);
 
-    const forged = await go('/choose', { form: { oauth_query: hidden(chooser, 'oauth_query'), customer: 'initech' } });
+    const forged = await go('/choose', {
+      form: { oauth_query: hidden(chooser, 'oauth_query'), customer: 'initech' },
+    });
     assert.equal(forged.status, 400);
 
     const again = await emailSignIn(worker, 'ada@example.com', net.mail, {}, `${APP}/callback`);
-    const chosen = await again.go('/choose', { form: { oauth_query: hidden(await again.done.text(), 'oauth_query'), customer: 'globex' } });
+    const chosen = await again.go('/choose', {
+      form: { oauth_query: hidden(await again.done.text(), 'oauth_query'), customer: 'globex' },
+    });
     assert.equal(chosen.status, 302);
-    const token = await tokenFor(worker, chosen.headers.get('location')!, again.clientId, again.verifier, `${APP}/callback`);
-    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, { person, customer: 'globex' });
+    const token = await tokenFor(
+      worker,
+      chosen.headers.get('location')!,
+      again.clientId,
+      again.verifier,
+      `${APP}/callback`,
+    );
+    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, {
+      person,
+      customer: 'globex',
+    });
     assert.equal(await worker.nameCustomer(person, 'acme', 'Acme'), true);
     assert.equal(await worker.nameCustomer(person, 'initech', 'Initech'), false);
-    assert.deepEqual(await worker.brands(person), [{ slug: 'acme', name: 'Acme' }, { slug: 'globex', name: 'Globex' }]);
+    assert.deepEqual(await worker.brands(person), [
+      { slug: 'acme', name: 'Acme' },
+      { slug: 'globex', name: 'Globex' },
+    ]);
     await worker.removeCustomer(person, 'globex');
     await worker.removeCustomer(person, 'globex');
     assert.deepEqual(await worker.brands(person), [{ slug: 'acme', name: 'Acme' }]);
@@ -508,16 +841,37 @@ test('a sign-in form posted from another site is refused, a tampered request is 
   const net = outside();
   try {
     const { html: signIn, go } = await open(worker);
-    const elsewhere = await go('/sign-in', { form: { oauth_query: hidden(signIn, 'oauth_query'), way: 'email', address: 'ada@example.com' }, origin: 'https://evil.example' });
+    const elsewhere = await go('/sign-in', {
+      form: {
+        oauth_query: hidden(signIn, 'oauth_query'),
+        way: 'email',
+        address: 'ada@example.com',
+      },
+      origin: 'https://evil.example',
+    });
     assert.equal(elsewhere.status, 403);
     // A request whose signed query was changed never reaches Claude, even with the right code.
-    const tampered = await go('/sign-in', { form: { oauth_query: hidden(signIn, 'oauth_query').replace('claude-state', 'other-state'), way: 'email', address: 'ada@example.com' } });
+    const tampered = await go('/sign-in', {
+      form: {
+        oauth_query: hidden(signIn, 'oauth_query').replace('claude-state', 'other-state'),
+        way: 'email',
+        address: 'ada@example.com',
+      },
+    });
     const codePage = await tampered.text();
-    const after = await go('/code', { form: { oauth_query: hidden(codePage, 'oauth_query'), address: 'ada@example.com', code: net.mail.at(-1)?.subject.slice(0, 6) ?? '' } });
+    const after = await go('/code', {
+      form: {
+        oauth_query: hidden(codePage, 'oauth_query'),
+        address: 'ada@example.com',
+        code: net.mail.at(-1)?.subject.slice(0, 6) ?? '',
+      },
+    });
     assert.ok(after.status >= 400, `status ${after.status}`);
     assert.ok(!(after.headers.get('location') ?? '').startsWith(CLAUDE));
 
-    const cancelled = await go('/sign-in', { form: { oauth_query: hidden(signIn, 'oauth_query'), way: 'cancel' } });
+    const cancelled = await go('/sign-in', {
+      form: { oauth_query: hidden(signIn, 'oauth_query'), way: 'cancel' },
+    });
     const back = new URL(cancelled.headers.get('location')!);
     assert.equal(back.origin + back.pathname, CLAUDE);
     assert.equal(back.searchParams.get('error'), 'access_denied');
@@ -540,7 +894,9 @@ test('the sign-in page cannot be framed, and escapes what the client says about 
 test("the account page's callback is allowed only where the deployment names it", async () => {
   const { allowedRedirect } = await import('../src/index.ts');
   const { appRedirects } = await import('../src/worker.ts');
-  const extra = appRedirects({ APP_URL: 'https://app.cmokit.ai' } as Parameters<typeof appRedirects>[0]);
+  const extra = appRedirects({ APP_URL: 'https://app.cmokit.ai' } as Parameters<
+    typeof appRedirects
+  >[0]);
   assert.deepEqual(extra, ['https://app.cmokit.ai/callback']);
   assert.equal(allowedRedirect('https://app.cmokit.ai/callback', extra), true);
   assert.equal(allowedRedirect('https://app.cmokit.ai/callback'), false);
@@ -549,7 +905,9 @@ test("the account page's callback is allowed only where the deployment names it"
 });
 
 const TERMS = { TERMS_URL: 'https://cmokit.example/beta-terms/' };
-const TERMS_PAGE = { 'https://cmokit.example/beta-terms/': '<main><h1>Beta terms</h1><p>Version 2026-11-11</p></main>' };
+const TERMS_PAGE = {
+  'https://cmokit.example/beta-terms/': '<main><h1>Beta terms</h1><p>Version 2026-11-11</p></main>',
+};
 
 test('the terms are asked for once signed in, only until the account accepts the current version, and the token carries it', async () => {
   const { worker, personBy } = setup(TERMS);
@@ -565,23 +923,51 @@ test('the terms are asked for once signed in, only until the account accepts the
     assert.match(asked, /version 2026-11-11/);
 
     // Without the tick the page asks again, and nothing reaches Claude.
-    const refused = await first.go('/terms', { form: { oauth_query: hidden(asked, 'oauth_query'), version: hidden(asked, 'version') } });
+    const refused = await first.go('/terms', {
+      form: { oauth_query: hidden(asked, 'oauth_query'), version: hidden(asked, 'version') },
+    });
     assert.equal(refused.status, 400);
     assert.match(await refused.text(), /Tick the box to accept the beta terms/);
 
     // A version other than the current one is not kept.
-    const stale = await first.go('/terms', { form: { oauth_query: hidden(asked, 'oauth_query'), version: '2026-01-01', terms: 'yes' } });
+    const stale = await first.go('/terms', {
+      form: { oauth_query: hidden(asked, 'oauth_query'), version: '2026-01-01', terms: 'yes' },
+    });
     assert.match(await stale.text(), /changed while this page was open/);
 
-    const accepted = await first.go('/terms', { form: { oauth_query: hidden(asked, 'oauth_query'), version: hidden(asked, 'version'), terms: 'yes' } });
-    const token = await tokenFor(worker, accepted.headers.get('location')!, first.clientId, first.verifier);
+    const accepted = await first.go('/terms', {
+      form: {
+        oauth_query: hidden(asked, 'oauth_query'),
+        version: hidden(asked, 'version'),
+        terms: 'yes',
+      },
+    });
+    const token = await tokenFor(
+      worker,
+      accepted.headers.get('location')!,
+      first.clientId,
+      first.verifier,
+    );
     const person = personBy('ada@example.com');
-    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, { person, customer: null, terms: '2026-11-11' });
+    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, {
+      person,
+      customer: null,
+      terms: '2026-11-11',
+    });
 
     // Signing in again goes straight through, with the version still on the token.
     const again = await emailSignIn(worker, 'ada@example.com', net.mail);
-    const second = await tokenFor(worker, again.done.headers.get('location')!, again.clientId, again.verifier);
-    assert.deepEqual((await worker.validateToken(AUDIENCE, second))!.props, { person, customer: null, terms: '2026-11-11' });
+    const second = await tokenFor(
+      worker,
+      again.done.headers.get('location')!,
+      again.clientId,
+      again.verifier,
+    );
+    assert.deepEqual((await worker.validateToken(AUDIENCE, second))!.props, {
+      person,
+      customer: null,
+      terms: '2026-11-11',
+    });
   } finally {
     net.restore();
   }
@@ -593,7 +979,13 @@ test('an account that accepted an older version is asked once more', async () =>
   try {
     const first = await emailSignIn(worker, 'ada@example.com', net.mail);
     const asked = await first.done.text();
-    await first.go('/terms', { form: { oauth_query: hidden(asked, 'oauth_query'), version: hidden(asked, 'version'), terms: 'yes' } });
+    await first.go('/terms', {
+      form: {
+        oauth_query: hidden(asked, 'oauth_query'),
+        version: hidden(asked, 'version'),
+        terms: 'yes',
+      },
+    });
     // As if the account had accepted the terms before the current version was published.
     db.prepare('UPDATE "user" SET terms = ? WHERE email = ?').run('2026-01-01', 'ada@example.com');
     const again = await emailSignIn(worker, 'ada@example.com', net.mail);
@@ -626,16 +1018,38 @@ test('a person with two brands accepts the terms on the account page, then choos
     await worker.addCustomer(person, 'acme');
     await worker.addCustomer(person, 'globex');
     const asked = await first.done.text();
-    const choose = await first.go('/terms', { form: { oauth_query: hidden(asked, 'oauth_query'), version: hidden(asked, 'version'), terms: 'yes' } });
-    const chosen = await first.go('/choose', { form: { oauth_query: hidden(await choose.text(), 'oauth_query'), customer: 'globex' } });
-    const token = await tokenFor(worker, chosen.headers.get('location')!, first.clientId, first.verifier, `${APP}/callback`);
-    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, { person, customer: 'globex', terms: '2026-11-11' });
+    const choose = await first.go('/terms', {
+      form: {
+        oauth_query: hidden(asked, 'oauth_query'),
+        version: hidden(asked, 'version'),
+        terms: 'yes',
+      },
+    });
+    const chosen = await first.go('/choose', {
+      form: { oauth_query: hidden(await choose.text(), 'oauth_query'), customer: 'globex' },
+    });
+    const token = await tokenFor(
+      worker,
+      chosen.headers.get('location')!,
+      first.clientId,
+      first.verifier,
+      `${APP}/callback`,
+    );
+    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, {
+      person,
+      customer: 'globex',
+      terms: '2026-11-11',
+    });
   } finally {
     net.restore();
   }
 });
 
-const META_APP = { INSTAGRAM_APP_ID: 'ig-app', INSTAGRAM_APP_SECRET: 'ig-secret', INSTAGRAM_CONFIG_ID: 'ig-config' };
+const META_APP = {
+  INSTAGRAM_APP_ID: 'ig-app',
+  INSTAGRAM_APP_SECRET: 'ig-secret',
+  INSTAGRAM_CONFIG_ID: 'ig-config',
+};
 
 function meta(account: { id: string; username: string }, user: string) {
   return {
@@ -646,13 +1060,24 @@ function meta(account: { id: string; username: string }, user: string) {
 }
 
 /** Signs in with Instagram from Claude's first request, with Meta answering for the given login and account. */
-async function instagramSignIn(worker: any, account: { id: string; username: string }, user = 'meta-ada', go?: Go, redirect = CLAUDE, extra: Record<string, string> = {}) {
+async function instagramSignIn(
+  worker: any,
+  account: { id: string; username: string },
+  user = 'meta-ada',
+  go?: Go,
+  redirect = CLAUDE,
+  extra: Record<string, string> = {},
+) {
   const net = outside(meta(account, user));
   try {
     const opened = await open(worker, go, redirect, extra);
-    const away = await opened.go('/sign-in', { form: { oauth_query: hidden(opened.html, 'oauth_query'), way: 'instagram' } });
+    const away = await opened.go('/sign-in', {
+      form: { oauth_query: hidden(opened.html, 'oauth_query'), way: 'instagram' },
+    });
     const location = new URL(away.headers.get('location')!);
-    const back = await opened.go(`/callback?${new URLSearchParams({ state: location.searchParams.get('state')!, code: 'ig-code' })}`);
+    const back = await opened.go(
+      `/callback?${new URLSearchParams({ state: location.searchParams.get('state')!, code: 'ig-code' })}`,
+    );
     return { ...opened, location, back, calls: net.calls };
   } finally {
     net.restore();
@@ -660,35 +1085,79 @@ async function instagramSignIn(worker: any, account: { id: string; username: str
 }
 
 test('Instagram leads the sign-in screen, goes through the Unified Login configuration, and names the person by their own Meta login', async () => {
-  const { worker } = setup({ ...META_APP, GITHUB_CLIENT_ID: 'h-id', GITHUB_CLIENT_SECRET: 'h-secret' });
+  const { worker } = setup({
+    ...META_APP,
+    GITHUB_CLIENT_ID: 'h-id',
+    GITHUB_CLIENT_SECRET: 'h-secret',
+  });
   const first = await instagramSignIn(worker, { id: '17841400000000001', username: 'Ada.Makes' });
-  assert.ok(first.html.indexOf('value="instagram" class="primary"') < first.html.indexOf('value="github"'), 'Instagram is the first, primary button');
+  assert.ok(
+    first.html.indexOf('value="instagram" class="primary"') < first.html.indexOf('value="github"'),
+    'Instagram is the first, primary button',
+  );
   assert.match(first.html, /<button name="way" value="github">Continue with GitHub<\/button>/);
-  assert.match(first.html, /Instagram signs in through Meta, which asks you to pick a business portfolio/);
-  assert.equal(first.location.origin + first.location.pathname, 'https://www.facebook.com/dialog/oauth');
+  assert.match(
+    first.html,
+    /Instagram signs in through Meta, which asks you to pick a business portfolio/,
+  );
+  assert.equal(
+    first.location.origin + first.location.pathname,
+    'https://www.facebook.com/dialog/oauth',
+  );
   assert.equal(first.location.searchParams.get('config_id'), 'ig-config');
   assert.equal(first.location.searchParams.get('client_id'), 'ig-app');
   assert.equal(first.location.searchParams.get('redirect_uri'), `${ISSUER}/callback`);
-  assert.ok(!first.location.searchParams.get('scope'), 'the configuration, not a scope list, says what Meta asks for');
-  const exchange = new URL(first.calls.find((c) => c.url.startsWith('https://graph.facebook.com/v27.0/oauth/access_token'))!.url);
+  assert.ok(
+    !first.location.searchParams.get('scope'),
+    'the configuration, not a scope list, says what Meta asks for',
+  );
+  const exchange = new URL(
+    first.calls.find((c) =>
+      c.url.startsWith('https://graph.facebook.com/v27.0/oauth/access_token'),
+    )!.url,
+  );
   assert.equal(exchange.searchParams.get('code'), 'ig-code');
   assert.equal(first.back.status, 302, await first.back.clone().text());
-  const token = await tokenFor(worker, first.back.headers.get('location')!, first.clientId, first.verifier);
+  const token = await tokenFor(
+    worker,
+    first.back.headers.get('location')!,
+    first.clientId,
+    first.verifier,
+  );
 
   const { props } = (await worker.validateToken(AUDIENCE, token))!;
   assert.deepEqual(await worker.waysIn(props.person), ['instagram:meta-ada']);
-  assert.deepEqual(await worker.instagram(props.person), { id: '17841400000000001', handle: 'ada.makes' });
+  assert.deepEqual(await worker.instagram(props.person), {
+    id: '17841400000000001',
+    handle: 'ada.makes',
+  });
   assert.equal(await worker.email(props.person), null, 'Instagram proves no email address');
 
   // A changed handle is the same person, found by their Meta login, with the handle they have now.
   const again = await instagramSignIn(worker, { id: '17841400000000001', username: 'ada_creates' });
-  const later = (await worker.validateToken(AUDIENCE, await tokenFor(worker, again.back.headers.get('location')!, again.clientId, again.verifier)))!.props;
+  const later = (await worker.validateToken(
+    AUDIENCE,
+    await tokenFor(worker, again.back.headers.get('location')!, again.clientId, again.verifier),
+  ))!.props;
   assert.equal(later.person, props.person);
-  assert.deepEqual(await worker.instagram(props.person), { id: '17841400000000001', handle: 'ada_creates' });
+  assert.deepEqual(await worker.instagram(props.person), {
+    id: '17841400000000001',
+    handle: 'ada_creates',
+  });
 
   // Someone else who manages the same business account is someone else.
-  const other = await instagramSignIn(worker, { id: '17841400000000001', username: 'ada_creates' }, 'meta-bea');
-  assert.notEqual((await worker.validateToken(AUDIENCE, await tokenFor(worker, other.back.headers.get('location')!, other.clientId, other.verifier)))!.props.person, props.person);
+  const other = await instagramSignIn(
+    worker,
+    { id: '17841400000000001', username: 'ada_creates' },
+    'meta-bea',
+  );
+  assert.notEqual(
+    (await worker.validateToken(
+      AUDIENCE,
+      await tokenFor(worker, other.back.headers.get('location')!, other.clientId, other.verifier),
+    ))!.props.person,
+    props.person,
+  );
 });
 
 const APP = 'https://app.example';
@@ -699,8 +1168,18 @@ const APP = 'https://app.example';
  */
 async function addEmail(worker: any, address: string, mail: any[], go?: Go) {
   const opened = await open(worker, go, `${APP}/callback`, { add_way: '1' });
-  const codePage = await (await opened.go('/sign-in', { form: { oauth_query: hidden(opened.html, 'oauth_query'), way: 'email', address } })).text();
-  const done = await opened.go('/code', { form: { oauth_query: hidden(codePage, 'oauth_query'), address, code: mail.at(-1).subject.slice(0, 6) } });
+  const codePage = await (
+    await opened.go('/sign-in', {
+      form: { oauth_query: hidden(opened.html, 'oauth_query'), way: 'email', address },
+    })
+  ).text();
+  const done = await opened.go('/code', {
+    form: {
+      oauth_query: hidden(codePage, 'oauth_query'),
+      address,
+      code: mail.at(-1).subject.slice(0, 6),
+    },
+  });
   assert.equal(done.status, 302, await done.clone().text());
   const back = new URL(done.headers.get('location')!);
   assert.equal(back.origin + back.pathname, `${APP}/callback`);
@@ -714,8 +1193,19 @@ test('a way in added from the account page reaches the same account, and an empt
   const net = outside();
   try {
     // A creator signed in with Instagram, with a brand.
-    const signedIn = await instagramSignIn(worker, { id: '17841400000000001', username: 'ada.makes' });
-    const ada = (await worker.validateToken(AUDIENCE, await tokenFor(worker, signedIn.back.headers.get('location')!, signedIn.clientId, signedIn.verifier)))!.userId;
+    const signedIn = await instagramSignIn(worker, {
+      id: '17841400000000001',
+      username: 'ada.makes',
+    });
+    const ada = (await worker.validateToken(
+      AUDIENCE,
+      await tokenFor(
+        worker,
+        signedIn.back.headers.get('location')!,
+        signedIn.clientId,
+        signedIn.verifier,
+      ),
+    ))!.userId;
     await worker.addCustomer(ada, 'acme');
 
     // An address that signed in to an account with nothing in it: that account goes, and the address
@@ -736,12 +1226,21 @@ test('a way in added from the account page reaches the same account, and an empt
     // A second address is not added: an account keeps one.
     const second = await addEmail(worker, 'ada@work.example', net.mail);
     const refused = await worker.joinWay(await worker.startLink(ada), second.way);
-    assert.match((refused as { problem: string }).problem, /already signs in with an email address/);
+    assert.match(
+      (refused as { problem: string }).problem,
+      /already signs in with an email address/,
+    );
     assert.equal(await worker.email(ada), 'ada@example.com');
 
     // Signing in with the address now reaches the creator's account.
     const again = await emailSignIn(worker, 'ada@example.com', net.mail);
-    assert.deepEqual((await worker.validateToken(AUDIENCE, await tokenFor(worker, again.done.headers.get('location')!, again.clientId, again.verifier)))!.props, { person: ada, customer: null });
+    assert.deepEqual(
+      (await worker.validateToken(
+        AUDIENCE,
+        await tokenFor(worker, again.done.headers.get('location')!, again.clientId, again.verifier),
+      ))!.props,
+      { person: ada, customer: null },
+    );
   } finally {
     net.restore();
   }
@@ -752,8 +1251,20 @@ test('a sign-in that adds a way in joins nothing in a browser that does not hold
   const net = outside();
   try {
     // Someone with no brands asks to add a way in, and the sign-in's address goes to a person who has brands.
-    const signedIn = await instagramSignIn(worker, { id: '17841400000000001', username: 'someone.else' }, 'meta-other');
-    const other = (await worker.validateToken(AUDIENCE, await tokenFor(worker, signedIn.back.headers.get('location')!, signedIn.clientId, signedIn.verifier)))!.userId;
+    const signedIn = await instagramSignIn(
+      worker,
+      { id: '17841400000000001', username: 'someone.else' },
+      'meta-other',
+    );
+    const other = (await worker.validateToken(
+      AUDIENCE,
+      await tokenFor(
+        worker,
+        signedIn.back.headers.get('location')!,
+        signedIn.clientId,
+        signedIn.verifier,
+      ),
+    ))!.userId;
     await worker.startLink(other);
     await emailSignIn(worker, 'ada@example.com', net.mail);
     const ada = personBy('ada@example.com')!;
@@ -775,15 +1286,32 @@ test('two accounts that both have brands are not joined, and a link or a way in 
   const { worker, personBy, db } = setup({ ...META_APP, APP_URL: APP });
   const net = outside();
   try {
-    const signedIn = await instagramSignIn(worker, { id: '17841400000000001', username: 'ada.makes' });
-    const ada = (await worker.validateToken(AUDIENCE, await tokenFor(worker, signedIn.back.headers.get('location')!, signedIn.clientId, signedIn.verifier)))!.userId;
+    const signedIn = await instagramSignIn(worker, {
+      id: '17841400000000001',
+      username: 'ada.makes',
+    });
+    const ada = (await worker.validateToken(
+      AUDIENCE,
+      await tokenFor(
+        worker,
+        signedIn.back.headers.get('location')!,
+        signedIn.clientId,
+        signedIn.verifier,
+      ),
+    ))!.userId;
     await worker.addCustomer(ada, 'acme');
     await emailSignIn(worker, 'bea@example.com', net.mail);
     const bea = personBy('bea@example.com')!;
     await worker.addCustomer(bea, 'globex');
 
-    const refused = await worker.joinWay(await worker.startLink(ada), (await addEmail(worker, 'bea@example.com', net.mail)).way);
-    assert.match((refused as { problem: string }).problem, /already reaches another CMOKit account that has brands, so the two were not joined/);
+    const refused = await worker.joinWay(
+      await worker.startLink(ada),
+      (await addEmail(worker, 'bea@example.com', net.mail)).way,
+    );
+    assert.match(
+      (refused as { problem: string }).problem,
+      /already reaches another CMOKit account that has brands, so the two were not joined/,
+    );
     assert.equal(personBy('bea@example.com'), bea);
     assert.deepEqual(await worker.waysIn(ada), ['instagram:meta-ada']);
 
@@ -791,15 +1319,23 @@ test('two accounts that both have brands are not joined, and a link or a way in 
     const link = await worker.startLink(ada);
     const first = await addEmail(worker, 'ada@example.com', net.mail);
     assert.deepEqual(await worker.joinWay(link, first.way), { done: 'joined' });
-    const reused = await worker.joinWay(link, (await addEmail(worker, 'ada@other.example', net.mail)).way);
+    const reused = await worker.joinWay(
+      link,
+      (await addEmail(worker, 'ada@other.example', net.mail)).way,
+    );
     assert.match((reused as { problem: string }).problem, expired);
     assert.notEqual(personBy('ada@other.example'), ada);
-    assert.match((await worker.joinWay(await worker.startLink(ada), first.way) as { problem: string }).problem, expired, 'a way in sent back works once');
+    assert.match(
+      ((await worker.joinWay(await worker.startLink(ada), first.way)) as { problem: string })
+        .problem,
+      expired,
+      'a way in sent back works once',
+    );
 
     const stale = await worker.startLink(ada);
     const late = await addEmail(worker, 'ada@late.example', net.mail);
     db.prepare('UPDATE "wayLink" SET "expiresAt" = ?').run(Date.now() - 1);
-    assert.match((await worker.joinWay(stale, late.way) as { problem: string }).problem, expired);
+    assert.match(((await worker.joinWay(stale, late.way)) as { problem: string }).problem, expired);
     assert.notEqual(personBy('ada@late.example'), ada);
   } finally {
     net.restore();
@@ -813,14 +1349,24 @@ test('a new sign-in that asks to join the account its person already uses joins 
     // Ada uses CMOKit by email, with a brand, and accepted the terms.
     const first = await emailSignIn(worker, 'ada@example.com', net.mail);
     const asked = await first.done.text();
-    await first.go('/terms', { form: { oauth_query: hidden(asked, 'oauth_query'), version: hidden(asked, 'version'), terms: 'yes' } });
+    await first.go('/terms', {
+      form: {
+        oauth_query: hidden(asked, 'oauth_query'),
+        version: hidden(asked, 'version'),
+        terms: 'yes',
+      },
+    });
     const ada = personBy('ada@example.com')!;
     await worker.addCustomer(ada, 'acme');
 
     // Signing in with Instagram, which is not one of her ways in, makes an account with nothing in it.
     const fresh = await instagramSignIn(worker, { id: '17841400000000001', username: 'ada.makes' });
     assert.equal(fresh.back.status, 200, 'the new account is asked for the terms');
-    const stray = (db.prepare(`SELECT "userId" FROM "account" WHERE "providerId" = 'instagram'`).get() as { userId: string }).userId;
+    const stray = (
+      db.prepare(`SELECT "userId" FROM "account" WHERE "providerId" = 'instagram'`).get() as {
+        userId: string;
+      }
+    ).userId;
     assert.notEqual(stray, ada);
 
     // From its page she signs in the way she already uses; the new account joins hers.
@@ -834,12 +1380,28 @@ test('a new sign-in that asks to join the account its person already uses joins 
     // The account page signs her in again in the same browser, which goes on as her account, with no second sign-in.
     const goOn = await open(worker, joining.go, `${APP}/callback`);
     assert.equal(goOn.page.status, 302, goOn.html);
-    const token = await tokenFor(worker, goOn.page.headers.get('location')!, goOn.clientId, goOn.verifier, `${APP}/callback`);
-    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, { person: ada, customer: 'acme', terms: '2026-11-11' });
+    const token = await tokenFor(
+      worker,
+      goOn.page.headers.get('location')!,
+      goOn.clientId,
+      goOn.verifier,
+      `${APP}/callback`,
+    );
+    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, {
+      person: ada,
+      customer: 'acme',
+      terms: '2026-11-11',
+    });
 
     // Instagram now signs in to her account and its brand.
     const again = await instagramSignIn(worker, { id: '17841400000000001', username: 'ada.makes' });
-    assert.deepEqual((await worker.validateToken(AUDIENCE, await tokenFor(worker, again.back.headers.get('location')!, again.clientId, again.verifier)))!.props, { person: ada, customer: null, terms: '2026-11-11' });
+    assert.deepEqual(
+      (await worker.validateToken(
+        AUDIENCE,
+        await tokenFor(worker, again.back.headers.get('location')!, again.clientId, again.verifier),
+      ))!.props,
+      { person: ada, customer: null, terms: '2026-11-11' },
+    );
   } finally {
     net.restore();
   }
@@ -851,12 +1413,22 @@ test('an account asked for the terms while joining accepts them and goes on', as
   try {
     const first = await emailSignIn(worker, 'ada@example.com', net.mail);
     const asked = await first.done.text();
-    await first.go('/terms', { form: { oauth_query: hidden(asked, 'oauth_query'), version: hidden(asked, 'version'), terms: 'yes' } });
+    await first.go('/terms', {
+      form: {
+        oauth_query: hidden(asked, 'oauth_query'),
+        version: hidden(asked, 'version'),
+        terms: 'yes',
+      },
+    });
     const ada = personBy('ada@example.com')!;
     await worker.addCustomer(ada, 'acme');
     db.prepare('UPDATE "user" SET terms = ? WHERE id = ?').run('2026-01-01', ada);
     await instagramSignIn(worker, { id: '17841400000000001', username: 'ada.makes' });
-    const stray = (db.prepare(`SELECT "userId" FROM "account" WHERE "providerId" = 'instagram'`).get() as { userId: string }).userId;
+    const stray = (
+      db.prepare(`SELECT "userId" FROM "account" WHERE "providerId" = 'instagram'`).get() as {
+        userId: string;
+      }
+    ).userId;
 
     const link = await worker.startLink(stray);
     const joining = await addEmail(worker, 'ada@example.com', net.mail);
@@ -864,10 +1436,26 @@ test('an account asked for the terms while joining accepts them and goes on', as
     const goOn = await open(worker, joining.go, `${APP}/callback`);
     const terms = goOn.html;
     assert.match(terms, /name="terms" value="yes" required/);
-    const accepted = await goOn.go('/terms', { form: { oauth_query: hidden(terms, 'oauth_query'), version: hidden(terms, 'version'), terms: 'yes' } });
+    const accepted = await goOn.go('/terms', {
+      form: {
+        oauth_query: hidden(terms, 'oauth_query'),
+        version: hidden(terms, 'version'),
+        terms: 'yes',
+      },
+    });
     assert.equal(accepted.status, 302, await accepted.clone().text());
-    const token = await tokenFor(worker, accepted.headers.get('location')!, goOn.clientId, goOn.verifier, `${APP}/callback`);
-    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, { person: ada, customer: 'acme', terms: '2026-11-11' });
+    const token = await tokenFor(
+      worker,
+      accepted.headers.get('location')!,
+      goOn.clientId,
+      goOn.verifier,
+      `${APP}/callback`,
+    );
+    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, {
+      person: ada,
+      customer: 'acme',
+      terms: '2026-11-11',
+    });
     assert.deepEqual(await worker.waysIn(ada), ['email:ada@example.com', 'instagram:meta-ada']);
   } finally {
     net.restore();
@@ -881,33 +1469,86 @@ test('a sign-in that makes an account asks whether its person is new; one who al
     // Ada uses CMOKit by email, with a brand, and accepted the terms.
     const first = await emailSignIn(worker, 'ada@example.com', net.mail);
     const asked = await first.done.text();
-    await first.go('/terms', { form: { oauth_query: hidden(asked, 'oauth_query'), version: hidden(asked, 'version'), terms: 'yes' } });
+    await first.go('/terms', {
+      form: {
+        oauth_query: hidden(asked, 'oauth_query'),
+        version: hidden(asked, 'version'),
+        terms: 'yes',
+      },
+    });
     const ada = personBy('ada@example.com')!;
     await worker.addCustomer(ada, 'acme');
 
     // Her first Instagram sign-in, from Claude, makes an account and asks before anything else.
-    const fresh = await instagramSignIn(worker, { id: '17841400000000001', username: 'ada.makes' }, 'meta-ada', browser(worker, undefined, 'ask'));
+    const fresh = await instagramSignIn(
+      worker,
+      { id: '17841400000000001', username: 'ada.makes' },
+      'meta-ada',
+      browser(worker, undefined, 'ask'),
+    );
     const question = await fresh.back.text();
     assert.equal(fresh.back.status, 200);
     assert.match(question, /Are you new to CMOKit\?/);
     assert.doesNotMatch(question, /name="terms"/, 'the terms wait for the answer');
 
     // She already uses CMOKit: she signs in the way she did before, and the new account joins hers.
-    const before = await (await fresh.go('/new', { form: { oauth_query: hidden(question, 'oauth_query'), answer: 'existing' } })).text();
+    const before = await (
+      await fresh.go('/new', {
+        form: { oauth_query: hidden(question, 'oauth_query'), answer: 'existing' },
+      })
+    ).text();
     assert.match(before, /Sign in the way you did before/);
-    const codePage = await (await fresh.go('/sign-in', { form: { oauth_query: hidden(before, 'oauth_query'), way: 'email', address: 'ada@example.com' } })).text();
-    const done = await fresh.go('/code', { form: { oauth_query: hidden(codePage, 'oauth_query'), address: 'ada@example.com', code: net.mail.at(-1).subject.slice(0, 6) } });
+    const codePage = await (
+      await fresh.go('/sign-in', {
+        form: {
+          oauth_query: hidden(before, 'oauth_query'),
+          way: 'email',
+          address: 'ada@example.com',
+        },
+      })
+    ).text();
+    const done = await fresh.go('/code', {
+      form: {
+        oauth_query: hidden(codePage, 'oauth_query'),
+        address: 'ada@example.com',
+        code: net.mail.at(-1).subject.slice(0, 6),
+      },
+    });
     assert.equal(done.status, 302, await done.clone().text());
-    const token = await tokenFor(worker, done.headers.get('location')!, fresh.clientId, fresh.verifier);
-    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, { person: ada, customer: null, terms: '2026-11-11' });
+    const token = await tokenFor(
+      worker,
+      done.headers.get('location')!,
+      fresh.clientId,
+      fresh.verifier,
+    );
+    assert.deepEqual((await worker.validateToken(AUDIENCE, token))!.props, {
+      person: ada,
+      customer: null,
+      terms: '2026-11-11',
+    });
     assert.deepEqual(await worker.waysIn(ada), ['email:ada@example.com', 'instagram:meta-ada']);
     assert.deepEqual(await worker.instagram(ada), { id: '17841400000000001', handle: 'ada.makes' });
-    assert.equal((db.prepare('SELECT count(*) AS n FROM "user"').get() as { n: number }).n, 1, 'the new account is gone');
+    assert.equal(
+      (db.prepare('SELECT count(*) AS n FROM "user"').get() as { n: number }).n,
+      1,
+      'the new account is gone',
+    );
 
     // Instagram now reaches her account and its brand, and asks nothing.
-    const again = await instagramSignIn(worker, { id: '17841400000000001', username: 'ada.makes' }, 'meta-ada', browser(worker, undefined, 'ask'));
+    const again = await instagramSignIn(
+      worker,
+      { id: '17841400000000001', username: 'ada.makes' },
+      'meta-ada',
+      browser(worker, undefined, 'ask'),
+    );
     assert.equal(again.back.status, 302, await again.back.clone().text());
-    assert.deepEqual((await worker.validateToken(AUDIENCE, await tokenFor(worker, again.back.headers.get('location')!, again.clientId, again.verifier)))!.props, { person: ada, customer: null, terms: '2026-11-11' });
+    assert.deepEqual(
+      (await worker.validateToken(
+        AUDIENCE,
+        await tokenFor(worker, again.back.headers.get('location')!, again.clientId, again.verifier),
+      ))!.props,
+      { person: ada, customer: null, terms: '2026-11-11' },
+    );
   } finally {
     net.restore();
   }
@@ -915,32 +1556,56 @@ test('a sign-in that makes an account asks whether its person is new; one who al
 
 test('a person new to CMOKit says so and goes on to the terms, and choosing the same new sign-in again asks for the earlier way', async () => {
   const { worker } = setup({ ...META_APP, ...TERMS });
-  const net = outside({ ...TERMS_PAGE, ...meta({ id: '17841400000000002', username: 'bea.bakes' }, 'meta-bea') });
+  const net = outside({
+    ...TERMS_PAGE,
+    ...meta({ id: '17841400000000002', username: 'bea.bakes' }, 'meta-bea'),
+  });
   try {
     const opened = await open(worker, browser(worker, undefined, 'ask'));
     const choose = async (go: Go, page: string) => {
-      const away = await go('/sign-in', { form: { oauth_query: hidden(page, 'oauth_query'), way: 'instagram' } });
-      return go(`/callback?${new URLSearchParams({ state: new URL(away.headers.get('location')!).searchParams.get('state')!, code: 'ig-code' })}`);
+      const away = await go('/sign-in', {
+        form: { oauth_query: hidden(page, 'oauth_query'), way: 'instagram' },
+      });
+      return go(
+        `/callback?${new URLSearchParams({ state: new URL(away.headers.get('location')!).searchParams.get('state')!, code: 'ig-code' })}`,
+      );
     };
     const question = await (await choose(opened.go, opened.html)).text();
     assert.match(question, /Are you new to CMOKit\?/);
 
     // Saying she already uses CMOKit, then choosing the same new sign-in, asks again for the earlier way.
-    const before = await (await opened.go('/new', { form: { oauth_query: hidden(question, 'oauth_query'), answer: 'existing' } })).text();
+    const before = await (
+      await opened.go('/new', {
+        form: { oauth_query: hidden(question, 'oauth_query'), answer: 'existing' },
+      })
+    ).text();
     const same = await choose(opened.go, before);
     assert.equal(same.status, 400);
     const sameHtml = await same.text();
     assert.match(sameHtml, /That&#39;s the sign-in you just used/);
 
     // Cancel goes back to Claude and forgets the join.
-    const cancelled = await opened.go('/sign-in', { form: { oauth_query: hidden(sameHtml, 'oauth_query'), way: 'cancel' } });
-    assert.equal(new URL(cancelled.headers.get('location')!).searchParams.get('error'), 'access_denied');
-    assert.ok(cancelled.headers.getSetCookie().some((c) => c.startsWith('__Host-cmokit-join=;') && /Max-Age=0/.test(c)));
+    const cancelled = await opened.go('/sign-in', {
+      form: { oauth_query: hidden(sameHtml, 'oauth_query'), way: 'cancel' },
+    });
+    assert.equal(
+      new URL(cancelled.headers.get('location')!).searchParams.get('error'),
+      'access_denied',
+    );
+    assert.ok(
+      cancelled.headers
+        .getSetCookie()
+        .some((c) => c.startsWith('__Host-cmokit-join=;') && /Max-Age=0/.test(c)),
+    );
 
     // A person new to CMOKit says so and is asked for the terms.
     const next = await open(worker, browser(worker, undefined, 'ask'));
     const asked = await choose(next.go, next.html);
-    const terms = await (await next.go('/new', { form: { oauth_query: hidden(await asked.text(), 'oauth_query'), answer: 'new' } })).text();
+    const terms = await (
+      await next.go('/new', {
+        form: { oauth_query: hidden(await asked.text(), 'oauth_query'), answer: 'new' },
+      })
+    ).text();
     assert.match(terms, /name="terms" value="yes" required/);
   } finally {
     net.restore();
@@ -948,12 +1613,19 @@ test('a person new to CMOKit says so and goes on to the terms, and choosing the 
 });
 
 test("Google is not offered in Instagram's or Facebook's in-app browser, where it refuses to sign anyone in", async () => {
-  const { worker } = setup({ ...META_APP, GOOGLE_CLIENT_ID: 'g-id', GOOGLE_CLIENT_SECRET: 'g-secret' });
+  const { worker } = setup({
+    ...META_APP,
+    GOOGLE_CLIENT_ID: 'g-id',
+    GOOGLE_CLIENT_SECRET: 'g-secret',
+  });
   const { body: client } = await register(worker, [CLAUDE]);
   const url = await authorizeUrl(client.client_id!, CLAUDE, 'v'.repeat(64));
   const safari = await (await browser(worker)(url)).text();
   assert.match(safari, /Continue with Google/);
-  for (const agent of ['Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148 Instagram 312.0.0.0', 'Mozilla/5.0 (iPhone) Mobile/15E148 [FBAN/FBIOS;FBAV/450.0]']) {
+  for (const agent of [
+    'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148 Instagram 312.0.0.0',
+    'Mozilla/5.0 (iPhone) Mobile/15E148 [FBAN/FBIOS;FBAV/450.0]',
+  ]) {
     const inApp = await (await browser(worker, agent)(url)).text();
     assert.doesNotMatch(inApp, /Continue with Google/);
     assert.match(inApp, /Continue with Instagram/);
@@ -966,14 +1638,24 @@ test('the nightly cleanup deletes sign-in sessions that ended more than 90 days 
   try {
     await emailSignIn(worker, 'ada@example.com', net.mail);
     await emailSignIn(worker, 'grace@example.com', net.mail);
-    const sessions = db.prepare('SELECT id, expiresAt FROM session ORDER BY createdAt').all() as { id: string; expiresAt: string | number }[];
+    const sessions = db.prepare('SELECT id, expiresAt FROM session ORDER BY createdAt').all() as {
+      id: string;
+      expiresAt: string | number;
+    }[];
     assert.equal(sessions.length, 2);
     // The first ended 91 days ago, kept in the form the database keeps its times in.
     const ended = Date.now() - 91 * 86_400_000;
-    db.prepare('UPDATE session SET expiresAt = ? WHERE id = ?').run(typeof sessions[0].expiresAt === 'number' ? ended : new Date(ended).toISOString(), sessions[0].id);
+    db.prepare('UPDATE session SET expiresAt = ? WHERE id = ?').run(
+      typeof sessions[0].expiresAt === 'number' ? ended : new Date(ended).toISOString(),
+      sessions[0].id,
+    );
 
     await worker.pruneSessions();
-    assert.deepEqual((db.prepare('SELECT id FROM session').all() as { id: string }[]).map((r) => r.id), [sessions[1].id], 'a session still running is kept');
+    assert.deepEqual(
+      (db.prepare('SELECT id FROM session').all() as { id: string }[]).map((r) => r.id),
+      [sessions[1].id],
+      'a session still running is kept',
+    );
   } finally {
     net.restore();
   }
@@ -984,7 +1666,12 @@ test('deleting a person erases their records, old and new, and every token issue
   const net = outside();
   try {
     const signedIn = await emailSignIn(worker, 'ada@example.com', net.mail);
-    const tokens = await tokensFor(worker, signedIn.done.headers.get('location')!, signedIn.clientId, signedIn.verifier);
+    const tokens = await tokensFor(
+      worker,
+      signedIn.done.headers.get('location')!,
+      signedIn.clientId,
+      signedIn.verifier,
+    );
     const person = (await worker.validateToken(AUDIENCE, tokens.access_token))!.userId;
     await worker.addCustomer(person, 'acme');
     // Records of the same person from before Better Auth.
@@ -993,23 +1680,41 @@ test('deleting a person erases their records, old and new, and every token issue
     grants.store.set(`grant:${person}:g1`, '{}');
 
     await worker.deletePerson(person);
-    assert.equal(await worker.validateToken(AUDIENCE, tokens.access_token), null, 'the token no longer works');
-    const refresh = await worker.fetch(new Request(`${ISSUER}/oauth2/token`, {
-      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token!, client_id: signedIn.clientId }),
-    }));
+    assert.equal(
+      await worker.validateToken(AUDIENCE, tokens.access_token),
+      null,
+      'the token no longer works',
+    );
+    const refresh = await worker.fetch(
+      new Request(`${ISSUER}/oauth2/token`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'refresh_token',
+          refresh_token: tokens.refresh_token!,
+          client_id: signedIn.clientId,
+        }),
+      }),
+    );
     assert.notEqual(refresh.status, 200, 'nor does its refresh token');
     assert.deepEqual(await worker.customers(person), []);
     assert.equal(await worker.email(person), null);
     assert.equal(personBy('ada@example.com'), null);
-    assert.equal(await call(identities, 'email:ada@example.com', 'person'), null, 'the old record names no one');
+    assert.equal(
+      await call(identities, 'email:ada@example.com', 'person'),
+      null,
+      'the old record names no one',
+    );
     assert.deepEqual(await call(people, person, 'identities'), []);
     assert.equal(grants.store.size, 0);
     await worker.deletePerson(person);
 
     // Signing in again at the same address makes a new person, with no brands.
     const again = await emailSignIn(worker, 'ada@example.com', net.mail);
-    const next = (await worker.validateToken(AUDIENCE, await tokenFor(worker, again.done.headers.get('location')!, again.clientId, again.verifier)))!;
+    const next = (await worker.validateToken(
+      AUDIENCE,
+      await tokenFor(worker, again.done.headers.get('location')!, again.clientId, again.verifier),
+    ))!;
     assert.notEqual(next.userId, person);
     assert.deepEqual(next.props, { person: next.userId, customer: null });
   } finally {
@@ -1024,32 +1729,77 @@ test('people are copied from the old records once, with their ids, ways in, addr
   await call(people, 'ada-id', 'addIdentity', 'github:4242', null, 2);
   await call(people, 'ada-id', 'addCustomer', 'acme', 1, 'Acme');
   await call(people, 'ada-id', 'addCustomer', 'globex', 2);
-  await call(people, 'cy-id', 'addIdentity', 'instagram:meta-cy', null, 1, { id: '17841400000000009', handle: 'cy.makes' });
+  await call(people, 'cy-id', 'addIdentity', 'instagram:meta-cy', null, 1, {
+    id: '17841400000000009',
+    handle: 'cy.makes',
+  });
   await call(people, 'cy-id', 'addCustomer', 'cyco', 1);
-  for (const key of ['grant:ada-id:g1', 'grant:ada-id:g2', 'grant:cy-id:g3', 'grant:dee-id:g4']) grants.store.set(key, '{}');
+  for (const key of ['grant:ada-id:g1', 'grant:ada-id:g2', 'grant:cy-id:g3', 'grant:dee-id:g4'])
+    grants.store.set(key, '{}');
 
-  const copy = (token: string, body: unknown = {}) => worker.fetch(new Request(`${ISSUER}/copy`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) }));
-  assert.equal((await copy('wrong')).status, 404, 'only the deploy, holding the derived token, runs it');
+  const copy = (token: string, body: unknown = {}) =>
+    worker.fetch(
+      new Request(`${ISSUER}/copy`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    );
+  assert.equal(
+    (await copy('wrong')).status,
+    404,
+    'only the deploy, holding the derived token, runs it',
+  );
   const token = await derivedKey(KEY, 'cmokit copy');
   const first = await copy(token);
   assert.equal(first.status, 200);
-  const report = await first.json() as Record<string, unknown>;
-  assert.deepEqual(report, { copied: ['ada-id', 'cy-id'], alreadyCopied: [], empty: ['dee-id'], failed: [], skipped: [] });
+  const report = (await first.json()) as Record<string, unknown>;
+  assert.deepEqual(report, {
+    copied: ['ada-id', 'cy-id'],
+    alreadyCopied: [],
+    empty: ['dee-id'],
+    failed: [],
+    skipped: [],
+  });
   assert.ok(!JSON.stringify(report).includes('@'), 'the report names no address');
 
   assert.equal(await worker.email('ada-id'), 'ada@example.com');
   assert.deepEqual(await worker.waysIn('ada-id'), ['email:ada@example.com', 'github:4242']);
-  assert.deepEqual(await worker.brands('ada-id'), [{ slug: 'acme', name: 'Acme' }, { slug: 'globex', name: null }]);
+  assert.deepEqual(await worker.brands('ada-id'), [
+    { slug: 'acme', name: 'Acme' },
+    { slug: 'globex', name: null },
+  ]);
   assert.deepEqual(await worker.waysIn('cy-id'), ['instagram:meta-cy']);
-  assert.deepEqual(await worker.instagram('cy-id'), { id: '17841400000000009', handle: 'cy.makes' });
+  assert.deepEqual(await worker.instagram('cy-id'), {
+    id: '17841400000000009',
+    handle: 'cy.makes',
+  });
   assert.equal(await worker.email('cy-id'), null);
 
   // Running it again changes nothing.
-  assert.deepEqual(await (await copy(token, { people: ['cy-id'] })).json(), { copied: [], alreadyCopied: ['ada-id', 'cy-id'], empty: ['dee-id'], failed: [], skipped: [] });
+  assert.deepEqual(await (await copy(token, { people: ['cy-id'] })).json(), {
+    copied: [],
+    alreadyCopied: ['ada-id', 'cy-id'],
+    empty: ['dee-id'],
+    failed: [],
+    skipped: [],
+  });
 
   // A copied person signs in to their own account, with their own id and brand.
-  const signedIn = await instagramSignIn(worker, { id: '17841400000000009', username: 'cy.makes' }, 'meta-cy');
-  const props = (await worker.validateToken(AUDIENCE, await tokenFor(worker, signedIn.back.headers.get('location')!, signedIn.clientId, signedIn.verifier)))!.props;
+  const signedIn = await instagramSignIn(
+    worker,
+    { id: '17841400000000009', username: 'cy.makes' },
+    'meta-cy',
+  );
+  const props = (await worker.validateToken(
+    AUDIENCE,
+    await tokenFor(
+      worker,
+      signedIn.back.headers.get('location')!,
+      signedIn.clientId,
+      signedIn.verifier,
+    ),
+  ))!.props;
   assert.deepEqual(props, { person: 'cy-id', customer: null });
 });
 
@@ -1059,9 +1809,17 @@ test('the copy keeps the first person who proved an address, and reports what it
   await call(people, 'two', 'addIdentity', 'google:g-1', 'ada@example.com', 1);
   await call(people, 'two', 'addIdentity', 'email:ada@example.com', null, 2);
   for (const key of ['grant:one:a', 'grant:two:b']) grants.store.set(key, '{}');
-  const response = await worker.fetch(new Request(`${ISSUER}/copy`, { method: 'POST', headers: { authorization: `Bearer ${await derivedKey(KEY, 'cmokit copy')}` } }));
+  const response = await worker.fetch(
+    new Request(`${ISSUER}/copy`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${await derivedKey(KEY, 'cmokit copy')}` },
+    }),
+  );
   assert.deepEqual(await response.json(), {
-    copied: ['one', 'two'], alreadyCopied: [], empty: [], failed: [],
+    copied: ['one', 'two'],
+    alreadyCopied: [],
+    empty: [],
+    failed: [],
     skipped: [{ person: 'two', identity: 'email', reason: 'an address another person has' }],
   });
   assert.equal(await worker.email('one'), 'ada@example.com');
@@ -1072,15 +1830,45 @@ test('the copy keeps the first person who proved an address, and reports what it
 test("the account page's own client signs a person in, with a refresh token that keeps them signed in", async () => {
   const { worker } = setup({ APP_URL: APP });
   const CLIENT = `${APP}/client.json`;
-  const net = outside({ [CLIENT]: { client_id: CLIENT, client_name: 'CMOKit account', client_uri: APP, redirect_uris: [`${APP}/callback`], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' } });
+  const net = outside({
+    [CLIENT]: {
+      client_id: CLIENT,
+      client_name: 'CMOKit account',
+      client_uri: APP,
+      redirect_uris: [`${APP}/callback`],
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+      token_endpoint_auth_method: 'none',
+    },
+  });
   try {
     const verifier = 'w'.repeat(64);
     const go = browser(worker);
     const signIn = await (await go(await authorizeUrl(CLIENT, `${APP}/callback`, verifier))).text();
-    const codePage = await (await go('/sign-in', { form: { oauth_query: hidden(signIn, 'oauth_query'), way: 'email', address: 'ada@example.com' } })).text();
-    const done = await go('/code', { form: { oauth_query: hidden(codePage, 'oauth_query'), address: 'ada@example.com', code: net.mail.at(-1).subject.slice(0, 6) } });
+    const codePage = await (
+      await go('/sign-in', {
+        form: {
+          oauth_query: hidden(signIn, 'oauth_query'),
+          way: 'email',
+          address: 'ada@example.com',
+        },
+      })
+    ).text();
+    const done = await go('/code', {
+      form: {
+        oauth_query: hidden(codePage, 'oauth_query'),
+        address: 'ada@example.com',
+        code: net.mail.at(-1).subject.slice(0, 6),
+      },
+    });
     assert.equal(done.status, 302, await done.clone().text());
-    const tokens = await tokensFor(worker, done.headers.get('location')!, CLIENT, verifier, `${APP}/callback`);
+    const tokens = await tokensFor(
+      worker,
+      done.headers.get('location')!,
+      CLIENT,
+      verifier,
+      `${APP}/callback`,
+    );
     assert.ok(await worker.validateToken(AUDIENCE, tokens.access_token));
     assert.ok(tokens.refresh_token, 'the page renews its session without signing in again');
   } finally {

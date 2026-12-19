@@ -25,7 +25,10 @@ export function sendgridCodes(options: SendGridCodeOptions): CodeMail {
           from: { email: options.from, name: 'CMOKit' },
           subject: `${code} is your CMOKit sign-in code`,
           content: [{ type: 'text/plain', value: text }],
-          tracking_settings: { click_tracking: { enable: false }, open_tracking: { enable: false } },
+          tracking_settings: {
+            click_tracking: { enable: false },
+            open_tracking: { enable: false },
+          },
         }),
       });
       if (!response.ok) throw new Error(`SendGrid mail send answered ${response.status}`);

@@ -25,10 +25,38 @@ import { WorkerEntrypoint } from 'cloudflare:workers';
 import { publishedTerms } from '@cmokit/issuer';
 import { fontResponse, type Fonts } from '@cmokit/issuer/look';
 import { backUp, brandsOf } from './backup.ts';
-import { deletionsSince, drill, markPoint, recordDeletion, restoreFromCopy, restorePoints, restoreToPoint, undoRestore, type BrandStore, type RestoreBucket, type RestoreDeps } from './restore.ts';
+import {
+  deletionsSince,
+  drill,
+  markPoint,
+  recordDeletion,
+  restoreFromCopy,
+  restorePoints,
+  restoreToPoint,
+  undoRestore,
+  type BrandStore,
+  type RestoreBucket,
+  type RestoreDeps,
+} from './restore.ts';
 import { Customer as CustomerLogic, Refusal } from './customer.ts';
-import { clipFile, clipKey, clipLink, clipPath, eraseClips, isMoment, type MediaStore } from './media.ts';
-import { createContentServer, type AccountOptions, type Apps, type Billing, type CustomerPages, type Portal, type Tokens } from './index.ts';
+import {
+  clipFile,
+  clipKey,
+  clipLink,
+  clipPath,
+  eraseClips,
+  isMoment,
+  type MediaStore,
+} from './media.ts';
+import {
+  createContentServer,
+  type AccountOptions,
+  type Apps,
+  type Billing,
+  type CustomerPages,
+  type Portal,
+  type Tokens,
+} from './index.ts';
 import { instagramApp, type InstagramApp } from './instagram.ts';
 import { metaAdsApp, type MetaAdsApp } from './meta.ts';
 import { luma } from './luma.ts';
@@ -98,7 +126,14 @@ export interface ContentEnv {
 export interface IssuerBinding {
   /** The issuer's own routes, as its token endpoint, which the account page signs in through. */
   fetch?(input: string, init?: RequestInit): Promise<Response>;
-  validateToken(resource: string, token: string): Promise<{ userId: string; audience: string; props: { person: string; customer: string | null; terms?: string } } | null>;
+  validateToken(
+    resource: string,
+    token: string,
+  ): Promise<{
+    userId: string;
+    audience: string;
+    props: { person: string; customer: string | null; terms?: string };
+  } | null>;
   /** The customers a person is a user of. */
   customers(person: string): Promise<string[]>;
   /** The customers a person is a user of, each with the name the person gave it, if any. */
@@ -123,7 +158,10 @@ export interface IssuerBinding {
   /** A one-time value that lets the sign-in add a way in to this person's account (ADR-0018). */
   startLink?(person: string): Promise<string>;
   /** Finishes adding a way in, once the account page has checked the browser that came back is the one that asked (ADR-0018). */
-  joinWay?(link: string, way: string): Promise<{ done: 'joined' | 'signedIn' } | { problem: string }>;
+  joinWay?(
+    link: string,
+    way: string,
+  ): Promise<{ done: 'joined' | 'signedIn' } | { problem: string }>;
 }
 
 // The lifecycle's own routes, as @cmokit/cli names them; the content server does not depend on it.
@@ -136,20 +174,33 @@ export function lifecycleBilling(env: ContentEnv): Billing | undefined {
   const lifecycle = env.LIFECYCLE;
   if (!lifecycle) return undefined;
   const ask = async (path: string, body: object) => {
-    const response = await lifecycle.fetch(`${LIFECYCLE_ORIGIN}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const response = await lifecycle.fetch(`${LIFECYCLE_ORIGIN}${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
     if (!response.ok) throw new Error(`The lifecycle answered ${response.status}`);
     return ((await response.json()) as { url: string }).url;
   };
   return {
-    checkout: (person, { successUrl, cancelUrl }) => ask(LIFECYCLE_CHECKOUT, { person, successUrl, cancelUrl }),
+    checkout: (person, { successUrl, cancelUrl }) =>
+      ask(LIFECYCLE_CHECKOUT, { person, successUrl, cancelUrl }),
     portal: (billing, returnUrl) => ask(LIFECYCLE_PORTAL, { billing, returnUrl }),
   };
 }
 
 /** A new brand's slug, from its name, with a random end so two brands of one name never meet. */
 export function brandSlug(name: string): string {
-  const base = name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
-  const end = [...crypto.getRandomValues(new Uint8Array(3))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const base = name
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/, '');
+  const end = [...crypto.getRandomValues(new Uint8Array(3))]
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
   return `${base || 'brand'}-${end}`;
 }
 
@@ -159,25 +210,45 @@ export function instagramFor(env: ContentEnv): InstagramApp | undefined {
   const appSecret = env.INSTAGRAM_APP_SECRET?.trim();
   const configId = env.INSTAGRAM_CONFIG_ID?.trim();
   if (!appId || !appSecret || !configId || !env.APP_URL) return undefined;
-  return instagramApp({ appId, appSecret, configId, redirectUri: `${new URL(env.APP_URL).origin}/instagram/callback` });
+  return instagramApp({
+    appId,
+    appSecret,
+    configId,
+    redirectUri: `${new URL(env.APP_URL).origin}/instagram/callback`,
+  });
 }
 
 /** The Meta app's ads configuration, coming back to the Instagram app's callback, when it and that app are set. */
 export function metaAdsFor(env: ContentEnv): MetaAdsApp | undefined {
   const configId = env.META_ADS_CONFIG_ID?.trim();
   if (!configId || !instagramFor(env)) return undefined;
-  return metaAdsApp({ appId: env.INSTAGRAM_APP_ID!.trim(), appSecret: env.INSTAGRAM_APP_SECRET!.trim(), configId, redirectUri: `${new URL(env.APP_URL!).origin}/instagram/callback` });
+  return metaAdsApp({
+    appId: env.INSTAGRAM_APP_ID!.trim(),
+    appSecret: env.INSTAGRAM_APP_SECRET!.trim(),
+    configId,
+    redirectUri: `${new URL(env.APP_URL!).origin}/instagram/callback`,
+  });
 }
 
 /** The addresses in ACTIVATED_EMAILS, in lower case. */
 export function activatedEmails(env: ContentEnv): Set<string> {
-  return new Set((env.ACTIVATED_EMAILS ?? '').split(/[\s,]+/).map((a) => a.trim().toLowerCase()).filter(Boolean));
+  return new Set(
+    (env.ACTIVATED_EMAILS ?? '')
+      .split(/[\s,]+/)
+      .map((a) => a.trim().toLowerCase())
+      .filter(Boolean),
+  );
 }
 
 /** An activated person's first brand's slug, the same every time, so activating them twice makes one brand. */
 export async function activatedSlug(person: string): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`activated ${person}`)));
-  return `c${[...digest].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 15)}`;
+  const digest = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`activated ${person}`)),
+  );
+  return `c${[...digest]
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .slice(0, 15)}`;
 }
 
 /** Checks tokens with CMOKit's own issuer, for the content server's audience alone. */
@@ -188,7 +259,12 @@ export function issuerTokens(env: ContentEnv): Tokens {
       const valid = await env.ISSUER.validateToken(env.AUDIENCE, token);
       if (!valid) return undefined;
       const terms = valid.props?.terms;
-      return { person: valid.userId, audience: valid.audience, customer: valid.props?.customer ?? undefined, ...(terms ? { terms } : {}) };
+      return {
+        person: valid.userId,
+        audience: valid.audience,
+        customer: valid.props?.customer ?? undefined,
+        ...(terms ? { terms } : {}),
+      };
     },
   };
 }
@@ -200,7 +276,12 @@ export interface DurableObjectNamespace {
 
 export interface DurableObjectState {
   storage: {
-    sql: { exec(query: string, ...params: unknown[]): { toArray(): Record<string, string | number | null>[] } };
+    sql: {
+      exec(
+        query: string,
+        ...params: unknown[]
+      ): { toArray(): Record<string, string | number | null>[] };
+    };
     transactionSync<T>(fn: () => T): T;
     /** Point-in-time recovery of the object's SQLite, for the last 30 days; not in local development. */
     getCurrentBookmark?(): Promise<string>;
@@ -214,25 +295,124 @@ export interface DurableObjectState {
 
 /** The lifecycle's entrypoint into this Worker, as the runtime constructs it. */
 export interface AccessEntrypoint {
-  new (ctx: unknown, env: ContentEnv): {
+  new (
+    ctx: unknown,
+    env: ContentEnv,
+  ): {
     provision(customer: string, person: string, billing: string): Promise<void>;
     access(customer: string, access: 'trial' | 'active' | 'lapsed'): Promise<void>;
   };
 }
 
 export interface CustomerClass {
-  new (ctx: DurableObjectState, env: ContentEnv): { fetch(request: Request): Promise<Response>; alarm(): Promise<void> };
+  new (
+    ctx: DurableObjectState,
+    env: ContentEnv,
+  ): { fetch(request: Request): Promise<Response>; alarm(): Promise<void> };
 }
 
 /** The calls the Worker may make on a customer's object. */
-const CALLS = ['status', 'connection', 'eventsLink', 'eventsDisconnect', 'brandRead', 'brandHistory', 'brandChange', 'brandApprove', 'brandProposalShow', 'offersList', 'pieceSave', 'pieceShow', 'pieceApprove', 'pieceEdit', 'piecesList', 'pieceMake', 'pieceStep', 'pieceMaker', 'pieceRender', 'pieceRenderDue', 'piecePost', 'pieceCaption', 'brandMaker', 'workStatus', 'experimentSave', 'experimentsList', 'experimentShow', 'planShow', 'planApprove', 'experimentsStart', 'resultsRead', 'isUser',
-  'access', 'billing', 'linkFor', 'connect', 'termsAccepted', 'termsRecord', 'termsLink', 'termsFor', 'acceptTerms', 'provision', 'setAccess', 'addUser', 'exportAll',
-  'claudeSeen', 'claudeConnected', 'inviteCreate', 'inviteFor', 'inviteAccept', 'users', 'userRemove', 'invites', 'inviteCancel',
-  'waitlistSites', 'waitlistSetSites', 'waitlistJoin', 'waitlistList', 'waitlistActivate', 'waitlistDecline', 'waitlistActivated', 'waitlistActivatedInstagram',
-  'funnelVisit', 'funnelRead', 'messagesRead', 'messagesShow', 'messageSend', 'traceAdd', 'traceRead',
-  'instagramStart', 'instagramTake', 'instagramSave', 'instagramAccount', 'instagramCount', 'instagramDisconnect',
-  'metaSave', 'metaAds', 'metaDisconnect', 'setupCheck', 'boostPropose', 'boostOptions', 'boostApprove', 'boostChange', 'boostResults', 'boostShow', 'postsFind',
-  'leave', 'waitlistForget', 'backup', 'restore', 'forgetAgain', 'erase', 'snapshot', 'pieceClip', 'pieceUploads', 'pieceUpload', 'pieceVoice', 'pieceLeave', 'pieceText'] as const;
+const CALLS = [
+  'status',
+  'connection',
+  'eventsLink',
+  'eventsDisconnect',
+  'brandRead',
+  'brandHistory',
+  'brandChange',
+  'brandApprove',
+  'brandProposalShow',
+  'offersList',
+  'pieceSave',
+  'pieceShow',
+  'pieceApprove',
+  'pieceEdit',
+  'piecesList',
+  'pieceMake',
+  'pieceStep',
+  'pieceMaker',
+  'pieceRender',
+  'pieceRenderDue',
+  'piecePost',
+  'pieceCaption',
+  'brandMaker',
+  'workStatus',
+  'experimentSave',
+  'experimentsList',
+  'experimentShow',
+  'planShow',
+  'planApprove',
+  'experimentsStart',
+  'resultsRead',
+  'isUser',
+  'access',
+  'billing',
+  'linkFor',
+  'connect',
+  'termsAccepted',
+  'termsRecord',
+  'termsLink',
+  'termsFor',
+  'acceptTerms',
+  'provision',
+  'setAccess',
+  'addUser',
+  'exportAll',
+  'claudeSeen',
+  'claudeConnected',
+  'inviteCreate',
+  'inviteFor',
+  'inviteAccept',
+  'users',
+  'userRemove',
+  'invites',
+  'inviteCancel',
+  'waitlistSites',
+  'waitlistSetSites',
+  'waitlistJoin',
+  'waitlistList',
+  'waitlistActivate',
+  'waitlistDecline',
+  'waitlistActivated',
+  'waitlistActivatedInstagram',
+  'funnelVisit',
+  'funnelRead',
+  'messagesRead',
+  'messagesShow',
+  'messageSend',
+  'traceAdd',
+  'traceRead',
+  'instagramStart',
+  'instagramTake',
+  'instagramSave',
+  'instagramAccount',
+  'instagramCount',
+  'instagramDisconnect',
+  'metaSave',
+  'metaAds',
+  'metaDisconnect',
+  'setupCheck',
+  'boostPropose',
+  'boostOptions',
+  'boostApprove',
+  'boostChange',
+  'boostResults',
+  'boostShow',
+  'postsFind',
+  'leave',
+  'waitlistForget',
+  'backup',
+  'restore',
+  'forgetAgain',
+  'erase',
+  'snapshot',
+  'pieceClip',
+  'pieceUploads',
+  'pieceUpload',
+  'pieceVoice',
+  'pieceLeave',
+  'pieceText',
+] as const;
 type Call = (typeof CALLS)[number];
 
 /** How many renderers run at once, each its own container; each job goes to one of them, all its requests alike. */
@@ -264,7 +444,11 @@ export function accountFor(env: ContentEnv): AccountOptions | undefined {
         body: form.toString(),
       });
       if (!response.ok) return undefined;
-      const body = await response.json() as { access_token?: unknown; expires_in?: unknown; refresh_token?: unknown };
+      const body = (await response.json()) as {
+        access_token?: unknown;
+        expires_in?: unknown;
+        refresh_token?: unknown;
+      };
       if (typeof body.access_token !== 'string') return undefined;
       return {
         access_token: body.access_token,
@@ -273,12 +457,16 @@ export function accountFor(env: ContentEnv): AccountOptions | undefined {
       };
     },
     email: (person) => issuer.email(person),
-    ...(issuer.instagram ? { handle: async (person: string) => (await issuer.instagram!(person))?.handle ?? null } : {}),
+    ...(issuer.instagram
+      ? { handle: async (person: string) => (await issuer.instagram!(person))?.handle ?? null }
+      : {}),
     ...(issuer.waysIn ? { waysIn: (person: string) => issuer.waysIn!(person) } : {}),
-    ...(issuer.startLink && issuer.joinWay ? {
-      addWay: (person: string) => issuer.startLink!(person),
-      joinWay: (link: string, way: string) => issuer.joinWay!(link, way),
-    } : {}),
+    ...(issuer.startLink && issuer.joinWay
+      ? {
+          addWay: (person: string) => issuer.startLink!(person),
+          joinWay: (link: string, way: string) => issuer.joinWay!(link, way),
+        }
+      : {}),
   };
 }
 
@@ -287,7 +475,12 @@ export function accountFor(env: ContentEnv): AccountOptions | undefined {
  * `apps` are the built cards Claude shows beside a tool's result; without them the tools answer in text alone (ADR-0049).
  * `portal` is the built account page (ADR-0051); without it the account origin serves no page.
  */
-export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; fonts?: Fonts; apps?: Apps; portal?: Portal }) {
+export function createContentWorker(options: {
+  tokens(env: ContentEnv): Tokens;
+  fonts?: Fonts;
+  apps?: Apps;
+  portal?: Portal;
+}) {
   class Customer {
     readonly #logic: CustomerLogic;
     readonly #ctx: DurableObjectState;
@@ -302,8 +495,17 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
       const meta = metaAdsFor(env);
       const renderer = rendererFor(env);
       // A render runs at the object's alarm, after the call that asked for it has answered (ADR-0060).
-      const rendering = renderer && env.MEDIA ? { renderer, media: env.MEDIA, schedule: () => void ctx.storage.setAlarm?.(Date.now()) } : {};
-      this.#logic = new CustomerLogic(sql, { vault: aesGcmVault(env.CREDENTIAL_KEY), events: luma(), ...(instagram ? { instagram } : {}), ...(meta ? { meta } : {}), ...rendering });
+      const rendering =
+        renderer && env.MEDIA
+          ? { renderer, media: env.MEDIA, schedule: () => void ctx.storage.setAlarm?.(Date.now()) }
+          : {};
+      this.#logic = new CustomerLogic(sql, {
+        vault: aesGcmVault(env.CREDENTIAL_KEY),
+        events: luma(),
+        ...(instagram ? { instagram } : {}),
+        ...(meta ? { meta } : {}),
+        ...rendering,
+      });
     }
 
     /** Runs the brand's renders waiting, then its posts. */
@@ -315,7 +517,10 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
     async fetch(request: Request): Promise<Response> {
       const call = new URL(request.url).pathname.slice(1) as Call;
       if ((call as string) === 'bookmark') return Response.json({ result: await this.#bookmark() });
-      if ((call as string) === 'pointInTime') return Response.json({ result: await this.#pointInTime((await request.json() as [string])[0]) });
+      if ((call as string) === 'pointInTime')
+        return Response.json({
+          result: await this.#pointInTime(((await request.json()) as [string])[0]),
+        });
       if ((call as string) === 'restart') {
         this.#ctx.abort?.('Restarting to restore');
         return Response.json({ result: null });
@@ -326,7 +531,8 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
         const result = await (this.#logic[call] as (...a: unknown[]) => Promise<unknown>)(...args);
         return Response.json(encodeResult(result));
       } catch (error) {
-        if (error instanceof Refusal) return Response.json({ refusal: error.message }, { status: 422 });
+        if (error instanceof Refusal)
+          return Response.json({ refusal: error.message }, { status: 422 });
         throw error;
       }
     }
@@ -341,40 +547,74 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
     /** Sets the store to come back at a bookmark when it next starts, and returns the bookmark that undoes it. */
     async #pointInTime(bookmark: string): Promise<string> {
       const { storage } = this.#ctx;
-      if (!storage.getCurrentBookmark || !storage.onNextSessionRestoreBookmark) throw new Error('This store has no point-in-time recovery.');
+      if (!storage.getCurrentBookmark || !storage.onNextSessionRestoreBookmark)
+        throw new Error('This store has no point-in-time recovery.');
       const undo = await storage.getCurrentBookmark();
       await storage.onNextSessionRestoreBookmark(bookmark);
       return undo;
     }
   }
 
-  type CustomerAdmin = Pick<CustomerLogic, 'provision' | 'setAccess' | 'addUser' | 'waitlistActivated' | 'waitlistActivatedInstagram' | 'leave' | 'waitlistForget' | 'backup' | 'restore' | 'forgetAgain' | 'erase' | 'snapshot' | 'pieceClip'>;
+  type CustomerAdmin = Pick<
+    CustomerLogic,
+    | 'provision'
+    | 'setAccess'
+    | 'addUser'
+    | 'waitlistActivated'
+    | 'waitlistActivatedInstagram'
+    | 'leave'
+    | 'waitlistForget'
+    | 'backup'
+    | 'restore'
+    | 'forgetAgain'
+    | 'erase'
+    | 'snapshot'
+    | 'pieceClip'
+  >;
   // Every call the tools, the pages and the admin make must be one the object answers.
-  const covered: Exclude<keyof CustomerCalls | keyof CustomerPages | keyof CustomerAdmin, Call> extends never ? true : never = true;
+  const covered: Exclude<
+    keyof CustomerCalls | keyof CustomerPages | keyof CustomerAdmin,
+    Call
+  > extends never
+    ? true
+    : never = true;
   void covered;
-  const customerFor = (env: ContentEnv, slug: string): CustomerCalls & CustomerPages & CustomerAdmin => {
+  const customerFor = (
+    env: ContentEnv,
+    slug: string,
+  ): CustomerCalls & CustomerPages & CustomerAdmin => {
     const stub = env.CUSTOMERS.get(env.CUSTOMERS.idFromName(slug));
     const call = async (name: Call, ...args: unknown[]) => {
-      const response = await stub.fetch(`https://customer/${name}`, { method: 'POST', body: encodeCall(args) });
-      const body = await response.json() as { result?: unknown; refusal?: string };
+      const response = await stub.fetch(`https://customer/${name}`, {
+        method: 'POST',
+        body: encodeCall(args),
+      });
+      const body = (await response.json()) as { result?: unknown; refusal?: string };
       if (body.refusal !== undefined) throw new Refusal(body.refusal);
       return body.result;
     };
-    return Object.fromEntries(CALLS.map((name) => [name, (...args: unknown[]) => call(name, ...args)])) as unknown as CustomerCalls & CustomerPages & CustomerAdmin;
+    return Object.fromEntries(
+      CALLS.map((name) => [name, (...args: unknown[]) => call(name, ...args)]),
+    ) as unknown as CustomerCalls & CustomerPages & CustomerAdmin;
   };
 
   /** A brand's store as the restore path uses it, through a fresh stub, since a restart breaks the one before. */
   const storeFor = (env: ContentEnv, slug: string): BrandStore => {
     const raw = async (name: string, ...args: unknown[]) => {
       const stub = env.CUSTOMERS.get(env.CUSTOMERS.idFromName(slug));
-      const response = await stub.fetch(`https://customer/${name}`, { method: 'POST', body: JSON.stringify(args) });
-      return (await response.json() as { result?: unknown }).result;
+      const response = await stub.fetch(`https://customer/${name}`, {
+        method: 'POST',
+        body: JSON.stringify(args),
+      });
+      return ((await response.json()) as { result?: unknown }).result;
     };
     return {
-      pointInTime: async (to) => await raw('pointInTime', to) as string,
-      bookmark: async () => await raw('bookmark') as string,
+      pointInTime: async (to) => (await raw('pointInTime', to)) as string,
+      bookmark: async () => (await raw('bookmark')) as string,
       // Stopping the object fails the request that stops it; the next request starts it restored.
-      restart: async () => { await raw('restart').catch(() => undefined); },
+      restart: async () => {
+        await raw('restart').catch(() => undefined);
+      },
       restore: (copy) => customerFor(env, slug).restore(copy),
       forgetAgain: (people, forgotten) => customerFor(env, slug).forgetAgain(people, forgotten),
     };
@@ -409,10 +649,20 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
     if (!issuer || (activated.size === 0 && !owner)) return undefined;
     return async (person: string): Promise<string | undefined> => {
       const email = await issuer.email(person);
-      const byEmail = Boolean(email) && (activated.has(email!.toLowerCase()) || Boolean(owner && await customerFor(env, owner).waitlistActivated(email!)));
+      const byEmail =
+        Boolean(email) &&
+        (activated.has(email!.toLowerCase()) ||
+          Boolean(owner && (await customerFor(env, owner).waitlistActivated(email!))));
       if (!byEmail) {
         const instagram = owner && issuer.instagram ? await issuer.instagram(person) : null;
-        if (!instagram || !(await customerFor(env, owner!).waitlistActivatedInstagram(instagram.id, instagram.handle))) return undefined;
+        if (
+          !instagram ||
+          !(await customerFor(env, owner!).waitlistActivatedInstagram(
+            instagram.id,
+            instagram.handle,
+          ))
+        )
+          return undefined;
       }
       const slug = await activatedSlug(person);
       await customerFor(env, slug).addUser(person);
@@ -445,7 +695,9 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
         await issuer.nameCustomer(person, slug, name);
       },
       ...(env.WAITLIST_CUSTOMER?.trim() ? { cmokitWaitlist: env.WAITLIST_CUSTOMER.trim() } : {}),
-      ...(issuer.deletePerson ? { deleteAccount: (person: string) => deleteAccount(env, issuer, person) } : {}),
+      ...(issuer.deletePerson
+        ? { deleteAccount: (person: string) => deleteAccount(env, issuer, person) }
+        : {}),
     };
   };
 
@@ -456,16 +708,21 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
    * delete cut short is finished by deleting again. A user of CMOKit's own brand is refused, since
    * deleting it would delete CMOKit's waitlist.
    */
-  const deleteAccount = async (env: ContentEnv, issuer: IssuerBinding, person: string): Promise<void> => {
+  const deleteAccount = async (
+    env: ContentEnv,
+    issuer: IssuerBinding,
+    person: string,
+  ): Promise<void> => {
     const owner = env.WAITLIST_CUSTOMER?.trim();
     const brands = await issuer.customers(person);
-    if (owner && brands.includes(owner) && await customerFor(env, owner).isUser(person)) {
+    if (owner && brands.includes(owner) && (await customerFor(env, owner).isUser(person))) {
       throw new Refusal("This account runs CMOKit's own waitlist, so it cannot be deleted here.");
     }
     const email = await issuer.email(person);
     const instagram = issuer.instagram ? await issuer.instagram(person) : null;
     // Recorded first, so a restore later does this again, even if the delete is cut short.
-    if (env.BACKUPS) await recordDeletion(env.BACKUPS, person, brands, email, instagram?.id ?? null);
+    if (env.BACKUPS)
+      await recordDeletion(env.BACKUPS, person, brands, email, instagram?.id ?? null);
     for (const slug of brands) {
       const { erased } = await customerFor(env, slug).leave(person);
       if (erased && env.MEDIA) await eraseClips(env.MEDIA, slug);
@@ -481,16 +738,34 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
    */
   const operator = async (request: Request, env: ContentEnv, action: string): Promise<Response> => {
     const token = request.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1];
-    if (request.method !== 'POST' || !token || !env.CLOUDFLARE_ACCOUNT_ID) return new Response(null, { status: 404 });
-    const check = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID)}/workers/scripts`, { headers: { authorization: `Bearer ${token}` } });
+    if (request.method !== 'POST' || !token || !env.CLOUDFLARE_ACCOUNT_ID)
+      return new Response(null, { status: 404 });
+    const check = await fetch(
+      `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID)}/workers/scripts`,
+      { headers: { authorization: `Bearer ${token}` } },
+    );
     if (!check.ok) return new Response(null, { status: 404 });
-    if (action === 'snapshot' || action === 'media' || action === 'clip') return recorder(request, env, action);
+    if (action === 'snapshot' || action === 'media' || action === 'clip')
+      return recorder(request, env, action);
     const bucket = env.BACKUPS;
-    if (!bucket) return Response.json({ error: 'The BACKUPS bucket is not bound.' }, { status: 500 });
-    const input = await request.json().catch(() => ({})) as { brand?: string; at?: string; bookmark?: string; day?: string; since?: string; reason?: string };
-    const deps: RestoreDeps = { bucket, brand: (slug) => storeFor(env, slug), ...(env.WAITLIST_CUSTOMER ? { owner: env.WAITLIST_CUSTOMER.trim() } : {}) };
+    if (!bucket)
+      return Response.json({ error: 'The BACKUPS bucket is not bound.' }, { status: 500 });
+    const input = (await request.json().catch(() => ({}))) as {
+      brand?: string;
+      at?: string;
+      bookmark?: string;
+      day?: string;
+      since?: string;
+      reason?: string;
+    };
+    const deps: RestoreDeps = {
+      bucket,
+      brand: (slug) => storeFor(env, slug),
+      ...(env.WAITLIST_CUSTOMER ? { owner: env.WAITLIST_CUSTOMER.trim() } : {}),
+    };
     const brand = input.brand && SLUG.test(input.brand) ? input.brand : undefined;
-    const time = (value: string | undefined) => (value && !Number.isNaN(Date.parse(value)) ? Date.parse(value) : undefined);
+    const time = (value: string | undefined) =>
+      value && !Number.isNaN(Date.parse(value)) ? Date.parse(value) : undefined;
     let result: unknown;
     try {
       if (action === 'points' && brand) result = { points: await restorePoints(bucket, brand) };
@@ -501,18 +776,29 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
         const slugs = brandsOf(await env.ISSUER.backup(), deps.owner ? [deps.owner] : []);
         const failed: { slug: string; error: string }[] = [];
         for (const slug of slugs) {
-          await markPoint(deps, slug, reason, at).catch((error) => failed.push({ slug, error: error instanceof Error ? error.message : String(error) }));
+          await markPoint(deps, slug, reason, at).catch((error) =>
+            failed.push({ slug, error: error instanceof Error ? error.message : String(error) }),
+          );
         }
-        result = failed.length ? { error: `Marked ${slugs.length - failed.length} brands and failed ${failed.length}.`, failed } : { marked: slugs.length, at: at.toISOString() };
-      } else if (action === 'restore' && brand && time(input.at) !== undefined) result = await restoreToPoint(deps, brand, new Date(time(input.at)!).toISOString());
-      else if (action === 'undo' && brand && input.bookmark) result = await undoRestore(deps, brand, input.bookmark);
-      else if (action === 'rebuild' && brand && input.day && /^\d{4}-\d{2}-\d{2}$/.test(input.day)) result = await restoreFromCopy(deps, brand, input.day);
+        result = failed.length
+          ? {
+              error: `Marked ${slugs.length - failed.length} brands and failed ${failed.length}.`,
+              failed,
+            }
+          : { marked: slugs.length, at: at.toISOString() };
+      } else if (action === 'restore' && brand && time(input.at) !== undefined)
+        result = await restoreToPoint(deps, brand, new Date(time(input.at)!).toISOString());
+      else if (action === 'undo' && brand && input.bookmark)
+        result = await undoRestore(deps, brand, input.bookmark);
+      else if (action === 'rebuild' && brand && input.day && /^\d{4}-\d{2}-\d{2}$/.test(input.day))
+        result = await restoreFromCopy(deps, brand, input.day);
       else if (action === 'forget-again' && time(input.since) !== undefined) {
         // After the issuer is restored with D1 Time Travel: every account deleted since is deleted again.
         const records = await deletionsSince(bucket, time(input.since)!);
         for (const record of records) {
           await env.ISSUER?.deletePerson?.(record.person);
-          for (const slug of record.brands) await customerFor(env, slug).forgetAgain([record.person], []);
+          for (const slug of record.brands)
+            await customerFor(env, slug).forgetAgain([record.person], []);
           if (deps.owner) await customerFor(env, deps.owner).forgetAgain([], record.forgotten);
         }
         result = { deletionsRedone: records.length };
@@ -529,8 +815,12 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
     } catch (error) {
       result = { error: error instanceof Error ? error.message : String(error) };
     }
-    console.log(JSON.stringify({ operator: action, by: request.headers.get('x-operator'), input, result }));
-    return Response.json(result, { status: result && typeof result === 'object' && 'error' in result ? 500 : 200 });
+    console.log(
+      JSON.stringify({ operator: action, by: request.headers.get('x-operator'), input, result }),
+    );
+    return Response.json(result, {
+      status: result && typeof result === 'object' && 'error' in result ? 500 : 200,
+    });
   };
 
   /**
@@ -540,7 +830,11 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
    * the request's body, in the media bucket and puts its link on the beat's screen option that asked
    * for it, as the workflow run named in x-operator.
    */
-  const recorder = async (request: Request, env: ContentEnv, action: 'snapshot' | 'media' | 'clip'): Promise<Response> => {
+  const recorder = async (
+    request: Request,
+    env: ContentEnv,
+    action: 'snapshot' | 'media' | 'clip',
+  ): Promise<Response> => {
     const by = request.headers.get('x-operator');
     const owner = env.WAITLIST_CUSTOMER?.trim();
     let input: Record<string, unknown> = {};
@@ -548,27 +842,51 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
     let logged: unknown;
     try {
       if (action === 'snapshot') {
-        input = await request.json().catch(() => ({})) as { brand?: unknown };
+        input = (await request.json().catch(() => ({}))) as { brand?: unknown };
         const brand = typeof input.brand === 'string' && input.brand ? input.brand : owner;
-        if (!brand || !SLUG.test(brand)) return Response.json({ error: 'Name a brand, or set WAITLIST_CUSTOMER.' }, { status: 400 });
+        if (!brand || !SLUG.test(brand))
+          return Response.json(
+            { error: 'Name a brand, or set WAITLIST_CUSTOMER.' },
+            { status: 400 },
+          );
         const copy = await customerFor(env, brand).snapshot();
         result = copy;
-        logged = { brand, rows: Object.fromEntries(Object.entries(copy.tables).map(([table, rows]) => [table, rows.length])) };
+        logged = {
+          brand,
+          rows: Object.fromEntries(
+            Object.entries(copy.tables).map(([table, rows]) => [table, rows.length]),
+          ),
+        };
       } else if (action === 'media') {
         const query = new URL(request.url).searchParams;
         const brand = query.get('brand') || owner;
         const path = query.get('path') ?? '';
         input = { brand, path };
-        if (!env.MEDIA) return Response.json({ error: 'The MEDIA bucket is needed to read clips.' }, { status: 500 });
+        if (!env.MEDIA)
+          return Response.json(
+            { error: 'The MEDIA bucket is needed to read clips.' },
+            { status: 500 },
+          );
         // Only a clip, upload or render of the brand named, by its piece and file.
         const found = brand && SLUG.test(brand) ? clipPath(`/media/${brand}/${path}`) : undefined;
-        if (!found || found.brand !== brand) return Response.json({ error: 'Give the brand, and the piece and file of one of its clips.' }, { status: 400 });
+        if (!found || found.brand !== brand)
+          return Response.json(
+            { error: 'Give the brand, and the piece and file of one of its clips.' },
+            { status: 400 },
+          );
         const object = await env.MEDIA.get(found.key);
         if (!object) {
           result = { error: `The brand has no ${path}.` };
         } else {
-          console.log(JSON.stringify({ operator: action, by, input, result: { bytes: object.size } }));
-          return new Response(object.body, { headers: { 'content-type': object.httpMetadata?.contentType ?? 'application/octet-stream', 'content-length': String(object.size) } });
+          console.log(
+            JSON.stringify({ operator: action, by, input, result: { bytes: object.size } }),
+          );
+          return new Response(object.body, {
+            headers: {
+              'content-type': object.httpMetadata?.contentType ?? 'application/octet-stream',
+              'content-length': String(object.size),
+            },
+          });
         }
       } else {
         const query = new URL(request.url).searchParams;
@@ -577,20 +895,44 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
         const beat = Number(query.get('beat'));
         const moment = query.get('moment') ?? '';
         input = { brand, piece, beat, moment };
-        if (!env.MEDIA || !env.APP_URL) return Response.json({ error: 'The MEDIA bucket and APP_URL are needed to keep clips.' }, { status: 500 });
-        if (!brand || !SLUG.test(brand) || !/^[a-z0-9]{1,40}$/.test(piece) || !Number.isInteger(beat) || beat < 1 || beat > 999 || !isMoment(moment)) {
-          return Response.json({ error: 'Give the brand, piece, beat and moment.' }, { status: 400 });
+        if (!env.MEDIA || !env.APP_URL)
+          return Response.json(
+            { error: 'The MEDIA bucket and APP_URL are needed to keep clips.' },
+            { status: 500 },
+          );
+        if (
+          !brand ||
+          !SLUG.test(brand) ||
+          !/^[a-z0-9]{1,40}$/.test(piece) ||
+          !Number.isInteger(beat) ||
+          beat < 1 ||
+          beat > 999 ||
+          !isMoment(moment)
+        ) {
+          return Response.json(
+            { error: 'Give the brand, piece, beat and moment.' },
+            { status: 400 },
+          );
         }
         const body = await request.arrayBuffer();
         // An MP4 names its type in its first box.
-        if (body.byteLength < 12 || new TextDecoder().decode(new Uint8Array(body, 4, 4)) !== 'ftyp') {
+        if (
+          body.byteLength < 12 ||
+          new TextDecoder().decode(new Uint8Array(body, 4, 4)) !== 'ftyp'
+        ) {
           return Response.json({ error: 'The body is not an MP4.' }, { status: 400 });
         }
         const key = clipKey(brand, piece, clipFile(beat, moment));
         const link = clipLink(new URL(env.APP_URL).origin, key);
         await env.MEDIA.put(key, body, { httpMetadata: { contentType: 'video/mp4' } });
         try {
-          await customerFor(env, brand).pieceClip(`recorder, ${by ?? 'an unnamed run'}`, piece, beat, moment, link);
+          await customerFor(env, brand).pieceClip(
+            `recorder, ${by ?? 'an unnamed run'}`,
+            piece,
+            beat,
+            moment,
+            link,
+          );
         } catch (error) {
           // A clip no option asked for is not kept.
           await env.MEDIA.delete(key);
@@ -609,7 +951,8 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
   const worker = {
     async fetch(request: Request, env: ContentEnv): Promise<Response> {
       const path = new URL(request.url).pathname;
-      if (path.startsWith('/operator/')) return operator(request, env, path.slice('/operator/'.length));
+      if (path.startsWith('/operator/'))
+        return operator(request, env, path.slice('/operator/'.length));
       const font = fontResponse(request, options.fonts);
       if (font) return font;
       const terms = await publishedTerms(env.TERMS_URL);
@@ -624,7 +967,9 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
         activate: activation(env),
         ...(terms ? { terms } : {}),
         account: accountWith(env),
-        join: { allow: env.JOINS ? async (key) => (await env.JOINS!.limit({ key })).success : undefined },
+        join: {
+          allow: env.JOINS ? async (key) => (await env.JOINS!.limit({ key })).success : undefined,
+        },
         instagram: instagramFor(env),
         meta: metaAdsFor(env),
         apps: options.apps,
@@ -642,8 +987,11 @@ export function createContentWorker(options: { tokens(env: ContentEnv): Tokens; 
      */
     async scheduled(controller: { scheduledTime: number }, env: ContentEnv): Promise<void> {
       const { BACKUPS: bucket, ISSUER: issuer } = env;
-      await issuer?.pruneSessions?.().catch((error) => console.error('Deleting old sign-in sessions failed:', error));
-      if (!bucket || !issuer?.backup) throw new Error('The nightly backup needs the BACKUPS bucket and the issuer bound.');
+      await issuer
+        ?.pruneSessions?.()
+        .catch((error) => console.error('Deleting old sign-in sessions failed:', error));
+      if (!bucket || !issuer?.backup)
+        throw new Error('The nightly backup needs the BACKUPS bucket and the issuer bound.');
       const at = new Date(controller.scheduledTime);
       const deps: RestoreDeps = { bucket, brand: (slug) => storeFor(env, slug) };
       const manifest = await backUp({

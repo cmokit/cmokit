@@ -6,7 +6,16 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { boostMoves, briefMoves, MIN_PAN, PAN_SPEED, panTime, timeline, type Move, type Pace } from '../../e2e/recorder/timing.ts';
+import {
+  boostMoves,
+  briefMoves,
+  MIN_PAN,
+  PAN_SPEED,
+  panTime,
+  timeline,
+  type Move,
+  type Pace,
+} from '../../e2e/recorder/timing.ts';
 
 const PACES: Pace[] = [0, 400, 1200, 2000].map((settle) => ({ settle, glide: 900 }));
 const SECONDS = [1, 2.5, 3, 4, 5, 5.5, 7, 8, 10, 11, 12.25, 20, 30];
@@ -14,14 +23,33 @@ const SECONDS = [1, 2.5, 3, 4, 5, 5.5, 7, 8, 10, 11, 12.25, 20, 30];
 /** Every shape of card the two timed moments meet. */
 const SHAPES: { name: string; moves: (pace: Pace) => Move<string>[] }[] = [
   { name: 'an approved brief', moves: (pace) => briefMoves({ last: 'beat 6' }, pace) },
-  { name: 'an approved brief with a short way to pan', moves: (pace) => briefMoves({ last: 'beat 6', px: 300 }, pace) },
-  { name: 'an approved brief with a long way to pan', moves: (pace) => briefMoves({ last: 'beat 6', px: 2600 }, pace) },
+  {
+    name: 'an approved brief with a short way to pan',
+    moves: (pace) => briefMoves({ last: 'beat 6', px: 300 }, pace),
+  },
+  {
+    name: 'an approved brief with a long way to pan',
+    moves: (pace) => briefMoves({ last: 'beat 6', px: 2600 }, pace),
+  },
   { name: 'an approved brief with no beats to pan to', moves: (pace) => briefMoves({}, pace) },
-  { name: 'a drafted brief', moves: (pace) => briefMoves({ approve: 'Approve', beats: 'Beats' }, pace) },
-  { name: 'a drafted brief with no beats heading', moves: (pace) => briefMoves({ approve: 'Approve' }, pace) },
+  {
+    name: 'a drafted brief',
+    moves: (pace) => briefMoves({ approve: 'Approve', beats: 'Beats' }, pace),
+  },
+  {
+    name: 'a drafted brief with no beats heading',
+    moves: (pace) => briefMoves({ approve: 'Approve' }, pace),
+  },
   { name: 'a running boost', moves: (pace) => boostMoves('boost', undefined, pace) },
-  { name: 'a proposed boost', moves: (pace) => boostMoves('boost', { tracked: 'Tracked link', approve: 'Approve and run' }, pace) },
-  { name: 'a boost with a change', moves: (pace) => boostMoves('boost', { change: 'Approve change' }, pace) },
+  {
+    name: 'a proposed boost',
+    moves: (pace) =>
+      boostMoves('boost', { tracked: 'Tracked link', approve: 'Approve and run' }, pace),
+  },
+  {
+    name: 'a boost with a change',
+    moves: (pace) => boostMoves('boost', { change: 'Approve change' }, pace),
+  },
 ];
 
 /** The least a move takes, worked out from the move and the pace. */
@@ -49,8 +77,16 @@ for (const shape of SHAPES) {
         }
         assert.ok('moves' in line, `${at}: ${'problem' in line ? line.problem : ''}`);
         assert.equal(line.ms, seconds * 1000, at);
-        assert.equal(line.moves.reduce((sum, move) => sum + move.ms, 0), seconds * 1000, `${at}: the moves add up to the beat`);
-        assert.deepEqual(line.moves.map(({ ms: _, ...move }) => move), moves, `${at}: the moves stay in order`);
+        assert.equal(
+          line.moves.reduce((sum, move) => sum + move.ms, 0),
+          seconds * 1000,
+          `${at}: the moves add up to the beat`,
+        );
+        assert.deepEqual(
+          line.moves.map(({ ms: _, ...move }) => move),
+          moves,
+          `${at}: the moves stay in order`,
+        );
         // A pan takes the time its distance needs at the pan speed, as far as the beat allows; the reads share the rest.
         let left = seconds * 1000 - needed;
         const panned = moves.map((move) => {
@@ -63,7 +99,10 @@ for (const shape of SHAPES) {
         for (const [i, move] of line.moves.entries()) {
           assert.ok(Number.isInteger(move.ms), `${at}: whole milliseconds`);
           const extra = panned[i]! + ('share' in move ? (left * move.share) / shares : 0);
-          assert.ok(Math.abs(move.ms - least(move, pace) - extra) < 1, `${at}: ${move.kind} gets the least it needs and its share of the rest`);
+          assert.ok(
+            Math.abs(move.ms - least(move, pace) - extra) < 1,
+            `${at}: ${move.kind} gets the least it needs and its share of the rest`,
+          );
         }
       }
     }
@@ -74,7 +113,10 @@ for (const shape of SHAPES) {
       const moves = shape.moves(pace);
       const line = timeline(undefined, moves, pace);
       assert.ok('moves' in line);
-      assert.equal(line.ms, moves.reduce((sum, move) => sum + least(move, pace), 0));
+      assert.equal(
+        line.ms,
+        moves.reduce((sum, move) => sum + least(move, pace), 0),
+      );
     }
   });
 }
@@ -91,7 +133,11 @@ test('an approved brief pans at a steady speed, however long the beat, and holds
         assert.equal(read.kind, 'read');
         // The pan's time comes from its distance alone, unless the beat is too short for it.
         const room = seconds * 1000 - pace.settle - pace.settle;
-        assert.equal(pan.ms, Math.min(panTime(px), room), `${px} px in ${seconds} s at ${pace.settle} ms`);
+        assert.equal(
+          pan.ms,
+          Math.min(panTime(px), room),
+          `${px} px in ${seconds} s at ${pace.settle} ms`,
+        );
         assert.equal(read.ms, seconds * 1000 - pace.settle - pan.ms);
       }
     }
@@ -102,11 +148,24 @@ test('an approved brief pans at a steady speed, however long the beat, and holds
 
 test('a proposed boost reads its tracked link before Approve and run, for three fifths of what is left', () => {
   const pace = PACES[2]!;
-  const line = timeline(10, boostMoves('boost', { tracked: 'Tracked link', approve: 'Approve and run' }, pace), pace);
+  const line = timeline(
+    10,
+    boostMoves('boost', { tracked: 'Tracked link', approve: 'Approve and run' }, pace),
+    pace,
+  );
   assert.ok('moves' in line);
-  assert.deepEqual(line.moves.map((move) => ('to' in move ? `${move.kind} ${move.to}` : move.kind)), [
-    'settle', 'glide boost', 'settle', 'glide Tracked link', 'read', 'glide Approve and run', 'read',
-  ]);
+  assert.deepEqual(
+    line.moves.map((move) => ('to' in move ? `${move.kind} ${move.to}` : move.kind)),
+    [
+      'settle',
+      'glide boost',
+      'settle',
+      'glide Tracked link',
+      'read',
+      'glide Approve and run',
+      'read',
+    ],
+  );
   const [first, last] = line.moves.filter((move) => move.kind === 'read');
   assert.ok(Math.abs((first!.ms - pace.settle) * 2 - (last!.ms - pace.settle) * 3) <= 3);
 });
@@ -114,5 +173,7 @@ test('a proposed boost reads its tracked link before Approve and run, for three 
 test('a beat too short for its moves is a problem that says what they need', () => {
   const pace = PACES[2]!;
   const line = timeline(3, briefMoves({ last: 'beat 6' }, pace), pace);
-  assert.deepEqual(line, { problem: '3 s is too short for this moment at this pace: its moves need at least 4.4 s' });
+  assert.deepEqual(line, {
+    problem: '3 s is too short for this moment at this pace: its moves need at least 4.4 s',
+  });
 });

@@ -13,8 +13,15 @@ const asking = new Map<string, Promise<boolean>>();
 export function openLink(app: App, url: string): Promise<boolean> {
   const already = asking.get(url);
   if (already) return already;
-  const asked = app.openLink({ url }).then((answer) => !answer.isError, () => false);
+  const asked = app.openLink({ url }).then(
+    (answer) => !answer.isError,
+    () => false,
+  );
   asking.set(url, asked);
-  void asked.then(() => setTimeout(() => { if (asking.get(url) === asked) asking.delete(url); }, SAME_TAP_MS));
+  void asked.then(() =>
+    setTimeout(() => {
+      if (asking.get(url) === asked) asking.delete(url);
+    }, SAME_TAP_MS),
+  );
   return asked;
 }

@@ -62,7 +62,12 @@ async function json(response: Response, what: string): Promise<any> {
  * manage too; the Instagram account it shared comes with it, by its ID and handle, and is passed to
  * `shared`.
  */
-export function instagramProvider(client: ProviderClient & { config: string }, redirectURI: string, shared: (metaId: string, account: InstagramAccount) => Promise<void>, send: Fetch = (input, init) => fetch(input, init)) {
+export function instagramProvider(
+  client: ProviderClient & { config: string },
+  redirectURI: string,
+  shared: (metaId: string, account: InstagramAccount) => Promise<void>,
+  send: Fetch = (input, init) => fetch(input, init),
+) {
   return {
     providerId: 'instagram',
     clientId: client.id,
@@ -72,19 +77,36 @@ export function instagramProvider(client: ProviderClient & { config: string }, r
     redirectURI,
     pkce: false,
     async getToken({ code }: { code: string }) {
-      const token = await json(await send(`${GRAPH}/oauth/access_token?${new URLSearchParams({
-        client_id: client.id, client_secret: client.secret, redirect_uri: redirectURI, code,
-      })}`), 'Instagram token');
+      const token = await json(
+        await send(
+          `${GRAPH}/oauth/access_token?${new URLSearchParams({
+            client_id: client.id,
+            client_secret: client.secret,
+            redirect_uri: redirectURI,
+            code,
+          })}`,
+        ),
+        'Instagram token',
+      );
       if (typeof token.access_token !== 'string') throw new Error('Instagram sent no token');
       return { accessToken: token.access_token as string, tokenType: 'bearer' };
     },
     async getUserInfo(tokens: { accessToken?: string }) {
       const headers = { authorization: `Bearer ${tokens.accessToken}` };
       const user = await json(await send(`${GRAPH}/me?fields=id`, { headers }), 'Meta user');
-      if ((typeof user.id !== 'string' && typeof user.id !== 'number') || !user.id) throw new Error('Meta sent no user id');
-      const accounts = await json(await send(`${GRAPH}/me/assigned_instagram_accounts?fields=id,username`, { headers }), 'Instagram accounts');
+      if ((typeof user.id !== 'string' && typeof user.id !== 'number') || !user.id)
+        throw new Error('Meta sent no user id');
+      const accounts = await json(
+        await send(`${GRAPH}/me/assigned_instagram_accounts?fields=id,username`, { headers }),
+        'Instagram accounts',
+      );
       const account = ((accounts.data ?? []) as { id?: unknown; username?: unknown }[])[0];
-      if (!account || (typeof account.id !== 'string' && typeof account.id !== 'number') || typeof account.username !== 'string' || !account.username) {
+      if (
+        !account ||
+        (typeof account.id !== 'string' && typeof account.id !== 'number') ||
+        typeof account.username !== 'string' ||
+        !account.username
+      ) {
         throw new Error('No Instagram account was shared');
       }
       const id = String(user.id);
@@ -98,14 +120,37 @@ export function instagramProvider(client: ProviderClient & { config: string }, r
 /** Better Auth's own providers for Google, GitHub and Facebook, each sent back to the one callback. */
 export function socialProviders(settings: ProviderSettings, redirectURI: string) {
   return {
-    ...(settings.google ? { google: { clientId: settings.google.id, clientSecret: settings.google.secret, redirectURI } } : {}),
-    ...(settings.github ? { github: { clientId: settings.github.id, clientSecret: settings.github.secret, redirectURI } } : {}),
-    ...(settings.facebook ? {
-      facebook: {
-        clientId: settings.facebook.id, clientSecret: settings.facebook.secret, redirectURI,
-        // Facebook's address is not taken as verified, so it never joins one account to another.
-        mapProfileToUser: (profile: { id?: string; sub?: string }) => ({ email: standIn('facebook', String(profile.id ?? profile.sub)), emailVerified: false }),
-      },
-    } : {}),
+    ...(settings.google
+      ? {
+          google: {
+            clientId: settings.google.id,
+            clientSecret: settings.google.secret,
+            redirectURI,
+          },
+        }
+      : {}),
+    ...(settings.github
+      ? {
+          github: {
+            clientId: settings.github.id,
+            clientSecret: settings.github.secret,
+            redirectURI,
+          },
+        }
+      : {}),
+    ...(settings.facebook
+      ? {
+          facebook: {
+            clientId: settings.facebook.id,
+            clientSecret: settings.facebook.secret,
+            redirectURI,
+            // Facebook's address is not taken as verified, so it never joins one account to another.
+            mapProfileToUser: (profile: { id?: string; sub?: string }) => ({
+              email: standIn('facebook', String(profile.id ?? profile.sub)),
+              emailVerified: false,
+            }),
+          },
+        }
+      : {}),
   };
 }

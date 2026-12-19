@@ -12,8 +12,14 @@ import type { Uploads } from './make.ts';
 
 export type { WaitlistEntry } from './customer.ts';
 
-export function keyPage(page: { label: string; help: string; token: string; problem?: string }): Response {
-  return html(`<h1>Connect ${escape(page.label)}</h1>
+export function keyPage(page: {
+  label: string;
+  help: string;
+  token: string;
+  problem?: string;
+}): Response {
+  return html(
+    `<h1>Connect ${escape(page.label)}</h1>
 <p>${escape(page.help)}</p>
 ${page.problem ? `<p role="alert"><strong>${escape(page.problem)}</strong></p>` : ''}
 <form method="post">
@@ -22,37 +28,62 @@ ${page.problem ? `<p role="alert"><strong>${escape(page.problem)}</strong></p>` 
   <input id="key" name="key" type="password" autocomplete="off" required>
   <button type="submit" class="primary">Connect</button>
 </form>
-<p>CMOKit checks the key with ${escape(page.label)}, keeps it encrypted for this account alone, and never shows it again.</p>`, page.problem ? 400 : 200);
+<p>CMOKit checks the key with ${escape(page.label)}, keeps it encrypted for this account alone, and never shows it again.</p>`,
+    page.problem ? 400 : 200,
+  );
 }
 
 export function donePage(label: string, calendar: string): Response {
-  return html(`<h1>${escape(label)} is connected</h1>
-<p>CMOKit can now read the calendar ${escape(calendar)}. Close this page and go back to Claude.</p>`, 200);
+  return html(
+    `<h1>${escape(label)} is connected</h1>
+<p>CMOKit can now read the calendar ${escape(calendar)}. Close this page and go back to Claude.</p>`,
+    200,
+  );
 }
 
 export function gonePage(): Response {
-  return html('<h1>This link has expired</h1><p>It was already used, or is more than a few minutes old. Ask Claude for a new one.</p>', 410);
+  return html(
+    '<h1>This link has expired</h1><p>It was already used, or is more than a few minutes old. Ask Claude for a new one.</p>',
+    410,
+  );
 }
 
 /** The one-time page on which a user accepts the server's terms (ADR-0039). */
-export function termsPage(page: { url: string; version: string; token: string; problem?: string }): Response {
-  return html(`<h1>CMOKit beta terms</h1>
+export function termsPage(page: {
+  url: string;
+  version: string;
+  token: string;
+  problem?: string;
+}): Response {
+  return html(
+    `<h1>CMOKit beta terms</h1>
 <p>Before you use CMOKit, read <a href="${escape(page.url)}" target="_blank" rel="noopener noreferrer">the beta terms</a> (version ${escape(page.version)}).</p>
 ${page.problem ? `<p role="alert"><strong>${escape(page.problem)}</strong></p>` : ''}
 <form method="post">
   <input type="hidden" name="t" value="${escape(page.token)}">
   <label><input type="checkbox" name="accept" value="yes" required> I have read and accept the beta terms.</label>
   <button type="submit" class="primary">Accept</button>
-</form>`, page.problem ? 400 : 200);
+</form>`,
+    page.problem ? 400 : 200,
+  );
 }
 
 export function acceptedPage(): Response {
-  return html('<h1>You accepted the beta terms</h1><p>Close this page and go back to Claude, and ask it to carry on.</p>', 200);
+  return html(
+    '<h1>You accepted the beta terms</h1><p>Close this page and go back to Claude, and ask it to carry on.</p>',
+    200,
+  );
 }
 
 const SUBSCRIPTION = {
-  started: ['Your trial has started', 'Close this page and go back to Claude, and ask it to carry on setting up.'],
-  cancelled: ['No subscription was started', 'Nothing was charged. Close this page and go back to Claude whenever you are ready.'],
+  started: [
+    'Your trial has started',
+    'Close this page and go back to Claude, and ask it to carry on setting up.',
+  ],
+  cancelled: [
+    'No subscription was started',
+    'Nothing was charged. Close this page and go back to Claude whenever you are ready.',
+  ],
   managed: ['You are back from billing', 'Close this page and go back to Claude.'],
 } as const;
 
@@ -122,7 +153,12 @@ export interface AccountView {
     connections: { vendor: string; name: string }[];
     missing: { label: string; link: string; optional: boolean }[];
     /** The approved brand context, its sections in their order, with titles to show. */
-    brand: { version: number; at: string | null; sections: { title: string; text: string }[]; offers: string[] };
+    brand: {
+      version: number;
+      at: string | null;
+      sections: { title: string; text: string }[];
+      offers: string[];
+    };
     terms?: { accepted: boolean; version: string; url: string; link?: string };
     manage?: string;
     /**
@@ -130,7 +166,13 @@ export interface AccountView {
      * on a page with the brand's form (ADR-0050), and a first piece planned; with the address Claude
      * connects to.
      */
-    setup?: { claude: boolean; measured: boolean; planned: boolean; home: string; connector: string };
+    setup?: {
+      claude: boolean;
+      measured: boolean;
+      planned: boolean;
+      home: string;
+      connector: string;
+    };
   };
 }
 
@@ -165,7 +207,8 @@ export interface Portal {
 /** The address the account page's script is served at, which changes whenever the script does. */
 export function portalScript(portal: Portal): string {
   let hash = 0x811c9dc5;
-  for (let i = 0; i < portal.script.length; i++) hash = Math.imul(hash ^ portal.script.charCodeAt(i), 0x01000193);
+  for (let i = 0; i < portal.script.length; i++)
+    hash = Math.imul(hash ^ portal.script.charCodeAt(i), 0x01000193);
   return `/portal.js?v=${(hash >>> 0).toString(36)}`;
 }
 
@@ -178,7 +221,8 @@ export function portalScript(portal: Portal): string {
 export function portalPage(portal: Portal, view: AccountView, tab: AccountTab): Response {
   // In a script element only "</" ends it early, so "<" is written as its escape.
   const data = JSON.stringify({ view, tab }).replace(/</g, '\\u003c');
-  return new Response(`<!doctype html>
+  return new Response(
+    `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark"><meta name="referrer" content="same-origin"><title>CMOKit</title>
 <style>${portal.style}</style>
@@ -186,16 +230,19 @@ export function portalPage(portal: Portal, view: AccountView, tab: AccountTab): 
 <div id="root">${portal.render(view, tab)}</div>
 <script type="application/json" id="portal-view">${data}</script>
 <script type="module" src="${portalScript(portal)}"></script>
-</body></html>`, {
-    status: 200,
-    headers: {
-      'content-type': 'text/html; charset=utf-8',
-      'cache-control': 'no-store',
-      // As the other pages, with the page's own script from this origin and nothing inline; the upload
-      // page sends files to this origin, and plays back a recording it just made.
-      'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; connect-src 'self'; media-src blob:; form-action 'self' https://www.facebook.com; frame-ancestors 'none'; base-uri 'none'",
+</body></html>`,
+    {
+      status: 200,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        // As the other pages, with the page's own script from this origin and nothing inline; the upload
+        // page sends files to this origin, and plays back a recording it just made.
+        'content-security-policy':
+          "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; connect-src 'self'; media-src blob:; form-action 'self' https://www.facebook.com; frame-ancestors 'none'; base-uri 'none'",
+      },
     },
-  });
+  );
 }
 
 /**
@@ -203,18 +250,27 @@ export function portalPage(portal: Portal, view: AccountView, tab: AccountTab): 
  * account, or the word that an invite is used or expired. The link a user sends, once made, is the
  * account page's (`invite`), so it can be copied with a button.
  */
-export function invitePage(page: { kind: 'ask'; name: string | null } | { kind: 'gone' }, setCookie?: string): Response {
+export function invitePage(
+  page: { kind: 'ask'; name: string | null } | { kind: 'gone' },
+  setCookie?: string,
+): Response {
   const brand = (name: string | null) => (name ? escape(name) : 'this brand');
   let response: Response;
   if (page.kind === 'ask') {
-    response = html(`<h1>Join ${brand(page.name)} on CMOKit?</h1>
+    response = html(
+      `<h1>Join ${brand(page.name)} on CMOKit?</h1>
 <p>A user of this brand invited you. Joining makes you a user of it too, with your own account: you see and change its brand context, content and waitlist, as its other users do.</p>
 <form method="post" action="/invite">
   <button type="submit" class="primary">Join ${brand(page.name)}</button>
 </form>
-<p><a href="/">Not now</a></p>`, 200);
+<p><a href="/">Not now</a></p>`,
+      200,
+    );
   } else {
-    response = html('<h1>This invite has expired</h1><p>It was already used, or is more than a week old. Ask whoever invited you for a new one.</p><p><a href="/">Go to your account</a></p>', 410);
+    response = html(
+      '<h1>This invite has expired</h1><p>It was already used, or is more than a week old. Ask whoever invited you for a new one.</p><p><a href="/">Go to your account</a></p>',
+      410,
+    );
   }
   if (setCookie) response.headers.append('set-cookie', setCookie);
   return response;
@@ -228,7 +284,12 @@ export function invitePage(page: { kind: 'ask'; name: string | null } | { kind: 
  * button that disconnects it.
  */
 export function connectPage(
-  page: { vendor: 'events' | 'instagram' | 'meta'; name: string | null; label: string; connected: string | null },
+  page: {
+    vendor: 'events' | 'instagram' | 'meta';
+    name: string | null;
+    label: string;
+    connected: string | null;
+  },
   setCookie: string,
 ): Response {
   const brand = page.name ? ` for ${escape(page.name)}` : '';
@@ -236,11 +297,12 @@ export function connectPage(
   const back = page.vendor === 'instagram' ? '/waitlist' : '/';
   let body: string;
   if (page.connected !== null) {
-    const what = page.vendor === 'meta'
-      ? 'CMOKit forgets the ad accounts it was given and can no longer promote posts. Your ad accounts at Meta are unchanged.'
-      : page.vendor === 'instagram'
-        ? 'CMOKit can no longer read your Reels, count comments on them, or read your messages.'
-        : 'CMOKit forgets its key and can no longer read your events.';
+    const what =
+      page.vendor === 'meta'
+        ? 'CMOKit forgets the ad accounts it was given and can no longer promote posts. Your ad accounts at Meta are unchanged.'
+        : page.vendor === 'instagram'
+          ? 'CMOKit can no longer read your Reels, count comments on them, or read your messages.'
+          : 'CMOKit forgets its key and can no longer read your events.';
     body = `<h1>${label}${brand}</h1>
 <p>Connected: ${escape(page.connected)}.</p>
 <p>${what} Connecting again takes a new sign-in.</p>
@@ -282,15 +344,21 @@ export function signedOutPage(): Response {
 
 /** Why a way in was not added to the account, in the sign-in's own words, with the way back (ADR-0018). */
 export function wayProblemPage(message: string, setCookies: string[] = []): Response {
-  const response = html(`<h1>This sign-in can't go on</h1><p>${escape(message)}</p><p><a href="/account">Account</a></p>`, 409);
+  const response = html(
+    `<h1>This sign-in can't go on</h1><p>${escape(message)}</p><p><a href="/account">Account</a></p>`,
+    409,
+  );
   for (const value of setCookies) response.headers.append('set-cookie', value);
   return response;
 }
 
 /** What a person sees once their account is deleted (ADR-0053). */
 export function deletedPage(): Response {
-  return html('<h1>Your account is deleted</h1><p>CMOKit no longer holds your brands, their content or your sign-in. '
-    + 'If you used Instagram with CMOKit, you can also remove CMOKit in Instagram, under Settings &gt; Website permissions &gt; Apps and websites.</p>', 200);
+  return html(
+    '<h1>Your account is deleted</h1><p>CMOKit no longer holds your brands, their content or your sign-in. ' +
+      'If you used Instagram with CMOKit, you can also remove CMOKit in Instagram, under Settings &gt; Website permissions &gt; Apps and websites.</p>',
+    200,
+  );
 }
 
 /**
@@ -303,7 +371,8 @@ export function watchPage(play: string | undefined): Response {
     ? `<video src="${escape(play)}" controls playsinline autoplay muted preload="auto"></video>
 <a class="save" href="${escape(`${play}&dl=1`)}" download>Save video</a>`
     : '<p>This link has run out. Open the card in Claude again to watch it.</p>';
-  return new Response(`<!doctype html>
+  return new Response(
+    `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer"><title>CMOKit</title>
 <style>html,body{margin:0;height:100%;background:#1f1c18;color:#fffcf6;font-family:system-ui,sans-serif}
@@ -313,35 +382,42 @@ video{width:100%;max-width:440px;max-height:calc(100% - 80px);aspect-ratio:9/16;
 p{max-width:320px;text-align:center;line-height:1.5}</style>
 </head><body>
 ${body}
-</body></html>`, {
-    status: play ? 200 : 410,
-    headers: {
-      'content-type': 'text/html; charset=utf-8',
-      'cache-control': 'no-store',
-      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; media-src 'self'; frame-ancestors 'none'; base-uri 'none'",
-      'x-content-type-options': 'nosniff',
+</body></html>`,
+    {
+      status: play ? 200 : 410,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        'content-security-policy':
+          "default-src 'none'; style-src 'unsafe-inline'; media-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+        'x-content-type-options': 'nosniff',
+      },
     },
-  });
+  );
 }
 
 function html(body: string, status: number): Response {
-  return new Response(`<!doctype html>
+  return new Response(
+    `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="same-origin"><title>CMOKit</title>
 <style>${LOOK}</style>
 </head><body>
 ${HEADER}
 ${body}
-</body></html>`, {
-    status,
-    headers: {
-      'content-type': 'text/html; charset=utf-8',
-      'cache-control': 'no-store',
-      // Connect Instagram posts to this origin, which answers with a redirect to Facebook's login, and a
-      // browser holds a form's redirects to form-action too: without Facebook here, Chrome stops there.
-      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; form-action 'self' https://www.facebook.com; frame-ancestors 'none'",
+</body></html>`,
+    {
+      status,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        // Connect Instagram posts to this origin, which answers with a redirect to Facebook's login, and a
+        // browser holds a form's redirects to form-action too: without Facebook here, Chrome stops there.
+        'content-security-policy':
+          "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; form-action 'self' https://www.facebook.com; frame-ancestors 'none'",
+      },
     },
-  });
+  );
 }
 
 function escape(text: string): string {

@@ -9,14 +9,25 @@ import { expect, test } from '@playwright/test';
 import { APP_ORIGIN, call, seed, settle, signIn } from './flow.ts';
 
 /** A few bytes standing in for a phone's clip or recording: the server keeps what it is sent. */
-const file = (name: string, mimeType: string) => ({ name, mimeType, buffer: Buffer.from(`stand-in ${name}`) });
+const file = (name: string, mimeType: string) => ({
+  name,
+  mimeType,
+  buffer: Buffer.from(`stand-in ${name}`),
+});
 
-test('a creator uploads a Reel\'s clips and voiceover from their phone', async ({ page, request }) => {
+test("a creator uploads a Reel's clips and voiceover from their phone", async ({
+  page,
+  request,
+}) => {
   const brand = await seed(request, 'upload');
   const id = brand.seeded.approved;
   const link = await test.step('The make card links the upload page', async () => {
-    const making = await call<{ steps: { step: string; items: { label: string; open?: string }[] }[] }>(request, brand, 'piece_make', { id });
-    const open = making.steps.find((s) => s.step === 'clips')!.items.find((i) => i.label === 'Upload page')!.open!;
+    const making = await call<{
+      steps: { step: string; items: { label: string; open?: string }[] }[];
+    }>(request, brand, 'piece_make', { id });
+    const open = making.steps
+      .find((s) => s.step === 'clips')!
+      .items.find((i) => i.label === 'Upload page')!.open!;
     expect(open).toBe(`${APP_ORIGIN}/upload?b=${brand.slug}&p=${id}`);
     return open;
   });
@@ -25,7 +36,9 @@ test('a creator uploads a Reel\'s clips and voiceover from their phone', async (
   await test.step('Sign in and open the upload page on the first beat', async () => {
     await signIn(page, brand);
     await page.goto(link);
-    await expect(page.getByRole('heading', { level: 1, name: 'Your first bowl will wobble' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Your first bowl will wobble' }),
+    ).toBeVisible();
     await expect(page.getByText('Beat 1 of 2')).toBeVisible();
     await expect(steps.getByRole('button')).toHaveCount(3);
     await expect(page).toHaveURL(/[?&]beat=1(&|$)/);
@@ -33,8 +46,10 @@ test('a creator uploads a Reel\'s clips and voiceover from their phone', async (
   });
 
   const card = (name: string) => page.getByRole('region', { name });
-  await test.step('Upload each beat\'s clip, stepping on with Next', async () => {
-    await card('Beat 1').locator('input[type=file]').setInputFiles(file('clay.mov', 'video/quicktime'));
+  await test.step("Upload each beat's clip, stepping on with Next", async () => {
+    await card('Beat 1')
+      .locator('input[type=file]')
+      .setInputFiles(file('clay.mov', 'video/quicktime'));
     await expect(steps.getByRole('button', { name: 'Beat 1, ready' })).toBeVisible();
     await expect(card('Beat 1').getByText('Upload a new one')).toBeVisible();
     await settle(page);
@@ -55,12 +70,15 @@ test('a creator uploads a Reel\'s clips and voiceover from their phone', async (
     await settle(page);
   });
 
-  await test.step('Edit a beat\'s on-screen text, and the save keeps the piece approved', async () => {
+  await test.step("Edit a beat's on-screen text, and the save keeps the piece approved", async () => {
     await card('Beat 1').getByRole('button', { name: 'Edit the text' }).click();
     await card('Beat 1').getByLabel('Text on screen').fill('First bowls wobble');
     await card('Beat 1').getByRole('button', { name: 'Save', exact: true }).click();
     await expect(card('Beat 1').getByText('Saved.', { exact: true })).toBeVisible();
-    const shown = await call<{ piece: { status: string }; beats: { beat: number; text: string | null }[] }>(request, brand, 'piece_show', { id });
+    const shown = await call<{
+      piece: { status: string };
+      beats: { beat: number; text: string | null }[];
+    }>(request, brand, 'piece_show', { id });
     expect(shown.piece.status).toBe('approved');
     expect(shown.beats.find((b) => b.beat === 1)!.text).toBe('First bowls wobble');
     await settle(page);
@@ -68,10 +86,17 @@ test('a creator uploads a Reel\'s clips and voiceover from their phone', async (
 
   await test.step('Ask Claude about a beat, and the question waits on the piece', async () => {
     await card('Beat 1').getByRole('button', { name: 'Ask Claude' }).click();
-    await card('Beat 1').getByLabel('What\'s on your mind?').fill('Should the bowl be wet or dry?');
+    await card('Beat 1').getByLabel("What's on your mind?").fill('Should the bowl be wet or dry?');
     await card('Beat 1').getByRole('button', { name: 'Save and go to Claude' }).click();
-    await expect(card('Beat 1').getByText('Saved. Go back to Claude, and it will pick up from here.')).toBeVisible();
-    const making = await call<{ left?: { step: number; text: string; back?: string } }>(request, brand, 'piece_make', { id });
+    await expect(
+      card('Beat 1').getByText('Saved. Go back to Claude, and it will pick up from here.'),
+    ).toBeVisible();
+    const making = await call<{ left?: { step: number; text: string; back?: string } }>(
+      request,
+      brand,
+      'piece_make',
+      { id },
+    );
     expect([making.left?.step, making.left?.text]).toEqual([1, 'Should the bowl be wet or dry?']);
     expect(making.left?.back).toBe(`${link}&beat=1`);
     await settle(page);
@@ -80,16 +105,22 @@ test('a creator uploads a Reel\'s clips and voiceover from their phone', async (
   await test.step('Tap the last step to add the voiceover', async () => {
     await steps.getByRole('button', { name: 'Voiceover' }).click();
     await expect(page).toHaveURL(/[?&]step=voice(&|$)/);
-    await expect(card('Voiceover').getByText('Your first bowl will wobble. That is the point.')).toBeVisible();
+    await expect(
+      card('Voiceover').getByText('Your first bowl will wobble. That is the point.'),
+    ).toBeVisible();
     await settle(page);
   });
 
   await test.step('Practice the script on the teleprompter, which records nothing', async () => {
     await card('Voiceover').getByRole('switch', { name: 'Teleprompter' }).click();
     await expect(card('Voiceover').getByText('Practice, not recording')).toBeVisible();
-    await card('Voiceover').getByRole('slider', { name: /^Speed/ }).fill('125');
+    await card('Voiceover')
+      .getByRole('slider', { name: /^Speed/ })
+      .fill('125');
     await card('Voiceover').getByRole('button', { name: 'Play' }).click();
-    await expect(card('Voiceover').getByRole('heading', { name: 'Practice done' })).toBeVisible({ timeout: 15_000 });
+    await expect(card('Voiceover').getByRole('heading', { name: 'Practice done' })).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(card('Voiceover').getByRole('button', { name: 'Practice again' })).toBeVisible();
     await settle(page);
     await card('Voiceover').getByRole('switch', { name: 'Teleprompter' }).click();
@@ -97,15 +128,33 @@ test('a creator uploads a Reel\'s clips and voiceover from their phone', async (
   });
 
   await test.step('Choose a recording for the voiceover', async () => {
-    await card('Voiceover').locator('input[type=file]').setInputFiles(file('voice.m4a', 'audio/mp4'));
-    await expect(card('Voiceover').getByRole('link', { name: 'Download your recording' })).toBeVisible();
+    await card('Voiceover')
+      .locator('input[type=file]')
+      .setInputFiles(file('voice.m4a', 'audio/mp4'));
+    await expect(
+      card('Voiceover').getByRole('link', { name: 'Download your recording' }),
+    ).toBeVisible();
     await expect(page.getByText('All set. Go back to Claude to make the Reel.')).toBeVisible();
     await settle(page);
   });
 
   await test.step('The make card shows the clips ready', async () => {
-    const making = await call<{ steps: { step: string; beats?: { how: string; ready: boolean }[]; items: { label: string }[] }[] }>(request, brand, 'piece_make', { id });
-    expect(making.steps.find((s) => s.step === 'clips')!.beats!.map((b) => [b.how, b.ready])).toEqual([['uploaded', true], ['uploaded', true]]);
-    expect(making.steps.find((s) => s.step === 'voice')!.items.map((i) => i.label)).toEqual(['Script', 'Your recording']);
+    const making = await call<{
+      steps: {
+        step: string;
+        beats?: { how: string; ready: boolean }[];
+        items: { label: string }[];
+      }[];
+    }>(request, brand, 'piece_make', { id });
+    expect(
+      making.steps.find((s) => s.step === 'clips')!.beats!.map((b) => [b.how, b.ready]),
+    ).toEqual([
+      ['uploaded', true],
+      ['uploaded', true],
+    ]);
+    expect(making.steps.find((s) => s.step === 'voice')!.items.map((i) => i.label)).toEqual([
+      'Script',
+      'Your recording',
+    ]);
   });
 });

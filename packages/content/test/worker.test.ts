@@ -12,21 +12,36 @@ import { KEY, objectState, portal } from './fixtures.ts';
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier === 'cloudflare:workers') {
-      return { url: 'data:text/javascript,export class WorkerEntrypoint { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }', shortCircuit: true };
+      return {
+        url: 'data:text/javascript,export class WorkerEntrypoint { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }',
+        shortCircuit: true,
+      };
     }
     return next(specifier, context);
   },
 });
 
-const { activatedEmails, activatedSlug, brandSlug, createContentWorker, issuerTokens, lifecycleBilling, rendererFor } = await import('../src/worker.ts');
+const {
+  activatedEmails,
+  activatedSlug,
+  brandSlug,
+  createContentWorker,
+  issuerTokens,
+  lifecycleBilling,
+  rendererFor,
+} = await import('../src/worker.ts');
 
-test('the Worker routes each address to its customer\'s object, and refusals come back as tool errors', async () => {
+test("the Worker routes each address to its customer's object, and refusals come back as tool errors", async () => {
   const { worker, Customer } = createContentWorker({
-    tokens: () => ({ check: async (token) => (token === 't' ? { person: 'ada', audience: 'aud' } : undefined) }),
+    tokens: () => ({
+      check: async (token) => (token === 't' ? { person: 'ada', audience: 'aud' } : undefined),
+    }),
   });
   const objects = new Map<string, InstanceType<typeof Customer>>();
   const env = {
-    ISSUER_URL: 'https://auth.example', AUDIENCE: 'aud', CREDENTIAL_KEY: KEY,
+    ISSUER_URL: 'https://auth.example',
+    AUDIENCE: 'aud',
+    CREDENTIAL_KEY: KEY,
     CUSTOMERS: {
       idFromName: (name: string) => name,
       get: (id: unknown) => ({
@@ -37,7 +52,8 @@ test('the Worker routes each address to its customer\'s object, and refusals com
             const ctx = objectState(db);
             object = new Customer(ctx, env);
             objects.set(id as string, object);
-            if (id === 'acme') db.prepare('INSERT INTO users (person, added_at) VALUES (?, ?)').run('ada', 0);
+            if (id === 'acme')
+              db.prepare('INSERT INTO users (person, added_at) VALUES (?, ?)').run('ada', 0);
           }
           return object.fetch(new Request(input, init));
         },
@@ -45,48 +61,73 @@ test('the Worker routes each address to its customer\'s object, and refusals com
     },
   } satisfies ContentEnv;
   const call = async (slug: string, name: string, args: object) => {
-    const response = await worker.fetch(new Request(`https://content.example/customers/${slug}/mcp`, {
-      method: 'POST', headers: { authorization: 'Bearer t', 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-    }), env);
+    const response = await worker.fetch(
+      new Request(`https://content.example/customers/${slug}/mcp`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer t', 'content-type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name, arguments: args },
+        }),
+      }),
+      env,
+    );
     return response;
   };
-  const read = await (await call('acme', 'brand_read', {})).json() as any;
+  const read = (await (await call('acme', 'brand_read', {})).json()) as any;
   assert.equal(read.result.structuredContent.version, 0);
-  const refused = await (await call('acme', 'brand_change', { base_version: 1, reason: 'x', sections: { voice: 'y' } })).json() as any;
+  const refused = (await (
+    await call('acme', 'brand_change', { base_version: 1, reason: 'x', sections: { voice: 'y' } })
+  ).json()) as any;
   assert.equal(refused.result.isError, true);
   assert.equal((await call('globex', 'brand_read', {})).status, 403);
   assert.deepEqual([...objects.keys()], ['acme', 'globex']);
 });
 
-test('issuerTokens checks a token with the issuer for the content server\'s own audience', async () => {
+test("issuerTokens checks a token with the issuer for the content server's own audience", async () => {
   const asked: [string, string][] = [];
   const env = {
     AUDIENCE: 'https://content.example/mcp',
     ISSUER: {
       async validateToken(resource: string, token: string) {
         asked.push([resource, token]);
-        return token === 'good' ? { userId: 'ada', audience: resource, props: { person: 'ada', customer: 'acme' } } : null;
+        return token === 'good'
+          ? { userId: 'ada', audience: resource, props: { person: 'ada', customer: 'acme' } }
+          : null;
       },
     },
   } as unknown as ContentEnv;
   const tokens = issuerTokens(env);
-  assert.deepEqual(await tokens.check('good'), { person: 'ada', audience: 'https://content.example/mcp', customer: 'acme' });
+  assert.deepEqual(await tokens.check('good'), {
+    person: 'ada',
+    audience: 'https://content.example/mcp',
+    customer: 'acme',
+  });
   assert.equal(await tokens.check('bad'), undefined);
-  assert.deepEqual(asked, [['https://content.example/mcp', 'good'], ['https://content.example/mcp', 'bad']]);
+  assert.deepEqual(asked, [
+    ['https://content.example/mcp', 'good'],
+    ['https://content.example/mcp', 'bad'],
+  ]);
 });
 
-test('the lifecycle\'s entrypoint makes a customer with the person who paid as its user, and sets its access', async () => {
-  const { Customer, Access } = createContentWorker({ tokens: () => ({ check: async () => undefined }) });
+test("the lifecycle's entrypoint makes a customer with the person who paid as its user, and sets its access", async () => {
+  const { Customer, Access } = createContentWorker({
+    tokens: () => ({ check: async () => undefined }),
+  });
   const objects = new Map<string, InstanceType<typeof Customer>>();
   const added: string[] = [];
   const env = {
-    ISSUER_URL: 'https://auth.example', AUDIENCE: 'aud', CREDENTIAL_KEY: KEY,
+    ISSUER_URL: 'https://auth.example',
+    AUDIENCE: 'aud',
+    CREDENTIAL_KEY: KEY,
     ISSUER: {
       validateToken: async () => null,
       customers: async () => [],
       brands: async () => [],
-      addCustomer: async (person: string, customer: string) => void added.push(`${person} ${customer}`),
+      addCustomer: async (person: string, customer: string) =>
+        void added.push(`${person} ${customer}`),
       nameCustomer: async () => true,
       email: async () => null,
     },
@@ -108,7 +149,10 @@ test('the lifecycle\'s entrypoint makes a customer with the person who paid as i
   } satisfies ContentEnv;
   const access = new Access({}, env);
   const ask = async (call: string, ...args: unknown[]) => {
-    const response = await env.CUSTOMERS.get('cacme').fetch(`https://customer/${call}`, { method: 'POST', body: JSON.stringify(args) });
+    const response = await env.CUSTOMERS.get('cacme').fetch(`https://customer/${call}`, {
+      method: 'POST',
+      body: JSON.stringify(args),
+    });
     return ((await response.json()) as { result: unknown }).result;
   };
   await access.provision('cacme', 'ada', 'cus_1');
@@ -133,15 +177,31 @@ test('lifecycleBilling asks the lifecycle for checkout and portal links', async 
       },
     },
   } as unknown as ContentEnv)!;
-  assert.equal(await billing.checkout('ada', { successUrl: 'https://c.example/ok', cancelUrl: 'https://c.example/no' }), 'https://pay.example/1');
+  assert.equal(
+    await billing.checkout('ada', {
+      successUrl: 'https://c.example/ok',
+      cancelUrl: 'https://c.example/no',
+    }),
+    'https://pay.example/1',
+  );
   assert.equal(await billing.portal('cus_1', 'https://c.example/back'), 'https://pay.example/1');
   assert.deepEqual(asked, [
-    { url: 'https://lifecycle.internal/internal/checkout', body: { person: 'ada', successUrl: 'https://c.example/ok', cancelUrl: 'https://c.example/no' } },
-    { url: 'https://lifecycle.internal/internal/portal', body: { billing: 'cus_1', returnUrl: 'https://c.example/back' } },
+    {
+      url: 'https://lifecycle.internal/internal/checkout',
+      body: {
+        person: 'ada',
+        successUrl: 'https://c.example/ok',
+        cancelUrl: 'https://c.example/no',
+      },
+    },
+    {
+      url: 'https://lifecycle.internal/internal/portal',
+      body: { billing: 'cus_1', returnUrl: 'https://c.example/back' },
+    },
   ]);
 });
 
-test('a person whose proven address is activated becomes CMOKit\'s customer at their first call, with one first brand and no checkout', async () => {
+test("a person whose proven address is activated becomes CMOKit's customer at their first call, with one first brand and no checkout", async () => {
   const people: Record<string, { token: string; email: string | null }> = {
     ada: { token: 'ta', email: 'Ada@Example.com' },
     bob: { token: 'tb', email: 'bob@example.com' },
@@ -159,14 +219,17 @@ test('a person whose proven address is activated becomes CMOKit\'s customer at t
   const objects = new Map<string, InstanceType<typeof Customer>>();
   const theirs: Record<string, string[]> = {};
   const env = {
-    ISSUER_URL: 'https://auth.example', AUDIENCE: 'aud', CREDENTIAL_KEY: KEY,
+    ISSUER_URL: 'https://auth.example',
+    AUDIENCE: 'aud',
+    CREDENTIAL_KEY: KEY,
     ACTIVATED_EMAILS: ' ada@example.com,  someone@example.com ',
     // CMOKit's own brand, on whose waitlist a user activated Dee.
     WAITLIST_CUSTOMER: 'cmokit-own',
     ISSUER: {
       validateToken: async () => null,
       customers: async (person: string) => theirs[person] ?? [],
-      brands: async (person: string) => (theirs[person] ?? []).map((slug) => ({ slug, name: null })),
+      brands: async (person: string) =>
+        (theirs[person] ?? []).map((slug) => ({ slug, name: null })),
       addCustomer: async (person: string, customer: string) => {
         theirs[person] = [...new Set([...(theirs[person] ?? []), customer])];
       },
@@ -190,14 +253,24 @@ test('a person whose proven address is activated becomes CMOKit\'s customer at t
     },
   } satisfies ContentEnv;
   const tools = async (token: string) => {
-    const response = await worker.fetch(new Request('https://content.example/mcp', {
-      method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-    }), env);
-    return ((await response.json()) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name);
+    const response = await worker.fetch(
+      new Request('https://content.example/mcp', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      }),
+      env,
+    );
+    return ((await response.json()) as { result: { tools: { name: string }[] } }).result.tools.map(
+      (t) => t.name,
+    );
   };
 
-  const own = (call: string, ...args: unknown[]) => env.CUSTOMERS.get('cmokit-own').fetch(`https://customer/${call}`, { method: 'POST', body: JSON.stringify(args) });
+  const own = (call: string, ...args: unknown[]) =>
+    env.CUSTOMERS.get('cmokit-own').fetch(`https://customer/${call}`, {
+      method: 'POST',
+      body: JSON.stringify(args),
+    });
   await own('waitlistJoin', 'Dee@example.com');
   await own('waitlistJoin', 'bob@example.com');
   await own('waitlistActivate', 'dee@example.com');
@@ -224,21 +297,29 @@ test('a person whose proven address is activated becomes CMOKit\'s customer at t
   assert.deepEqual(theirs.dee, [await activatedSlug('dee')]);
 });
 
-test('a person who signs in with Instagram becomes CMOKit\'s customer once the handle they proved on CMOKit\'s waitlist is activated', async () => {
-  const instagram: Record<string, { id: string; handle: string }> = { cy: { id: 'ig-cy', handle: 'cy.makes' }, eve: { id: 'ig-eve', handle: 'cy.makes' } };
+test("a person who signs in with Instagram becomes CMOKit's customer once the handle they proved on CMOKit's waitlist is activated", async () => {
+  const instagram: Record<string, { id: string; handle: string }> = {
+    cy: { id: 'ig-cy', handle: 'cy.makes' },
+    eve: { id: 'ig-eve', handle: 'cy.makes' },
+  };
   const { worker, Customer } = createContentWorker({
-    tokens: () => ({ check: async (token) => (token in instagram ? { person: token, audience: 'aud' } : undefined) }),
+    tokens: () => ({
+      check: async (token) => (token in instagram ? { person: token, audience: 'aud' } : undefined),
+    }),
   });
   const objects = new Map<string, InstanceType<typeof Customer>>();
   const dbs = new Map<string, DatabaseSync>();
   const theirs: Record<string, string[]> = {};
   const env = {
-    ISSUER_URL: 'https://auth.example', AUDIENCE: 'aud', CREDENTIAL_KEY: KEY,
+    ISSUER_URL: 'https://auth.example',
+    AUDIENCE: 'aud',
+    CREDENTIAL_KEY: KEY,
     WAITLIST_CUSTOMER: 'cmokit-own',
     ISSUER: {
       validateToken: async () => null,
       customers: async (person: string) => theirs[person] ?? [],
-      brands: async (person: string) => (theirs[person] ?? []).map((slug) => ({ slug, name: null })),
+      brands: async (person: string) =>
+        (theirs[person] ?? []).map((slug) => ({ slug, name: null })),
       addCustomer: async (person: string, customer: string) => {
         theirs[person] = [...new Set([...(theirs[person] ?? []), customer])];
       },
@@ -264,19 +345,32 @@ test('a person who signs in with Instagram becomes CMOKit\'s customer once the h
     },
   } satisfies ContentEnv;
   const tools = async (token: string) => {
-    const response = await worker.fetch(new Request('https://content.example/mcp', {
-      method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-    }), env);
-    return ((await response.json()) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name);
+    const response = await worker.fetch(
+      new Request('https://content.example/mcp', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      }),
+      env,
+    );
+    return ((await response.json()) as { result: { tools: { name: string }[] } }).result.tools.map(
+      (t) => t.name,
+    );
   };
-  const own = (call: string, ...args: unknown[]) => env.CUSTOMERS.get('cmokit-own').fetch(`https://customer/${call}`, { method: 'POST', body: JSON.stringify(args) });
+  const own = (call: string, ...args: unknown[]) =>
+    env.CUSTOMERS.get('cmokit-own').fetch(`https://customer/${call}`, {
+      method: 'POST',
+      body: JSON.stringify(args),
+    });
 
   // Cy joined by email; until she proves @cy.makes and is activated, signing in with it gets her nowhere.
   await own('waitlistJoin', 'cy@example.com');
   assert.deepEqual(await tools('cy'), ['account_status']);
   // Counting her comment ties the handle to her, as instagramCount writes it (ADR-0045).
-  dbs.get('cmokit-own')!.prepare('UPDATE waitlist SET instagram = ?, instagram_id = ? WHERE email = ?').run('cy.makes', 'cy.makes', 'cy@example.com');
+  dbs
+    .get('cmokit-own')!
+    .prepare('UPDATE waitlist SET instagram = ?, instagram_id = ? WHERE email = ?')
+    .run('cy.makes', 'cy.makes', 'cy@example.com');
   assert.deepEqual(await tools('cy'), ['account_status'], 'proved, but not activated');
   await own('waitlistActivate', 'cy@example.com');
 
@@ -287,7 +381,7 @@ test('a person who signs in with Instagram becomes CMOKit\'s customer once the h
   assert.equal(theirs.eve, undefined);
 });
 
-test('a new brand\'s slug comes from its name, with a random end, and is always a valid slug', () => {
+test("a new brand's slug comes from its name, with a random end, and is always a valid slug", () => {
   assert.match(brandSlug('CFO Kit'), /^cfo-kit-[0-9a-f]{6}$/);
   assert.match(brandSlug('Café & Co.'), /^cafe-co-[0-9a-f]{6}$/);
   assert.match(brandSlug('東京'), /^brand-[0-9a-f]{6}$/);
@@ -295,21 +389,35 @@ test('a new brand\'s slug comes from its name, with a random end, and is always 
   assert.match(brandSlug('a'.repeat(60)), /^[a-z0-9][a-z0-9-]{0,62}$/);
 });
 
-test('the Worker serves the look\'s fonts from its own origin, ahead of every other route (ADR-0046)', async () => {
+test("the Worker serves the look's fonts from its own origin, ahead of every other route (ADR-0046)", async () => {
   const fonts = { display: new Uint8Array([1]).buffer, body: new Uint8Array([2]).buffer };
-  const { worker } = createContentWorker({ tokens: () => ({ check: async () => undefined }), fonts });
-  const response = await worker.fetch(new Request('https://app.example/fonts/body.woff2'), {} as ContentEnv);
+  const { worker } = createContentWorker({
+    tokens: () => ({ check: async () => undefined }),
+    fonts,
+  });
+  const response = await worker.fetch(
+    new Request('https://app.example/fonts/body.woff2'),
+    {} as ContentEnv,
+  );
   assert.equal(response.headers.get('content-type'), 'font/woff2');
   assert.deepEqual([...new Uint8Array(await response.arrayBuffer())], [2]);
   const bare = createContentWorker({ tokens: () => ({ check: async () => undefined }) });
-  assert.equal((await bare.worker.fetch(new Request('https://app.example/fonts/body.woff2'), {} as ContentEnv)).status, 404);
+  assert.equal(
+    (await bare.worker.fetch(new Request('https://app.example/fonts/body.woff2'), {} as ContentEnv))
+      .status,
+    404,
+  );
 });
 
-test('deleting an account on the account page erases the brands only its person uses, forgets them on CMOKit\'s waitlist, and deletes their sign-in', async () => {
-
+test("deleting an account on the account page erases the brands only its person uses, forgets them on CMOKit's waitlist, and deletes their sign-in", async () => {
   const { worker, Customer } = createContentWorker({
     tokens: () => ({
-      check: async (token) => (token === 'ta' ? { person: 'ada', audience: 'aud' } : token === 'to' ? { person: 'owner', audience: 'aud' } : undefined),
+      check: async (token) =>
+        token === 'ta'
+          ? { person: 'ada', audience: 'aud' }
+          : token === 'to'
+            ? { person: 'owner', audience: 'aud' }
+            : undefined,
     }),
     portal,
   });
@@ -317,18 +425,26 @@ test('deleting an account on the account page erases the brands only its person 
   const theirs: Record<string, string[]> = { ada: ['solo', 'shared'], owner: ['cmokit-own'] };
   const deleted: string[] = [];
   const env = {
-    ISSUER_URL: 'https://auth.example', AUDIENCE: 'aud', CREDENTIAL_KEY: KEY, APP_URL: 'https://app.example',
+    ISSUER_URL: 'https://auth.example',
+    AUDIENCE: 'aud',
+    CREDENTIAL_KEY: KEY,
+    APP_URL: 'https://app.example',
     WAITLIST_CUSTOMER: 'cmokit-own',
     ISSUER: {
       fetch: async () => new Response(null, { status: 404 }),
       validateToken: async () => null,
       customers: async (person: string) => theirs[person] ?? [],
-      brands: async (person: string) => (theirs[person] ?? []).map((slug) => ({ slug, name: null })),
+      brands: async (person: string) =>
+        (theirs[person] ?? []).map((slug) => ({ slug, name: null })),
       addCustomer: async () => {},
       nameCustomer: async () => true,
       email: async (person: string) => (person === 'ada' ? 'ada@example.com' : null),
-      instagram: async (person: string) => (person === 'ada' ? { id: 'ig-ada', handle: 'ada' } : null),
-      deletePerson: async (person: string) => { deleted.push(person); delete theirs[person]; },
+      instagram: async (person: string) =>
+        person === 'ada' ? { id: 'ig-ada', handle: 'ada' } : null,
+      deletePerson: async (person: string) => {
+        deleted.push(person);
+        delete theirs[person];
+      },
     },
     CUSTOMERS: {
       idFromName: (name: string) => name,
@@ -346,37 +462,74 @@ test('deleting an account on the account page erases the brands only its person 
       }),
     },
   } satisfies ContentEnv;
-  const call = (slug: string, method: string, ...args: unknown[]) => env.CUSTOMERS.get(slug).fetch(`https://customer/${method}`, { method: 'POST', body: JSON.stringify(args) });
+  const call = (slug: string, method: string, ...args: unknown[]) =>
+    env.CUSTOMERS.get(slug).fetch(`https://customer/${method}`, {
+      method: 'POST',
+      body: JSON.stringify(args),
+    });
   await call('cmokit-own', 'addUser', 'owner');
   await call('cmokit-own', 'waitlistJoin', 'ada@example.com');
   await call('cmokit-own', 'waitlistJoin', 'bob@example.com');
   await call('solo', 'addUser', 'ada');
   await call('shared', 'addUser', 'ada');
   await call('shared', 'addUser', 'bob');
-  const remove = (token: string) => worker.fetch(new Request('https://app.example/account/delete', {
-    method: 'POST', body: new URLSearchParams({ confirm: 'delete', from: 'account' }),
-    headers: { cookie: `__Host-cmokit-session=${token}`, origin: 'https://app.example', 'content-type': 'application/x-www-form-urlencoded' },
-  }), env);
+  const remove = (token: string) =>
+    worker.fetch(
+      new Request('https://app.example/account/delete', {
+        method: 'POST',
+        body: new URLSearchParams({ confirm: 'delete', from: 'account' }),
+        headers: {
+          cookie: `__Host-cmokit-session=${token}`,
+          origin: 'https://app.example',
+          'content-type': 'application/x-www-form-urlencoded',
+        },
+      }),
+      env,
+    );
 
   const done = await remove('ta');
   assert.equal(done.status, 200);
   assert.deepEqual(deleted, ['ada']);
-  assert.deepEqual(objects.get('solo')!.db.prepare('SELECT * FROM users').all(), [], 'her own brand is erased');
-  assert.deepEqual(objects.get('shared')!.db.prepare('SELECT person FROM users').all().map((row) => row.person), ['bob'], 'a shared brand keeps its other user');
-  assert.deepEqual(objects.get('cmokit-own')!.db.prepare('SELECT email FROM waitlist').all().map((row) => row.email), ['bob@example.com']);
+  assert.deepEqual(
+    objects.get('solo')!.db.prepare('SELECT * FROM users').all(),
+    [],
+    'her own brand is erased',
+  );
+  assert.deepEqual(
+    objects
+      .get('shared')!
+      .db.prepare('SELECT person FROM users')
+      .all()
+      .map((row) => row.person),
+    ['bob'],
+    'a shared brand keeps its other user',
+  );
+  assert.deepEqual(
+    objects
+      .get('cmokit-own')!
+      .db.prepare('SELECT email FROM waitlist')
+      .all()
+      .map((row) => row.email),
+    ['bob@example.com'],
+  );
 
   const refused = await remove('to');
   assert.equal(refused.headers.get('location'), '/account?delete=refused');
-  assert.deepEqual(deleted, ['ada'], 'the account that runs CMOKit\'s waitlist is not deleted');
+  assert.deepEqual(deleted, ['ada'], "the account that runs CMOKit's waitlist is not deleted");
   assert.equal(objects.get('cmokit-own')!.db.prepare('SELECT * FROM users').all().length, 1);
 });
 
 test("the Worker's cron trigger backs up the issuer and each brand it lists through the brand's own object", async () => {
-  const { worker, Customer } = createContentWorker({ tokens: () => ({ check: async () => undefined }) });
+  const { worker, Customer } = createContentWorker({
+    tokens: () => ({ check: async () => undefined }),
+  });
   const objects = new Map<string, InstanceType<typeof Customer>>();
   const kept = new Map<string, string>();
   const env = {
-    ISSUER_URL: 'https://auth.example', AUDIENCE: 'aud', CREDENTIAL_KEY: KEY, WAITLIST_CUSTOMER: 'cmokit',
+    ISSUER_URL: 'https://auth.example',
+    AUDIENCE: 'aud',
+    CREDENTIAL_KEY: KEY,
+    WAITLIST_CUSTOMER: 'cmokit',
     BACKUPS: { put: async (key: string, value: string) => void kept.set(key, value) },
     ISSUER: { backup: async () => ({ tables: { brand: [{ person: 'ada', slug: 'acme' }] } }) },
     CUSTOMERS: {
@@ -386,7 +539,13 @@ test("the Worker's cron trigger backs up the issuer and each brand it lists thro
           let object = objects.get(id as string);
           if (!object) {
             const state = objectState(new DatabaseSync(':memory:'));
-            object = new Customer({ ...state, storage: { ...state.storage, getCurrentBookmark: async () => `bookmark-${id}` } }, env as unknown as ContentEnv);
+            object = new Customer(
+              {
+                ...state,
+                storage: { ...state.storage, getCurrentBookmark: async () => `bookmark-${id}` },
+              },
+              env as unknown as ContentEnv,
+            );
             objects.set(id as string, object);
           }
           return object.fetch(new Request(input, init));
@@ -396,24 +555,42 @@ test("the Worker's cron trigger backs up the issuer and each brand it lists thro
   } as unknown as ContentEnv;
   await worker.scheduled({ scheduledTime: Date.parse('2026-12-04T07:00:00Z') }, env);
   assert.deepEqual([...kept.keys()].sort(), [
-    '2026-12-04/brands/acme.json', '2026-12-04/brands/cmokit.json', '2026-12-04/issuer.json', '2026-12-04/manifest.json',
-    'points/acme/2026-12-04T07:00:00.000Z.json', 'points/cmokit/2026-12-04T07:00:00.000Z.json',
+    '2026-12-04/brands/acme.json',
+    '2026-12-04/brands/cmokit.json',
+    '2026-12-04/issuer.json',
+    '2026-12-04/manifest.json',
+    'points/acme/2026-12-04T07:00:00.000Z.json',
+    'points/cmokit/2026-12-04T07:00:00.000Z.json',
   ]);
-  assert.equal(JSON.parse(kept.get('points/acme/2026-12-04T07:00:00.000Z.json')!).bookmark, 'bookmark-acme');
+  assert.equal(
+    JSON.parse(kept.get('points/acme/2026-12-04T07:00:00.000Z.json')!).bookmark,
+    'bookmark-acme',
+  );
   assert.ok('migrations' in JSON.parse(kept.get('2026-12-04/brands/acme.json')!).tables);
 });
 
 test('the restore path answers only a Cloudflare token that can manage the account, and rebuilds a brand from its copy', async () => {
-  const { worker, Customer } = createContentWorker({ tokens: () => ({ check: async () => undefined }) });
+  const { worker, Customer } = createContentWorker({
+    tokens: () => ({ check: async () => undefined }),
+  });
   const objects = new Map<string, InstanceType<typeof Customer>>();
   const kept = new Map<string, string>();
   const env = {
-    ISSUER_URL: 'https://auth.example', AUDIENCE: 'aud', CREDENTIAL_KEY: KEY, CLOUDFLARE_ACCOUNT_ID: 'acct',
+    ISSUER_URL: 'https://auth.example',
+    AUDIENCE: 'aud',
+    CREDENTIAL_KEY: KEY,
+    CLOUDFLARE_ACCOUNT_ID: 'acct',
     ISSUER: { backup: async () => ({ tables: { brand: [{ person: 'ada', slug: 'acme' }] } }) },
     BACKUPS: {
       put: async (key: string, value: string) => void kept.set(key, value),
       get: async (key: string) => (kept.has(key) ? { text: async () => kept.get(key)! } : null),
-      list: async ({ prefix }: { prefix: string }) => ({ objects: [...kept.keys()].filter((k) => k.startsWith(prefix)).sort().map((key) => ({ key })), truncated: false }),
+      list: async ({ prefix }: { prefix: string }) => ({
+        objects: [...kept.keys()]
+          .filter((k) => k.startsWith(prefix))
+          .sort()
+          .map((key) => ({ key })),
+        truncated: false,
+      }),
     },
     CUSTOMERS: {
       idFromName: (name: string) => name,
@@ -422,7 +599,13 @@ test('the restore path answers only a Cloudflare token that can manage the accou
           let object = objects.get(id as string);
           if (!object) {
             const state = objectState(new DatabaseSync(':memory:'));
-            object = new Customer({ ...state, storage: { ...state.storage, getCurrentBookmark: async () => `bookmark-${id}` } }, env as unknown as ContentEnv);
+            object = new Customer(
+              {
+                ...state,
+                storage: { ...state.storage, getCurrentBookmark: async () => `bookmark-${id}` },
+              },
+              env as unknown as ContentEnv,
+            );
             objects.set(id as string, object);
           }
           return object.fetch(new Request(input, init));
@@ -431,32 +614,67 @@ test('the restore path answers only a Cloudflare token that can manage the accou
     },
   } as unknown as ContentEnv;
   kept.set('2026-12-04/manifest.json', JSON.stringify({ at: '2026-12-04T07:00:00.000Z' }));
-  kept.set('2026-12-04/brands/acme.json', JSON.stringify({ version: 3, tables: { users: [{ person: 'ada', added_at: 1 }] } }));
+  kept.set(
+    '2026-12-04/brands/acme.json',
+    JSON.stringify({ version: 3, tables: { users: [{ person: 'ada', added_at: 1 }] } }),
+  );
   const checked: string[] = [];
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async (input: string, init?: RequestInit) => {
     checked.push(`${input} ${new Headers(init?.headers).get('authorization')}`);
-    return new Response(null, { status: new Headers(init?.headers).get('authorization') === 'Bearer good' ? 200 : 403 });
+    return new Response(null, {
+      status: new Headers(init?.headers).get('authorization') === 'Bearer good' ? 200 : 403,
+    });
   }) as typeof fetch;
   try {
-    const call = (token: string | null) => worker.fetch(new Request('https://mcp.example/operator/rebuild', {
-      method: 'POST', body: JSON.stringify({ brand: 'acme', day: '2026-12-04' }),
-      headers: token ? { authorization: `Bearer ${token}`, 'x-operator': 'owner run 1' } : {},
-    }), env);
+    const call = (token: string | null) =>
+      worker.fetch(
+        new Request('https://mcp.example/operator/rebuild', {
+          method: 'POST',
+          body: JSON.stringify({ brand: 'acme', day: '2026-12-04' }),
+          headers: token ? { authorization: `Bearer ${token}`, 'x-operator': 'owner run 1' } : {},
+        }),
+        env,
+      );
     assert.equal((await call(null)).status, 404);
     assert.equal((await call('bad')).status, 404);
-    assert.equal(objects.has('acme'), false, 'nothing is restored for a token that cannot manage the account');
+    assert.equal(
+      objects.has('acme'),
+      false,
+      'nothing is restored for a token that cannot manage the account',
+    );
     const done = await call('good');
     assert.equal(done.status, 200);
-    assert.deepEqual(await done.json(), { copiedAt: '2026-12-04T07:00:00.000Z', rows: { users: 1 }, deletionsRedone: 0 });
-    assert.deepEqual(checked, ['https://api.cloudflare.com/client/v4/accounts/acct/workers/scripts Bearer bad', 'https://api.cloudflare.com/client/v4/accounts/acct/workers/scripts Bearer good']);
-    const operate = (action: string, body: unknown) => worker.fetch(new Request(`https://mcp.example/operator/${action}`, {
-      method: 'POST', body: JSON.stringify(body), headers: { authorization: 'Bearer good', 'x-operator': 'owner run 2' },
-    }), env);
-    const marked = await (await operate('mark', { reason: 'deploy abc123' })).json() as { marked: number; at: string };
+    assert.deepEqual(await done.json(), {
+      copiedAt: '2026-12-04T07:00:00.000Z',
+      rows: { users: 1 },
+      deletionsRedone: 0,
+    });
+    assert.deepEqual(checked, [
+      'https://api.cloudflare.com/client/v4/accounts/acct/workers/scripts Bearer bad',
+      'https://api.cloudflare.com/client/v4/accounts/acct/workers/scripts Bearer good',
+    ]);
+    const operate = (action: string, body: unknown) =>
+      worker.fetch(
+        new Request(`https://mcp.example/operator/${action}`, {
+          method: 'POST',
+          body: JSON.stringify(body),
+          headers: { authorization: 'Bearer good', 'x-operator': 'owner run 2' },
+        }),
+        env,
+      );
+    const marked = (await (await operate('mark', { reason: 'deploy abc123' })).json()) as {
+      marked: number;
+      at: string;
+    };
     assert.equal(marked.marked, 1);
-    const listed = await (await operate('points', { brand: 'acme' })).json() as { points: { at: string; reason: string; bookmark: string }[] };
-    assert.deepEqual(listed.points.map((p) => [p.at, p.reason, p.bookmark]), [[marked.at, 'deploy abc123', 'bookmark-acme']]);
+    const listed = (await (await operate('points', { brand: 'acme' })).json()) as {
+      points: { at: string; reason: string; bookmark: string }[];
+    };
+    assert.deepEqual(
+      listed.points.map((p) => [p.at, p.reason, p.bookmark]),
+      [[marked.at, 'deploy abc123', 'bookmark-acme']],
+    );
   } finally {
     globalThis.fetch = realFetch;
   }
@@ -482,7 +700,9 @@ test('every request of one render job reaches the one renderer its files were pu
         const { args } = JSON.parse(init.body as string) as { args: string[] };
         const wanted = args.filter((_, i) => args[i - 1] === '-i');
         const missing = wanted.filter((file) => !files.has(file));
-        return missing.length ? new Response(`${missing[0]}: No such file or directory`, { status: 422 }) : new Response('video');
+        return missing.length
+          ? new Response(`${missing[0]}: No such file or directory`, { status: 422 })
+          : new Response('video');
       },
     }),
   };
@@ -491,10 +711,20 @@ test('every request of one render job reaches the one renderer its files were pu
   const jobs = Array.from({ length: 40 }, (_, i) => `piece${i}-1-${(i * 7919).toString(36)}`);
   for (const id of jobs) {
     const files = names.map((name) => ({ name, open: async () => new Response(name).body! }));
-    const video = await renderer.render({ id, files, args: names.flatMap((name) => ['-i', name]).concat('out.mp4') });
-    assert.equal(await new Response(video).text(), 'video', `job ${id} renders from the files sent for it`);
+    const video = await renderer.render({
+      id,
+      files,
+      args: names.flatMap((name) => ['-i', name]).concat('out.mp4'),
+    });
+    assert.equal(
+      await new Response(video).text(),
+      'video',
+      `job ${id} renders from the files sent for it`,
+    );
   }
-  const holding = (job: string) => [...folders].filter(([, kept]) => kept.has(job)).map(([name]) => name);
-  for (const job of jobs) assert.equal(holding(job).length, 1, `all of job ${job} went to one renderer`);
+  const holding = (job: string) =>
+    [...folders].filter(([, kept]) => kept.has(job)).map(([name]) => name);
+  for (const job of jobs)
+    assert.equal(holding(job).length, 1, `all of job ${job} went to one renderer`);
   assert.ok(folders.size > 1, 'jobs spread across the renderers');
 });

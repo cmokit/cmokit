@@ -20,7 +20,14 @@ import { WorkerEntrypoint } from 'cloudflare:workers';
 import { issuerBackup } from './backup.ts';
 import { Identity as IdentityLogic, Person as PersonLogic } from './accounts.ts';
 import { copyPeople, type OldPerson } from './copy.ts';
-import { createIssuer, type Brand, type InstagramAccount, type Issuer as IssuerLogic, type ValidatedToken, type WayJoined } from './index.ts';
+import {
+  createIssuer,
+  type Brand,
+  type InstagramAccount,
+  type Issuer as IssuerLogic,
+  type ValidatedToken,
+  type WayJoined,
+} from './index.ts';
 import { fontResponse, type Fonts } from './look.ts';
 import type { ProviderSettings } from './providers.ts';
 import { sendgridCodes } from './sendgrid.ts';
@@ -69,7 +76,10 @@ export interface IssuerEnv {
 }
 
 export interface KvNamespace {
-  list(options: { prefix?: string; cursor?: string }): Promise<{ keys: { name: string }[]; list_complete: boolean; cursor?: string }>;
+  list(options: {
+    prefix?: string;
+    cursor?: string;
+  }): Promise<{ keys: { name: string }[]; list_complete: boolean; cursor?: string }>;
   delete(key: string): Promise<void>;
 }
 
@@ -79,7 +89,14 @@ export interface DurableObjectNamespace {
 }
 
 export interface DurableObjectState {
-  storage: { sql: { exec(query: string, ...params: unknown[]): { toArray(): Record<string, string | number | null>[] } } };
+  storage: {
+    sql: {
+      exec(
+        query: string,
+        ...params: unknown[]
+      ): { toArray(): Record<string, string | number | null>[] };
+    };
+  };
 }
 
 /** A Durable Object class, as the runtime constructs it. */
@@ -89,7 +106,10 @@ export interface ObjectClass {
 
 /** The issuer's Worker entrypoint, as the runtime constructs it. */
 export interface IssuerEntrypoint {
-  new (ctx: unknown, env: IssuerEnv): {
+  new (
+    ctx: unknown,
+    env: IssuerEnv,
+  ): {
     fetch(request: Request): Promise<Response>;
     validateToken(resource: string, token: string): Promise<ValidatedToken | null>;
     customers(person: string): Promise<string[]>;
@@ -108,7 +128,17 @@ export interface IssuerEntrypoint {
 }
 
 const IDENTITY_CALLS = ['person', 'claim', 'allow', 'issueCode', 'checkCode', 'erase'] as const;
-const PERSON_CALLS = ['addIdentity', 'identities', 'email', 'instagram', 'customers', 'brands', 'addCustomer', 'nameCustomer', 'erase'] as const;
+const PERSON_CALLS = [
+  'addIdentity',
+  'identities',
+  'email',
+  'instagram',
+  'customers',
+  'brands',
+  'addCustomer',
+  'nameCustomer',
+  'erase',
+] as const;
 
 /** A Durable Object class that runs one logic class's calls, each a POST of its arguments as JSON. */
 function objectClass<L>(Logic: new (sql: Sql) => L, calls: readonly string[]): ObjectClass {
@@ -116,14 +146,18 @@ function objectClass<L>(Logic: new (sql: Sql) => L, calls: readonly string[]): O
     readonly #logic: L;
 
     constructor(ctx: DurableObjectState, _env: unknown) {
-      this.#logic = new Logic({ all: (query, ...params) => ctx.storage.sql.exec(query, ...params).toArray() });
+      this.#logic = new Logic({
+        all: (query, ...params) => ctx.storage.sql.exec(query, ...params).toArray(),
+      });
     }
 
     async fetch(request: Request): Promise<Response> {
       const call = new URL(request.url).pathname.slice(1);
       if (!calls.includes(call)) return new Response(null, { status: 404 });
-      const args = await request.json() as unknown[];
-      const result = await (this.#logic[call as keyof L] as (...a: unknown[]) => Promise<unknown>).apply(this.#logic, args);
+      const args = (await request.json()) as unknown[];
+      const result = await (
+        this.#logic[call as keyof L] as (...a: unknown[]) => Promise<unknown>
+      ).apply(this.#logic, args);
       return Response.json({ result: result ?? null });
     }
   };
@@ -131,11 +165,19 @@ function objectClass<L>(Logic: new (sql: Sql) => L, calls: readonly string[]): O
 
 function stub<T>(namespace: DurableObjectNamespace, name: string, calls: readonly string[]): T {
   const object = namespace.get(namespace.idFromName(name));
-  return Object.fromEntries(calls.map((call) => [call, async (...args: unknown[]) => {
-    const response = await object.fetch(`https://object/${call}`, { method: 'POST', body: JSON.stringify(args) });
-    if (!response.ok) throw new Error(`${call} answered ${response.status}`);
-    return ((await response.json()) as { result: unknown }).result ?? undefined;
-  }])) as T;
+  return Object.fromEntries(
+    calls.map((call) => [
+      call,
+      async (...args: unknown[]) => {
+        const response = await object.fetch(`https://object/${call}`, {
+          method: 'POST',
+          body: JSON.stringify(args),
+        });
+        if (!response.ok) throw new Error(`${call} answered ${response.status}`);
+        return ((await response.json()) as { result: unknown }).result ?? undefined;
+      },
+    ]),
+  ) as T;
 }
 
 interface OldPersonRecords {
@@ -147,20 +189,52 @@ interface OldPersonRecords {
 }
 
 function providersFor(env: IssuerEnv): ProviderSettings {
-  const ig = { id: env.INSTAGRAM_APP_ID?.trim(), secret: env.INSTAGRAM_APP_SECRET?.trim(), config: env.INSTAGRAM_CONFIG_ID?.trim() };
+  const ig = {
+    id: env.INSTAGRAM_APP_ID?.trim(),
+    secret: env.INSTAGRAM_APP_SECRET?.trim(),
+    config: env.INSTAGRAM_CONFIG_ID?.trim(),
+  };
   return {
-    ...(ig.id && ig.secret && ig.config ? { instagram: { id: ig.id, secret: ig.secret, config: ig.config } } : {}),
-    ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? { google: { id: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET } } : {}),
-    ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET ? { github: { id: env.GITHUB_CLIENT_ID, secret: env.GITHUB_CLIENT_SECRET } } : {}),
-    ...(env.META_APP_ID && env.META_APP_SECRET ? { facebook: { id: env.META_APP_ID, secret: env.META_APP_SECRET } } : {}),
+    ...(ig.id && ig.secret && ig.config
+      ? { instagram: { id: ig.id, secret: ig.secret, config: ig.config } }
+      : {}),
+    ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+      ? { google: { id: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET } }
+      : {}),
+    ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+      ? { github: { id: env.GITHUB_CLIENT_ID, secret: env.GITHUB_CLIENT_SECRET } }
+      : {}),
+    ...(env.META_APP_ID && env.META_APP_SECRET
+      ? { facebook: { id: env.META_APP_ID, secret: env.META_APP_SECRET } }
+      : {}),
   };
 }
 
 /** A key derived from the content server's, for one purpose, in base64url (RFC 5869). */
 export async function derivedKey(credentialKey: string, purpose: string): Promise<string> {
-  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(credentialKey), 'HKDF', false, ['deriveBits']);
-  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: new TextEncoder().encode(purpose) }, base, 256));
-  return btoa(String.fromCharCode(...bits)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const base = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(credentialKey),
+    'HKDF',
+    false,
+    ['deriveBits'],
+  );
+  const bits = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      {
+        name: 'HKDF',
+        hash: 'SHA-256',
+        salt: new Uint8Array(0),
+        info: new TextEncoder().encode(purpose),
+      },
+      base,
+      256,
+    ),
+  );
+  return btoa(String.fromCharCode(...bits))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
 }
 
 /** The account page's callback, the one redirect beside Claude's and loopback this deployment allows. */
@@ -183,7 +257,9 @@ async function issuerFor(env: IssuerEnv): Promise<IssuerLogic> {
     secret: await derivedKey(env.CREDENTIAL_KEY, 'cmokit better auth'),
     database: env.DB,
     providers: providersFor(env),
-    ...(env.SENDGRID_API_KEY && env.MAIL_FROM ? { mail: sendgridCodes({ key: env.SENDGRID_API_KEY, from: env.MAIL_FROM }) } : {}),
+    ...(env.SENDGRID_API_KEY && env.MAIL_FROM
+      ? { mail: sendgridCodes({ key: env.SENDGRID_API_KEY, from: env.MAIL_FROM }) }
+      : {}),
     redirects: appRedirects(env),
     terms: () => publishedTerms(env.TERMS_URL),
     ...(env.APP_URL ? { appUrl: env.APP_URL } : {}),
@@ -208,7 +284,12 @@ async function oldPeople(env: IssuerEnv): Promise<Set<string>> {
 
 async function readOld(env: IssuerEnv, person: string): Promise<OldPerson> {
   const old = stub<OldPersonRecords>(env.PEOPLE, person, PERSON_CALLS);
-  return { identities: (await old.identities()) ?? [], email: (await old.email()) ?? null, instagram: (await old.instagram()) ?? null, brands: (await old.brands()) ?? [] };
+  return {
+    identities: (await old.identities()) ?? [],
+    email: (await old.email()) ?? null,
+    instagram: (await old.instagram()) ?? null,
+    brands: (await old.brands()) ?? [],
+  };
 }
 
 /**
@@ -218,10 +299,12 @@ async function readOld(env: IssuerEnv, person: string): Promise<OldPerson> {
  */
 async function copy(request: Request, env: IssuerEnv): Promise<Response> {
   const expected = `Bearer ${await derivedKey(env.CREDENTIAL_KEY, 'cmokit copy')}`;
-  if (request.headers.get('authorization') !== expected) return new Response('Not found', { status: 404 });
+  if (request.headers.get('authorization') !== expected)
+    return new Response('Not found', { status: 404 });
   const body = (await request.json().catch(() => ({}))) as { people?: unknown };
   const people = await oldPeople(env);
-  if (Array.isArray(body.people)) for (const id of body.people) if (typeof id === 'string' && id) people.add(id);
+  if (Array.isArray(body.people))
+    for (const id of body.people) if (typeof id === 'string' && id) people.add(id);
   const report = await copyPeople(await issuerFor(env), people, (person) => readOld(env, person));
   return Response.json(report);
 }
@@ -230,17 +313,25 @@ async function copy(request: Request, env: IssuerEnv): Promise<Response> {
 export async function deletePerson(env: IssuerEnv, person: string): Promise<void> {
   await (await issuerFor(env)).deletePerson(person);
   const identities = await stub<OldPersonRecords>(env.PEOPLE, person, PERSON_CALLS).erase();
-  for (const name of identities ?? []) await stub<{ erase(): Promise<void> }>(env.IDENTITIES, name, IDENTITY_CALLS).erase();
+  for (const name of identities ?? [])
+    await stub<{ erase(): Promise<void> }>(env.IDENTITIES, name, IDENTITY_CALLS).erase();
   let cursor: string | undefined;
   do {
-    const page = await env.OAUTH_KV.list({ prefix: `grant:${person}:`, ...(cursor ? { cursor } : {}) });
+    const page = await env.OAUTH_KV.list({
+      prefix: `grant:${person}:`,
+      ...(cursor ? { cursor } : {}),
+    });
     for (const { name } of page.keys) await env.OAUTH_KV.delete(name);
     cursor = page.list_complete ? undefined : page.cursor;
   } while (cursor);
 }
 
 /** `fonts` are the sign-in pages' two fonts, served at `/fonts/`; without them the pages use the system font (ADR-0046). */
-export function createIssuerWorker(options: { fonts?: Fonts } = {}): { Issuer: IssuerEntrypoint; Identity: ObjectClass; Person: ObjectClass } {
+export function createIssuerWorker(options: { fonts?: Fonts } = {}): {
+  Issuer: IssuerEntrypoint;
+  Identity: ObjectClass;
+  Person: ObjectClass;
+} {
   class Issuer extends WorkerEntrypoint<IssuerEnv> {
     async fetch(request: Request): Promise<Response> {
       const font = fontResponse(request, options.fonts);

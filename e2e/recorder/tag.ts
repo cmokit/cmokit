@@ -3,7 +3,12 @@
 // paints at points spread over the tag, topmost first, and these decide; the browser does none of it.
 
 /** A box on the screen, in CSS pixels from its top left. */
-export interface Box { x: number; y: number; width: number; height: number }
+export interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 /**
  * What paints at one point, as the recorder reads it: the tag itself, the opaque strip the tag sits on,
@@ -16,7 +21,10 @@ export function pointsIn(box: Box, across = 5, down = 3): { x: number; y: number
   const points: { x: number; y: number }[] = [];
   for (let row = 0; row < down; row++) {
     for (let col = 0; col < across; col++) {
-      points.push({ x: box.x + ((col + 0.5) * box.width) / across, y: box.y + ((row + 0.5) * box.height) / down });
+      points.push({
+        x: box.x + ((col + 0.5) * box.width) / across,
+        y: box.y + ((row + 0.5) * box.height) / down,
+      });
     }
   }
   return points;

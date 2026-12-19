@@ -14,10 +14,15 @@ import { callTool, keepTap } from '../ui/call.ts';
 import { WaitlistCard, type Change, type Outcome } from './card.tsx';
 import type { Person } from './list.ts';
 
-type Result = { structuredContent?: { people?: Person[] }; content?: { type: string; text?: string }[]; isError?: boolean };
+type Result = {
+  structuredContent?: { people?: Person[] };
+  content?: { type: string; text?: string }[];
+  isError?: boolean;
+};
 
 const peopleOf = (result: Result): Person[] | undefined => result.structuredContent?.people;
-const textOf = (result: Result): string => result.content?.find((c) => c.type === 'text')?.text ?? 'That did not work.';
+const textOf = (result: Result): string =>
+  result.content?.find((c) => c.type === 'text')?.text ?? 'That did not work.';
 
 function Root() {
   const [people, setPeople] = useState<Person[] | null>(null);
@@ -54,18 +59,37 @@ function Root() {
   };
   const inset = fullscreen ? context?.safeAreaInsets : undefined;
 
-  if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
+  if (error)
+    return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
 
   const change = async (c: Change): Promise<Outcome> => {
-    if (!app) return { tone: 'error', text: 'The card is not connected to Claude yet. Try again in a moment.' };
+    if (!app)
+      return {
+        tone: 'error',
+        text: 'The card is not connected to Claude yet. Try again in a moment.',
+      };
     const name = c.restore ? 'restored' : c.tool === 'waitlist_activate' ? 'activated' : 'declined';
     try {
-      const result = await callTool(app, withBrand({ name: c.tool, arguments: c.restore ? { email: c.email, restore: true } : { email: c.email } })) as Result;
+      const result = (await callTool(
+        app,
+        withBrand({
+          name: c.tool,
+          arguments: c.restore ? { email: c.email, restore: true } : { email: c.email },
+        }),
+      )) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       const listed = peopleOf(result);
       if (listed) setPeople(listed);
-      if (name === 'activated') return { tone: 'info', text: `Activated ${c.email}. CMOKit sends no email yet, so tell them yourself.` };
-      if (name === 'declined') return { tone: 'warning', text: `Declined ${c.email}. Nothing was sent. Find them under Declined to restore them.` };
+      if (name === 'activated')
+        return {
+          tone: 'info',
+          text: `Activated ${c.email}. CMOKit sends no email yet, so tell them yourself.`,
+        };
+      if (name === 'declined')
+        return {
+          tone: 'warning',
+          text: `Declined ${c.email}. Nothing was sent. Find them under Declined to restore them.`,
+        };
       return { tone: 'info', text: `Restored ${c.email} to the waiting list.` };
     } catch (failed) {
       return { tone: 'error', text: `Could not reach CMOKit: ${(failed as Error).message}` };
@@ -73,10 +97,28 @@ function Root() {
   };
 
   return (
-    <div style={inset && { paddingTop: inset.top, paddingRight: inset.right, paddingBottom: inset.bottom, paddingLeft: inset.left }}>
-      <WaitlistCard people={people} change={change} view={fullscreen || inPlace ? 'full' : 'summary'} expand={expand} />
+    <div
+      style={
+        inset && {
+          paddingTop: inset.top,
+          paddingRight: inset.right,
+          paddingBottom: inset.bottom,
+          paddingLeft: inset.left,
+        }
+      }
+    >
+      <WaitlistCard
+        people={people}
+        change={change}
+        view={fullscreen || inPlace ? 'full' : 'summary'}
+        expand={expand}
+      />
     </div>
   );
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Root />
+  </StrictMode>,
+);

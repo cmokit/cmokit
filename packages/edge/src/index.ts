@@ -97,8 +97,11 @@ const YEAR = 60 * 60 * 24 * 365;
 
 /** The lifecycle's routes the public may reach through the edge. */
 const PUBLIC_LEADS = new Set([
-  `${LEADS_PATH}/unsubscribe`, `${LEADS_PATH}/events`, `${SUBSCRIPTIONS_PATH}/events`,
-  WAITLIST_PATH, `${WAITLIST_PATH}/activate`,
+  `${LEADS_PATH}/unsubscribe`,
+  `${LEADS_PATH}/events`,
+  `${SUBSCRIPTIONS_PATH}/events`,
+  WAITLIST_PATH,
+  `${WAITLIST_PATH}/activate`,
 ]);
 
 /** The query parameters that name a visit's channel: UTM parameters and ad platforms' click ids. */
@@ -116,10 +119,15 @@ export function createEdge(options: EdgeOptions): (request: Request) => Promise<
     const url = new URL(request.url);
     try {
       if (url.pathname === CONVERT_PATH) return await convert(request, running, options, later);
-      if (url.pathname.startsWith(`${LEADS_PATH}/`) || url.pathname.startsWith(`${SUBSCRIPTIONS_PATH}/`)
-        || url.pathname === WAITLIST_PATH || url.pathname.startsWith(`${WAITLIST_PATH}/`)) {
+      if (
+        url.pathname.startsWith(`${LEADS_PATH}/`) ||
+        url.pathname.startsWith(`${SUBSCRIPTIONS_PATH}/`) ||
+        url.pathname === WAITLIST_PATH ||
+        url.pathname.startsWith(`${WAITLIST_PATH}/`)
+      ) {
         const lifecycle = options.tools.lifecycle;
-        if (!lifecycle || !PUBLIC_LEADS.has(url.pathname)) return new Response('Not found', { status: 404 });
+        if (!lifecycle || !PUBLIC_LEADS.has(url.pathname))
+          return new Response('Not found', { status: 404 });
         return await lifecycle.forward(request);
       }
       if (url.pathname.startsWith(`${RELAY_PATH}/`)) {
@@ -134,8 +142,10 @@ export function createEdge(options: EdgeOptions): (request: Request) => Promise<
 }
 
 function isPage(request: Request): boolean {
-  return (request.method === 'GET' || request.method === 'HEAD') &&
-    (request.headers.get('accept') ?? '').includes('text/html');
+  return (
+    (request.method === 'GET' || request.method === 'HEAD') &&
+    (request.headers.get('accept') ?? '').includes('text/html')
+  );
 }
 
 async function page(
@@ -152,7 +162,9 @@ async function page(
   const agent = isAgent(request);
   const previewing = url.searchParams.has(PREVIEW_PARAM);
 
-  const owner = experiments.find((e) => Object.values(e.variants).some((v) => normalizePath(v) === path));
+  const owner = experiments.find((e) =>
+    Object.values(e.variants).some((v) => normalizePath(v) === path),
+  );
   if (owner && !previewing) return redirect(new URL(owner.path + url.search, url));
   const recorded = options.config.analytics.params;
   const first = agent || cookies[FIRST_COOKIE] ? [] : firstCookie(url, recorded);
@@ -161,12 +173,17 @@ async function page(
   if (!experiment || (experiment.status !== 'running' && !previewing)) {
     const response = await options.origin(request);
     if (agent) return response;
-    return withCookies(response, [...(cookies[VISITOR_COOKIE] ? [] : [visitorCookie(newVisitor())]), ...first]);
+    return withCookies(response, [
+      ...(cookies[VISITOR_COOKIE] ? [] : [visitorCookie(newVisitor())]),
+      ...first,
+    ]);
   }
 
   const { tools } = options;
   const known = (variant: string | undefined) =>
-    variant !== undefined && (variant === CONTROL || variant in experiment.variants) ? variant : undefined;
+    variant !== undefined && (variant === CONTROL || variant in experiment.variants)
+      ? variant
+      : undefined;
 
   const preview = url.searchParams.get(PREVIEW_PARAM);
   if (preview !== null) {
@@ -174,9 +191,17 @@ async function page(
   }
 
   if (agent) {
-    later(tools.analytics.capture({ name: 'agent_visit', visitor: undefined, properties: {
-      ...visitProperties(request, url, recorded), $process_person_profile: false, user_agent: request.headers.get('user-agent') ?? '',
-    } }));
+    later(
+      tools.analytics.capture({
+        name: 'agent_visit',
+        visitor: undefined,
+        properties: {
+          ...visitProperties(request, url, recorded),
+          $process_person_profile: false,
+          user_agent: request.headers.get('user-agent') ?? '',
+        },
+      }),
+    );
     return uncached(await options.origin(request), { 'x-cmokit-agent': '1' });
   }
 
@@ -192,7 +217,9 @@ async function page(
   let variant = known(cookies[variantCookie(experiment.flag)]);
   let assigned = false;
   if (variant === undefined) {
-    variant = known(await tools.experiments.variantFor(visitor, experiment.flag).catch(() => undefined));
+    variant = known(
+      await tools.experiments.variantFor(visitor, experiment.flag).catch(() => undefined),
+    );
     assigned = variant !== undefined;
   }
 
@@ -205,10 +232,18 @@ async function page(
   if (assigned && variant !== undefined) set.push(cookie(variantCookie(experiment.flag), variant));
 
   if (variant !== undefined && response.ok) {
-    later(tools.analytics.capture({ name: '$feature_flag_called', visitor, properties: {
-      ...visitProperties(request, url, recorded), $feature_flag: experiment.flag, $feature_flag_response: variant,
-      [`$feature/${experiment.flag}`]: variant,
-    } }));
+    later(
+      tools.analytics.capture({
+        name: '$feature_flag_called',
+        visitor,
+        properties: {
+          ...visitProperties(request, url, recorded),
+          $feature_flag: experiment.flag,
+          $feature_flag_response: variant,
+          [`$feature/${experiment.flag}`]: variant,
+        },
+      }),
+    );
   }
   return withCookies(uncached(response), set);
 }
@@ -235,7 +270,8 @@ async function convert(
   options: EdgeOptions,
   later: (work: Promise<unknown>) => void,
 ): Promise<Response> {
-  if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
+  if (request.method !== 'POST')
+    return new Response(null, { status: 405, headers: { allow: 'POST' } });
   const origin = request.headers.get('origin');
   const site = new URL(request.url).origin;
   if (origin && origin !== site) return new Response(null, { status: 403 });
@@ -244,9 +280,11 @@ async function convert(
   const visitor = cookies[VISITOR_COOKIE];
   if (!visitor || isAgent(request)) return new Response(null, { status: 204 });
 
-  const body = await request.json().catch(() => ({})) as { name?: unknown; email?: unknown };
-  const name = typeof body.name === 'string' && EVENT_NAME.test(body.name) ? body.name : 'conversion';
-  const email = typeof body.email === 'string' && EMAIL.test(body.email.trim()) ? body.email.trim() : undefined;
+  const body = (await request.json().catch(() => ({}))) as { name?: unknown; email?: unknown };
+  const name =
+    typeof body.name === 'string' && EVENT_NAME.test(body.name) ? body.name : 'conversion';
+  const email =
+    typeof body.email === 'string' && EMAIL.test(body.email.trim()) ? body.email.trim() : undefined;
   const properties: Record<string, unknown> = {};
   for (const experiment of running) {
     const variant = cookies[variantCookie(experiment.flag)];
@@ -258,12 +296,24 @@ async function convert(
   const recorded = config.analytics.params;
   const page = request.headers.get('referer');
   if (page) properties.$current_url = bareUrl(page);
-  const arrival = cookies[FIRST_COOKIE] !== undefined ? new URLSearchParams(cookies[FIRST_COOKIE])
-    : page && URL.canParse(page) ? new URL(page).searchParams : new URLSearchParams();
+  const arrival =
+    cookies[FIRST_COOKIE] !== undefined
+      ? new URLSearchParams(cookies[FIRST_COOKIE])
+      : page && URL.canParse(page)
+        ? new URL(page).searchParams
+        : new URLSearchParams();
   Object.assign(properties, pick(arrival, recorded));
-  later(tools.analytics.capture({ name, visitor, properties: {
-    ...properties, source: 'edge', ...(email ? { $set: { email } } : {}),
-  } }));
+  later(
+    tools.analytics.capture({
+      name,
+      visitor,
+      properties: {
+        ...properties,
+        source: 'edge',
+        ...(email ? { $set: { email } } : {}),
+      },
+    }),
+  );
 
   // A form with an address captures a lead into the sequence its event starts, or onto the waitlist;
   // a later conversion by the same visitor may end its sequence.
@@ -273,12 +323,16 @@ async function convert(
   if (tools.lifecycle) {
     if (email && (waitlist || config.sequences.some((s) => s.start === name))) {
       const key = await leadKey(email);
-      later(tools.lifecycle.capture({ key, email, visitor, event: name, origin: site, properties }));
+      later(
+        tools.lifecycle.capture({ key, email, visitor, event: name, origin: site, properties }),
+      );
       set.push(cookie(LEAD_COOKIE, key));
       // The person's own referral link is the page they joined on, with every query parameter it
       // had, carrying their code in place of any code they arrived with (ADR-0014, LEAD-04).
       if (waitlist) {
-        const link = new URL(page && URL.canParse(page) && new URL(page).origin === site ? page : `${site}/`);
+        const link = new URL(
+          page && URL.canParse(page) && new URL(page).origin === site ? page : `${site}/`,
+        );
         link.hash = '';
         link.searchParams.set(waitlist.referral, await referralCode(key));
         answer = JSON.stringify({ referral: link.href });
@@ -287,14 +341,22 @@ async function convert(
       later(tools.lifecycle.event(cookies[LEAD_COOKIE], name));
     }
   }
-  const response = answer === null ? new Response(null, { status: 204 })
-    : new Response(answer, { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  const response =
+    answer === null
+      ? new Response(null, { status: 204 })
+      : new Response(answer, {
+          status: 200,
+          headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+        });
   return withCookies(response, set);
 }
 
 /** What a visit records: its page without query or fragment, and the parameters the site records. */
 function visitProperties(request: Request, url: URL, recorded: string[]): Record<string, unknown> {
-  const properties: Record<string, unknown> = { $current_url: bareUrl(url.href), $pathname: url.pathname };
+  const properties: Record<string, unknown> = {
+    $current_url: bareUrl(url.href),
+    $pathname: url.pathname,
+  };
   const referrer = request.headers.get('referer');
   if (referrer) properties.$referrer = bareUrl(referrer);
   return { ...properties, ...pick(url.searchParams, recorded) };
@@ -334,7 +396,10 @@ function cookie(name: string, value: string): string {
 const visitorCookie = (visitor: string) => cookie(VISITOR_COOKIE, visitor);
 
 function redirect(location: URL): Response {
-  return new Response(null, { status: 302, headers: { location: location.href, 'cache-control': 'no-store' } });
+  return new Response(null, {
+    status: 302,
+    headers: { location: location.href, 'cache-control': 'no-store' },
+  });
 }
 
 function copy(response: Response): Response {

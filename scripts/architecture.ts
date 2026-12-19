@@ -8,8 +8,15 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  CONVERT_PATH, LEADS_PATH, LEAD_COOKIE, LIFECYCLE_EVENT, LIFECYCLE_LEAD, PREVIEW_PARAM, RELAY_PATH,
-  VISITOR_COOKIE, variantCookie,
+  CONVERT_PATH,
+  LEADS_PATH,
+  LEAD_COOKIE,
+  LIFECYCLE_EVENT,
+  LIFECYCLE_LEAD,
+  PREVIEW_PARAM,
+  RELAY_PATH,
+  VISITOR_COOKIE,
+  variantCookie,
 } from '../packages/cli/src/index.ts';
 import { TOOLS } from '../packages/content/src/index.ts';
 
@@ -278,7 +285,9 @@ before the edge, whose binding names it.
 
 if (process.argv.includes('--check')) {
   if (readFileSync(target, 'utf8') !== page) {
-    console.error('docs/explanation/architecture.md is not what scripts/architecture.ts writes; run `npm run docs`.');
+    console.error(
+      'docs/explanation/architecture.md is not what scripts/architecture.ts writes; run `npm run docs`.',
+    );
     process.exit(1);
   }
   console.log('The architecture page is current.');

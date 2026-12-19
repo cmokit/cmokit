@@ -76,6 +76,7 @@ from [adr-template.md](adr-template.md).
 | [0069](0069-apache-2-0-is-the-license-and-contributions-come-in-under-it-with-no-cla-or-sign-off.md) | Apache 2.0 is the license, and contributions come in under it with no CLA or sign-off | Proposed |
 | [0070](0070-packages-are-versioned-each-on-its-own-with-changesets-and-released-when-ci-passes.md) | Packages are versioned each on its own with Changesets, and released when CI passes | Proposed |
 | [0071](0071-published-interfaces-are-committed-and-a-change-to-one-is-reviewed.md) | Published interfaces are committed, and a change to one is reviewed | Proposed |
+| [0072](0072-code-is-formatted-by-prettier-and-ci-fails-on-unformatted-code.md) | Code is formatted by Prettier, and CI fails on unformatted code | Proposed |
 
 ## Status of this corpus
 

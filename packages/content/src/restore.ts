@@ -16,9 +16,16 @@ import type { Manifest } from './backup.ts';
 
 /** The part of an R2 bucket the restore path reads and writes. */
 export interface RestoreBucket {
-  put(key: string, value: string, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
+  put(
+    key: string,
+    value: string,
+    options?: { httpMetadata?: { contentType?: string } },
+  ): Promise<unknown>;
   get(key: string): Promise<{ text(): Promise<string> } | null>;
-  list(options: { prefix: string; cursor?: string }): Promise<{ objects: { key: string }[]; truncated: boolean; cursor?: string }>;
+  list(options: {
+    prefix: string;
+    cursor?: string;
+  }): Promise<{ objects: { key: string }[]; truncated: boolean; cursor?: string }>;
 }
 
 export interface Deletion {
@@ -64,13 +71,24 @@ export interface RestoreDeps {
 const json = { httpMetadata: { contentType: 'application/json' } };
 
 /** Writes the record of a deleted account, before anything is deleted, so a cut-short delete is still recorded. */
-export async function recordDeletion(bucket: RestoreBucket, person: string, brands: string[], email: string | null, instagram: string | null, at = Date.now()): Promise<void> {
+export async function recordDeletion(
+  bucket: RestoreBucket,
+  person: string,
+  brands: string[],
+  email: string | null,
+  instagram: string | null,
+  at = Date.now(),
+): Promise<void> {
   const forgotten = [
     ...(email ? [await forgottenHash('email', email)] : []),
     ...(instagram ? [await forgottenHash('instagram', instagram)] : []),
   ];
   const record: Deletion = { person, at, brands, forgotten };
-  await bucket.put(`deletions/${new Date(at).toISOString()}-${person}.json`, JSON.stringify(record), json);
+  await bucket.put(
+    `deletions/${new Date(at).toISOString()}-${person}.json`,
+    JSON.stringify(record),
+    json,
+  );
 }
 
 /** The accounts deleted after a moment, oldest first. */
@@ -91,8 +109,15 @@ export async function deletionsSince(bucket: RestoreBucket, since: number): Prom
 }
 
 /** Does to a restored brand what each account deleted since the moment did to it. Returns how many deletions it did again. */
-export async function forgetAgain(deps: RestoreDeps, slug: string, since: number, into = slug): Promise<number> {
-  const records = (await deletionsSince(deps.bucket, since)).filter((r) => r.brands.includes(slug) || slug === deps.owner);
+export async function forgetAgain(
+  deps: RestoreDeps,
+  slug: string,
+  since: number,
+  into = slug,
+): Promise<number> {
+  const records = (await deletionsSince(deps.bucket, since)).filter(
+    (r) => r.brands.includes(slug) || slug === deps.owner,
+  );
   if (!records.length) return 0;
   await deps.brand(into).forgetAgain(
     records.filter((r) => r.brands.includes(slug)).map((r) => r.person),
@@ -102,8 +127,18 @@ export async function forgetAgain(deps: RestoreDeps, slug: string, since: number
 }
 
 /** Records where a brand's store is now, as a restore point in the bucket. */
-export async function markPoint(deps: RestoreDeps, slug: string, reason: string, at: Date): Promise<RestorePoint> {
-  const point: RestorePoint = { brand: slug, at: at.toISOString(), reason, bookmark: await deps.brand(slug).bookmark() };
+export async function markPoint(
+  deps: RestoreDeps,
+  slug: string,
+  reason: string,
+  at: Date,
+): Promise<RestorePoint> {
+  const point: RestorePoint = {
+    brand: slug,
+    at: at.toISOString(),
+    reason,
+    bookmark: await deps.brand(slug).bookmark(),
+  };
   await deps.bucket.put(`points/${slug}/${point.at}.json`, JSON.stringify(point), json);
   return point;
 }
@@ -124,9 +159,14 @@ export async function restorePoints(bucket: RestoreBucket, slug: string): Promis
 }
 
 /** Puts a brand back as it was at one of its restore points in the last 30 days, and returns the bookmark that undoes it. */
-export async function restoreToPoint(deps: RestoreDeps, slug: string, at: string): Promise<{ point: RestorePoint; undo: string; deletionsRedone: number }> {
+export async function restoreToPoint(
+  deps: RestoreDeps,
+  slug: string,
+  at: string,
+): Promise<{ point: RestorePoint; undo: string; deletionsRedone: number }> {
   const object = await deps.bucket.get(`points/${slug}/${at}.json`);
-  if (!object) throw new Error(`${slug} has no restore point at ${at}; list them with the points action.`);
+  if (!object)
+    throw new Error(`${slug} has no restore point at ${at}; list them with the points action.`);
   const point = JSON.parse(await object.text()) as RestorePoint;
   const undo = await deps.brand(slug).pointInTime(point.bookmark);
   await deps.brand(slug).restart();
@@ -134,7 +174,11 @@ export async function restoreToPoint(deps: RestoreDeps, slug: string, at: string
 }
 
 /** Puts a brand back as it was before a restore, with the bookmark that restore returned. */
-export async function undoRestore(deps: RestoreDeps, slug: string, bookmark: string): Promise<{ undo: string }> {
+export async function undoRestore(
+  deps: RestoreDeps,
+  slug: string,
+  bookmark: string,
+): Promise<{ undo: string }> {
   const undo = await deps.brand(slug).pointInTime(bookmark);
   await deps.brand(slug).restart();
   return { undo };
@@ -151,21 +195,38 @@ const BOUND_TO_BRAND = ['connections', 'links', 'invites', 'instagram_starts'];
  * held a brand's credentials could post or spend as that brand, and erasing it would revoke them at Meta.
  */
 export function forAnotherStore(copy: StoreBackup): StoreBackup {
-  return { ...copy, tables: Object.fromEntries(Object.entries(copy.tables).map(([table, rows]) => [table, BOUND_TO_BRAND.includes(table) ? [] : rows])) };
+  return {
+    ...copy,
+    tables: Object.fromEntries(
+      Object.entries(copy.tables).map(([table, rows]) => [
+        table,
+        BOUND_TO_BRAND.includes(table) ? [] : rows,
+      ]),
+    ),
+  };
 }
 
 /**
  * Rebuilds a brand, or with `into` another store, from the night's copy of it. Another store gets the
  * copy without what belongs to the brand alone.
  */
-export async function restoreFromCopy(deps: RestoreDeps, slug: string, day: string, into = slug): Promise<{ copiedAt: string; rows: Record<string, number>; deletionsRedone: number }> {
+export async function restoreFromCopy(
+  deps: RestoreDeps,
+  slug: string,
+  day: string,
+  into = slug,
+): Promise<{ copiedAt: string; rows: Record<string, number>; deletionsRedone: number }> {
   const manifest = await deps.bucket.get(`${day}/manifest.json`);
   const copy = await deps.bucket.get(`${day}/brands/${slug}.json`);
   if (!manifest || !copy) throw new Error(`There is no copy of ${slug} from ${day}.`);
   const { at } = JSON.parse(await manifest.text()) as Manifest;
   const copied = JSON.parse(await copy.text()) as StoreBackup;
   const { rows } = await deps.brand(into).restore(into === slug ? copied : forAnotherStore(copied));
-  return { copiedAt: at, rows, deletionsRedone: await forgetAgain(deps, slug, Date.parse(at), into) };
+  return {
+    copiedAt: at,
+    rows,
+    deletionsRedone: await forgetAgain(deps, slug, Date.parse(at), into),
+  };
 }
 
 /** The latest night with a copy of a brand, as YYYY-MM-DD. */
@@ -174,7 +235,8 @@ export async function latestCopy(bucket: RestoreBucket, slug: string): Promise<s
   let cursor: string | undefined;
   do {
     const page = await bucket.list({ prefix: '2', ...(cursor ? { cursor } : {}) });
-    for (const { key } of page.objects) if (key.endsWith(`/brands/${slug}.json`)) days.push(key.slice(0, 10));
+    for (const { key } of page.objects)
+      if (key.endsWith(`/brands/${slug}.json`)) days.push(key.slice(0, 10));
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
   return days.sort().at(-1);
@@ -203,7 +265,8 @@ export interface DrillDeps extends RestoreDeps {
  */
 export async function drill(deps: DrillDeps): Promise<DrillResult> {
   const checks: DrillResult['checks'] = [];
-  const check = (name: string, passed: boolean, detail: string) => checks.push({ name, passed, detail });
+  const check = (name: string, passed: boolean, detail: string) =>
+    checks.push({ name, passed, detail });
   const started = new Date(deps.now()).toISOString();
   try {
     await deps.erase(deps.drill);
@@ -212,21 +275,43 @@ export async function drill(deps: DrillDeps): Promise<DrillResult> {
     await deps.addUser(deps.drill, 'drill-second');
     const { undo } = await restoreToPoint(deps, deps.drill, point.at);
     const restored = await deps.users(deps.drill);
-    check('Restore to a point', restored.join() === 'drill-first', `users after: ${restored.join(', ') || 'none'}`);
+    check(
+      'Restore to a point',
+      restored.join() === 'drill-first',
+      `users after: ${restored.join(', ') || 'none'}`,
+    );
     await undoRestore(deps, deps.drill, undo);
     const undone = await deps.users(deps.drill);
-    check('Undo the restore', undone.join() === 'drill-first,drill-second', `users after: ${undone.join(', ') || 'none'}`);
+    check(
+      'Undo the restore',
+      undone.join() === 'drill-first,drill-second',
+      `users after: ${undone.join(', ') || 'none'}`,
+    );
     const source = deps.owner;
     const day = source ? await latestCopy(deps.bucket, source) : undefined;
     if (!source || !day) {
       check('Rebuild from the nightly copy', false, 'no nightly copy found');
     } else {
-      const copy = forAnotherStore(JSON.parse(await (await deps.bucket.get(`${day}/brands/${source}.json`))!.text()) as StoreBackup);
+      const copy = forAnotherStore(
+        JSON.parse(
+          await (await deps.bucket.get(`${day}/brands/${source}.json`))!.text(),
+        ) as StoreBackup,
+      );
       const { rows } = await deps.brand(deps.drill).restore(copy);
-      const expected = Object.fromEntries(Object.entries(copy.tables).filter(([t]) => t !== 'migrations').map(([t, r]) => [t, r.length]));
-      const same = JSON.stringify(Object.entries(rows).sort()) === JSON.stringify(Object.entries(expected).sort());
+      const expected = Object.fromEntries(
+        Object.entries(copy.tables)
+          .filter(([t]) => t !== 'migrations')
+          .map(([t, r]) => [t, r.length]),
+      );
+      const same =
+        JSON.stringify(Object.entries(rows).sort()) ===
+        JSON.stringify(Object.entries(expected).sort());
       const total = Object.values(rows).reduce((a, b) => a + b, 0);
-      check('Rebuild from the nightly copy', same, `${source} from ${day}: ${total} rows in ${Object.keys(rows).length} tables`);
+      check(
+        'Rebuild from the nightly copy',
+        same,
+        `${source} from ${day}: ${total} rows in ${Object.keys(rows).length} tables`,
+      );
     }
   } catch (error) {
     check('Drill ran to the end', false, error instanceof Error ? error.message : String(error));

@@ -75,7 +75,9 @@ export interface InstagramApp {
    * Trades the code Meta sent back for the portfolio's token, the brand's Instagram account, and the Page
    * it is linked to with that Page's token; page is null when the portfolio shared no such Page.
    */
-  connect(code: string): Promise<{ token: string; id: string; username: string; page: InstagramPage | null }>;
+  connect(
+    code: string,
+  ): Promise<{ token: string; id: string; username: string; page: InstagramPage | null }>;
   /** Revokes the portfolio's token at Meta. */
   revoke?(token: string): Promise<void>;
   /** The comments on the account's most recent Reels, the first page of each. */
@@ -94,7 +96,11 @@ export interface InstagramApp {
    * Starts posting a Reel on the account (ADR-0028): Instagram fetches the video from its link, which must
    * be public, and keeps it with the caption until it is published. Answers the upload's ID.
    */
-  reelStart(token: string, account: string, reel: { video: string; caption: string }): Promise<string>;
+  reelStart(
+    token: string,
+    account: string,
+    reel: { video: string; caption: string },
+  ): Promise<string>;
   /** Where a started Reel stands at Instagram: still taking the video, ready to publish, or failed, with why. */
   reelStatus(token: string, upload: string): Promise<ReelUpload>;
   /** Publishes a Reel Instagram has taken; answers the post as the account shows it. */
@@ -112,7 +118,12 @@ export function reelUploadOf(raw: Record<string, unknown>): ReelUpload {
   const code = String(raw.status_code ?? '');
   if (code === 'FINISHED' || code === 'PUBLISHED') return { status: 'finished' };
   if (code === 'ERROR' || code === 'EXPIRED') {
-    const said = typeof raw.status === 'string' && raw.status.trim() ? raw.status.trim() : code === 'EXPIRED' ? 'The upload expired before it was published.' : 'Instagram could not take the video.';
+    const said =
+      typeof raw.status === 'string' && raw.status.trim()
+        ? raw.status.trim()
+        : code === 'EXPIRED'
+          ? 'The upload expired before it was published.'
+          : 'Instagram could not take the video.';
     return { status: 'failed', error: said };
   }
   return { status: 'working' };
@@ -125,7 +136,9 @@ export interface InstagramOptions extends MetaAppOptions {
 
 /** The shortcode in an Instagram post link, such as ABC123 in instagram.com/reel/ABC123/; null when there is none. */
 export function shortcode(link: string): string | null {
-  return /instagram\.com\/(?:[^/?#]+\/)?(?:p|reel|reels|tv)\/([A-Za-z0-9_-]+)/.exec(link)?.[1] ?? null;
+  return (
+    /instagram\.com\/(?:[^/?#]+\/)?(?:p|reel|reels|tv)\/([A-Za-z0-9_-]+)/.exec(link)?.[1] ?? null
+  );
 }
 
 const kindOf = (media: Record<string, any>): string => {
@@ -136,12 +149,19 @@ const kindOf = (media: Record<string, any>): string => {
 
 /** A conversation as Meta's Conversations API gives it, read as the brand's account sees it. */
 function threadOf(raw: Record<string, any>, account: string): DirectThread {
-  const people = ((raw.participants?.data ?? []) as { id?: unknown; username?: unknown }[]);
+  const people = (raw.participants?.data ?? []) as { id?: unknown; username?: unknown }[];
   const other = people.find((p) => String(p.id) !== account) ?? {};
   const messages = ((raw.messages?.data ?? []) as Record<string, any>[]).map((m) => ({
-    id: String(m.id), from: String(m.from?.id ?? ''), text: typeof m.message === 'string' ? m.message : '', at: timeOf(m.created_time),
+    id: String(m.id),
+    from: String(m.from?.id ?? ''),
+    text: typeof m.message === 'string' ? m.message : '',
+    at: timeOf(m.created_time),
   }));
-  return { id: String(raw.id), with: { id: String(other.id ?? ''), username: String(other.username ?? '').toLowerCase() }, messages };
+  return {
+    id: String(raw.id),
+    with: { id: String(other.id ?? ''), username: String(other.username ?? '').toLowerCase() },
+    messages,
+  };
 }
 
 const THREAD_FIELDS = `id,participants,messages.limit(${MESSAGES_READ}){id,created_time,from,message}`;
@@ -152,13 +172,24 @@ export function instagramApp(options: InstagramOptions): InstagramApp {
   /** The account's most recent posts, newest first, as Meta lists them. */
   async function recent(token: string, account: string): Promise<InstagramMedia[]> {
     const media = await graph(`/${account}/media`, {
-      fields: 'id,permalink,caption,media_type,media_product_type,thumbnail_url,media_url,timestamp', limit: '50', access_token: token,
+      fields:
+        'id,permalink,caption,media_type,media_product_type,thumbnail_url,media_url,timestamp',
+      limit: '50',
+      access_token: token,
     });
     return ((media.data ?? []) as Record<string, any>[]).map((m) => ({
-      id: String(m.id), link: String(m.permalink ?? ''), caption: String(m.caption ?? ''), kind: kindOf(m),
+      id: String(m.id),
+      link: String(m.permalink ?? ''),
+      caption: String(m.caption ?? ''),
+      kind: kindOf(m),
       at: timeOf(m.timestamp),
       // A video's own address is the video; its thumbnail is the cover.
-      cover: typeof m.thumbnail_url === 'string' ? m.thumbnail_url : m.media_type !== 'VIDEO' && typeof m.media_url === 'string' ? m.media_url : null,
+      cover:
+        typeof m.thumbnail_url === 'string'
+          ? m.thumbnail_url
+          : m.media_type !== 'VIDEO' && typeof m.media_url === 'string'
+            ? m.media_url
+            : null,
     }));
   }
 
@@ -168,27 +199,61 @@ export function instagramApp(options: InstagramOptions): InstagramApp {
 
     async connect(code) {
       const token = await exchange(code);
-      const accounts = await graph('/me/assigned_instagram_accounts', { fields: 'id,username', access_token: token });
+      const accounts = await graph('/me/assigned_instagram_accounts', {
+        fields: 'id,username',
+        access_token: token,
+      });
       const account = ((accounts.data ?? []) as { id?: string; username?: string }[])[0];
-      if (!account?.id || typeof account.username !== 'string') throw new MetaError('No Instagram account was shared');
+      if (!account?.id || typeof account.username !== 'string')
+        throw new MetaError('No Instagram account was shared');
       const id = String(account.id);
       // The Page the account is linked to, with its token, where the portfolio shared it and allowed messaging.
-      const pages = await graph('/me/accounts', { fields: 'id,name,access_token,instagram_business_account{id}', limit: '100', access_token: token })
-        .catch((error) => { if (error instanceof MetaError) return { data: [] }; throw error; });
-      const linked = ((pages.data ?? []) as Record<string, any>[]).find((p) => String(p.instagram_business_account?.id ?? '') === id && typeof p.access_token === 'string');
-      const page = linked ? { id: String(linked.id), name: String(linked.name ?? ''), token: linked.access_token as string } : null;
+      const pages = await graph('/me/accounts', {
+        fields: 'id,name,access_token,instagram_business_account{id}',
+        limit: '100',
+        access_token: token,
+      }).catch((error) => {
+        if (error instanceof MetaError) return { data: [] };
+        throw error;
+      });
+      const linked = ((pages.data ?? []) as Record<string, any>[]).find(
+        (p) =>
+          String(p.instagram_business_account?.id ?? '') === id &&
+          typeof p.access_token === 'string',
+      );
+      const page = linked
+        ? {
+            id: String(linked.id),
+            name: String(linked.name ?? ''),
+            token: linked.access_token as string,
+          }
+        : null;
       return { token, id, username: account.username.toLowerCase(), page };
     },
 
     async reelComments(token, account) {
-      const media = await graph(`/${account}/media`, { fields: 'id,media_product_type', limit: '50', access_token: token });
+      const media = await graph(`/${account}/media`, {
+        fields: 'id,media_product_type',
+        limit: '50',
+        access_token: token,
+      });
       const reels = ((media.data ?? []) as { id: string; media_product_type?: string }[])
-        .filter((m) => m.media_product_type === 'REELS').slice(0, REELS_COUNTED);
+        .filter((m) => m.media_product_type === 'REELS')
+        .slice(0, REELS_COUNTED);
       const comments: ReelComment[] = [];
       for (const reel of reels) {
-        const page = await graph(`/${reel.id}/comments`, { fields: 'username,text', limit: '100', access_token: token });
+        const page = await graph(`/${reel.id}/comments`, {
+          fields: 'username,text',
+          limit: '100',
+          access_token: token,
+        });
         for (const c of (page.data ?? []) as { username?: string; text?: string }[]) {
-          if (c.username) comments.push({ reel: reel.id, username: c.username.toLowerCase(), text: c.text ?? '' });
+          if (c.username)
+            comments.push({
+              reel: reel.id,
+              username: c.username.toLowerCase(),
+              text: c.text ?? '',
+            });
         }
       }
       return { reels: reels.length, comments };
@@ -196,49 +261,85 @@ export function instagramApp(options: InstagramOptions): InstagramApp {
 
     async post(token, account, post) {
       const wanted = shortcode(post);
-      const found = (await recent(token, account)).find((m) => m.id === post || (wanted !== null && shortcode(m.link) === wanted));
-      return found ? { id: found.id, link: found.link, caption: found.caption, kind: found.kind } : null;
+      const found = (await recent(token, account)).find(
+        (m) => m.id === post || (wanted !== null && shortcode(m.link) === wanted),
+      );
+      return found
+        ? { id: found.id, link: found.link, caption: found.caption, kind: found.kind }
+        : null;
     },
 
     recent,
 
     async threads(page, account, limit = THREADS_READ) {
-      const read = await graph(`/${page.id}/conversations`, { platform: 'instagram', fields: THREAD_FIELDS, limit: String(limit), access_token: page.token });
+      const read = await graph(`/${page.id}/conversations`, {
+        platform: 'instagram',
+        fields: THREAD_FIELDS,
+        limit: String(limit),
+        access_token: page.token,
+      });
       return ((read.data ?? []) as Record<string, any>[]).map((raw) => threadOf(raw, account));
     },
 
     async thread(page, account, id) {
-      return threadOf(await graph(`/${id}`, { fields: THREAD_FIELDS, access_token: page.token }), account);
+      return threadOf(
+        await graph(`/${id}`, { fields: THREAD_FIELDS, access_token: page.token }),
+        account,
+      );
     },
 
     async reply(page, to, text) {
-      const sent = await send(`/${page.id}/messages`, { recipient: { id: to }, message: { text }, messaging_type: 'RESPONSE', access_token: page.token });
+      const sent = await send(`/${page.id}/messages`, {
+        recipient: { id: to },
+        message: { text },
+        messaging_type: 'RESPONSE',
+        access_token: page.token,
+      });
       return String(sent.message_id ?? '');
     },
 
     // Meta's content publishing: a REELS container from the video's public link, then media_publish.
     async reelStart(token, account, reel) {
-      const made = await send(`/${account}/media`, { media_type: 'REELS', video_url: reel.video, caption: reel.caption, access_token: token });
+      const made = await send(`/${account}/media`, {
+        media_type: 'REELS',
+        video_url: reel.video,
+        caption: reel.caption,
+        access_token: token,
+      });
       if (!made.id) throw new MetaError('Instagram gave no upload ID');
       return String(made.id);
     },
 
     async reelStatus(token, upload) {
-      return reelUploadOf(await graph(`/${upload}`, { fields: 'status_code,status', access_token: token }));
+      return reelUploadOf(
+        await graph(`/${upload}`, { fields: 'status_code,status', access_token: token }),
+      );
     },
 
     async reelPublish(token, account, upload) {
-      const published = await send(`/${account}/media_publish`, { creation_id: upload, access_token: token });
+      const published = await send(`/${account}/media_publish`, {
+        creation_id: upload,
+        access_token: token,
+      });
       const id = String(published.id ?? '');
       if (!id) throw new MetaError('Instagram gave no post ID');
-      const media = await graph(`/${id}`, { fields: 'id,permalink,caption,media_type,media_product_type', access_token: token });
-      return { id, link: String(media.permalink ?? ''), caption: String(media.caption ?? ''), kind: kindOf(media) };
+      const media = await graph(`/${id}`, {
+        fields: 'id,permalink,caption,media_type,media_product_type',
+        access_token: token,
+      });
+      return {
+        id,
+        link: String(media.permalink ?? ''),
+        caption: String(media.caption ?? ''),
+        kind: kindOf(media),
+      };
     },
   };
 }
 
 /** Meta's time, such as 2026-12-05T13:00:00+0000, as an ISO time; empty when Meta gives none. */
 function timeOf(value: unknown): string {
-  const at = typeof value === 'string' ? Date.parse(value.replace(/([+-]\d{2})(\d{2})$/, '$1:$2')) : NaN;
+  const at =
+    typeof value === 'string' ? Date.parse(value.replace(/([+-]\d{2})(\d{2})$/, '$1:$2')) : NaN;
   return Number.isNaN(at) ? '' : new Date(at).toISOString();
 }

@@ -28,24 +28,52 @@ function tapKey(secret: string): Promise<CryptoKey> {
   const known = keys.get(secret);
   if (known) return Promise.resolve(known);
   const raw = Uint8Array.from(atob(secret), (c) => c.charCodeAt(0));
-  if (raw.byteLength !== 32) throw new Error('The taps\' secret must be 32 bytes, in base64.');
-  return crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']).then((base) => crypto.subtle.deriveKey(
-    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new TextEncoder().encode('cmokit card taps') },
-    base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'],
-  )).then((key) => {
-    keys.set(secret, key);
-    return key;
-  });
+  if (raw.byteLength !== 32) throw new Error("The taps' secret must be 32 bytes, in base64.");
+  return crypto.subtle
+    .importKey('raw', raw, 'HKDF', false, ['deriveKey'])
+    .then((base) =>
+      crypto.subtle.deriveKey(
+        {
+          name: 'HKDF',
+          hash: 'SHA-256',
+          salt: new Uint8Array(32),
+          info: new TextEncoder().encode('cmokit card taps'),
+        },
+        base,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt'],
+      ),
+    )
+    .then((key) => {
+      keys.set(secret, key);
+      return key;
+    });
 }
 
-const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const unbase64url = (text: string) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+const base64url = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+const unbase64url = (text: string) =>
+  Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
 /** The token for a card's taps as a person on a brand, lasting TAP_SECONDS from now. */
-export async function tapToken(tap: Omit<Tap, 'expires'>, secret: string, now = Date.now()): Promise<string> {
+export async function tapToken(
+  tap: Omit<Tap, 'expires'>,
+  secret: string,
+  now = Date.now(),
+): Promise<string> {
   const plain: Tap = { ...tap, expires: Math.floor(now / 1000) + TAP_SECONDS };
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await tapKey(secret), new TextEncoder().encode(JSON.stringify(plain))));
+  const sealed = new Uint8Array(
+    await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv },
+      await tapKey(secret),
+      new TextEncoder().encode(JSON.stringify(plain)),
+    ),
+  );
   return base64url(new Uint8Array([...iv, ...sealed]));
 }
 
@@ -53,13 +81,29 @@ export async function tapToken(tap: Omit<Tap, 'expires'>, secret: string, now = 
  * Who a token's taps act as, when it was sealed here and has not lapsed; undefined otherwise. With
  * lapsed, a sealed token that has lapsed is still read, for the card trace alone, which acts on nothing.
  */
-export async function tapOf(token: string, secret: string, now = Date.now(), { lapsed = false } = {}): Promise<Tap | undefined> {
+export async function tapOf(
+  token: string,
+  secret: string,
+  now = Date.now(),
+  { lapsed = false } = {},
+): Promise<Tap | undefined> {
   try {
     const bytes = unbase64url(token);
-    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, await tapKey(secret), bytes.slice(12));
+    const plain = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: bytes.slice(0, 12) },
+      await tapKey(secret),
+      bytes.slice(12),
+    );
     const tap = JSON.parse(new TextDecoder().decode(plain)) as Tap;
-    if (typeof tap.brand !== 'string' || typeof tap.person !== 'string' || typeof tap.card !== 'string') return undefined;
-    return Number.isSafeInteger(tap.expires) && (lapsed || tap.expires * 1000 >= now) ? tap : undefined;
+    if (
+      typeof tap.brand !== 'string' ||
+      typeof tap.person !== 'string' ||
+      typeof tap.card !== 'string'
+    )
+      return undefined;
+    return Number.isSafeInteger(tap.expires) && (lapsed || tap.expires * 1000 >= now)
+      ? tap
+      : undefined;
   } catch {
     return undefined;
   }

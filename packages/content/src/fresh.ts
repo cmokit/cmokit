@@ -8,18 +8,32 @@
 export const FRESH_META = 'cmokit/fresh';
 
 /** A call to one of CMOKit's tools. */
-export interface Call { name: string; arguments: Record<string, unknown> }
+export interface Call {
+  name: string;
+  arguments: Record<string, unknown>;
+}
 
-const text = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
+const text = (value: unknown): string | undefined =>
+  typeof value === 'string' && value ? value : undefined;
 const at = (value: unknown, ...path: string[]): unknown =>
-  path.reduce<unknown>((v, key) => (v && typeof v === 'object' ? (v as Record<string, unknown>)[key] : undefined), value);
+  path.reduce<unknown>(
+    (v, key) => (v && typeof v === 'object' ? (v as Record<string, unknown>)[key] : undefined),
+    value,
+  );
 
 /**
  * The read that shows what a card shows, as it stands now, from the card, the arguments of the call
  * that answered and that answer; undefined when there is nothing to read again.
  */
-export function freshOf(card: string, args: Record<string, unknown>, data: unknown): Call | undefined {
-  const call = (name: string, given: Record<string, unknown> = {}): Call => ({ name, arguments: given });
+export function freshOf(
+  card: string,
+  args: Record<string, unknown>,
+  data: unknown,
+): Call | undefined {
+  const call = (name: string, given: Record<string, unknown> = {}): Call => ({
+    name,
+    arguments: given,
+  });
   switch (card) {
     case 'brief': {
       const id = text(at(data, 'piece', 'id'));
@@ -53,9 +67,13 @@ export function freshOf(card: string, args: Record<string, unknown>, data: unkno
       return call('work_status', experiment ? { experiment } : {});
     }
     // The inbox as it is, keeping the drafts as they are now, edits on the card included.
-    case 'messages': return call('messages_inbox');
-    case 'waitlist': return call('waitlist_list');
-    case 'setup': return call('account_status');
-    default: return undefined;
+    case 'messages':
+      return call('messages_inbox');
+    case 'waitlist':
+      return call('waitlist_list');
+    case 'setup':
+      return call('account_status');
+    default:
+      return undefined;
   }
 }

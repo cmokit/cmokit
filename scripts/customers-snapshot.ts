@@ -17,35 +17,59 @@ export interface Snapshot {
 /** What the later snapshot lost against the earlier one, or [] when nothing was. */
 export function compare(before: Snapshot, after: Snapshot): string[] {
   const problems: string[] = [];
-  if (after.namespace.id !== before.namespace.id) problems.push(`the namespace changed from ${before.namespace.id} to ${after.namespace.id}`);
+  if (after.namespace.id !== before.namespace.id)
+    problems.push(`the namespace changed from ${before.namespace.id} to ${after.namespace.id}`);
   const now = new Map(after.objects.map((o) => [o.id, o]));
   const missing = before.objects.filter((o) => !now.has(o.id)).length;
-  const emptied = before.objects.filter((o) => o.hasStoredData && now.get(o.id)?.hasStoredData === false).length;
+  const emptied = before.objects.filter(
+    (o) => o.hasStoredData && now.get(o.id)?.hasStoredData === false,
+  ).length;
   if (missing) problems.push(`${missing} of ${before.objects.length} objects are missing`);
-  if (emptied) problems.push(`${emptied} of ${before.objects.filter((o) => o.hasStoredData).length} objects holding data no longer do`);
+  if (emptied)
+    problems.push(
+      `${emptied} of ${before.objects.filter((o) => o.hasStoredData).length} objects holding data no longer do`,
+    );
   return problems;
 }
 
 async function api<T>(path: string): Promise<{ result: T; result_info?: { cursor?: string } }> {
   const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token } = process.env;
-  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/workers/durable_objects/${path}`, {
-    headers: { authorization: `Bearer ${token}` },
-  });
-  const body = await response.json() as { success: boolean; errors: { message: string }[]; result: T; result_info?: { cursor?: string } };
-  if (!response.ok || !body.success) throw new Error(`Cloudflare answered ${response.status}: ${body.errors?.map((e) => e.message).join('; ')}`);
+  const response = await fetch(
+    `https://api.cloudflare.com/client/v4/accounts/${account}/workers/durable_objects/${path}`,
+    {
+      headers: { authorization: `Bearer ${token}` },
+    },
+  );
+  const body = (await response.json()) as {
+    success: boolean;
+    errors: { message: string }[];
+    result: T;
+    result_info?: { cursor?: string };
+  };
+  if (!response.ok || !body.success)
+    throw new Error(
+      `Cloudflare answered ${response.status}: ${body.errors?.map((e) => e.message).join('; ')}`,
+    );
   return body;
 }
 
 async function snapshot(): Promise<Snapshot> {
-  const { result } = await api<{ id: string; class: string; script: string }[]>('namespaces?per_page=1000');
+  const { result } = await api<{ id: string; class: string; script: string }[]>(
+    'namespaces?per_page=1000',
+  );
   const found = result.filter((n) => n.class === CLASS && n.script === WORKER);
-  if (found.length !== 1) throw new Error(`expected one ${CLASS} namespace on ${WORKER}, found ${found.length}`);
+  if (found.length !== 1)
+    throw new Error(`expected one ${CLASS} namespace on ${WORKER}, found ${found.length}`);
   const [{ id }] = found;
   const objects: Snapshot['objects'] = [];
   let cursor = '';
   do {
-    const page = await api<Snapshot['objects']>(`namespaces/${id}/objects?limit=10000${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
-    objects.push(...page.result.map((o) => ({ id: o.id, hasStoredData: o.hasStoredData === true })));
+    const page = await api<Snapshot['objects']>(
+      `namespaces/${id}/objects?limit=10000${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+    );
+    objects.push(
+      ...page.result.map((o) => ({ id: o.id, hasStoredData: o.hasStoredData === true })),
+    );
     cursor = page.result_info?.cursor ?? '';
   } while (cursor);
   return { namespace: { id }, objects };

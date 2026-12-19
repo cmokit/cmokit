@@ -15,7 +15,16 @@ const target = resolve(process.argv[2] ?? 'recording');
 // An MP4 any browser plays, a GIF small enough for a pull request to show the whole run inline, and
 // a still for a page to show each step without anything moving. A phone-sized run keeps its width.
 const WIDTH = "scale='min(800,iw)':-2:flags=lanczos";
-const MP4 = ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2'];
+const MP4 = [
+  '-c:v',
+  'libx264',
+  '-pix_fmt',
+  'yuv420p',
+  '-movflags',
+  '+faststart',
+  '-vf',
+  'scale=trunc(iw/2)*2:trunc(ih/2)*2',
+];
 const STILL = ['-frames:v', '1', '-vf', WIDTH];
 const GIF = ['-vf', `fps=8,${WIDTH},split[a][b];[a]palettegen[p];[b][p]paletteuse`];
 
@@ -34,7 +43,16 @@ for (const file of files) {
   ffmpeg(['-i', recording.video, ...GIF, join(target, `${recording.name}.gif`)]);
   for (const clip of recording.clips) {
     const name = join(target, clipName(recording.name, clip));
-    ffmpeg(['-ss', clip.start.toFixed(3), '-to', clip.end.toFixed(3), '-i', recording.video, ...MP4, `${name}.mp4`]);
+    ffmpeg([
+      '-ss',
+      clip.start.toFixed(3),
+      '-to',
+      clip.end.toFixed(3),
+      '-i',
+      recording.video,
+      ...MP4,
+      `${name}.mp4`,
+    ]);
     // A moment before the step ends, so a step that ends on a tap shows what was tapped, not the
     // next screen arriving.
     const still = Math.max(clip.start, clip.end - STILL_BEFORE_END).toFixed(3);

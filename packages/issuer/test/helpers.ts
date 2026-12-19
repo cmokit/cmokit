@@ -25,7 +25,12 @@ export async function schemaFor(): Promise<string[]> {
     .split(/;\s*(?:\n|$)/)
     .map((statement) => statement.trim().replace(/\s+/g, ' '))
     .filter(Boolean)
-    .map((statement) => statement
-      .replace(/^create table /i, 'CREATE TABLE IF NOT EXISTS ')
-      .replace(/^create (unique )?index /i, (_, unique) => `CREATE ${unique ? 'UNIQUE ' : ''}INDEX IF NOT EXISTS `));
+    .map((statement) =>
+      statement
+        .replace(/^create table /i, 'CREATE TABLE IF NOT EXISTS ')
+        .replace(
+          /^create (unique )?index /i,
+          (_, unique) => `CREATE ${unique ? 'UNIQUE ' : ''}INDEX IF NOT EXISTS `,
+        ),
+    );
 }

@@ -18,7 +18,9 @@ export interface Migration {
 
 /** The version the store's records are at: the highest migration recorded, or 0 for none. */
 export function schemaVersion(sql: Sql): number {
-  sql.all('CREATE TABLE IF NOT EXISTS migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, at INTEGER NOT NULL)');
+  sql.all(
+    'CREATE TABLE IF NOT EXISTS migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, at INTEGER NOT NULL)',
+  );
   return Number(sql.all('SELECT MAX(version) AS version FROM migrations')[0]?.version ?? 0);
 }
 
@@ -27,20 +29,33 @@ export function schemaVersion(sql: Sql): number {
  * the version reached. A migration that throws is rolled back and stops the run, so the store stays at
  * the last version that finished, and the error is thrown on.
  */
-export function migrate(sql: Sql, migrations: readonly Migration[], now: () => number = Date.now): number {
+export function migrate(
+  sql: Sql,
+  migrations: readonly Migration[],
+  now: () => number = Date.now,
+): number {
   migrations.forEach((migration, i) => {
     if (!Number.isInteger(migration.version) || migration.version !== i + 1) {
-      throw new Error(`Migration ${migration.name} is numbered ${migration.version}; migrations are numbered 1, 2, 3 and on, in order.`);
+      throw new Error(
+        `Migration ${migration.name} is numbered ${migration.version}; migrations are numbered 1, 2, 3 and on, in order.`,
+      );
     }
   });
   let version = schemaVersion(sql);
   if (version > migrations.length) {
-    throw new Error(`These records are at version ${version}, newer than this code's ${migrations.length}; deploy the newer code.`);
+    throw new Error(
+      `These records are at version ${version}, newer than this code's ${migrations.length}; deploy the newer code.`,
+    );
   }
   for (const migration of migrations.slice(version)) {
     sql.transaction(() => {
       migration.up(sql);
-      sql.all('INSERT INTO migrations (version, name, at) VALUES (?, ?, ?)', migration.version, migration.name, now());
+      sql.all(
+        'INSERT INTO migrations (version, name, at) VALUES (?, ?, ?)',
+        migration.version,
+        migration.name,
+        now(),
+      );
     });
     version = migration.version;
   }

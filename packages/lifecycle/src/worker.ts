@@ -13,7 +13,13 @@
 // lifecycle lives here.
 
 import { defineConfig, resolve, type Config, type Resolved } from '@cmokit/cli';
-import { WAITLIST, createLifecycle, type Leads, type Messaging, type WaitlistCalls } from './index.ts';
+import {
+  WAITLIST,
+  createLifecycle,
+  type Leads,
+  type Messaging,
+  type WaitlistCalls,
+} from './index.ts';
 import { Lead as LeadLogic, type Capture } from './lead.ts';
 import { Waitlist as WaitlistLogic, type Joining } from './waitlist.ts';
 import { parse } from './render.ts';
@@ -46,7 +52,12 @@ export interface DurableObjectNamespace {
 
 export interface DurableObjectState {
   storage: {
-    sql: { exec(query: string, ...params: unknown[]): { toArray(): Record<string, string | number | null>[] } };
+    sql: {
+      exec(
+        query: string,
+        ...params: unknown[]
+      ): { toArray(): Record<string, string | number | null>[] };
+    };
     setAlarm(at: number): Promise<void>;
     deleteAlarm(): Promise<void>;
   };
@@ -54,7 +65,10 @@ export interface DurableObjectState {
 
 /** The Durable Object class a lead lives in, which the site's Worker exports as `Lead`. */
 export interface LeadClass {
-  new (ctx: DurableObjectState, env: LifecycleEnv): { fetch(request: Request): Promise<Response>; alarm(): Promise<void> };
+  new (
+    ctx: DurableObjectState,
+    env: LifecycleEnv,
+  ): { fetch(request: Request): Promise<Response>; alarm(): Promise<void> };
 }
 
 export interface LifecycleWorker {
@@ -68,7 +82,8 @@ export function templateProblems(config: Resolved, templates: Record<string, str
   for (const sequence of config.sequences) {
     for (const { template } of sequence.messages) {
       const text = templates[template];
-      if (text === undefined) found.push(`sequence "${sequence.name}": no template messages/${template}.md`);
+      if (text === undefined)
+        found.push(`sequence "${sequence.name}": no template messages/${template}.md`);
       else {
         const parsed = parse(text);
         if ('problem' in parsed) found.push(`messages/${template}.md ${parsed.problem}`);
@@ -79,20 +94,30 @@ export function templateProblems(config: Resolved, templates: Record<string, str
   if (waitlist !== undefined) {
     const text = templates[waitlist];
     if (text === undefined) found.push(`waitlist: no template messages/${waitlist}.md`);
-    else if ('problem' in parse(text)) found.push(`messages/${waitlist}.md ${(parse(text) as { problem: string }).problem}`);
+    else if ('problem' in parse(text))
+      found.push(`messages/${waitlist}.md ${(parse(text) as { problem: string }).problem}`);
   }
   return found;
 }
 
-export function createLifecycleWorker(config: Config, templates: Record<string, string>): LifecycleWorker {
+export function createLifecycleWorker(
+  config: Config,
+  templates: Record<string, string>,
+): LifecycleWorker {
   const resolved = resolve(defineConfig(config));
   const problems = templateProblems(resolved, templates);
   if (problems.length > 0) throw new Error(`CMOKit messages:\n  ${problems.join('\n  ')}`);
-  const analytics = posthog({ key: resolved.analytics.posthog.key, host: resolved.analytics.posthog.host });
+  const analytics = posthog({
+    key: resolved.analytics.posthog.key,
+    host: resolved.analytics.posthog.host,
+  });
 
   const messagingFor = (env: LifecycleEnv): Messaging => {
-    if (env.SENDGRID_API_KEY) return sendgrid({ key: env.SENDGRID_API_KEY, webhookKey: env.SENDGRID_WEBHOOK_KEY });
-    const missing = async () => { throw new Error('SENDGRID_API_KEY is not set'); };
+    if (env.SENDGRID_API_KEY)
+      return sendgrid({ key: env.SENDGRID_API_KEY, webhookKey: env.SENDGRID_WEBHOOK_KEY });
+    const missing = async () => {
+      throw new Error('SENDGRID_API_KEY is not set');
+    };
     return { send: missing, suppress: missing, reports: async () => undefined };
   };
 
@@ -104,13 +129,19 @@ export function createLifecycleWorker(config: Config, templates: Record<string, 
     constructor(ctx: DurableObjectState, env: LifecycleEnv) {
       this.#ctx = ctx;
       this.#sql = { all: (query, ...params) => ctx.storage.sql.exec(query, ...params).toArray() };
-      this.#lead = new LeadLogic(this.#sql, { config: resolved, templates, messaging: messagingFor(env), analytics });
+      this.#lead = new LeadLogic(this.#sql, {
+        config: resolved,
+        templates,
+        messaging: messagingFor(env),
+        analytics,
+      });
     }
 
     async fetch(request: Request): Promise<Response> {
       const action = new URL(request.url).pathname;
-      const body = await request.json() as Record<string, string>;
-      if (action.startsWith(`/${WAITLIST}/`)) return this.#waitlist(action.slice(WAITLIST.length + 1), body);
+      const body = (await request.json()) as Record<string, string>;
+      if (action.startsWith(`/${WAITLIST}/`))
+        return this.#waitlist(action.slice(WAITLIST.length + 1), body);
       if (action === '/start') {
         const at = await this.#lead.start(body as unknown as Capture, Date.now());
         if (at !== null) await this.#ctx.storage.setAlarm(at);
@@ -142,9 +173,14 @@ export function createLifecycleWorker(config: Config, templates: Record<string, 
         return Response.json({});
       }
       if (action === '/list') return Response.json(list.list());
-      if (action === '/activate') return Response.json({ found: list.has(body.email), activated: list.activate(body.email, Date.now()) });
+      if (action === '/activate')
+        return Response.json({
+          found: list.has(body.email),
+          activated: list.activate(body.email, Date.now()),
+        });
       if (action === '/activated') return Response.json(list.isActivated(body.email));
-      if (action === '/unsubscribe') return Response.json({ email: list.unsubscribe(body.key, body.token) ?? null });
+      if (action === '/unsubscribe')
+        return Response.json({ email: list.unsubscribe(body.key, body.token) ?? null });
       return new Response(null, { status: 404 });
     }
   }
@@ -152,7 +188,10 @@ export function createLifecycleWorker(config: Config, templates: Record<string, 
   const leadsFor = (env: LifecycleEnv): Leads => {
     const call = async (sequence: string, key: string, action: string, body: object) => {
       const stub = env.LEADS.get(env.LEADS.idFromName(`${sequence}:${key}`));
-      const response = await stub.fetch(`https://lead${action}`, { method: 'POST', body: JSON.stringify(body) });
+      const response = await stub.fetch(`https://lead${action}`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
       return response.json() as Promise<{ valid?: boolean; email?: string | null }>;
     };
     return {
@@ -164,7 +203,7 @@ export function createLifecycleWorker(config: Config, templates: Record<string, 
       },
       async unsubscribe(sequence, key, token) {
         const answer = await call(sequence, key, '/unsubscribe', { token });
-        return answer.valid ? answer.email ?? null : undefined;
+        return answer.valid ? (answer.email ?? null) : undefined;
       },
     };
   };
@@ -172,31 +211,59 @@ export function createLifecycleWorker(config: Config, templates: Record<string, 
   const waitlistFor = (env: LifecycleEnv): WaitlistCalls => {
     const call = async <T>(action: string, body: object): Promise<T> => {
       const stub = env.LEADS.get(env.LEADS.idFromName(WAITLIST));
-      const response = await stub.fetch(`https://lead/${WAITLIST}${action}`, { method: 'POST', body: JSON.stringify(body) });
+      const response = await stub.fetch(`https://lead/${WAITLIST}${action}`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
       return response.json() as Promise<T>;
     };
     return {
-      join: async (joining) => void await call('/join', joining),
+      join: async (joining) => void (await call('/join', joining)),
       list: () => call('/list', {}),
       activate: async (email) => {
-        const answer = await call<{ found: boolean; activated?: ReturnType<WaitlistLogic['activate']> }>('/activate', { email });
-        return { found: answer.found, ...(answer.activated ? { activated: answer.activated } : {}) };
+        const answer = await call<{
+          found: boolean;
+          activated?: ReturnType<WaitlistLogic['activate']>;
+        }>('/activate', { email });
+        return {
+          found: answer.found,
+          ...(answer.activated ? { activated: answer.activated } : {}),
+        };
       },
       isActivated: (email) => call('/activated', { email }),
-      unsubscribe: async (key, token) => (await call<{ email: string | null }>('/unsubscribe', { key, token })).email ?? undefined,
+      unsubscribe: async (key, token) =>
+        (await call<{ email: string | null }>('/unsubscribe', { key, token })).email ?? undefined,
     };
   };
 
   const worker = {
     async fetch(request: Request, env: LifecycleEnv): Promise<Response> {
-      const subscriptions = resolved.subscription && env.STRIPE_SECRET_KEY && env.PRODUCT
-        ? createSubscriptions({ config: resolved, payments: stripe({ key: env.STRIPE_SECRET_KEY, webhookSecret: env.STRIPE_WEBHOOK_SECRET }), product: env.PRODUCT })
-        : undefined;
+      const subscriptions =
+        resolved.subscription && env.STRIPE_SECRET_KEY && env.PRODUCT
+          ? createSubscriptions({
+              config: resolved,
+              payments: stripe({
+                key: env.STRIPE_SECRET_KEY,
+                webhookSecret: env.STRIPE_WEBHOOK_SECRET,
+              }),
+              product: env.PRODUCT,
+            })
+          : undefined;
       // Without a key no message can be sent, so no lead is captured into a sequence it would fail.
       const handle = createLifecycle({
-        config: resolved, leads: leadsFor(env), messaging: messagingFor(env), analytics, subscriptions, templates,
+        config: resolved,
+        leads: leadsFor(env),
+        messaging: messagingFor(env),
+        analytics,
+        subscriptions,
+        templates,
         sending: Boolean(env.SENDGRID_API_KEY),
-        ...(resolved.waitlist ? { waitlist: waitlistFor(env), ...(env.WAITLIST_KEY ? { waitlistKey: env.WAITLIST_KEY } : {}) } : {}),
+        ...(resolved.waitlist
+          ? {
+              waitlist: waitlistFor(env),
+              ...(env.WAITLIST_KEY ? { waitlistKey: env.WAITLIST_KEY } : {}),
+            }
+          : {}),
       });
       return handle(request);
     },

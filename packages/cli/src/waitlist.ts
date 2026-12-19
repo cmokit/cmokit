@@ -20,18 +20,28 @@ export interface WaitlistIo {
   fetch?: typeof fetch;
 }
 
-function request(site: string, io: WaitlistIo, path: string, init: RequestInit = {}): Promise<Response> {
+function request(
+  site: string,
+  io: WaitlistIo,
+  path: string,
+  init: RequestInit = {},
+): Promise<Response> {
   const key = io.env[WAITLIST_KEY_VARIABLE];
   if (!key) throw new Error(`${WAITLIST_KEY_VARIABLE} is not set`);
   const url = new URL(`${WAITLIST_PATH}${path}`, new URL(site).origin);
-  if (url.protocol !== 'https:' && url.hostname !== 'localhost') throw new Error('--site must be an https address');
-  return (io.fetch ?? fetch)(url, { ...init, headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' } });
+  if (url.protocol !== 'https:' && url.hostname !== 'localhost')
+    throw new Error('--site must be an https address');
+  return (io.fetch ?? fetch)(url, {
+    ...init,
+    headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+  });
 }
 
 async function problem(response: Response): Promise<Error> {
-  const body = await response.json().catch(() => ({})) as { problem?: string };
+  const body = (await response.json().catch(() => ({}))) as { problem?: string };
   if (response.status === 401) return new Error(`the site refused ${WAITLIST_KEY_VARIABLE}`);
-  if (response.status === 404 && !body.problem) return new Error('the site has no waitlist, or its lifecycle has no waitlist key');
+  if (response.status === 404 && !body.problem)
+    return new Error('the site has no waitlist, or its lifecycle has no waitlist key');
   return new Error(body.problem ?? `the site answered ${response.status}`);
 }
 
@@ -43,8 +53,15 @@ export async function readWaitlist(site: string, io: WaitlistIo): Promise<Waitli
 }
 
 /** Activates the person with this address, and says whether the activation message went out. */
-export async function activate(site: string, email: string, io: WaitlistIo): Promise<{ email: string; sent: boolean }> {
-  const response = await request(site, io, '/activate', { method: 'POST', body: JSON.stringify({ email }) });
+export async function activate(
+  site: string,
+  email: string,
+  io: WaitlistIo,
+): Promise<{ email: string; sent: boolean }> {
+  const response = await request(site, io, '/activate', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
   if (!response.ok) throw await problem(response);
   const answer = (await response.json()) as { email: string; sent: boolean };
   return { email: answer.email, sent: answer.sent };
@@ -61,6 +78,7 @@ export function describeWaitlist(list: Waitlisted[]): string[] {
 }
 
 export function describeActivation({ email, sent }: { email: string; sent: boolean }): string {
-  return sent ? `Activated ${email}, and sent the activation message.`
+  return sent
+    ? `Activated ${email}, and sent the activation message.`
     : `Activated ${email}. No activation message was sent: they were already active, unsubscribed, or the site sends no messages yet.`;
 }

@@ -23,7 +23,9 @@ function pageOpened(steps: TestStep[]): Date | undefined {
 
 // The recorder films the page itself (recorder/frames.ts) and notes when its film began.
 function filmed(test: TestCase, result: TestResult): Date | undefined {
-  const at = [...(result.annotations ?? []), ...test.annotations].find((a) => a.type === 'video-start')?.description;
+  const at = [...(result.annotations ?? []), ...test.annotations].find(
+    (a) => a.type === 'video-start',
+  )?.description;
   return at ? new Date(at) : undefined;
 }
 
@@ -42,7 +44,9 @@ export default class ClipsReporter implements Reporter {
       // The recorder's film is timed to the page, so its clips start on the step, with no lead-in.
       clips: (() => {
         const film = filmed(test, result);
-        return film ? clipsOf(film, steps, 0) : clipsOf(pageOpened(result.steps) ?? result.startTime, steps);
+        return film
+          ? clipsOf(film, steps, 0)
+          : clipsOf(pageOpened(result.steps) ?? result.startTime, steps);
       })(),
     };
     mkdirSync(OUT, { recursive: true });

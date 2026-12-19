@@ -12,7 +12,10 @@ const LAYERS: Layer[] = ['tag', 'cover', 'clear', 'content'];
 function stacks(depth: number): Layer[][] {
   if (depth === 0) return [[]];
   const shorter = stacks(depth - 1);
-  return [...shorter.filter((s) => s.length === depth - 1).flatMap((s) => LAYERS.map((l) => [...s, l])), ...shorter];
+  return [
+    ...shorter.filter((s) => s.length === depth - 1).flatMap((s) => LAYERS.map((l) => [...s, l])),
+    ...shorter,
+  ];
 }
 
 /** A point is clear when, reading down past the tag and anything that adds nothing, the strip comes before any content. */
@@ -32,13 +35,25 @@ test('a point shows content exactly when content comes before the opaque strip, 
 });
 
 test('content painted over the tag, or under it with no strip, is caught; content hidden by the strip is not', () => {
-  assert.deepEqual(exposed([['content', 'tag', 'cover'], ['tag', 'content'], ['tag', 'clear', 'content'], ['tag', 'cover', 'content'], ['cover', 'content'], ['tag', 'clear']]), [0, 1, 2]);
+  assert.deepEqual(
+    exposed([
+      ['content', 'tag', 'cover'],
+      ['tag', 'content'],
+      ['tag', 'clear', 'content'],
+      ['tag', 'cover', 'content'],
+      ['cover', 'content'],
+      ['tag', 'clear'],
+    ]),
+    [0, 1, 2],
+  );
 });
 
 test('the problem names how many points show content, out of all read, and a clear screen has none', () => {
   for (const n of [1, 3, 15]) {
     for (let bad = 0; bad <= n; bad++) {
-      const read: Layer[][] = Array.from({ length: n }, (_, i) => (i < bad ? ['tag', 'content'] : ['tag', 'cover', 'content']));
+      const read: Layer[][] = Array.from({ length: n }, (_, i) =>
+        i < bad ? ['tag', 'content'] : ['tag', 'cover', 'content'],
+      );
       const problem = tagProblem(read);
       if (bad === 0) assert.equal(problem, null);
       else assert.match(problem!, new RegExp(`at ${bad} of ${n} points`));
@@ -47,20 +62,33 @@ test('the problem names how many points show content, out of all read, and a cle
 });
 
 test('points spread evenly over any box, each inside it, the count across by down', () => {
-  const boxes: Box[] = [{ x: 0, y: 0, width: 1, height: 1 }, { x: 302.5, y: 8, width: 71.25, height: 24 }, { x: -10, y: 500, width: 390, height: 40 }];
+  const boxes: Box[] = [
+    { x: 0, y: 0, width: 1, height: 1 },
+    { x: 302.5, y: 8, width: 71.25, height: 24 },
+    { x: -10, y: 500, width: 390, height: 40 },
+  ];
   for (const box of boxes) {
-    for (const [across, down] of [[1, 1], [5, 3], [4, 2], [7, 7]] as const) {
+    for (const [across, down] of [
+      [1, 1],
+      [5, 3],
+      [4, 2],
+      [7, 7],
+    ] as const) {
       const points = pointsIn(box, across, down);
       assert.equal(points.length, across * down);
       for (const p of points) {
-        assert.ok(p.x > box.x && p.x < box.x + box.width && p.y > box.y && p.y < box.y + box.height);
+        assert.ok(
+          p.x > box.x && p.x < box.x + box.width && p.y > box.y && p.y < box.y + box.height,
+        );
       }
       const xs = [...new Set(points.map((p) => p.x))].sort((a, b) => a - b);
       const ys = [...new Set(points.map((p) => p.y))].sort((a, b) => a - b);
       assert.equal(xs.length, across);
       assert.equal(ys.length, down);
-      for (let i = 1; i < xs.length; i++) assert.ok(Math.abs(xs[i]! - xs[i - 1]! - box.width / across) < 1e-9);
-      for (let i = 1; i < ys.length; i++) assert.ok(Math.abs(ys[i]! - ys[i - 1]! - box.height / down) < 1e-9);
+      for (let i = 1; i < xs.length; i++)
+        assert.ok(Math.abs(xs[i]! - xs[i - 1]! - box.width / across) < 1e-9);
+      for (let i = 1; i < ys.length; i++)
+        assert.ok(Math.abs(ys[i]! - ys[i - 1]! - box.height / down) < 1e-9);
     }
   }
 });

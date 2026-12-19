@@ -35,21 +35,37 @@ const EMAIL = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]+$/;
 /** The page's query parameters kept as where a person came from: the tracking tags (ADR-0031). */
 const TAG = /^utm_[a-z]{1,20}$/;
 
-export async function handleJoin(request: Request, customer: JoinCalls, options: JoinOptions = {}): Promise<Response> {
+export async function handleJoin(
+  request: Request,
+  customer: JoinCalls,
+  options: JoinOptions = {},
+): Promise<Response> {
   const origin = request.headers.get('origin');
   const sites = origin ? await customer.waitlistSites() : [];
   const allowed = origin !== null && sites.includes(origin);
-  const cors: Record<string, string> = allowed ? { 'access-control-allow-origin': origin!, vary: 'origin' } : {};
+  const cors: Record<string, string> = allowed
+    ? { 'access-control-allow-origin': origin!, vary: 'origin' }
+    : {};
 
   if (request.method === 'OPTIONS') {
     if (!allowed) return new Response(null, { status: 403 });
     return new Response(null, {
       status: 204,
-      headers: { ...cors, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' },
+      headers: {
+        ...cors,
+        'access-control-allow-methods': 'POST',
+        'access-control-allow-headers': 'content-type',
+        'access-control-max-age': '86400',
+      },
     });
   }
-  if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST, OPTIONS' } });
-  if (!allowed) return new Response('This page is not one of the brand\'s sites, so it cannot add people to its waitlist.', { status: 403 });
+  if (request.method !== 'POST')
+    return new Response(null, { status: 405, headers: { allow: 'POST, OPTIONS' } });
+  if (!allowed)
+    return new Response(
+      "This page is not one of the brand's sites, so it cannot add people to its waitlist.",
+      { status: 403 },
+    );
 
   const fields = await read(request);
   if (fields[VISIT]) {
@@ -58,18 +74,21 @@ export async function handleJoin(request: Request, customer: JoinCalls, options:
     return new Response(null, { status: 204, headers: cors });
   }
   const wantsJson = (request.headers.get('accept') ?? '').includes('application/json');
-  const answer = (status: number, body: Answer) => wantsJson
-    ? Response.json(body, { status, headers: { ...cors, 'cache-control': 'no-store' } })
-    : page(status, body, cors);
+  const answer = (status: number, body: Answer) =>
+    wantsJson
+      ? Response.json(body, { status, headers: { ...cors, 'cache-control': 'no-store' } })
+      : page(status, body, cors);
 
   const email = (fields.email ?? '').trim();
-  if (email.length > 254 || !EMAIL.test(email)) return answer(400, { problem: 'Enter an email address.' });
+  if (email.length > 254 || !EMAIL.test(email))
+    return answer(400, { problem: 'Enter an email address.' });
   const link = referralLink(fields.page, origin!);
   const source = tags(link);
   // A bot that filled the trap is answered as if it joined, and nothing is kept.
   if (fields[TRAP]) return answer(200, { referral: link.href });
   const ip = request.headers.get('cf-connecting-ip') ?? '';
-  if (options.allow && !(await options.allow(ip))) return answer(429, { problem: 'Too many tries. Wait a minute and try again.' });
+  if (options.allow && !(await options.allow(ip)))
+    return answer(429, { problem: 'Too many tries. Wait a minute and try again.' });
 
   const details: WaitlistDetails = { source, page: pageOf(link) };
   const ref = fields.ref?.trim();
@@ -77,7 +96,11 @@ export async function handleJoin(request: Request, customer: JoinCalls, options:
   const { code, place } = await customer.waitlistJoin(email, details);
   link.searchParams.set(REFERRAL, code);
   const account = await customer.instagramAccount?.();
-  return answer(200, { referral: link.href, place, ...(account ? { instagram: { account: account.username, code } } : {}) });
+  return answer(200, {
+    referral: link.href,
+    place,
+    ...(account ? { instagram: { account: account.username, code } } : {}),
+  });
 }
 
 interface Answer {
@@ -108,7 +131,10 @@ function pageOf(link: URL): string {
  * the site that sent the form; the site's home page otherwise.
  */
 function referralLink(page: string | undefined, origin: string): URL {
-  const link = page && URL.canParse(page) && new URL(page).origin === origin ? new URL(page) : new URL(`${origin}/`);
+  const link =
+    page && URL.canParse(page) && new URL(page).origin === origin
+      ? new URL(page)
+      : new URL(`${origin}/`);
   link.hash = '';
   return link;
 }
@@ -116,33 +142,47 @@ function referralLink(page: string | undefined, origin: string): URL {
 async function read(request: Request): Promise<Record<string, string | undefined>> {
   const type = request.headers.get('content-type') ?? '';
   if (type.includes('application/json')) {
-    const body = await request.json().catch(() => ({})) as Record<string, unknown>;
-    return Object.fromEntries(Object.entries(body).filter(([, v]) => typeof v === 'string')) as Record<string, string>;
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(body).filter(([, v]) => typeof v === 'string'),
+    ) as Record<string, string>;
   }
   const form = await request.formData().catch(() => new FormData());
-  return Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === 'string')) as Record<string, string>;
+  return Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === 'string')) as Record<
+    string,
+    string
+  >;
 }
 
 /** The answer to a form sent with no script: a short page with the person's link. */
 function page(status: number, body: Answer, cors: Record<string, string>): Response {
   const main = body.referral
-    ? `<h1>${body.place ? `You're number ${body.place} on the list` : "You're on the list"}</h1><p>Share your link. Everyone who joins through it moves you up.</p><p><a href="${escape(body.referral)}">${escape(body.referral)}</a></p>`
-      + (body.instagram ? `<p>${COMMENT_LINE} <strong>${escape(body.instagram.code)}</strong></p><p><a href="${instagramPage(body.instagram.account)}">@${escape(body.instagram.account)} on Instagram</a></p>` : '')
+    ? `<h1>${body.place ? `You're number ${body.place} on the list` : "You're on the list"}</h1><p>Share your link. Everyone who joins through it moves you up.</p><p><a href="${escape(body.referral)}">${escape(body.referral)}</a></p>` +
+      (body.instagram
+        ? `<p>${COMMENT_LINE} <strong>${escape(body.instagram.code)}</strong></p><p><a href="${instagramPage(body.instagram.account)}">@${escape(body.instagram.account)} on Instagram</a></p>`
+        : '')
     : `<h1>That didn't work</h1><p>${escape(body.problem ?? 'Try again.')}</p>`;
   return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Waitlist</title>`
-    + `<style>body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem}a{word-break:break-all}</style></head>`
-    + `<body>${main}</body></html>`,
-    { status, headers: { ...cors, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } },
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Waitlist</title>` +
+      `<style>body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem}a{word-break:break-all}</style></head>` +
+      `<body>${main}</body></html>`,
+    {
+      status,
+      headers: { ...cors, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+    },
   );
 }
 
 function escape(text: string): string {
-  return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+  return text.replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
+  );
 }
 
 /** What the third step of the funnel says, above the person's code. */
-export const COMMENT_LINE = 'Boost even more: comment this code on one of our Reels, then comment on more. Each Reel you comment on moves you up.';
+export const COMMENT_LINE =
+  'Boost even more: comment this code on one of our Reels, then comment on more. Each Reel you comment on moves you up.';
 
 /** The brand's profile on Instagram, where its Reels are. */
 function instagramPage(account: string): string {

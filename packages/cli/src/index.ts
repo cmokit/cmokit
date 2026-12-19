@@ -122,7 +122,9 @@ export interface Resolved {
   experiments: (Experiment & { split: Record<string, number> })[];
   /** How messages are sent, named for the job: the sending service's own settings are its adapter's. */
   messaging?: { from: string; fromName: string; address: string; unsubscribeGroup: number };
-  sequences: (Required<Omit<Sequence, 'messages'>> & { messages: (Message & { afterMs: number })[] })[];
+  sequences: (Required<Omit<Sequence, 'messages'>> & {
+    messages: (Message & { afterMs: number })[];
+  })[];
   /** The subscription the product sells, named for the job: the price id is the payments adapter's. */
   subscription?: { trialDays: number; price: string };
   waitlist?: { event: string; referral: string; template: string; link: string };
@@ -164,10 +166,33 @@ export const LIFECYCLE_ACTIVATE = '/internal/activate';
  * script is blocked.
  */
 export const CAMPAIGN_PARAMS: readonly string[] = [
-  'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_name', 'utm_term',
-  'gclid', 'gad_source', 'gclsrc', 'dclid', 'gbraid', 'wbraid', 'fbclid', 'msclkid', 'twclid',
-  'li_fat_id', 'mc_cid', 'igshid', 'ttclid', 'rdt_cid', 'irclid', '_kx', 'epik', 'qclid', 'sccid',
-  'oppref', 'bfcid',
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'utm_content',
+  'utm_name',
+  'utm_term',
+  'gclid',
+  'gad_source',
+  'gclsrc',
+  'dclid',
+  'gbraid',
+  'wbraid',
+  'fbclid',
+  'msclkid',
+  'twclid',
+  'li_fat_id',
+  'mc_cid',
+  'igshid',
+  'ttclid',
+  'rdt_cid',
+  'irclid',
+  '_kx',
+  'epik',
+  'qclid',
+  'sccid',
+  'oppref',
+  'bfcid',
 ];
 /** A query parameter's name, as a site's configuration may add one to those recorded. */
 export const PARAM = /^[A-Za-z0-9_-]{1,64}$/;
@@ -185,7 +210,10 @@ export function bareUrl(url: string): string {
  */
 export async function referralCode(key: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`referral:${key}`));
-  return [...new Uint8Array(digest)].slice(0, 5).map((b) => b.toString(16).padStart(2, '0')).join('');
+  return [...new Uint8Array(digest)]
+    .slice(0, 5)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 /** A form field carrying a lead's email address. */
@@ -193,7 +221,10 @@ export const EMAIL = /^[^\s@<>()",;:]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,24}$/i;
 
 /** A lead's key: a hash of its address, so a lead is found again without the address in a cookie. */
 export async function leadKey(email: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email.trim().toLowerCase()));
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(email.trim().toLowerCase()),
+  );
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
@@ -223,7 +254,7 @@ export function problems(config: Config): string[] {
   if (!config.analytics?.posthog?.key) found.push('analytics.posthog.key is missing');
   const project = config.analytics?.posthog?.project;
   if (project !== undefined && !(Number.isInteger(project) && project > 0)) {
-    found.push('analytics.posthog.project must be the project\'s numeric id');
+    found.push("analytics.posthog.project must be the project's numeric id");
   }
   const flags = new Set<string>();
   const paths = new Set<string>();
@@ -236,24 +267,32 @@ export function problems(config: Config): string[] {
     const path = normalizePath(experiment.path);
     if (paths.has(path)) found.push(`${where}: ${path} is under another experiment`);
     paths.add(path);
-    if (!EVENT_NAME.test(experiment.goal ?? '')) found.push(`${where}: goal must be an event name matching ${EVENT_NAME}`);
-    if (!STATUSES.includes(experiment.status)) found.push(`${where}: status must be one of ${STATUSES.join(', ')}`);
+    if (!EVENT_NAME.test(experiment.goal ?? ''))
+      found.push(`${where}: goal must be an event name matching ${EVENT_NAME}`);
+    if (!STATUSES.includes(experiment.status))
+      found.push(`${where}: status must be one of ${STATUSES.join(', ')}`);
     if (experiment.split) {
       const keys = [CONTROL, ...Object.keys(experiment.variants ?? {})];
       const shares = Object.entries(experiment.split);
       const total = shares.reduce((sum, [, share]) => sum + share, 0);
       if (keys.some((k) => !(k in experiment.split!)) || shares.some(([k]) => !keys.includes(k))) {
         found.push(`${where}: split must name exactly ${keys.join(', ')}`);
-      } else if (shares.some(([, share]) => !Number.isInteger(share) || share < 0) || total !== 100) {
+      } else if (
+        shares.some(([, share]) => !Number.isInteger(share) || share < 0) ||
+        total !== 100
+      ) {
         found.push(`${where}: split must be whole percentages summing to 100`);
       }
     }
     const variants = Object.entries(experiment.variants ?? {});
-    if (variants.length === 0) found.push(`${where}: needs at least one variant besides the control`);
+    if (variants.length === 0)
+      found.push(`${where}: needs at least one variant besides the control`);
     for (const [name, page] of variants) {
       if (name === CONTROL) found.push(`${where}: "${CONTROL}" is the page itself, not a variant`);
-      if (!page.startsWith('/')) found.push(`${where}: variant "${name}" must be a path starting with /`);
-      if (normalizePath(page) === path) found.push(`${where}: variant "${name}" is the page under experiment`);
+      if (!page.startsWith('/'))
+        found.push(`${where}: variant "${name}" must be a path starting with /`);
+      if (normalizePath(page) === path)
+        found.push(`${where}: variant "${name}" is the page under experiment`);
     }
   }
   for (const param of config.analytics?.params ?? []) {
@@ -262,16 +301,22 @@ export function problems(config: Config): string[] {
   found.push(...sequenceProblems(config));
   const w = config.waitlist;
   if (w) {
-    if (!EVENT_NAME.test(w.event ?? '')) found.push(`waitlist.event must be an event name matching ${EVENT_NAME}`);
-    if (w.referral !== undefined && !PARAM.test(w.referral)) found.push(`waitlist.referral must match ${PARAM}`);
+    if (!EVENT_NAME.test(w.event ?? ''))
+      found.push(`waitlist.event must be an event name matching ${EVENT_NAME}`);
+    if (w.referral !== undefined && !PARAM.test(w.referral))
+      found.push(`waitlist.referral must match ${PARAM}`);
     if (!TEMPLATE.test(w.template ?? '')) found.push(`waitlist.template must match ${TEMPLATE}`);
-    if (!/^https:\/\//.test(w.link ?? '') || !URL.canParse(w.link)) found.push('waitlist.link must be an https address');
-    if (!config.messaging) found.push('messaging is needed to send the waitlist\'s activation message');
+    if (!/^https:\/\//.test(w.link ?? '') || !URL.canParse(w.link))
+      found.push('waitlist.link must be an https address');
+    if (!config.messaging)
+      found.push("messaging is needed to send the waitlist's activation message");
   }
   const s = config.subscription;
   if (s) {
-    if (!(Number.isInteger(s.trialDays) && s.trialDays >= 0 && s.trialDays <= 730)) found.push('subscription.trialDays must be a whole number of days from 0 to 730');
-    if (!/^price_[A-Za-z0-9]+$/.test(s.stripe?.price ?? '')) found.push('subscription.stripe.price must be a price id, such as price_1Abc');
+    if (!(Number.isInteger(s.trialDays) && s.trialDays >= 0 && s.trialDays <= 730))
+      found.push('subscription.trialDays must be a whole number of days from 0 to 730');
+    if (!/^price_[A-Za-z0-9]+$/.test(s.stripe?.price ?? ''))
+      found.push('subscription.stripe.price must be a price id, such as price_1Abc');
   }
   return found;
 }
@@ -283,9 +328,11 @@ function sequenceProblems(config: Config): string[] {
   if (sequences.length > 0 && !m) found.push('messaging is needed to send sequences');
   if (m) {
     if (!EMAIL.test(m.from ?? '')) found.push('messaging.from must be an email address');
-    if (!m.address?.trim()) found.push('messaging.address must be the postal address messages carry');
+    if (!m.address?.trim())
+      found.push('messaging.address must be the postal address messages carry');
     const group = m.sendgrid?.unsubscribeGroup;
-    if (!(Number.isInteger(group) && group > 0)) found.push('messaging.sendgrid.unsubscribeGroup must be the group\'s numeric id');
+    if (!(Number.isInteger(group) && group > 0))
+      found.push("messaging.sendgrid.unsubscribeGroup must be the group's numeric id");
   }
   const names = new Set<string>();
   const starts = new Set<string>();
@@ -295,17 +342,22 @@ function sequenceProblems(config: Config): string[] {
     if (sequence.name === 'waitlist') found.push(`${where}: "waitlist" is the waitlist's own name`);
     if (names.has(sequence.name)) found.push(`${where}: name is used twice`);
     names.add(sequence.name);
-    if (!EVENT_NAME.test(sequence.start ?? '')) found.push(`${where}: start must be an event name matching ${EVENT_NAME}`);
-    if (starts.has(sequence.start)) found.push(`${where}: another sequence also starts on ${sequence.start}`);
+    if (!EVENT_NAME.test(sequence.start ?? ''))
+      found.push(`${where}: start must be an event name matching ${EVENT_NAME}`);
+    if (starts.has(sequence.start))
+      found.push(`${where}: another sequence also starts on ${sequence.start}`);
     starts.add(sequence.start);
     for (const stop of sequence.stop ?? []) {
-      if (!EVENT_NAME.test(stop)) found.push(`${where}: stop "${stop}" must be an event name matching ${EVENT_NAME}`);
+      if (!EVENT_NAME.test(stop))
+        found.push(`${where}: stop "${stop}" must be an event name matching ${EVENT_NAME}`);
       if (stop === sequence.start) found.push(`${where}: ${stop} cannot both start and stop it`);
     }
     if (!sequence.messages?.length) found.push(`${where}: needs at least one message`);
     for (const [i, message] of (sequence.messages ?? []).entries()) {
-      if (!TEMPLATE.test(message.template ?? '')) found.push(`${where}: message ${i + 1}'s template must match ${TEMPLATE}`);
-      if (delayMs(message.after ?? '') === undefined) found.push(`${where}: message ${i + 1}'s after must be like 0m, 12h or 3d`);
+      if (!TEMPLATE.test(message.template ?? ''))
+        found.push(`${where}: message ${i + 1}'s template must match ${TEMPLATE}`);
+      if (delayMs(message.after ?? '') === undefined)
+        found.push(`${where}: message ${i + 1}'s after must be like 0m, 12h or 3d`);
     }
   }
   return found;
@@ -315,10 +367,15 @@ function sequenceProblems(config: Config): string[] {
 export const TEMPLATE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 /** A message template: markdown with a `subject` in its front matter. Returns its parts, or a problem. */
-export function parseTemplate(template: string): { subject: string; body: string } | { problem: string } {
+export function parseTemplate(
+  template: string,
+): { subject: string; body: string } | { problem: string } {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(template);
   if (!m) return { problem: 'needs front matter between --- lines, with a subject' };
-  const subject = /^subject:\s*(.+)$/m.exec(m[1])?.[1].trim().replace(/^(['"])(.*)\1$/, '$2');
+  const subject = /^subject:\s*(.+)$/m
+    .exec(m[1])?.[1]
+    .trim()
+    .replace(/^(['"])(.*)\1$/, '$2');
   if (!subject) return { problem: 'needs a subject in its front matter' };
   return { subject, body: m[2].trim() };
 }
@@ -337,18 +394,51 @@ export function resolve(config: Config): Resolved {
   return {
     analytics: {
       posthog: { key, host, app: appHost(host), ...(project === undefined ? {} : { project }) },
-      params: [...new Set([...CAMPAIGN_PARAMS, ...(config.analytics.params ?? []),
-        ...(config.waitlist ? [config.waitlist.referral ?? 'ref'] : [])])],
+      params: [
+        ...new Set([
+          ...CAMPAIGN_PARAMS,
+          ...(config.analytics.params ?? []),
+          ...(config.waitlist ? [config.waitlist.referral ?? 'ref'] : []),
+        ]),
+      ],
     },
-    ...(m ? { messaging: { from: m.from, fromName: m.fromName ?? '', address: m.address, unsubscribeGroup: m.sendgrid.unsubscribeGroup } } : {}),
-    ...(config.subscription ? { subscription: { trialDays: config.subscription.trialDays, price: config.subscription.stripe.price } } : {}),
-    ...(config.waitlist ? { waitlist: { event: config.waitlist.event, referral: config.waitlist.referral ?? 'ref',
-      template: config.waitlist.template, link: config.waitlist.link } } : {}),
+    ...(m
+      ? {
+          messaging: {
+            from: m.from,
+            fromName: m.fromName ?? '',
+            address: m.address,
+            unsubscribeGroup: m.sendgrid.unsubscribeGroup,
+          },
+        }
+      : {}),
+    ...(config.subscription
+      ? {
+          subscription: {
+            trialDays: config.subscription.trialDays,
+            price: config.subscription.stripe.price,
+          },
+        }
+      : {}),
+    ...(config.waitlist
+      ? {
+          waitlist: {
+            event: config.waitlist.event,
+            referral: config.waitlist.referral ?? 'ref',
+            template: config.waitlist.template,
+            link: config.waitlist.link,
+          },
+        }
+      : {}),
     sequences: (config.sequences ?? []).map((q) => ({
       name: q.name,
       start: q.start,
       stop: [...(q.stop ?? [])],
-      messages: q.messages.map((msg) => ({ template: msg.template, after: msg.after, afterMs: delayMs(msg.after)! })),
+      messages: q.messages.map((msg) => ({
+        template: msg.template,
+        after: msg.after,
+        afterMs: delayMs(msg.after)!,
+      })),
     })),
     experiments: (config.experiments ?? []).map((e) => ({
       flag: e.flag,

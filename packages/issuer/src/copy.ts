@@ -29,9 +29,19 @@ export interface CopyReport {
 }
 
 /** The old identities' providers, by Better Auth's provider id. */
-const PROVIDER: Record<string, string> = { github: 'github', google: 'google', meta: 'facebook', instagram: 'instagram' };
+const PROVIDER: Record<string, string> = {
+  github: 'github',
+  google: 'google',
+  meta: 'facebook',
+  instagram: 'instagram',
+};
 
-export async function copyPeople(issuer: Issuer, people: Iterable<string>, read: (person: string) => Promise<OldPerson>, now = Date.now): Promise<CopyReport> {
+export async function copyPeople(
+  issuer: Issuer,
+  people: Iterable<string>,
+  read: (person: string) => Promise<OldPerson>,
+  now = Date.now,
+): Promise<CopyReport> {
   const db = await issuer.adapter();
   const report: CopyReport = { copied: [], alreadyCopied: [], empty: [], failed: [], skipped: [] };
 
@@ -59,12 +69,23 @@ export async function copyPeople(issuer: Issuer, people: Iterable<string>, read:
 
   async function copyOne(person: string, old: OldPerson): Promise<void> {
     // A proven address is kept unless another person already has it; otherwise a stand-in names them.
-    const proven = old.email && !(await db.findOne({ model: 'user', where: [{ field: 'email', value: old.email }] })) ? old.email : null;
+    const proven =
+      old.email &&
+      !(await db.findOne({ model: 'user', where: [{ field: 'email', value: old.email }] }))
+        ? old.email
+        : null;
     const at = new Date(now());
     await db.create({
       model: 'user',
       forceAllowId: true,
-      data: { id: person, email: proven ?? standIn('copied', person), emailVerified: Boolean(proven), name: old.instagram?.handle ?? proven ?? '', createdAt: at, updatedAt: at },
+      data: {
+        id: person,
+        email: proven ?? standIn('copied', person),
+        emailVerified: Boolean(proven),
+        name: old.instagram?.handle ?? proven ?? '',
+        createdAt: at,
+        updatedAt: at,
+      },
     });
 
     for (const identity of old.identities) {
@@ -72,7 +93,12 @@ export async function copyPeople(issuer: Issuer, people: Iterable<string>, read:
       const kind = identity.slice(0, split);
       const subject = identity.slice(split + 1);
       if (kind === 'email') {
-        if (subject !== proven) report.skipped.push({ person, identity: 'email', reason: proven ? 'a second email address' : 'an address another person has' });
+        if (subject !== proven)
+          report.skipped.push({
+            person,
+            identity: 'email',
+            reason: proven ? 'a second email address' : 'an address another person has',
+          });
         continue;
       }
       const providerId = PROVIDER[kind];
@@ -80,23 +106,45 @@ export async function copyPeople(issuer: Issuer, people: Iterable<string>, read:
         report.skipped.push({ person, identity: kind, reason: 'an unknown kind of way in' });
         continue;
       }
-      if (await db.findOne({ model: 'account', where: [{ field: 'providerId', value: providerId }, { field: 'accountId', value: subject }] })) {
+      if (
+        await db.findOne({
+          model: 'account',
+          where: [
+            { field: 'providerId', value: providerId },
+            { field: 'accountId', value: subject },
+          ],
+        })
+      ) {
         report.skipped.push({ person, identity: kind, reason: 'a way in another person has' });
         continue;
       }
-      await db.create({ model: 'account', data: { providerId, accountId: subject, userId: person, createdAt: at, updatedAt: at } });
+      await db.create({
+        model: 'account',
+        data: { providerId, accountId: subject, userId: person, createdAt: at, updatedAt: at },
+      });
     }
 
     for (const [index, brand] of old.brands.entries()) {
-      await db.create({ model: 'brand', data: { person, slug: brand.slug, name: brand.name, addedAt: index } });
+      await db.create({
+        model: 'brand',
+        data: { person, slug: brand.slug, name: brand.name, addedAt: index },
+      });
     }
 
     // The Instagram account they last signed in with, under the Meta login that shared it.
-    const metaIds = old.identities.filter((i) => i.startsWith('instagram:')).map((i) => i.slice('instagram:'.length));
+    const metaIds = old.identities
+      .filter((i) => i.startsWith('instagram:'))
+      .map((i) => i.slice('instagram:'.length));
     const metaId = metaIds[metaIds.length - 1];
     if (old.instagram && metaId) {
-      await db.deleteMany({ model: 'instagramSignIn', where: [{ field: 'metaId', value: metaId }] });
-      await db.create({ model: 'instagramSignIn', data: { metaId, instagramId: old.instagram.id, handle: old.instagram.handle, at: now() } });
+      await db.deleteMany({
+        model: 'instagramSignIn',
+        where: [{ field: 'metaId', value: metaId }],
+      });
+      await db.create({
+        model: 'instagramSignIn',
+        data: { metaId, instagramId: old.instagram.id, handle: old.instagram.handle, at: now() },
+      });
     }
   }
 }

@@ -6,8 +6,22 @@
 
 import { estimate, results, sync } from './experiments.ts';
 import { serve } from './mcp.ts';
-import { activate, describeActivation, describeWaitlist, readWaitlist, WAITLIST_KEY_VARIABLE } from './waitlist.ts';
-import { connect, describePlans, describeReports, describeSync, KEY_VARIABLE, CONFIG_FILE, type Io } from './session.ts';
+import {
+  activate,
+  describeActivation,
+  describeWaitlist,
+  readWaitlist,
+  WAITLIST_KEY_VARIABLE,
+} from './waitlist.ts';
+import {
+  connect,
+  describePlans,
+  describeReports,
+  describeSync,
+  KEY_VARIABLE,
+  CONFIG_FILE,
+  type Io,
+} from './session.ts';
 
 export { KEY_VARIABLE } from './session.ts';
 
@@ -56,7 +70,11 @@ const ALLOWED: Record<Parsed['command'], string[]> = {
 
 function parse(args: string[]): Parsed | undefined {
   const [group, command, ...rest] = args;
-  if (group !== 'experiments' || !(command === 'sync' || command === 'plan' || command === 'results')) return undefined;
+  if (
+    group !== 'experiments' ||
+    !(command === 'sync' || command === 'plan' || command === 'results')
+  )
+    return undefined;
   const parsed: Parsed = { command, file: CONFIG_FILE, dryRun: false, json: false };
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i];
@@ -77,7 +95,9 @@ function parse(args: string[]): Parsed | undefined {
   return parsed;
 }
 
-function parseWaitlist(args: string[]): { site: string; activate?: string; json: boolean } | undefined {
+function parseWaitlist(
+  args: string[],
+): { site: string; activate?: string; json: boolean } | undefined {
   const rest = args.slice(1);
   let site: string | undefined;
   let email: string | undefined;
@@ -106,7 +126,8 @@ async function waitlist(args: string[], io: CommandIo): Promise<number> {
       return 0;
     }
     const list = await readWaitlist(parsed.site, io);
-    for (const line of parsed.json ? [JSON.stringify(list, null, 2)] : describeWaitlist(list)) io.out(line);
+    for (const line of parsed.json ? [JSON.stringify(list, null, 2)] : describeWaitlist(list))
+      io.out(line);
     return 0;
   } catch (error) {
     io.out(`cmokit: ${(error as Error).message}`);
@@ -136,12 +157,14 @@ export async function run(args: string[], io: CommandIo): Promise<number> {
     const { config, admin } = await connect(parsed.file, io);
     if (parsed.command === 'plan') {
       const found = await estimate(config, admin, { only: parsed.only, effect: parsed.effect });
-      for (const line of parsed.json ? [JSON.stringify(found, null, 2)] : describePlans(found)) io.out(line);
+      for (const line of parsed.json ? [JSON.stringify(found, null, 2)] : describePlans(found))
+        io.out(line);
       return 0;
     }
     if (parsed.command === 'results') {
       const found = await results(config, admin, { only: parsed.only });
-      for (const line of parsed.json ? [JSON.stringify(found, null, 2)] : describeReports(found)) io.out(line);
+      for (const line of parsed.json ? [JSON.stringify(found, null, 2)] : describeReports(found))
+        io.out(line);
       return 0;
     }
     const plan = await sync(config, admin, { dryRun: parsed.dryRun });

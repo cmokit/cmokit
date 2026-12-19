@@ -24,10 +24,13 @@ export async function packageProblems(
 }
 
 /** Every workspace package under a repository's `packages/`, with its manifest. */
-export const readPackages = (root: string) => readdirSync(join(root, 'packages')).map((dir) => ({
-  dir: join(root, 'packages', dir),
-  manifest: JSON.parse(readFileSync(join(root, 'packages', dir, 'package.json'), 'utf8')) as Manifest,
-}));
+export const readPackages = (root: string) =>
+  readdirSync(join(root, 'packages')).map((dir) => ({
+    dir: join(root, 'packages', dir),
+    manifest: JSON.parse(
+      readFileSync(join(root, 'packages', dir, 'package.json'), 'utf8'),
+    ) as Manifest,
+  }));
 
 if (import.meta.main) {
   const { publint } = await import('publint');
@@ -38,7 +41,9 @@ if (import.meta.main) {
     return messages.map((message) => formatMessage(message, manifest as never) ?? message.code);
   });
   if (problems.length) {
-    console.error(`${problems.join('\n')}\n\n${problems.length} problem${problems.length === 1 ? '' : 's'} in what the packages would publish.`);
+    console.error(
+      `${problems.join('\n')}\n\n${problems.length} problem${problems.length === 1 ? '' : 's'} in what the packages would publish.`,
+    );
     process.exit(1);
   }
   console.log('Every published package packs cleanly.');

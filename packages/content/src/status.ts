@@ -15,7 +15,10 @@ import { makeSteps, type MakeStep } from './make.ts';
  */
 export interface StatusAction {
   label: string;
-  show?: { name: 'piece_show' | 'piece_make' | 'boost_results' | 'experiment_show'; arguments: Record<string, string> };
+  show?: {
+    name: 'piece_show' | 'piece_make' | 'boost_results' | 'experiment_show';
+    arguments: Record<string, string>;
+  };
   refresh?: true;
   open?: string;
 }
@@ -65,16 +68,29 @@ export function pieceTitle(piece: Piece): string {
 
 /** Each make step's name in a word, for the card's row of steps. */
 const STEP_LABELS: Record<MakeStep['step'], string> = {
-  clips: 'Clips', build: 'Edit', voice: 'Voiceover', render: 'Video', music: 'Music', hooks: 'Hooks', post: 'Post', story: 'Story',
+  clips: 'Clips',
+  build: 'Edit',
+  voice: 'Voiceover',
+  render: 'Video',
+  music: 'Music',
+  hooks: 'Hooks',
+  post: 'Post',
+  story: 'Story',
 };
 
-const day = (at: string) => new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const day = (at: string) =>
+  new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 const money = (boost: Boost) =>
   `${boost.budget.amount} ${boost.ad_account.currency} ${boost.budget.per === 'day' ? 'a day' : 'in all'}`;
 
 /** One piece's lines: its brief, card values, making, post and boost, each done or left. */
-export function pieceLines(piece: Piece, boosts: Boost[], promoted: boolean, stepsOf: StepsOf = byTheirTools): { done: StatusLine[]; left: StatusLine[] } {
+export function pieceLines(
+  piece: Piece,
+  boosts: Boost[],
+  promoted: boolean,
+  stepsOf: StepsOf = byTheirTools,
+): { done: StatusLine[]; left: StatusLine[] } {
   const done: StatusLine[] = [];
   const left: StatusLine[] = [];
   const title = pieceTitle(piece);
@@ -84,7 +100,8 @@ export function pieceLines(piece: Piece, boosts: Boost[], promoted: boolean, ste
   // A question the person left on the upload page comes first: they are waiting on the answer.
   if (piece.left) {
     left.push({
-      what: `Answer your question on ${title}`, detail: piece.left.text,
+      what: `Answer your question on ${title}`,
+      detail: piece.left.text,
       chat: `answer your question on ${quoted}`,
     });
   }
@@ -93,14 +110,19 @@ export function pieceLines(piece: Piece, boosts: Boost[], promoted: boolean, ste
     return { done, left };
   }
   if (piece.status === 'drafted') {
-    left.push({ what: 'Approve the brief', detail: title, action: { label: 'Open brief', show: { name: 'piece_show', arguments: { id: piece.id } } } });
+    left.push({
+      what: 'Approve the brief',
+      detail: title,
+      action: { label: 'Open brief', show: { name: 'piece_show', arguments: { id: piece.id } } },
+    });
     return { done, left };
   }
   done.push({ what: `${title}: approved` });
 
   if (!piece.handoff) {
     left.push({
-      what: piece.kind === 'reel' ? 'Finish the video plan' : 'Finish the make plan', detail: title,
+      what: piece.kind === 'reel' ? 'Finish the video plan' : 'Finish the make plan',
+      detail: title,
       chat: `finish the ${piece.kind === 'reel' ? 'video' : 'make'} plan for ${quoted}`,
     });
   } else {
@@ -111,13 +133,21 @@ export function pieceLines(piece: Piece, boosts: Boost[], promoted: boolean, ste
       const shown = steps.filter((s) => !s.optional);
       const now = shown.find((s) => !s.done) ?? steps.find((s) => !s.done);
       left.push({
-        what: now?.title ?? `Post ${title}`, detail: title,
-        action: { label: made ? 'Carry on' : 'Make it', show: { name: 'piece_make', arguments: { id: piece.id } } },
+        what: now?.title ?? `Post ${title}`,
+        detail: title,
+        action: {
+          label: made ? 'Carry on' : 'Make it',
+          show: { name: 'piece_make', arguments: { id: piece.id } },
+        },
         steps: shown.map((s) => ({ label: STEP_LABELS[s.step], done: s.done !== null })),
       });
     } else if (made < steps.length) {
       const story = steps.find((s) => s.step === 'story' && !s.done);
-      if (story) left.push({ what: `Share ${title} to your Story`, action: { label: 'Open', show: { name: 'piece_make', arguments: { id: piece.id } } } });
+      if (story)
+        left.push({
+          what: `Share ${title} to your Story`,
+          action: { label: 'Open', show: { name: 'piece_make', arguments: { id: piece.id } } },
+        });
     }
   }
 
@@ -127,32 +157,75 @@ export function pieceLines(piece: Piece, boosts: Boost[], promoted: boolean, ste
   const boost = boosts.find((b) => b.piece === piece.id);
   if (boost) {
     if (boost.status === 'proposed') {
-      left.push({ what: `Approve the boost for ${title}`, detail: money(boost), action: { label: 'Open boost', show: { name: 'boost_results', arguments: { piece: piece.id } } } });
+      left.push({
+        what: `Approve the boost for ${title}`,
+        detail: money(boost),
+        action: {
+          label: 'Open boost',
+          show: { name: 'boost_results', arguments: { piece: piece.id } },
+        },
+      });
     } else if (boost.status === 'running') {
-      done.push({ what: `${title}: boost running`, detail: `${money(boost)}, until ${day(boost.end)}` });
+      done.push({
+        what: `${title}: boost running`,
+        detail: `${money(boost)}, until ${day(boost.end)}`,
+      });
     } else if (boost.status === 'failed') {
-      left.push({ what: `The boost for ${title} failed`, detail: boost.failure, action: { label: 'Look', show: { name: 'boost_results', arguments: { piece: piece.id } } } });
+      left.push({
+        what: `The boost for ${title} failed`,
+        detail: boost.failure,
+        action: { label: 'Look', show: { name: 'boost_results', arguments: { piece: piece.id } } },
+      });
     } else {
       done.push({ what: `${title}: boost ${boost.status}` });
     }
   } else if (promoted && post) {
-    left.push({ what: `Boost ${title}`, action: { label: 'Boost', show: { name: 'piece_make', arguments: { id: piece.id } } } });
+    left.push({
+      what: `Boost ${title}`,
+      action: { label: 'Boost', show: { name: 'piece_make', arguments: { id: piece.id } } },
+    });
   }
   return { done, left };
 }
 
 /** An experiment's section: its pieces' lines, then starting it or reading it. */
-export function experimentSection(experiment: ExperimentShown, pieces: Piece[], boosts: Boost[], today: string, stepsOf: StepsOf = byTheirTools): StatusSection {
+export function experimentSection(
+  experiment: ExperimentShown,
+  pieces: Piece[],
+  boosts: Boost[],
+  today: string,
+  stepsOf: StepsOf = byTheirTools,
+): StatusSection {
   const promoted = experiment.design?.vehicle === 'paid';
-  const section: StatusSection = { title: `${experiment.id}: ${experiment.hypothesis}`, done: [], left: [] };
+  const section: StatusSection = {
+    title: `${experiment.id}: ${experiment.hypothesis}`,
+    done: [],
+    left: [],
+  };
   const readOn = experiment.read_on;
   if (experiment.status === 'proposed') {
     section.about = 'Proposed, not started';
-    section.left.push({ what: `Start ${experiment.id}`, action: { label: 'Open plan', show: { name: 'experiment_show', arguments: { id: experiment.id } } } });
+    section.left.push({
+      what: `Start ${experiment.id}`,
+      action: {
+        label: 'Open plan',
+        show: { name: 'experiment_show', arguments: { id: experiment.id } },
+      },
+    });
   } else if (experiment.status === 'running') {
     const due = experiment.due;
-    section.about = readOn ? (due ? `Read due since ${day(readOn)}` : `Read on ${day(readOn)}`) : experiment.words ? `Running, read ${experiment.words.reads}` : 'Running';
-    if (due) section.left.push({ what: `Read ${experiment.id}'s results`, chat: `read ${experiment.id}'s results` });
+    section.about = readOn
+      ? due
+        ? `Read due since ${day(readOn)}`
+        : `Read on ${day(readOn)}`
+      : experiment.words
+        ? `Running, read ${experiment.words.reads}`
+        : 'Running';
+    if (due)
+      section.left.push({
+        what: `Read ${experiment.id}'s results`,
+        chat: `read ${experiment.id}'s results`,
+      });
   } else {
     section.about = experiment.status === 'concluded' ? 'Concluded' : 'Abandoned';
   }
@@ -169,15 +242,33 @@ export function setupSection(setup: SetupRead): StatusSection | null {
   if (!setup) return null;
   const section: StatusSection = { title: 'Meta setup for boosts', done: [], left: [] };
   if ('error' in setup) {
-    section.left.push({ what: 'Meta could not be read', detail: setup.error, action: { label: 'Check again', refresh: true } });
+    section.left.push({
+      what: 'Meta could not be read',
+      detail: setup.error,
+      action: { label: 'Check again', refresh: true },
+    });
     return section;
   }
   for (const piece of setup.pieces) {
     const what = piece.piece.charAt(0).toUpperCase() + piece.piece.slice(1);
     if (piece.ready) section.done.push({ what, detail: piece.detail });
-    else if (piece.piece === 'spend limit') section.left.push({ what, detail: `${piece.detail} You set it when you approve the first boost.` });
-    else if (piece.link) section.left.push({ what, detail: piece.detail, action: { label: 'Set up', open: piece.link } });
-    else section.left.push({ what, detail: piece.detail, chat: `help you fix the Meta ${piece.piece}` });
+    else if (piece.piece === 'spend limit')
+      section.left.push({
+        what,
+        detail: `${piece.detail} You set it when you approve the first boost.`,
+      });
+    else if (piece.link)
+      section.left.push({
+        what,
+        detail: piece.detail,
+        action: { label: 'Set up', open: piece.link },
+      });
+    else
+      section.left.push({
+        what,
+        detail: piece.detail,
+        chat: `help you fix the Meta ${piece.piece}`,
+      });
   }
   return section;
 }
@@ -197,11 +288,25 @@ export function workStatus(input: {
   stepsOf?: StepsOf;
 }): WorkStatus {
   const { experiments, pieces, boosts, today, stepsOf = byTheirTools } = input;
-  const sections = experiments.map((e) => experimentSection(e, pieces.filter((p) => p.experiment === e.id), boosts, today, stepsOf));
+  const sections = experiments.map((e) =>
+    experimentSection(
+      e,
+      pieces.filter((p) => p.experiment === e.id),
+      boosts,
+      today,
+      stepsOf,
+    ),
+  );
   if (!input.named) {
     const inView = new Set(experiments.map((e) => e.id));
-    const others = pieces.filter((p) => !(p.experiment && inView.has(p.experiment))
-      && (p.status === 'planned' || p.status === 'drafted' || p.status === 'approved' || boosts.some((b) => b.piece === p.id && b.status === 'proposed')));
+    const others = pieces.filter(
+      (p) =>
+        !(p.experiment && inView.has(p.experiment)) &&
+        (p.status === 'planned' ||
+          p.status === 'drafted' ||
+          p.status === 'approved' ||
+          boosts.some((b) => b.piece === p.id && b.status === 'proposed')),
+    );
     if (others.length) {
       const section: StatusSection = { title: 'Other pieces in progress', done: [], left: [] };
       for (const piece of others) {
@@ -214,5 +319,9 @@ export function workStatus(input: {
   }
   const setup = setupSection(input.setup);
   if (setup) sections.push(setup);
-  return { sections, checked_at: input.now, ...(input.named && experiments[0] ? { experiment: experiments[0].id } : {}) };
+  return {
+    sections,
+    checked_at: input.now,
+    ...(input.named && experiments[0] ? { experiment: experiments[0].id } : {}),
+  };
 }

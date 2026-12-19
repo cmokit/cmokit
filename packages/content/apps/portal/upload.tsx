@@ -12,7 +12,22 @@ import type { UploadView } from '../../src/pages.ts';
 import { Button, buttonVariants } from '../ui/button.tsx';
 import { Notice } from '../ui/notice.tsx';
 import { cn } from '../ui/cn.ts';
-import { SPEED, advance, atSpeed, beatAt, clock, filled, pace, paced, speedOf, starts, timeLeft, widths, windows, type Paced } from './teleprompter.ts';
+import {
+  SPEED,
+  advance,
+  atSpeed,
+  beatAt,
+  clock,
+  filled,
+  pace,
+  paced,
+  speedOf,
+  starts,
+  timeLeft,
+  widths,
+  windows,
+  type Paced,
+} from './teleprompter.ts';
 import { FAILED, outcome, recordingType } from './recording.ts';
 
 type Uploads = Pick<UploadView, 'piece' | 'beats' | 'voice' | 'left'>;
@@ -20,13 +35,24 @@ type Target = { beat: number } | { voice: true };
 
 /** The type a file is sent as when the phone gives none, from its ending. */
 const BY_ENDING: Record<string, string> = {
-  mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm',
-  m4a: 'audio/mp4', aac: 'audio/aac', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', weba: 'audio/webm',
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  weba: 'audio/webm',
 };
 /** How many times a part is sent before the upload stops. */
 const TRIES = 3;
 
-const size = (bytes: number): string => bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
+const size = (bytes: number): string =>
+  bytes >= 1024 ** 3
+    ? `${(bytes / 1024 ** 3).toFixed(1)} GB`
+    : `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
 
 /** Why an upload stopped, as the person reads it. */
 class Stopped extends Error {}
@@ -38,18 +64,36 @@ async function call<T>(path: string, init: RequestInit): Promise<T> {
   } catch {
     throw new Stopped('The connection dropped. Check your signal and choose the file again.');
   }
-  const body = await answer.json().catch(() => ({})) as { error?: string };
-  if (answer.status === 401) throw new Stopped('You were signed out. Reload this page to sign in, then choose the file again.');
-  if (!answer.ok) throw new Stopped(body.error ?? 'Something went wrong on our side. Choose the file again.');
+  const body = (await answer.json().catch(() => ({}))) as { error?: string };
+  if (answer.status === 401)
+    throw new Stopped(
+      'You were signed out. Reload this page to sign in, then choose the file again.',
+    );
+  if (!answer.ok)
+    throw new Stopped(body.error ?? 'Something went wrong on our side. Choose the file again.');
   return body as T;
 }
 
 /** Sends one file in parts, as the server asks, and answers what the piece now has. */
-async function send(view: UploadView, target: Target, file: Blob, progress: (sent: number) => void, at?: number[]): Promise<Uploads> {
-  const type = file.type || BY_ENDING[(file as File).name?.split('.').pop()?.toLowerCase() ?? ''] || '';
+async function send(
+  view: UploadView,
+  target: Target,
+  file: Blob,
+  progress: (sent: number) => void,
+  at?: number[],
+): Promise<Uploads> {
+  const type =
+    file.type || BY_ENDING[(file as File).name?.split('.').pop()?.toLowerCase() ?? ''] || '';
   const started = await call<{ key: string; upload: string; part: number }>('/upload/start', {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ b: view.brand.slug, p: view.piece.id, ...target, type, size: file.size }),
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      b: view.brand.slug,
+      p: view.piece.id,
+      ...target,
+      type,
+      size: file.size,
+    }),
   });
   const named = { k: started.key, u: started.upload };
   try {
@@ -59,7 +103,12 @@ async function send(view: UploadView, target: Target, file: Blob, progress: (sen
       const query = new URLSearchParams({ ...named, n: String(n) });
       for (let tried = 1; ; tried++) {
         try {
-          parts.push(await call<{ n: number; etag: string }>(`/upload/part?${query}`, { method: 'PUT', body: chunk }));
+          parts.push(
+            await call<{ n: number; etag: string }>(`/upload/part?${query}`, {
+              method: 'PUT',
+              body: chunk,
+            }),
+          );
           break;
         } catch (error) {
           if (tried >= TRIES) throw error;
@@ -68,18 +117,28 @@ async function send(view: UploadView, target: Target, file: Blob, progress: (sen
       progress(Math.min(file.size, at + started.part));
     }
     const done = await call<{ uploads: Uploads }>('/upload/done', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...named, parts, ...(at ? { starts: at } : {}) }),
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...named, parts, ...(at ? { starts: at } : {}) }),
     });
     return done.uploads;
   } catch (error) {
     // An upload left unfinished is dropped, so its parts are not kept.
-    await fetch('/upload/abort', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(named), credentials: 'same-origin' }).catch(() => undefined);
+    await fetch('/upload/abort', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(named),
+      credentials: 'same-origin',
+    }).catch(() => undefined);
     throw error;
   }
 }
 
 /** One file going up: how much is sent, or why it stopped. */
-interface Sending { sent: number; total: number }
+interface Sending {
+  sent: number;
+  total: number;
+}
 
 function useSender(view: UploadView, target: Target, landed: (uploads: Uploads) => void) {
   const [sending, setSending] = useState<Sending | null>(null);
@@ -95,8 +154,12 @@ function useSender(view: UploadView, target: Target, landed: (uploads: Uploads) 
   const start = async (file: Blob, at?: number[]): Promise<boolean> => {
     setError(null);
     const max = 'voice' in target ? view.maxVoice : view.maxClip;
-    const refused = file.size > max ? `That file is ${size(file.size)}; the most it takes is ${size(max)}. Trim it on your phone and choose it again.`
-      : file.size < 1 ? 'That file is empty.' : null;
+    const refused =
+      file.size > max
+        ? `That file is ${size(file.size)}; the most it takes is ${size(max)}. Trim it on your phone and choose it again.`
+        : file.size < 1
+          ? 'That file is empty.'
+          : null;
     if (refused) {
       setError(refused);
       return false;
@@ -106,7 +169,11 @@ function useSender(view: UploadView, target: Target, landed: (uploads: Uploads) 
       landed(await send(view, target, file, (sent) => setSending({ sent, total: file.size }), at));
       return true;
     } catch (stopped) {
-      setError(stopped instanceof Stopped ? stopped.message : 'Something went wrong on this page. Reload it and choose the file again.');
+      setError(
+        stopped instanceof Stopped
+          ? stopped.message
+          : 'Something went wrong on this page. Reload it and choose the file again.',
+      );
       return false;
     } finally {
       setSending(null);
@@ -120,7 +187,8 @@ export function UploadPage({ view }: { view: UploadView }) {
   const [at, setAt] = useState(view.at);
   const track = useRef<HTMLDivElement>(null);
   const cards = shown.beats.length + (shown.voice ? 1 : 0);
-  const ready = (i: number) => i < shown.beats.length ? !!shown.beats[i]!.how : !!shown.voice?.link;
+  const ready = (i: number) =>
+    i < shown.beats.length ? !!shown.beats[i]!.how : !!shown.voice?.link;
   const done = cards > 0 && Array.from({ length: cards }, (_, i) => ready(i)).every(Boolean);
   const screen = shown.beats.some((b) => b.screen);
 
@@ -133,7 +201,10 @@ export function UploadPage({ view }: { view: UploadView }) {
   useEffect(() => {
     const back = async () => {
       if (document.visibilityState !== 'visible') return;
-      const now = await call<{ uploads: Uploads }>(`/upload/view?${new URLSearchParams({ b: view.brand.slug, p: view.piece.id })}`, { method: 'GET' }).catch(() => null);
+      const now = await call<{ uploads: Uploads }>(
+        `/upload/view?${new URLSearchParams({ b: view.brand.slug, p: view.piece.id })}`,
+        { method: 'GET' },
+      ).catch(() => null);
       if (now) setShown(now.uploads);
     };
     document.addEventListener('visibilitychange', back);
@@ -153,61 +224,140 @@ export function UploadPage({ view }: { view: UploadView }) {
     const el = track.current;
     if (!el || i < 0 || i >= cards) return;
     setAt(i);
-    el.scrollTo({ left: i * el.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    el.scrollTo({
+      left: i * el.clientWidth,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
   };
   const swiped = () => {
     const el = track.current;
-    if (el?.clientWidth) setAt(Math.min(cards - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth))));
+    if (el?.clientWidth)
+      setAt(Math.min(cards - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth))));
   };
 
   return (
     <>
       <p className="mb-1 text-sm text-muted">{view.brand.name ?? view.brand.slug}</p>
-      <h1 className="mb-4 font-display text-[1.625rem] leading-tight font-semibold tracking-tight text-balance">{shown.piece.title}</h1>
-      {done && <Notice className="mb-4">All set. Go back to Claude to {shown.piece.kind === 'reel' ? 'make the Reel' : 'finish it'}.</Notice>}
-      {shown.beats.length === 0 && <p className="mb-4 text-sm text-muted">Every beat of this piece is a card CMOKit makes, so it needs no clips from you.</p>}
+      <h1 className="mb-4 font-display text-[1.625rem] leading-tight font-semibold tracking-tight text-balance">
+        {shown.piece.title}
+      </h1>
+      {done && (
+        <Notice className="mb-4">
+          All set. Go back to Claude to{' '}
+          {shown.piece.kind === 'reel' ? 'make the Reel' : 'finish it'}.
+        </Notice>
+      )}
+      {shown.beats.length === 0 && (
+        <p className="mb-4 text-sm text-muted">
+          Every beat of this piece is a card CMOKit makes, so it needs no clips from you.
+        </p>
+      )}
 
       {cards > 0 && (
         <>
-          <p className="text-sm font-medium">{at < shown.beats.length ? `Beat ${at + 1} of ${shown.beats.length}` : 'Voiceover'}</p>
+          <p className="text-sm font-medium">
+            {at < shown.beats.length ? `Beat ${at + 1} of ${shown.beats.length}` : 'Voiceover'}
+          </p>
           <ol aria-label="Steps" className="m-0 mt-1 flex list-none gap-1 p-0">
             {Array.from({ length: cards }, (_, i) => {
               const name = i < shown.beats.length ? `Beat ${i + 1}` : 'Voiceover';
               return (
                 <li key={name} className="flex-1">
-                  <button type="button" onClick={() => go(i)} aria-current={i === at ? 'step' : undefined}
-                    aria-label={`${name}${ready(i) ? ', ready' : ''}`} className="block w-full cursor-pointer py-2.5">
-                    <span className={cn('block h-1.5 rounded-full', ready(i) ? 'bg-accent' : 'bg-sunk', i === at && 'outline-2 outline-offset-2 outline-ink')} />
+                  <button
+                    type="button"
+                    onClick={() => go(i)}
+                    aria-current={i === at ? 'step' : undefined}
+                    aria-label={`${name}${ready(i) ? ', ready' : ''}`}
+                    className="block w-full cursor-pointer py-2.5"
+                  >
+                    <span
+                      className={cn(
+                        'block h-1.5 rounded-full',
+                        ready(i) ? 'bg-accent' : 'bg-sunk',
+                        i === at && 'outline-2 outline-offset-2 outline-ink',
+                      )}
+                    />
                   </button>
                 </li>
               );
             })}
           </ol>
 
-          <div ref={track} onScroll={swiped}
-            className="-mx-4 mt-3 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div
+            ref={track}
+            onScroll={swiped}
+            className="-mx-4 mt-3 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
             {shown.beats.map((b, i) => (
-              <BeatCard key={b.beat} view={view} beat={b} first={i === 0 && screen && !done} hidden={i !== at} left={shown.left?.step === b.beat ? shown.left : null} landed={setShown} />
+              <BeatCard
+                key={b.beat}
+                view={view}
+                beat={b}
+                first={i === 0 && screen && !done}
+                hidden={i !== at}
+                left={shown.left?.step === b.beat ? shown.left : null}
+                landed={setShown}
+              />
             ))}
-            {shown.voice && <Voice view={view} voice={shown.voice} hidden={at !== shown.beats.length} left={shown.left?.step === 'voice' ? shown.left : null} landed={setShown} />}
+            {shown.voice && (
+              <Voice
+                view={view}
+                voice={shown.voice}
+                hidden={at !== shown.beats.length}
+                left={shown.left?.step === 'voice' ? shown.left : null}
+                landed={setShown}
+              />
+            )}
           </div>
 
           <div className="mt-6 flex gap-3">
-            <Button variant="outline" size="md" className="flex-1" disabled={at === 0} onClick={() => go(at - 1)}>Back</Button>
-            <Button variant="outline" size="md" className="flex-1" disabled={at >= cards - 1} onClick={() => go(at + 1)}>Next</Button>
+            <Button
+              variant="outline"
+              size="md"
+              className="flex-1"
+              disabled={at === 0}
+              onClick={() => go(at - 1)}
+            >
+              Back
+            </Button>
+            <Button
+              variant="outline"
+              size="md"
+              className="flex-1"
+              disabled={at >= cards - 1}
+              onClick={() => go(at + 1)}
+            >
+              Next
+            </Button>
           </div>
         </>
       )}
 
-      <p className="mt-10 text-sm"><a href="/" className="text-accent underline decoration-1 underline-offset-[.18em]">Your account</a></p>
+      <p className="mt-10 text-sm">
+        <a href="/" className="text-accent underline decoration-1 underline-offset-[.18em]">
+          Your account
+        </a>
+      </p>
     </>
   );
 }
 
 /** One card in the row: the width of the page, snapping into place, and out of reach while another is shown. */
-function Card({ label, hidden, children }: { label: string; hidden: boolean; children: ReactNode }) {
+function Card({
+  label,
+  hidden,
+  children,
+}: {
+  label: string;
+  hidden: boolean;
+  children: ReactNode;
+}) {
   return (
-    <section aria-label={label} inert={hidden} className="w-full shrink-0 snap-center snap-always px-4">
+    <section
+      aria-label={label}
+      inert={hidden}
+      className="w-full shrink-0 snap-center snap-always px-4"
+    >
       {children}
     </section>
   );
@@ -219,18 +369,36 @@ type Left = UploadView['left'];
  * Ask Claude: one box for what is on the person's mind, kept on the piece with the card they are on, so
  * Claude answers it in the chat and links back here. Once kept, the card says so until it is answered.
  */
-function AskClaude({ view, target, left, landed }: { view: UploadView; target: Target; left: Left; landed: (uploads: Uploads) => void }) {
+function AskClaude({
+  view,
+  target,
+  left,
+  landed,
+}: {
+  view: UploadView;
+  target: Target;
+  left: Left;
+  landed: (uploads: Uploads) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (left && !open) {
-    return <Notice className="mt-6">Saved. Go back to Claude, and it will pick up from here.</Notice>;
+    return (
+      <Notice className="mt-6">Saved. Go back to Claude, and it will pick up from here.</Notice>
+    );
   }
   if (!open) {
     return (
       <p className="mt-6 text-sm">
-        <button type="button" onClick={() => setOpen(true)} className="cursor-pointer text-accent underline decoration-1 underline-offset-[.18em]">Ask Claude</button>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="cursor-pointer text-accent underline decoration-1 underline-offset-[.18em]"
+        >
+          Ask Claude
+        </button>
       </p>
     );
   }
@@ -239,25 +407,53 @@ function AskClaude({ view, target, left, landed }: { view: UploadView; target: T
     setError(null);
     try {
       const saved = await call<{ uploads: Uploads }>('/upload/ask', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ b: view.brand.slug, p: view.piece.id, ...target, text }),
       });
       landed(saved.uploads);
       setOpen(false);
       setText('');
     } catch (stopped) {
-      setError(stopped instanceof Stopped ? stopped.message : 'Something went wrong on this page. Reload it and try again.');
+      setError(
+        stopped instanceof Stopped
+          ? stopped.message
+          : 'Something went wrong on this page. Reload it and try again.',
+      );
     } finally {
       setBusy(false);
     }
   };
   return (
     <div className="mt-6">
-      <label htmlFor={`ask-${'voice' in target ? 'voice' : target.beat}`} className="text-sm font-medium">What's on your mind?</label>
-      <textarea id={`ask-${'voice' in target ? 'voice' : target.beat}`} value={text} onChange={(event) => setText(event.currentTarget.value)} rows={3} maxLength={1000}
-        className="mt-1.5 w-full rounded-md border border-line bg-surface px-3 py-2 text-base" />
-      <Button variant="primary" size="md" className="mt-3 w-full" disabled={busy || !text.trim()} onClick={save}>Save and go to Claude</Button>
-      {error && <Notice tone="error" className="mt-3">{error}</Notice>}
+      <label
+        htmlFor={`ask-${'voice' in target ? 'voice' : target.beat}`}
+        className="text-sm font-medium"
+      >
+        What's on your mind?
+      </label>
+      <textarea
+        id={`ask-${'voice' in target ? 'voice' : target.beat}`}
+        value={text}
+        onChange={(event) => setText(event.currentTarget.value)}
+        rows={3}
+        maxLength={1000}
+        className="mt-1.5 w-full rounded-md border border-line bg-surface px-3 py-2 text-base"
+      />
+      <Button
+        variant="primary"
+        size="md"
+        className="mt-3 w-full"
+        disabled={busy || !text.trim()}
+        onClick={save}
+      >
+        Save and go to Claude
+      </Button>
+      {error && (
+        <Notice tone="error" className="mt-3">
+          {error}
+        </Notice>
+      )}
     </div>
   );
 }
@@ -266,7 +462,17 @@ function AskClaude({ view, target, left, landed }: { view: UploadView; target: T
  * Edit the text: a beat's on-screen text, or the voiceover's script, changed in place. Saving it is the
  * person's approval of that change, so the piece stays approved as it now reads.
  */
-function EditText({ view, target, text, landed }: { view: UploadView; target: Target; text: string | null; landed: (uploads: Uploads) => void }) {
+function EditText({
+  view,
+  target,
+  text,
+  landed,
+}: {
+  view: UploadView;
+  target: Target;
+  text: string | null;
+  landed: (uploads: Uploads) => void;
+}) {
   const voice = 'voice' in target;
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(text ?? '');
@@ -277,8 +483,17 @@ function EditText({ view, target, text, landed }: { view: UploadView; target: Ta
   if (!open) {
     return (
       <p className="mt-6 text-sm">
-        <button type="button" onClick={() => { setDraft(text ?? ''); setSaved(false); setOpen(true); }}
-          className="cursor-pointer text-accent underline decoration-1 underline-offset-[.18em]">{voice ? 'Edit the script' : 'Edit the text'}</button>
+        <button
+          type="button"
+          onClick={() => {
+            setDraft(text ?? '');
+            setSaved(false);
+            setOpen(true);
+          }}
+          className="cursor-pointer text-accent underline decoration-1 underline-offset-[.18em]"
+        >
+          {voice ? 'Edit the script' : 'Edit the text'}
+        </button>
         {saved && <span className="text-muted"> Saved.</span>}
       </p>
     );
@@ -288,28 +503,64 @@ function EditText({ view, target, text, landed }: { view: UploadView; target: Ta
     setError(null);
     try {
       const done = await call<{ uploads: Uploads }>('/upload/text', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ b: view.brand.slug, p: view.piece.id, ...target, text: draft }),
       });
       landed(done.uploads);
       setSaved(true);
       setOpen(false);
     } catch (stopped) {
-      setError(stopped instanceof Stopped ? stopped.message : 'Something went wrong on this page. Reload it and try again.');
+      setError(
+        stopped instanceof Stopped
+          ? stopped.message
+          : 'Something went wrong on this page. Reload it and try again.',
+      );
     } finally {
       setBusy(false);
     }
   };
   return (
     <div className="mt-6">
-      <label htmlFor={id} className="text-sm font-medium">{voice ? 'Script' : 'Text on screen'}</label>
-      <textarea id={id} value={draft} onChange={(event) => setDraft(event.currentTarget.value)} rows={voice ? 6 : 3} maxLength={voice ? 3000 : 300}
-        className="mt-1.5 w-full rounded-md border border-line bg-surface px-3 py-2 text-base" />
+      <label htmlFor={id} className="text-sm font-medium">
+        {voice ? 'Script' : 'Text on screen'}
+      </label>
+      <textarea
+        id={id}
+        value={draft}
+        onChange={(event) => setDraft(event.currentTarget.value)}
+        rows={voice ? 6 : 3}
+        maxLength={voice ? 3000 : 300}
+        className="mt-1.5 w-full rounded-md border border-line bg-surface px-3 py-2 text-base"
+      />
       <div className="mt-3 flex gap-3">
-        <Button variant="outline" size="md" className="flex-1" disabled={busy} onClick={() => { setOpen(false); setError(null); }}>Cancel</Button>
-        <Button variant="primary" size="md" className="flex-1" disabled={busy || (voice && !draft.trim())} onClick={save}>Save</Button>
+        <Button
+          variant="outline"
+          size="md"
+          className="flex-1"
+          disabled={busy}
+          onClick={() => {
+            setOpen(false);
+            setError(null);
+          }}
+        >
+          Cancel
+        </Button>
+        <Button
+          variant="primary"
+          size="md"
+          className="flex-1"
+          disabled={busy || (voice && !draft.trim())}
+          onClick={save}
+        >
+          Save
+        </Button>
       </div>
-      {error && <Notice tone="error" className="mt-3">{error}</Notice>}
+      {error && (
+        <Notice tone="error" className="mt-3">
+          {error}
+        </Notice>
+      )}
     </div>
   );
 }
@@ -318,42 +569,88 @@ function EditText({ view, target, text, landed }: { view: UploadView; target: Ta
 function HowToRecord() {
   return (
     <details className="mt-4 text-sm">
-      <summary className="cursor-pointer text-accent underline decoration-1 underline-offset-[.18em]">How do I screen record?</summary>
+      <summary className="cursor-pointer text-accent underline decoration-1 underline-offset-[.18em]">
+        How do I screen record?
+      </summary>
       <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted">
         <li>Swipe down from the top right corner to open Control Center.</li>
         <li>Tap Screen Recording, the dot in a circle, and wait for the countdown.</li>
         <li>Do the beat, then tap the red bar at the top and Stop. It is saved to Photos.</li>
       </ol>
-      <p className="mt-2 text-muted">Not in Control Center? Touch and hold an empty space there, tap Add a Control, and add Screen Recording.</p>
+      <p className="mt-2 text-muted">
+        Not in Control Center? Touch and hold an empty space there, tap Add a Control, and add
+        Screen Recording.
+      </p>
     </details>
   );
 }
 
-function BeatCard({ view, beat, first, hidden, left, landed }: {
-  view: UploadView; beat: UploadView['beats'][number]; first: boolean; hidden: boolean; left: Left; landed: (uploads: Uploads) => void;
+function BeatCard({
+  view,
+  beat,
+  first,
+  hidden,
+  left,
+  landed,
+}: {
+  view: UploadView;
+  beat: UploadView['beats'][number];
+  first: boolean;
+  hidden: boolean;
+  left: Left;
+  landed: (uploads: Uploads) => void;
 }) {
   const { sending, error, start } = useSender(view, { beat: beat.beat }, landed);
   // The clip just sent, to watch back; one sent before shows as a link to it.
   const [preview, setPreview] = useState<string | null>(null);
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+  useEffect(
+    () => () => {
+      if (preview) URL.revokeObjectURL(preview);
+    },
+    [preview],
+  );
   const upload = async (file: File) => {
     if (await start(file)) setPreview(URL.createObjectURL(file));
   };
   return (
     <Card label={`Beat ${beat.beat}`} hidden={hidden}>
       {first && <p className="mb-3 text-sm font-medium">Turn on Do Not Disturb first.</p>}
-      <h2 className="font-display text-lg leading-tight font-semibold tracking-tight [overflow-wrap:anywhere] first-letter:uppercase">{beat.need}</h2>
+      <h2 className="font-display text-lg leading-tight font-semibold tracking-tight [overflow-wrap:anywhere] first-letter:uppercase">
+        {beat.need}
+      </h2>
       <p className="mt-2 whitespace-pre-line [overflow-wrap:anywhere]">{beat.does}</p>
-      {preview && !sending && <video src={preview} controls playsInline className="mt-4 max-h-80 w-full rounded-md bg-sunk" />}
+      {preview && !sending && (
+        <video
+          src={preview}
+          controls
+          playsInline
+          className="mt-4 max-h-80 w-full rounded-md bg-sunk"
+        />
+      )}
       {beat.open && !preview && !sending && (
-        <p className="mt-4 text-sm"><a href={beat.open} className="text-accent underline decoration-1 underline-offset-[.18em]">Download the clip</a></p>
+        <p className="mt-4 text-sm">
+          <a
+            href={beat.open}
+            className="text-accent underline decoration-1 underline-offset-[.18em]"
+          >
+            Download the clip
+          </a>
+        </p>
       )}
       <div className="mt-4">
-        {sending ? <Progress sending={sending} /> : (
-          <Choose accept="video/*" onFile={upload} primary={!beat.how}>{beat.how ? 'Upload a new one' : 'Upload the recording'}</Choose>
+        {sending ? (
+          <Progress sending={sending} />
+        ) : (
+          <Choose accept="video/*" onFile={upload} primary={!beat.how}>
+            {beat.how ? 'Upload a new one' : 'Upload the recording'}
+          </Choose>
         )}
       </div>
-      {error && <Notice tone="error" className="mt-3">{error}</Notice>}
+      {error && (
+        <Notice tone="error" className="mt-3">
+          {error}
+        </Notice>
+      )}
       {beat.screen && <HowToRecord />}
       <EditText view={view} target={{ beat: beat.beat }} text={beat.text} landed={landed} />
       <AskClaude view={view} target={{ beat: beat.beat }} left={left} landed={landed} />
@@ -362,16 +659,38 @@ function BeatCard({ view, beat, first, hidden, left, landed }: {
 }
 
 /** A file input that looks like a button, or a link: on a phone it offers the camera roll, files and the camera. */
-function Choose({ accept, onFile, children, primary, link }: { accept: string; onFile: (file: File) => unknown; children: ReactNode; primary?: boolean; link?: boolean }) {
+function Choose({
+  accept,
+  onFile,
+  children,
+  primary,
+  link,
+}: {
+  accept: string;
+  onFile: (file: File) => unknown;
+  children: ReactNode;
+  primary?: boolean;
+  link?: boolean;
+}) {
   return (
-    <label className={link ? 'cursor-pointer text-accent underline decoration-1 underline-offset-[.18em] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus'
-      : cn(buttonVariants({ variant: primary ? 'primary' : 'outline', size: 'md' }), 'w-full')}>
+    <label
+      className={
+        link
+          ? 'cursor-pointer text-accent underline decoration-1 underline-offset-[.18em] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus'
+          : cn(buttonVariants({ variant: primary ? 'primary' : 'outline', size: 'md' }), 'w-full')
+      }
+    >
       {children}
-      <input type="file" accept={accept} className="sr-only" onChange={(event) => {
-        const file = event.currentTarget.files?.[0];
-        event.currentTarget.value = '';
-        if (file) onFile(file);
-      }} />
+      <input
+        type="file"
+        accept={accept}
+        className="sr-only"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file) onFile(file);
+        }}
+      />
     </label>
   );
 }
@@ -380,10 +699,21 @@ function Progress({ sending }: { sending: Sending }) {
   const share = sending.total ? Math.round((sending.sent / sending.total) * 100) : 0;
   return (
     <div role="status" aria-live="polite">
-      <div className="h-2 overflow-hidden rounded-full bg-sunk" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share}>
-        <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${share}%` }} />
+      <div
+        className="h-2 overflow-hidden rounded-full bg-sunk"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={share}
+      >
+        <div
+          className="h-full rounded-full bg-accent transition-[width]"
+          style={{ width: `${share}%` }}
+        />
       </div>
-      <p className="mt-1.5 text-sm text-muted">Sending {size(sending.sent)} of {size(sending.total)}. Keep this page open.</p>
+      <p className="mt-1.5 text-sm text-muted">
+        Sending {size(sending.sent)} of {size(sending.total)}. Keep this page open.
+      </p>
     </div>
   );
 }
@@ -403,8 +733,18 @@ const FADE = 'bg-[#1f1c18]/70';
  * teleprompter scrolls, or choose a recording made elsewhere. Practice records nothing; a take starts
  * after a 3, 2, 1 countdown, at the speed practiced, and is listened back before it is saved.
  */
-function Voice({ view, voice, hidden, left, landed }: {
-  view: UploadView; voice: NonNullable<UploadView['voice']>; hidden: boolean; left: Left; landed: (uploads: Uploads) => void;
+function Voice({
+  view,
+  voice,
+  hidden,
+  left,
+  landed,
+}: {
+  view: UploadView;
+  voice: NonNullable<UploadView['voice']>;
+  hidden: boolean;
+  left: Left;
+  landed: (uploads: Uploads) => void;
 }) {
   const { sending, error, start } = useSender(view, { voice: true }, landed);
   // Whether this browser records, known only once the page runs, so the server's page matches the first render.
@@ -417,7 +757,12 @@ function Voice({ view, voice, hidden, left, landed }: {
   const [count, setCount] = useState(3);
   const [seconds, setSeconds] = useState(0);
   // A take, with how long it ran and, read to the beats, when each beat's line came to the band.
-  const [take, setTake] = useState<{ blob: Blob; url: string; length: number; starts: number[] | null } | null>(null);
+  const [take, setTake] = useState<{
+    blob: Blob;
+    url: string;
+    length: number;
+    starts: number[] | null;
+  } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   // Whether the person stopped the take under way, rather than the microphone stopping it.
@@ -426,11 +771,22 @@ function Voice({ view, voice, hidden, left, landed }: {
   // When the take started, and when each beat's line came to the band since, in seconds.
   const began = useRef(0);
   const marks = useRef<number[]>([]);
-  useEffect(() => setRecords(typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia), []);
-  useEffect(() => () => { if (take) URL.revokeObjectURL(take.url); }, [take]);
+  useEffect(
+    () =>
+      setRecords(typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia),
+    [],
+  );
+  useEffect(
+    () => () => {
+      if (take) URL.revokeObjectURL(take.url);
+    },
+    [take],
+  );
   useEffect(() => () => mic.current?.getTracks().forEach((t) => t.stop()), []);
   // Swiping to another card pauses a practice.
-  useEffect(() => { if (hidden) setPlaying(false); }, [hidden]);
+  useEffect(() => {
+    if (hidden) setPlaying(false);
+  }, [hidden]);
 
   const release = () => {
     mic.current?.getTracks().forEach((t) => t.stop());
@@ -449,7 +805,9 @@ function Voice({ view, voice, hidden, left, landed }: {
     try {
       mic.current = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
-      return setProblem('This page can\'t use your microphone. Allow it in your browser\'s settings, or record in Voice Memos and choose the file.');
+      return setProblem(
+        "This page can't use your microphone. Allow it in your browser's settings, or record in Voice Memos and choose the file.",
+      );
     }
     setTake(null);
     setRound((r) => r + 1);
@@ -470,7 +828,9 @@ function Voice({ view, voice, hidden, left, landed }: {
     const made = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
     const chunks: Blob[] = [];
     let failed = false;
-    made.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+    made.ondataavailable = (event) => {
+      if (event.data.size) chunks.push(event.data);
+    };
     made.onerror = () => {
       failed = true;
       if (made.state !== 'inactive') made.stop();
@@ -481,7 +841,13 @@ function Voice({ view, voice, hidden, left, landed }: {
       const { keep, problem } = outcome({ size: blob.size, failed, stopped: stopped.current });
       setProblem(problem);
       const length = (performance.now() - began.current) / 1000;
-      if (keep) setTake({ blob, url: URL.createObjectURL(blob), length, starts: beats && marks.current.length === beats.length ? marks.current : null });
+      if (keep)
+        setTake({
+          blob,
+          url: URL.createObjectURL(blob),
+          length,
+          starts: beats && marks.current.length === beats.length ? marks.current : null,
+        });
       setPhase('practiced');
     };
     // The take is gathered whole when it stops, with no timeslice: WebKit drops a recording's end when it
@@ -515,7 +881,7 @@ function Voice({ view, voice, hidden, left, landed }: {
   const save = async () => {
     setProblem(null);
     // A recording that did not land stays, to save again.
-    if (take && await start(take.blob, take.starts ?? undefined)) {
+    if (take && (await start(take.blob, take.starts ?? undefined))) {
       setTake(null);
       setPhase('read');
     }
@@ -544,12 +910,18 @@ function Voice({ view, voice, hidden, left, landed }: {
     if (take) {
       return (
         <>
-          <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">Play your recording</h2>
+          <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">
+            Play your recording
+          </h2>
           <audio controls src={take.url} onError={broken} className="mt-3 w-full" />
           {take.starts && <Starts at={take.starts} length={take.length} />}
           <div className="mt-4 space-y-3">
-            <Button variant="primary" size="md" className="w-full" onClick={save}>Save this recording</Button>
-            <Button variant="ghost" size="md" className="w-full" onClick={record}>Record again</Button>
+            <Button variant="primary" size="md" className="w-full" onClick={save}>
+              Save this recording
+            </Button>
+            <Button variant="ghost" size="md" className="w-full" onClick={record}>
+              Record again
+            </Button>
           </div>
         </>
       );
@@ -557,9 +929,17 @@ function Voice({ view, voice, hidden, left, landed }: {
     if (!voice.script) {
       return (
         <>
-          <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">Read it through</h2>
-          <p className="mt-3 text-sm text-muted">The piece has no script yet. Ask Claude for the hand-off, then read it here.</p>
-          <div className="mt-4"><Choose accept="audio/*" onFile={start}>Choose a recording</Choose></div>
+          <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">
+            Read it through
+          </h2>
+          <p className="mt-3 text-sm text-muted">
+            The piece has no script yet. Ask Claude for the hand-off, then read it here.
+          </p>
+          <div className="mt-4">
+            <Choose accept="audio/*" onFile={start}>
+              Choose a recording
+            </Choose>
+          </div>
         </>
       );
     }
@@ -567,51 +947,110 @@ function Voice({ view, voice, hidden, left, landed }: {
       return (
         <>
           <div className="flex items-center justify-between gap-3">
-            <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">Read it through</h2>
+            <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">
+              Read it through
+            </h2>
             <Switch on={false} onChange={turn} />
           </div>
-          <blockquote className="mt-2 rounded-lg bg-sunk p-4 whitespace-pre-wrap">{voice.script}</blockquote>
+          <blockquote className="mt-2 rounded-lg bg-sunk p-4 whitespace-pre-wrap">
+            {voice.script}
+          </blockquote>
           {voice.link && (
             <p className="mt-4 text-sm">
-              <a href={voice.link} className="text-accent underline decoration-1 underline-offset-[.18em]">Download your recording</a>
-              {voice.at ? <span className="text-muted">, saved {voice.at.slice(0, 10)}</span> : null}
+              <a
+                href={voice.link}
+                className="text-accent underline decoration-1 underline-offset-[.18em]"
+              >
+                Download your recording
+              </a>
+              {voice.at ? (
+                <span className="text-muted">, saved {voice.at.slice(0, 10)}</span>
+              ) : null}
             </p>
           )}
-          <Button variant="primary" size="md" className="mt-4 w-full" onClick={practice}>Practice</Button>
-          <p className="mt-3 text-center text-sm"><Choose accept="audio/*" onFile={start} link>Choose a recording</Choose></p>
+          <Button variant="primary" size="md" className="mt-4 w-full" onClick={practice}>
+            Practice
+          </Button>
+          <p className="mt-3 text-center text-sm">
+            <Choose accept="audio/*" onFile={start} link>
+              Choose a recording
+            </Choose>
+          </p>
         </>
       );
     }
     return (
       <>
         <div className="flex min-h-11 items-center justify-between gap-3">
-          {phase === 'practice' ? <span className="rounded-full bg-sunk px-3 py-1 text-sm font-medium">Practice, not recording</span>
-            : phase === 'practiced' ? <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">Practice done</h2>
-            : (
-              <span className="inline-flex items-center gap-2 rounded-full bg-problem-bg px-3 py-1 text-sm font-semibold text-problem">
-                <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-problem" aria-hidden="true" />
-                {phase === 'countdown' ? 'Get ready' : `Recording ${clock(seconds)}`}
-              </span>
-            )}
-          {taking ? <span className="text-sm text-muted">Speed {speed}%</span> : <Switch on onChange={turn} />}
+          {phase === 'practice' ? (
+            <span className="rounded-full bg-sunk px-3 py-1 text-sm font-medium">
+              Practice, not recording
+            </span>
+          ) : phase === 'practiced' ? (
+            <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">
+              Practice done
+            </h2>
+          ) : (
+            <span className="inline-flex items-center gap-2 rounded-full bg-problem-bg px-3 py-1 text-sm font-semibold text-problem">
+              <span
+                className="h-2.5 w-2.5 animate-pulse rounded-full bg-problem"
+                aria-hidden="true"
+              />
+              {phase === 'countdown' ? 'Get ready' : `Recording ${clock(seconds)}`}
+            </span>
+          )}
+          {taking ? (
+            <span className="text-sm text-muted">Speed {speed}%</span>
+          ) : (
+            <Switch on onChange={turn} />
+          )}
         </div>
         {beats ? (
-          <BeatPrompter key={`${taking ? 'take' : 'practice'}-${round}`} beats={beats}
-            running={phase === 'recording' || (phase === 'practice' && playing)} recording={taking}
-            count={phase === 'countdown' ? count : null} onEnd={() => { if (phase === 'practice') setPhase('practiced'); }}
-            onBeat={(i) => { if (phase === 'recording' && i === marks.current.length) marks.current.push((performance.now() - began.current) / 1000); }} />
+          <BeatPrompter
+            key={`${taking ? 'take' : 'practice'}-${round}`}
+            beats={beats}
+            running={phase === 'recording' || (phase === 'practice' && playing)}
+            recording={taking}
+            count={phase === 'countdown' ? count : null}
+            onEnd={() => {
+              if (phase === 'practice') setPhase('practiced');
+            }}
+            onBeat={(i) => {
+              if (phase === 'recording' && i === marks.current.length)
+                marks.current.push((performance.now() - began.current) / 1000);
+            }}
+          />
         ) : (
-          <Prompter key={`${taking ? 'take' : 'practice'}-${round}`} script={voice.script} speed={speed}
-            running={phase === 'recording' || (phase === 'practice' && playing)} recording={taking}
-            count={phase === 'countdown' ? count : null} onEnd={() => { if (phase === 'practice') setPhase('practiced'); }} />
+          <Prompter
+            key={`${taking ? 'take' : 'practice'}-${round}`}
+            script={voice.script}
+            speed={speed}
+            running={phase === 'recording' || (phase === 'practice' && playing)}
+            recording={taking}
+            count={phase === 'countdown' ? count : null}
+            onEnd={() => {
+              if (phase === 'practice') setPhase('practiced');
+            }}
+          />
         )}
         {phase === 'practice' && (
           <div className="mt-3 flex items-center gap-3">
-            <button type="button" onClick={() => setPlaying(!playing)} aria-label={playing ? 'Pause' : 'Play'}
-              className="flex h-14 w-14 flex-none cursor-pointer items-center justify-center rounded-full bg-accent text-on-accent hover:bg-accent-strong">
-              {playing
-                ? <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><rect x="4" y="3" width="4" height="14" rx="1" fill="currentColor" /><rect x="12" y="3" width="4" height="14" rx="1" fill="currentColor" /></svg>
-                : <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><path d="M6 3.5v13l11-6.5z" fill="currentColor" /></svg>}
+            <button
+              type="button"
+              onClick={() => setPlaying(!playing)}
+              aria-label={playing ? 'Pause' : 'Play'}
+              className="flex h-14 w-14 flex-none cursor-pointer items-center justify-center rounded-full bg-accent text-on-accent hover:bg-accent-strong"
+            >
+              {playing ? (
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20">
+                  <rect x="4" y="3" width="4" height="14" rx="1" fill="currentColor" />
+                  <rect x="12" y="3" width="4" height="14" rx="1" fill="currentColor" />
+                </svg>
+              ) : (
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20">
+                  <path d="M6 3.5v13l11-6.5z" fill="currentColor" />
+                </svg>
+              )}
             </button>
             <SpeedSlider speed={speed} onChange={setSpeed} />
           </div>
@@ -622,17 +1061,29 @@ function Voice({ view, voice, hidden, left, landed }: {
               <>
                 <p className="text-center text-sm text-muted">{`Speed ${speed}%. It counts down 3, 2, 1, then ${beats ? 'follows the beats' : 'scrolls'}.`}</p>
                 <Button variant="primary" size="md" className="w-full" onClick={record}>
-                  <span className="h-2.5 w-2.5 rounded-full bg-on-accent" aria-hidden="true" />Record the voiceover
+                  <span className="h-2.5 w-2.5 rounded-full bg-on-accent" aria-hidden="true" />
+                  Record the voiceover
                 </Button>
               </>
-            ) : <Choose accept="audio/*" onFile={start} primary>Choose a recording</Choose>}
-            <Button variant="ghost" size="md" className="w-full" onClick={practice}>Practice again</Button>
+            ) : (
+              <Choose accept="audio/*" onFile={start} primary>
+                Choose a recording
+              </Choose>
+            )}
+            <Button variant="ghost" size="md" className="w-full" onClick={practice}>
+              Practice again
+            </Button>
           </div>
         )}
         {taking && (
-          <Button variant="danger" size="md" className="mt-3 w-full border-0 bg-problem text-problem-bg hover:bg-problem/90"
-            onClick={() => phase === 'recording' ? stop() : cancel()}>
-            <span className="h-3 w-3 rounded-sm bg-problem-bg" aria-hidden="true" />{phase === 'recording' ? 'Stop recording' : 'Cancel'}
+          <Button
+            variant="danger"
+            size="md"
+            className="mt-3 w-full border-0 bg-problem text-problem-bg hover:bg-problem/90"
+            onClick={() => (phase === 'recording' ? stop() : cancel())}
+          >
+            <span className="h-3 w-3 rounded-sm bg-problem-bg" aria-hidden="true" />
+            {phase === 'recording' ? 'Stop recording' : 'Cancel'}
           </Button>
         )}
       </>
@@ -642,8 +1093,14 @@ function Voice({ view, voice, hidden, left, landed }: {
   return (
     <Card label="Voiceover" hidden={hidden}>
       {body()}
-      {(problem ?? error) && <Notice tone="error" className="mt-3">{problem ?? error}</Notice>}
-      {!prompting && !take && voice.script && <EditText view={view} target={{ voice: true }} text={voice.script} landed={landed} />}
+      {(problem ?? error) && (
+        <Notice tone="error" className="mt-3">
+          {problem ?? error}
+        </Notice>
+      )}
+      {!prompting && !take && voice.script && (
+        <EditText view={view} target={{ voice: true }} text={voice.script} landed={landed} />
+      )}
       {!taking && <AskClaude view={view} target={{ voice: true }} left={left} landed={landed} />}
     </Card>
   );
@@ -653,10 +1110,24 @@ function Voice({ view, voice, hidden, left, landed }: {
 function SpeedSlider({ speed, onChange }: { speed: number; onChange: (speed: number) => void }) {
   return (
     <label className="flex flex-1 flex-col gap-0.5">
-      <span className="flex justify-between text-sm"><span className="font-medium">Speed</span><span className="text-muted">{speed}%</span></span>
-      <input type="range" min={SPEED.least} max={SPEED.most} step={SPEED.step} value={speed} aria-valuetext={`${speed}%`}
-        onChange={(event) => onChange(speedOf(Number(event.currentTarget.value)))} className="h-8 w-full cursor-pointer accent-accent" />
-      <span aria-hidden="true" className="flex justify-between text-xs text-muted"><span>Slower</span><span>Faster</span></span>
+      <span className="flex justify-between text-sm">
+        <span className="font-medium">Speed</span>
+        <span className="text-muted">{speed}%</span>
+      </span>
+      <input
+        type="range"
+        min={SPEED.least}
+        max={SPEED.most}
+        step={SPEED.step}
+        value={speed}
+        aria-valuetext={`${speed}%`}
+        onChange={(event) => onChange(speedOf(Number(event.currentTarget.value)))}
+        className="h-8 w-full cursor-pointer accent-accent"
+      />
+      <span aria-hidden="true" className="flex justify-between text-xs text-muted">
+        <span>Slower</span>
+        <span>Faster</span>
+      </span>
     </label>
   );
 }
@@ -668,12 +1139,22 @@ function Starts({ at, length }: { at: number[]; length: number }) {
     <div className="mt-3 flex flex-col gap-1">
       <span className="text-[13px] font-medium text-muted">Where each beat starts</span>
       <div aria-hidden="true" className="flex gap-[3px]">
-        {shown.map((s) => <span key={s.beat} className={cn('h-[22px] rounded', s.beat % 2 ? 'bg-accent' : 'bg-accent/75')} style={{ flex: `${s.share} 1 0` }} />)}
+        {shown.map((s) => (
+          <span
+            key={s.beat}
+            className={cn('h-[22px] rounded', s.beat % 2 ? 'bg-accent' : 'bg-accent/75')}
+            style={{ flex: `${s.share} 1 0` }}
+          />
+        ))}
       </div>
       <ol className="m-0 flex list-none gap-[3px] p-0 text-xs leading-tight text-muted">
         {shown.map((s) => (
           <li key={s.beat} className="min-w-0" style={{ flex: `${s.share} 1 0` }}>
-            <span className="sr-only">Beat </span>{s.beat}<br /><span className="sr-only"> starts at </span>{clock(s.at)}
+            <span className="sr-only">Beat </span>
+            {s.beat}
+            <br />
+            <span className="sr-only"> starts at </span>
+            {clock(s.at)}
           </li>
         ))}
       </ol>
@@ -684,11 +1165,30 @@ function Starts({ at, length }: { at: number[]; length: number }) {
 /** The Teleprompter switch: off reads the whole script, on shows it a few lines at a time. */
 function Switch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   return (
-    <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)}
-      className={cn('flex min-h-11 cursor-pointer items-center gap-2 text-sm', on ? 'text-ink' : 'text-muted')}>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={() => onChange(!on)}
+      className={cn(
+        'flex min-h-11 cursor-pointer items-center gap-2 text-sm',
+        on ? 'text-ink' : 'text-muted',
+      )}
+    >
       Teleprompter
-      <span aria-hidden="true" className={cn('flex h-[26px] w-11 items-center rounded-full p-[3px]', on ? 'justify-end bg-accent' : 'border border-muted bg-sunk')}>
-        <span className={cn('h-5 w-5 rounded-full', on ? 'bg-on-accent' : 'border border-muted bg-surface')} />
+      <span
+        aria-hidden="true"
+        className={cn(
+          'flex h-[26px] w-11 items-center rounded-full p-[3px]',
+          on ? 'justify-end bg-accent' : 'border border-muted bg-sunk',
+        )}
+      >
+        <span
+          className={cn(
+            'h-5 w-5 rounded-full',
+            on ? 'bg-on-accent' : 'border border-muted bg-surface',
+          )}
+        />
       </span>
     </button>
   );
@@ -700,8 +1200,19 @@ function Switch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void
  * in the beat, and under the teleprompter, the beats as segments of a bar filling as they are read. It
  * pauses with practice, and ends as the last beat does.
  */
-function BeatPrompter({ beats, running, recording, count, onEnd, onBeat }: {
-  beats: Paced[]; running: boolean; recording: boolean; count: number | null; onEnd: () => void;
+function BeatPrompter({
+  beats,
+  running,
+  recording,
+  count,
+  onEnd,
+  onBeat,
+}: {
+  beats: Paced[];
+  running: boolean;
+  recording: boolean;
+  count: number | null;
+  onEnd: () => void;
   /** Told each beat's number from 0 as its line comes to the band, the first as it starts. */
   onBeat?: (beat: number) => void;
 }) {
@@ -729,35 +1240,83 @@ function BeatPrompter({ beats, running, recording, count, onEnd, onBeat }: {
   const told = useRef(onBeat);
   told.current = onBeat;
   // Each beat's line, as it comes to the band while the teleprompter runs.
-  useEffect(() => { if (running) told.current?.(i); }, [i, running]);
+  useEffect(() => {
+    if (running) told.current?.(i);
+  }, [i, running]);
   const share = widths(beats);
   const fill = filled(beats, at);
   const dim = 'text-[#f2efe8]/30';
   return (
     <>
       <div className="mt-2 flex justify-between text-sm">
-        <span className="font-semibold">Beat {i + 1} of {beats.length}</span>
-        <span className="text-muted">{clock(beat.from)} to {clock(beat.to)}</span>
+        <span className="font-semibold">
+          Beat {i + 1} of {beats.length}
+        </span>
+        <span className="text-muted">
+          {clock(beat.from)} to {clock(beat.to)}
+        </span>
       </div>
-      <div className={cn('relative mt-2 h-[min(26rem,55svh)] overflow-hidden rounded-lg font-display text-2xl leading-snug font-semibold', PROMPTER, recording && 'ring-2 ring-problem')}>
-        <div aria-hidden="true" className={cn('absolute inset-x-0 top-0 flex h-[7.5rem] flex-col justify-end overflow-hidden px-5 pb-3.5', dim)}>
+      <div
+        className={cn(
+          'relative mt-2 h-[min(26rem,55svh)] overflow-hidden rounded-lg font-display text-2xl leading-snug font-semibold',
+          PROMPTER,
+          recording && 'ring-2 ring-problem',
+        )}
+      >
+        <div
+          aria-hidden="true"
+          className={cn(
+            'absolute inset-x-0 top-0 flex h-[7.5rem] flex-col justify-end overflow-hidden px-5 pb-3.5',
+            dim,
+          )}
+        >
           {i > 0 && <p className="m-0 [overflow-wrap:anywhere]">{beats[i - 1]!.line}</p>}
         </div>
-        <div aria-live="polite" className="absolute inset-x-0 top-[7.5rem] flex h-[9.25rem] flex-col justify-center overflow-hidden border-y border-[#f2efe8]/25 px-5">
+        <div
+          aria-live="polite"
+          className="absolute inset-x-0 top-[7.5rem] flex h-[9.25rem] flex-col justify-center overflow-hidden border-y border-[#f2efe8]/25 px-5"
+        >
           <p className="m-0 [overflow-wrap:anywhere]">{beat.line}</p>
-          <span aria-hidden="true" className="absolute bottom-[-1px] left-0 h-[3px] bg-[#86c2a9]" style={{ width: `${timeLeft(beats, i, at) * 100}%` }} />
+          <span
+            aria-hidden="true"
+            className="absolute bottom-[-1px] left-0 h-[3px] bg-[#86c2a9]"
+            style={{ width: `${timeLeft(beats, i, at) * 100}%` }}
+          />
         </div>
-        <span aria-hidden="true" className="absolute top-[11.6rem] left-1.5 border-y-[9px] border-l-[9px] border-y-transparent border-l-[#86c2a9]" />
-        <div aria-hidden="true" className={cn('absolute inset-x-0 top-[16.75rem] bottom-0 overflow-hidden px-5 pt-3.5', dim)}>
-          {i < beats.length - 1 && <p className="m-0 [overflow-wrap:anywhere]">{beats[i + 1]!.line}</p>}
+        <span
+          aria-hidden="true"
+          className="absolute top-[11.6rem] left-1.5 border-y-[9px] border-l-[9px] border-y-transparent border-l-[#86c2a9]"
+        />
+        <div
+          aria-hidden="true"
+          className={cn(
+            'absolute inset-x-0 top-[16.75rem] bottom-0 overflow-hidden px-5 pt-3.5',
+            dim,
+          )}
+        >
+          {i < beats.length - 1 && (
+            <p className="m-0 [overflow-wrap:anywhere]">{beats[i + 1]!.line}</p>
+          )}
         </div>
         {count !== null && count > 0 && (
-          <p aria-live="assertive" className={cn('absolute inset-0 m-0 flex items-center justify-center font-display text-7xl font-semibold', FADE)}>{count}</p>
+          <p
+            aria-live="assertive"
+            className={cn(
+              'absolute inset-0 m-0 flex items-center justify-center font-display text-7xl font-semibold',
+              FADE,
+            )}
+          >
+            {count}
+          </p>
         )}
       </div>
       <div aria-hidden="true" className="mt-3 flex gap-[3px]">
         {windows(beats).map((_, k) => (
-          <span key={k} className="h-1.5 overflow-hidden rounded-full bg-sunk" style={{ flex: `${share[k]} 1 0` }}>
+          <span
+            key={k}
+            className="h-1.5 overflow-hidden rounded-full bg-sunk"
+            style={{ flex: `${share[k]} 1 0` }}
+          >
             <span className="block h-full bg-accent" style={{ width: `${fill[k]! * 100}%` }} />
           </span>
         ))}
@@ -774,8 +1333,20 @@ function BeatPrompter({ beats, running, recording, count, onEnd, onBeat }: {
  * The script a few lines at a time, scrolling through a band at the chosen speed. Lines outside the band
  * are dimmed; the last line reaches the band as the last word is read, and the scroll stops there.
  */
-function Prompter({ script, speed, running, recording, count, onEnd }: {
-  script: string; speed: number; running: boolean; recording: boolean; count: number | null; onEnd: () => void;
+function Prompter({
+  script,
+  speed,
+  running,
+  recording,
+  count,
+  onEnd,
+}: {
+  script: string;
+  speed: number;
+  running: boolean;
+  recording: boolean;
+  count: number | null;
+  onEnd: () => void;
 }) {
   const text = useRef<HTMLDivElement>(null);
   const band = useRef<HTMLDivElement>(null);
@@ -802,14 +1373,40 @@ function Prompter({ script, speed, running, recording, count, onEnd }: {
     return () => cancelAnimationFrame(frame);
   }, [running, speed, script]);
   return (
-    <div className={cn('relative mt-2 h-[min(26rem,55svh)] overflow-hidden rounded-lg', PROMPTER, recording && 'ring-2 ring-problem')}>
-      <div ref={text} className="px-5 pt-[6.5rem] font-display text-[1.625rem] leading-normal font-semibold whitespace-pre-wrap [overflow-wrap:anywhere]">{script}</div>
+    <div
+      className={cn(
+        'relative mt-2 h-[min(26rem,55svh)] overflow-hidden rounded-lg',
+        PROMPTER,
+        recording && 'ring-2 ring-problem',
+      )}
+    >
+      <div
+        ref={text}
+        className="px-5 pt-[6.5rem] font-display text-[1.625rem] leading-normal font-semibold whitespace-pre-wrap [overflow-wrap:anywhere]"
+      >
+        {script}
+      </div>
       <div aria-hidden="true" className={cn('absolute inset-x-0 top-0 h-24', FADE)} />
-      <div ref={band} aria-hidden="true" className="absolute inset-x-0 top-24 h-24 border-y border-[#f2efe8]/25" />
+      <div
+        ref={band}
+        aria-hidden="true"
+        className="absolute inset-x-0 top-24 h-24 border-y border-[#f2efe8]/25"
+      />
       <div aria-hidden="true" className={cn('absolute inset-x-0 top-48 bottom-0', FADE)} />
-      <span aria-hidden="true" className="absolute top-[8.4rem] left-1.5 border-y-[9px] border-l-[9px] border-y-transparent border-l-[#86c2a9]" />
+      <span
+        aria-hidden="true"
+        className="absolute top-[8.4rem] left-1.5 border-y-[9px] border-l-[9px] border-y-transparent border-l-[#86c2a9]"
+      />
       {count !== null && count > 0 && (
-        <p aria-live="assertive" className={cn('absolute inset-0 m-0 flex items-center justify-center font-display text-7xl font-semibold', FADE)}>{count}</p>
+        <p
+          aria-live="assertive"
+          className={cn(
+            'absolute inset-0 m-0 flex items-center justify-center font-display text-7xl font-semibold',
+            FADE,
+          )}
+        >
+          {count}
+        </p>
       )}
     </div>
   );

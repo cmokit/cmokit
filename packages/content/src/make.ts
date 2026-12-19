@@ -11,7 +11,16 @@ import { isUploadLink } from './media.ts';
 import type { RenderState } from './render.ts';
 
 /** Each step a piece can have, in the order they come: the clips first, the optional track under the voice. */
-export const MAKE_STEPS = ['clips', 'build', 'voice', 'render', 'music', 'hooks', 'post', 'story'] as const;
+export const MAKE_STEPS = [
+  'clips',
+  'build',
+  'voice',
+  'render',
+  'music',
+  'hooks',
+  'post',
+  'story',
+] as const;
 export type MakeStepId = (typeof MAKE_STEPS)[number];
 
 /** Who puts a Reel together: CMOKit, rendering it on the server, or the person, in Edits (CNT-39). */
@@ -34,7 +43,8 @@ export interface MakeItem {
  * CMOKit's recorder, screen recorded or filmed on the person's phone, theirs or stock, or a text card
  * made in Edits.
  */
-export type CaptureHow = 'recorded' | 'uploaded' | 'waiting' | 'screen' | 'film' | 'own' | 'stock' | 'card';
+export type CaptureHow =
+  'recorded' | 'uploaded' | 'waiting' | 'screen' | 'film' | 'own' | 'stock' | 'card';
 
 /** One beat on the clips step: what it shows, how its clip is got, and whether it is ready. */
 export interface MakeBeat {
@@ -100,7 +110,12 @@ export interface MakeStep {
 /** What the make card shows: the piece, its steps, and the first one not done. */
 export interface Making {
   piece: {
-    id: string; kind: Piece['kind']; offer: string; experiment: string | null; status: Piece['status']; posted: string | null;
+    id: string;
+    kind: Piece['kind'];
+    offer: string;
+    experiment: string | null;
+    status: Piece['status'];
+    posted: string | null;
     /** The post CMOKit found on the brand's Instagram account, with Instagram's address for its cover, or null. */
     post: { link: string; cover: string | null } | null;
     /** The brief's title, or the piece's kind and ID when it has none. */
@@ -126,10 +141,22 @@ export interface Making {
 }
 
 const BUILD: Record<Piece['kind'], { title: string; does: string }> = {
-  reel: { title: 'Put it together in Edits', does: 'In Edits, add each beat\'s clip in order and give it its on-screen text. Copy each text from here.' },
-  carousel: { title: 'Make the slides', does: 'Make each slide with its text, in order, in your design system\'s look. Copy each text from here.' },
-  photo: { title: 'Make the image', does: 'Make the image with its text, in your design system\'s look. Copy the text from here.' },
-  story: { title: 'Make the frames', does: 'Make each frame with its text, in order. Copy each text from here.' },
+  reel: {
+    title: 'Put it together in Edits',
+    does: "In Edits, add each beat's clip in order and give it its on-screen text. Copy each text from here.",
+  },
+  carousel: {
+    title: 'Make the slides',
+    does: "Make each slide with its text, in order, in your design system's look. Copy each text from here.",
+  },
+  photo: {
+    title: 'Make the image',
+    does: "Make the image with its text, in your design system's look. Copy the text from here.",
+  },
+  story: {
+    title: 'Make the frames',
+    does: 'Make each frame with its text, in order. Copy each text from here.',
+  },
 };
 
 /** Whether media is a link, on https or, as a local stack's account page is, on http. */
@@ -145,31 +172,66 @@ const recorded = (option: Option) => option.source === 'screen' && isLink(option
  * or else its first option not dropped.
  */
 export const chosen = (beat: Piece['beats'][number]) =>
-  beat.options.find((o) => o.state === 'picked')
-  ?? beat.options.find((o) => o.state === 'option' && recorded(o))
-  ?? beat.options.find((o) => o.state === 'option');
+  beat.options.find((o) => o.state === 'picked') ??
+  beat.options.find((o) => o.state === 'option' && recorded(o)) ??
+  beat.options.find((o) => o.state === 'option');
 
 /** How the chosen option's clip is got, and what to do for it. */
 function capture(option: Option): Pick<MakeBeat, 'how' | 'does' | 'open'> {
   const open = isLink(option.media) ? { open: option.media } : {};
-  if (isUploadLink(option.media)) return { how: 'uploaded', does: 'Uploaded. Open it to save it to your phone.', ...open };
+  if (isUploadLink(option.media))
+    return { how: 'uploaded', does: 'Uploaded. Open it to save it to your phone.', ...open };
   switch (option.source) {
     case 'screen':
-      if (recorded(option)) return { how: 'recorded', does: 'Recorded by CMOKit. Open it and save it to your phone.', ...open };
-      if (/^moment:/.test(option.media)) return { how: 'waiting', does: 'CMOKit records this. Or screen record it on your phone.' };
+      if (recorded(option))
+        return {
+          how: 'recorded',
+          does: 'Recorded by CMOKit. Open it and save it to your phone.',
+          ...open,
+        };
+      if (/^moment:/.test(option.media))
+        return { how: 'waiting', does: 'CMOKit records this. Or screen record it on your phone.' };
       return { how: 'screen', does: 'Screen record it on your phone.' };
-    case 'film': return { how: 'film', does: 'Film it on your phone, held upright.' };
-    case 'stock': return { how: 'stock', does: open.open ? 'Open the stock clip and save it to your phone.' : 'Find the stock clip and save it to your phone.', ...open };
-    case 'card': return { how: 'card', does: 'A text card, made in Edits in the next step.' };
-    default: return { how: 'own', does: open.open ? 'Open it and save it to your phone.' : 'Use yours, from your camera roll.', ...open };
+    case 'film':
+      return { how: 'film', does: 'Film it on your phone, held upright.' };
+    case 'stock':
+      return {
+        how: 'stock',
+        does: open.open
+          ? 'Open the stock clip and save it to your phone.'
+          : 'Find the stock clip and save it to your phone.',
+        ...open,
+      };
+    case 'card':
+      return { how: 'card', does: 'A text card, made in Edits in the next step.' };
+    default:
+      return {
+        how: 'own',
+        does: open.open
+          ? 'Open it and save it to your phone.'
+          : 'Use yours, from your camera roll.',
+        ...open,
+      };
   }
 }
 
 const CLIPS: Record<Piece['kind'], { title: string; does: string }> = {
-  reel: { title: 'Get your clips', does: 'Get each beat\'s clip onto your phone, in any order. Tap Got it on each as you go.' },
-  story: { title: 'Get your clips', does: 'Get each frame\'s clip onto your phone, in any order. Tap Got it on each as you go.' },
-  carousel: { title: 'Get your images', does: 'Get each slide\'s image onto your phone, in any order. Tap Got it on each as you go.' },
-  photo: { title: 'Get your images', does: 'Get each image onto your phone. Tap Got it on each as you go.' },
+  reel: {
+    title: 'Get your clips',
+    does: "Get each beat's clip onto your phone, in any order. Tap Got it on each as you go.",
+  },
+  story: {
+    title: 'Get your clips',
+    does: "Get each frame's clip onto your phone, in any order. Tap Got it on each as you go.",
+  },
+  carousel: {
+    title: 'Get your images',
+    does: "Get each slide's image onto your phone, in any order. Tap Got it on each as you go.",
+  },
+  photo: {
+    title: 'Get your images',
+    does: 'Get each image onto your phone. Tap Got it on each as you go.',
+  },
 };
 
 /** When CMOKit makes the Reel, how each kind of clip still to get reaches it. */
@@ -196,9 +258,21 @@ export function clipBeats(piece: Piece, maker: Maker = 'edits'): MakeBeat[] {
     const how = capture(pick);
     const kept = how.how === 'recorded' || how.how === 'uploaded' || how.how === 'card';
     if (maker === 'cmokit') {
-      beats.push({ beat: b.beat, need: b.need ?? pick.media, ...how, does: TO_UPLOAD[how.how], ready: kept, ...(kept ? {} : { upload: true as const }) });
+      beats.push({
+        beat: b.beat,
+        need: b.need ?? pick.media,
+        ...how,
+        does: TO_UPLOAD[how.how],
+        ready: kept,
+        ...(kept ? {} : { upload: true as const }),
+      });
     } else {
-      beats.push({ beat: b.beat, need: b.need ?? pick.media, ...how, ready: kept || !!piece.captured[String(b.beat)] });
+      beats.push({
+        beat: b.beat,
+        need: b.need ?? pick.media,
+        ...how,
+        ready: kept || !!piece.captured[String(b.beat)],
+      });
     }
   }
   return beats;
@@ -215,17 +289,32 @@ const FINISH_IN_EDITS = [
 function renderView(piece: Piece, can: boolean, print: string | null): MakeRender {
   const render: RenderState | null = piece.render;
   const hooks = piece.handoff?.hooks ?? [];
-  const videos = render?.status === 'ready' ? render.videos.map((v) => ({ hook: v.hook, text: hooks[v.hook - 1]?.text ?? null, link: v.link })) : [];
+  const videos =
+    render?.status === 'ready'
+      ? render.videos.map((v) => ({
+          hook: v.hook,
+          text: hooks[v.hook - 1]?.text ?? null,
+          link: v.link,
+        }))
+      : [];
   const stale = render?.status === 'ready' && render.print !== print;
   const music = piece.handoff?.music;
   const caption = piece.handoff?.caption;
   return {
-    status: stale ? 'stale' : render?.status ?? 'none', can, videos,
+    status: stale ? 'stale' : (render?.status ?? 'none'),
+    can,
+    videos,
     error: render?.status === 'failed' ? render.error : null,
-    detail: render?.status === 'failed' ? render.detail ?? null : null,
+    detail: render?.status === 'failed' ? (render.detail ?? null) : null,
     edits: FINISH_IN_EDITS,
     items: [
-      ...(music ? [music.title ? { label: 'Track', copy: music.title } : { label: 'Search for', copy: music.search }] : []),
+      ...(music
+        ? [
+            music.title
+              ? { label: 'Track', copy: music.title }
+              : { label: 'Search for', copy: music.search },
+          ]
+        : []),
       ...(caption ? [{ label: 'Caption', copy: caption }] : []),
     ],
   };
@@ -236,10 +325,14 @@ function renderDoes(view: MakeRender, versions: number): string {
   const each = versions > 1 ? `, one video for each of the ${versions} hooks` : '';
   switch (view.status) {
     case 'queued':
-    case 'rendering': return `Approved. CMOKit is making your ${versions > 1 ? 'videos' : 'video'} now.`;
-    case 'ready': return `${view.videos.length > 1 ? 'Watch each video here, then save the one to post' : 'Watch it here, then save it to post'}. Finish it in Edits if you like.`;
-    case 'stale': return 'Your clips, text or voice changed since it was made. Make it again.';
-    case 'failed': return `It did not render. ${view.error ?? 'Something went wrong while making it.'} Make it again, or tell Claude.`;
+    case 'rendering':
+      return `Approved. CMOKit is making your ${versions > 1 ? 'videos' : 'video'} now.`;
+    case 'ready':
+      return `${view.videos.length > 1 ? 'Watch each video here, then save the one to post' : 'Watch it here, then save it to post'}. Finish it in Edits if you like.`;
+    case 'stale':
+      return 'Your clips, text or voice changed since it was made. Make it again.';
+    case 'failed':
+      return `It did not render. ${view.error ?? 'Something went wrong while making it.'} Make it again, or tell Claude.`;
     default:
       return view.can
         ? `CMOKit puts your clips, on-screen text and voice together${each}.`
@@ -253,7 +346,12 @@ function renderDoes(view: MakeRender, versions: number): string {
  * clips uploaded and a render step in place of putting it together and making each hook's version;
  * print is what the render would be made from now, to tell a render made before a change.
  */
-export function makeSteps(piece: Piece, upload?: string, maker: Maker = 'edits', print: string | null = null): MakeStep[] {
+export function makeSteps(
+  piece: Piece,
+  upload?: string,
+  maker: Maker = 'edits',
+  print: string | null = null,
+): MakeStep[] {
   const handoff = piece.handoff;
   const reel = piece.kind === 'reel';
   const cmokit = reel && maker === 'cmokit';
@@ -264,10 +362,20 @@ export function makeSteps(piece: Piece, upload?: string, maker: Maker = 'edits',
   // A piece whose beats are all text cards has nothing to get.
   const clips = clipBeats(piece, cmokit ? 'cmokit' : 'edits');
   if (clips.some((b) => b.how !== 'card')) {
-    const items: MakeItem[] = upload ? [{ label: 'Upload page', text: 'Upload clips from your phone, any size', open: upload }] : [];
-    steps.push(cmokit
-      ? { step: 'clips', title: 'Upload your clips', does: 'Upload each beat\'s clip on the upload page, from your phone, in any order. CMOKit puts them together.', items, beats: clips }
-      : { step: 'clips', ...CLIPS[piece.kind], items, beats: clips });
+    const items: MakeItem[] = upload
+      ? [{ label: 'Upload page', text: 'Upload clips from your phone, any size', open: upload }]
+      : [];
+    steps.push(
+      cmokit
+        ? {
+            step: 'clips',
+            title: 'Upload your clips',
+            does: "Upload each beat's clip on the upload page, from your phone, in any order. CMOKit puts them together.",
+            items,
+            beats: clips,
+          }
+        : { step: 'clips', ...CLIPS[piece.kind], items, beats: clips },
+    );
   }
 
   const screens = piece.beats.filter((b) => b.text || chosen(b));
@@ -275,7 +383,13 @@ export function makeSteps(piece: Piece, upload?: string, maker: Maker = 'edits',
     const items: MakeItem[] = [];
     for (const b of screens) {
       const pick = chosen(b);
-      if (pick) items.push({ label: `Beat ${b.beat}, use`, ...(isLink(pick.media) ? { text: shownAs(pick), open: pick.media } : { text: pick.media }) });
+      if (pick)
+        items.push({
+          label: `Beat ${b.beat}, use`,
+          ...(isLink(pick.media)
+            ? { text: shownAs(pick), open: pick.media }
+            : { text: pick.media }),
+        });
       if (b.text) items.push({ label: `Beat ${b.beat}, text`, copy: b.text });
     }
     if (handoff?.cover) items.push({ label: 'Cover text', copy: handoff.cover });
@@ -291,8 +405,23 @@ export function makeSteps(piece: Piece, upload?: string, maker: Maker = 'edits',
         : `Record it${upload ? ' on the upload page' : ''} while you read the script. Or tap Done to make it without a voiceover.`,
       items: [
         { label: 'Script', copy: handoff.script },
-        ...(piece.voice ? [{ label: 'Your recording', text: 'Recorded on the upload page', open: piece.voice.link }]
-          : upload ? [{ label: 'Upload page', text: 'Record it while you read the script', open: cardLink(upload, 'voice') }] : []),
+        ...(piece.voice
+          ? [
+              {
+                label: 'Your recording',
+                text: 'Recorded on the upload page',
+                open: piece.voice.link,
+              },
+            ]
+          : upload
+            ? [
+                {
+                  label: 'Upload page',
+                  text: 'Record it while you read the script',
+                  open: cardLink(upload, 'voice'),
+                },
+              ]
+            : []),
       ],
     });
   } else if (reel && handoff?.script) {
@@ -304,8 +433,23 @@ export function makeSteps(piece: Piece, upload?: string, maker: Maker = 'edits',
         : `In Edits, open the teleprompter, paste the script and record the voiceover over the clips.${upload ? ' Or record it on the upload page.' : ''}`,
       items: [
         { label: 'Script', copy: handoff.script },
-        ...(piece.voice ? [{ label: 'Your recording', text: 'Recorded on the upload page', open: piece.voice.link }]
-          : upload ? [{ label: 'Upload page', text: 'Record it while you read the script', open: cardLink(upload, 'voice') }] : []),
+        ...(piece.voice
+          ? [
+              {
+                label: 'Your recording',
+                text: 'Recorded on the upload page',
+                open: piece.voice.link,
+              },
+            ]
+          : upload
+            ? [
+                {
+                  label: 'Upload page',
+                  text: 'Record it while you read the script',
+                  open: cardLink(upload, 'voice'),
+                },
+              ]
+            : []),
       ],
     });
   }
@@ -315,20 +459,32 @@ export function makeSteps(piece: Piece, upload?: string, maker: Maker = 'edits',
     // Made once every clip is in and the voiceover is recorded, or done without one.
     const voiced = !handoff?.script || !!stepDone(piece, 'voice', true);
     const view = renderView(piece, clips.every((b) => b.ready) && voiced, print);
-    steps.push({ step: 'render', title: versions > 1 ? 'Make the videos' : 'Make the video', does: renderDoes(view, versions), items: [], render: view });
+    steps.push({
+      step: 'render',
+      title: versions > 1 ? 'Make the videos' : 'Make the video',
+      does: renderDoes(view, versions),
+      items: [],
+      render: view,
+    });
   }
 
   // The track is optional: a quiet bed under the voice, or none when the voice carries the Reel. A Reel
   // CMOKit makes posts as it was made, so its track is added only when it is finished in Edits.
   if (!cmokit && reel && music) {
-    const named = music.title ? `"${music.title}"${music.artist ? ` by ${music.artist}` : ''}` : null;
+    const named = music.title
+      ? `"${music.title}"${music.artist ? ` by ${music.artist}` : ''}`
+      : null;
     steps.push({
       step: 'music',
       title: 'Add a track (optional)',
       does: named
         ? `Optional. A quiet track sets the pace under your voice. Search Instagram's audio for ${named}, save it and add it in Edits at about 10 to 20 percent. Skip it if your voice carries the Reel.`
-        : 'Optional. A quiet track sets the pace under your voice. Search Instagram\'s audio for these words, save one and add it in Edits at about 10 to 20 percent. Skip it if your voice carries the Reel.',
-      items: [named ? { label: 'Track', copy: music.title! } : { label: 'Search for', copy: music.search }],
+        : "Optional. A quiet track sets the pace under your voice. Search Instagram's audio for these words, save one and add it in Edits at about 10 to 20 percent. Skip it if your voice carries the Reel.",
+      items: [
+        named
+          ? { label: 'Track', copy: music.title! }
+          : { label: 'Search for', copy: music.search },
+      ],
       optional: true,
     });
   }
@@ -337,23 +493,37 @@ export function makeSteps(piece: Piece, upload?: string, maker: Maker = 'edits',
     steps.push({
       step: 'hooks',
       title: 'Make a version for each hook',
-      does: 'Duplicate the project once for each other hook. In each copy, change the first screen\'s text and record its first 3 seconds again.',
-      items: handoff.hooks.map((h, i) => ({ label: `Hook ${i + 1}`, copy: h.text, ...(h.line ? { text: `Say: ${h.line}` } : {}) })),
+      does: "Duplicate the project once for each other hook. In each copy, change the first screen's text and record its first 3 seconds again.",
+      items: handoff.hooks.map((h, i) => ({
+        label: `Hook ${i + 1}`,
+        copy: h.text,
+        ...(h.line ? { text: `Say: ${h.line}` } : {}),
+      })),
     });
   }
 
   const link = piece.links.instagram ?? Object.values(piece.links)[0];
-  const sticker: MakeItem[] = handoff?.story ? [
-    ...(link ? [{ label: 'Link sticker', copy: link }] : []),
-    { label: 'Sticker text', copy: handoff.story },
-  ] : [];
+  const sticker: MakeItem[] = handoff?.story
+    ? [
+        ...(link ? [{ label: 'Link sticker', copy: link }] : []),
+        { label: 'Sticker text', copy: handoff.story },
+      ]
+    : [];
   const posting: MakeItem[] = [
     ...(handoff?.caption ? [{ label: 'Caption', copy: handoff.caption }] : []),
-    ...(handoff?.alt_text ?? []).map((alt, i, all) => ({ label: all.length > 1 ? `Alt text, ${i + 1}` : 'Alt text', copy: alt })),
+    ...(handoff?.alt_text ?? []).map((alt, i, all) => ({
+      label: all.length > 1 ? `Alt text, ${i + 1}` : 'Alt text',
+      copy: alt,
+    })),
     ...(handoff?.comment_word ? [{ label: 'Comment word', copy: handoff.comment_word }] : []),
   ];
   if (piece.kind === 'story') {
-    steps.push({ step: 'post', title: 'Post your Story', does: 'Post it to your Story with a link sticker: paste the link, then the sticker\'s text.', items: [...sticker, ...posting] });
+    steps.push({
+      step: 'post',
+      title: 'Post your Story',
+      does: "Post it to your Story with a link sticker: paste the link, then the sticker's text.",
+      items: [...sticker, ...posting],
+    });
   } else {
     steps.push({
       step: 'post',
@@ -361,21 +531,43 @@ export function makeSteps(piece: Piece, upload?: string, maker: Maker = 'edits',
       does: cmokit
         ? 'Post the video as a Reel on Instagram, or from Edits if you finished it there, and paste the caption as it is here, since CMOKit finds the post by it. Tap Done once it is up.'
         : reel
-        ? 'Share it to Instagram from Edits, and paste the caption on Instagram\'s share screen as it is here, since CMOKit finds the post by it. Tap Done once it is up.'
-        : 'Post it on Instagram, and paste the caption and alt text on the share screen, the caption as it is here, since CMOKit finds the post by it. Tap Done once it is up.',
+          ? "Share it to Instagram from Edits, and paste the caption on Instagram's share screen as it is here, since CMOKit finds the post by it. Tap Done once it is up."
+          : 'Post it on Instagram, and paste the caption and alt text on the share screen, the caption as it is here, since CMOKit finds the post by it. Tap Done once it is up.',
       items: posting,
     });
     if (sticker.length) {
       // Instagram's API can't reshare a post to a Story or add a link sticker (ADR-0028), so a posted
       // Reel opens in Instagram, where Share and the sticker are.
-      const post = piece.kind === 'reel' ? piece.posts.findLast((p) => p.platform === 'instagram' && p.url)?.url : undefined;
-      steps.push(post
-        ? { step: 'story', title: 'Share it to your Story', does: 'Open your Reel in Instagram, tap Share, then Add to story. Add a link sticker: paste the link, then the sticker\'s text.', items: [{ label: 'Open your Reel in Instagram', open: post }, ...sticker] }
-        : { step: 'story', title: 'Share it to your Story', does: 'Share the post to your Story and add a link sticker: paste the link, then the sticker\'s text.', items: sticker });
+      const post =
+        piece.kind === 'reel'
+          ? piece.posts.findLast((p) => p.platform === 'instagram' && p.url)?.url
+          : undefined;
+      steps.push(
+        post
+          ? {
+              step: 'story',
+              title: 'Share it to your Story',
+              does: "Open your Reel in Instagram, tap Share, then Add to story. Add a link sticker: paste the link, then the sticker's text.",
+              items: [{ label: 'Open your Reel in Instagram', open: post }, ...sticker],
+            }
+          : {
+              step: 'story',
+              title: 'Share it to your Story',
+              does: "Share the post to your Story and add a link sticker: paste the link, then the sticker's text.",
+              items: sticker,
+            },
+      );
     }
   }
 
-  return steps.map((s) => ({ ...s, done: s.beats ? clipsDone(piece, s.beats) : s.render ? renderDone(piece, s.render) : stepDone(piece, s.step, cmokit) }));
+  return steps.map((s) => ({
+    ...s,
+    done: s.beats
+      ? clipsDone(piece, s.beats)
+      : s.render
+        ? renderDone(piece, s.render)
+        : stepDone(piece, s.step, cmokit),
+  }));
 }
 
 /** When a step was marked done; CMOKit's way, the voiceover is done once it is recorded. */
@@ -386,13 +578,16 @@ function stepDone(piece: Piece, step: MakeStepId, cmokit: boolean): string | nul
 
 /** The render step is done once its videos are made from the clips, text and voice as they are. */
 function renderDone(piece: Piece, view: MakeRender): string | null {
-  return view.status === 'ready' ? piece.render?.finished ?? null : null;
+  return view.status === 'ready' ? (piece.render?.finished ?? null) : null;
 }
 
 /** The clips step is done once every beat is ready: when the last was marked Got it, or when the piece was approved. */
 function clipsDone(piece: Piece, beats: MakeBeat[]): string | null {
   if (!beats.every((b) => b.ready)) return null;
-  const marked = beats.map((b) => piece.captured[String(b.beat)]).filter((at): at is string => !!at).sort();
+  const marked = beats
+    .map((b) => piece.captured[String(b.beat)])
+    .filter((at): at is string => !!at)
+    .sort();
   return marked.at(-1) ?? piece.approved?.at ?? piece.updated_at;
 }
 
@@ -409,17 +604,35 @@ export interface Uploads {
    * Each beat but a text card's, with what it shows, its on-screen text, the one instruction for getting
    * its clip, whether that is a screen recording, and the clip it has, if any.
    */
-  beats: { beat: number; need: string; text: string | null; does: string; screen: boolean; how: CaptureHow | null; open: string | null }[];
+  beats: {
+    beat: number;
+    need: string;
+    text: string | null;
+    does: string;
+    screen: boolean;
+    how: CaptureHow | null;
+    open: string | null;
+  }[];
   /**
    * A Reel's voiceover: its script, the recording kept, if any, and, where every beat has a spoken line
    * and seconds, each beat's line and seconds, for the teleprompter to keep to; null for any other kind.
    */
-  voice: { script: string | null; link: string | null; at: string | null; beats: { line: string; from: number; to: number }[] | null } | null;
+  voice: {
+    script: string | null;
+    link: string | null;
+    at: string | null;
+    beats: { line: string; from: number; to: number }[] | null;
+  } | null;
   /** The question left for Claude from this page, still to answer: the card and what was asked. */
   left: { step: number | 'voice'; text: string; at: string } | null;
 }
 
-const KIND_NAMES: Record<Piece['kind'], string> = { reel: 'Reel', carousel: 'Carousel', photo: 'Photo post', story: 'Story' };
+const KIND_NAMES: Record<Piece['kind'], string> = {
+  reel: 'Reel',
+  carousel: 'Carousel',
+  photo: 'Photo post',
+  story: 'Story',
+};
 
 /** A piece's name on its cards: its brief's title, or its kind and ID. */
 const titleOf = (piece: Piece) => piece.brief?.title ?? `${KIND_NAMES[piece.kind]} ${piece.id}`;
@@ -433,19 +646,35 @@ export function changeOf(piece: Piece, upload?: string): MakeChange {
   const clips = new Map(clipBeats(piece, 'cmokit').map((b) => [b.beat, b]));
   // The upload page has a card for each beat that takes a clip, not for a text card.
   const onPage = new Set(uploads(piece).beats.map((b) => b.beat));
-  const beats = piece.beats.filter((b) => b.text || clips.has(b.beat)).map((b) => {
-    const clip = clips.get(b.beat);
-    const kept = clip && (clip.how === 'uploaded' || clip.how === 'recorded') ? clip.open ?? null : null;
-    return { beat: b.beat, text: b.text ?? null, clip: kept, change: upload && onPage.has(b.beat) ? cardLink(upload, b.beat) : null };
-  });
-  return { beats, voice: piece.handoff?.script ? { link: piece.voice?.link ?? null, change: upload ? cardLink(upload, 'voice') : null } : null };
+  const beats = piece.beats
+    .filter((b) => b.text || clips.has(b.beat))
+    .map((b) => {
+      const clip = clips.get(b.beat);
+      const kept =
+        clip && (clip.how === 'uploaded' || clip.how === 'recorded') ? (clip.open ?? null) : null;
+      return {
+        beat: b.beat,
+        text: b.text ?? null,
+        clip: kept,
+        change: upload && onPage.has(b.beat) ? cardLink(upload, b.beat) : null,
+      };
+    });
+  return {
+    beats,
+    voice: piece.handoff?.script
+      ? { link: piece.voice?.link ?? null, change: upload ? cardLink(upload, 'voice') : null }
+      : null,
+  };
 }
 
 /** The upload page's link opening on one card: a beat's, by its number, or the voiceover's. */
-export const cardLink = (upload: string, step: number | 'voice') => `${upload}&${step === 'voice' ? 'step=voice' : `beat=${step}`}`;
+export const cardLink = (upload: string, step: number | 'voice') =>
+  `${upload}&${step === 'voice' ? 'step=voice' : `beat=${step}`}`;
 
 /** Each beat's spoken line and seconds, in order, or null unless every beat has both. */
-export function spokenBeats(piece: Pick<Piece, 'beats'>): { line: string; from: number; to: number }[] | null {
+export function spokenBeats(
+  piece: Pick<Piece, 'beats'>,
+): { line: string; from: number; to: number }[] | null {
   const beats = [...piece.beats].sort((a, b) => a.beat - b.beat);
   if (!beats.length) return null;
   const paced: { line: string; from: number; to: number }[] = [];
@@ -467,16 +696,27 @@ export function uploads(piece: Piece): Uploads {
     const has = how && (how.how === 'recorded' || how.how === 'uploaded') ? how : undefined;
     const screen = pick?.source === 'screen';
     beats.push({
-      beat: b.beat, need: b.need ?? b.text ?? (pick && !isLink(pick.media) ? pick.media : `Beat ${b.beat}`),
+      beat: b.beat,
+      need: b.need ?? b.text ?? (pick && !isLink(pick.media) ? pick.media : `Beat ${b.beat}`),
       text: b.text,
       does: b.shot ?? TO_UPLOAD[how?.how ?? 'own'],
-      screen, how: has?.how ?? null, open: has?.open ?? null,
+      screen,
+      how: has?.how ?? null,
+      open: has?.open ?? null,
     });
   }
   return {
     piece: { id: piece.id, kind: piece.kind, title: titleOf(piece), status: piece.status },
     beats,
-    voice: piece.kind === 'reel' ? { script: piece.handoff?.script ?? null, link: piece.voice?.link ?? null, at: piece.voice?.at ?? null, beats: spokenBeats(piece) } : null,
+    voice:
+      piece.kind === 'reel'
+        ? {
+            script: piece.handoff?.script ?? null,
+            link: piece.voice?.link ?? null,
+            at: piece.voice?.at ?? null,
+            beats: spokenBeats(piece),
+          }
+        : null,
     left: piece.left ? { step: piece.left.step, text: piece.left.text, at: piece.left.at } : null,
   };
 }
@@ -486,12 +726,21 @@ export function uploads(piece: Piece): Uploads {
  * a Reel CMOKit can render, which the card can switch; none for any other piece. print is what its
  * render would be made from now.
  */
-export function making(piece: Piece, upload?: string, maker?: Maker, print: string | null = null): Making {
+export function making(
+  piece: Piece,
+  upload?: string,
+  maker?: Maker,
+  print: string | null = null,
+): Making {
   const steps = makeSteps(piece, upload, maker, print);
   const found = piece.posts.findLast((p) => p.platform === 'instagram' && p.url);
   return {
     piece: {
-      id: piece.id, kind: piece.kind, offer: piece.offer, experiment: piece.experiment, status: piece.status,
+      id: piece.id,
+      kind: piece.kind,
+      offer: piece.offer,
+      experiment: piece.experiment,
+      status: piece.status,
       posted: piece.posts.at(-1)?.at ?? null,
       post: found ? { link: found.url!, cover: found.cover ?? null } : null,
       title: titleOf(piece),
@@ -501,6 +750,15 @@ export function making(piece: Piece, upload?: string, maker?: Maker, print: stri
     next: steps.find((s) => !s.done)?.step ?? null,
     ...(upload ? { upload } : {}),
     ...(maker ? { maker } : {}),
-    ...(piece.left ? { left: { step: piece.left.step, text: piece.left.text, at: piece.left.at, ...(upload ? { back: cardLink(upload, piece.left.step) } : {}) } } : {}),
+    ...(piece.left
+      ? {
+          left: {
+            step: piece.left.step,
+            text: piece.left.text,
+            at: piece.left.at,
+            ...(upload ? { back: cardLink(upload, piece.left.step) } : {}),
+          },
+        }
+      : {}),
   };
 }

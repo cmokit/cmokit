@@ -35,8 +35,13 @@ function Root() {
   });
   useHostStyles(app, app?.getHostContext());
 
-  if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
+  if (error)
+    return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
   return <PlanLive app={app} initial={shown} />;
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Root />
+  </StrictMode>,
+);

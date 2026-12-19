@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MIGRATIONS, drill, markPoint, recordDeletion, restoreFromCopy, restorePoints, restoreToPoint, type BrandStore, type RestoreBucket, type StoreBackup } from '../src/index.ts';
+import {
+  MIGRATIONS,
+  drill,
+  markPoint,
+  recordDeletion,
+  restoreFromCopy,
+  restorePoints,
+  restoreToPoint,
+  type BrandStore,
+  type RestoreBucket,
+  type StoreBackup,
+} from '../src/index.ts';
 import { migrate, schemaVersion } from '../src/migrations.ts';
 import { newCustomer } from './fixtures.ts';
 import type { InstagramApp } from '../src/instagram.ts';
@@ -13,7 +24,13 @@ function bucket(): RestoreBucket & { kept: Map<string, string> } {
     kept,
     put: async (key, value) => void kept.set(key, value),
     get: async (key) => (kept.has(key) ? { text: async () => kept.get(key)! } : null),
-    list: async ({ prefix }) => ({ objects: [...kept.keys()].filter((k) => k.startsWith(prefix)).sort().map((key) => ({ key })), truncated: false }),
+    list: async ({ prefix }) => ({
+      objects: [...kept.keys()]
+        .filter((k) => k.startsWith(prefix))
+        .sort()
+        .map((key) => ({ key })),
+      truncated: false,
+    }),
   };
 }
 
@@ -27,14 +44,18 @@ test('a brand rebuilt from its copy holds exactly what was copied, at the latest
   const { rows } = await customer.restore(copy);
   assert.equal(rows.users, 1);
   assert.deepEqual(await customer.users(), ['ada']);
-  assert.deepEqual((await customer.waitlistList()).map((e) => e.email), ['lin@example.com']);
+  assert.deepEqual(
+    (await customer.waitlistList()).map((e) => e.email),
+    ['lin@example.com'],
+  );
   assert.equal(schemaVersion(sql), MIGRATIONS.length);
 });
 
 test('a copy made at an older schema version is rebuilt, then brought up to date', async () => {
   const old = newCustomer();
   old.sql.all('DROP TABLE migrations');
-  for (const { name } of old.sql.all("SELECT name FROM sqlite_master WHERE type = 'table'")) old.sql.all(`DROP TABLE "${name}"`);
+  for (const { name } of old.sql.all("SELECT name FROM sqlite_master WHERE type = 'table'"))
+    old.sql.all(`DROP TABLE "${name}"`);
   migrate(old.sql, MIGRATIONS.slice(0, 2));
   old.sql.all('INSERT INTO users (person, added_at) VALUES (?, ?)', 'ada', 1);
   const copy = await old.customer.backup();
@@ -47,7 +68,10 @@ test('a copy made at an older schema version is rebuilt, then brought up to date
 
 test('a copy from code newer than this is refused', async () => {
   const { customer } = newCustomer();
-  await assert.rejects(customer.restore({ version: MIGRATIONS.length + 1, tables: {} }), /doesn't know/);
+  await assert.rejects(
+    customer.restore({ version: MIGRATIONS.length + 1, tables: {} }),
+    /doesn't know/,
+  );
 });
 
 test('a rebuild deletes again the accounts deleted since the copy, and only those', async () => {
@@ -58,21 +82,54 @@ test('a rebuild deletes again the accounts deleted since the copy, and only thos
   await customer.addUser('cy');
   await customer.waitlistJoin('bo@example.com');
   await customer.waitlistJoin('lin@example.com');
-  await recordDeletion(b, 'cy', ['cmokit'], 'cy@example.com', null, Date.parse('2026-12-03T12:00:00Z'));
+  await recordDeletion(
+    b,
+    'cy',
+    ['cmokit'],
+    'cy@example.com',
+    null,
+    Date.parse('2026-12-03T12:00:00Z'),
+  );
   await b.put('2026-12-04/manifest.json', JSON.stringify({ at: '2026-12-04T07:00:00.000Z' }));
   await b.put('2026-12-04/brands/cmokit.json', JSON.stringify(await customer.backup()));
-  await recordDeletion(b, 'bo', ['cmokit'], ' Bo@Example.com', null, Date.parse('2026-12-04T09:00:00Z'));
-  assert.equal([...b.kept.values()].some((v) => v.includes('bo@example.com')), true, 'only the copy holds the address');
-  assert.equal([...b.kept.entries()].filter(([k]) => k.startsWith('deletions/')).some(([, v]) => v.includes('example.com')), false, 'a deletion record holds no address');
+  await recordDeletion(
+    b,
+    'bo',
+    ['cmokit'],
+    ' Bo@Example.com',
+    null,
+    Date.parse('2026-12-04T09:00:00Z'),
+  );
+  assert.equal(
+    [...b.kept.values()].some((v) => v.includes('bo@example.com')),
+    true,
+    'only the copy holds the address',
+  );
+  assert.equal(
+    [...b.kept.entries()]
+      .filter(([k]) => k.startsWith('deletions/'))
+      .some(([, v]) => v.includes('example.com')),
+    false,
+    'a deletion record holds no address',
+  );
   const store: BrandStore = {
-    pointInTime: async () => 'x', bookmark: async () => 'x', restart: async () => {},
+    pointInTime: async () => 'x',
+    bookmark: async () => 'x',
+    restart: async () => {},
     restore: (copy) => customer.restore(copy),
     forgetAgain: (people, forgotten) => customer.forgetAgain(people, forgotten),
   };
-  const result = await restoreFromCopy({ bucket: b, brand: () => store, owner: 'cmokit' }, 'cmokit', '2026-12-04');
+  const result = await restoreFromCopy(
+    { bucket: b, brand: () => store, owner: 'cmokit' },
+    'cmokit',
+    '2026-12-04',
+  );
   assert.equal(result.deletionsRedone, 1);
   assert.deepEqual(await customer.users(), ['ada', 'cy']);
-  assert.deepEqual((await customer.waitlistList()).map((e) => e.email), ['lin@example.com']);
+  assert.deepEqual(
+    (await customer.waitlistList()).map((e) => e.email),
+    ['lin@example.com'],
+  );
 });
 
 test('a restore goes to a recorded restore point, returns the bookmark that undoes it, and deletes again what was deleted after', async () => {
@@ -81,7 +138,10 @@ test('a restore goes to a recorded restore point, returns the bookmark that undo
   await recordDeletion(b, 'bo', ['acme'], null, null, 2000);
   await recordDeletion(b, 'cy', ['other'], null, null, 3000);
   const store: BrandStore = {
-    pointInTime: async (to) => { calls.push(`to ${to}`); return 'undo-1'; },
+    pointInTime: async (to) => {
+      calls.push(`to ${to}`);
+      return 'undo-1';
+    },
     bookmark: async () => 'bm-1',
     restart: async () => void calls.push('restart'),
     restore: async () => ({ rows: {} }),
@@ -90,26 +150,50 @@ test('a restore goes to a recorded restore point, returns the bookmark that undo
   const deps = { bucket: b, brand: () => store };
   await markPoint(deps, 'acme', 'nightly', new Date(1000));
   await markPoint(deps, 'acme', 'deploy abc', new Date(500));
-  assert.deepEqual((await restorePoints(b, 'acme')).map((p) => [p.at, p.reason]), [['1970-01-01T00:00:01.000Z', 'nightly'], ['1970-01-01T00:00:00.500Z', 'deploy abc']]);
+  assert.deepEqual(
+    (await restorePoints(b, 'acme')).map((p) => [p.at, p.reason]),
+    [
+      ['1970-01-01T00:00:01.000Z', 'nightly'],
+      ['1970-01-01T00:00:00.500Z', 'deploy abc'],
+    ],
+  );
   const result = await restoreToPoint(deps, 'acme', '1970-01-01T00:00:01.000Z');
-  assert.deepEqual([result.undo, result.deletionsRedone, result.point.reason], ['undo-1', 1, 'nightly']);
+  assert.deepEqual(
+    [result.undo, result.deletionsRedone, result.point.reason],
+    ['undo-1', 1, 'nightly'],
+  );
   assert.deepEqual(calls, ['to bm-1', 'restart', 'forget bo']);
-  await assert.rejects(restoreToPoint(deps, 'acme', '1970-01-01T00:00:02.000Z'), /acme has no restore point at 1970-01-01T00:00:02.000Z/);
+  await assert.rejects(
+    restoreToPoint(deps, 'acme', '1970-01-01T00:00:02.000Z'),
+    /acme has no restore point at 1970-01-01T00:00:02.000Z/,
+  );
 });
 
 /** Instagram and Meta ads stand-ins that only hear which tokens CMOKit revokes at Meta. */
 function revokes() {
   const revoked: string[] = [];
-  const revoke = async (token: string) => { revoked.push(token); };
-  return { revoked, more: { instagram: { revoke } as unknown as InstagramApp, meta: { revoke } as unknown as MetaAdsApp } };
+  const revoke = async (token: string) => {
+    revoked.push(token);
+  };
+  return {
+    revoked,
+    more: {
+      instagram: { revoke } as unknown as InstagramApp,
+      meta: { revoke } as unknown as MetaAdsApp,
+    },
+  };
 }
 
-test('the drill restores to a point, undoes it and rebuilds the nightly copy, then empties its store, revoking none of the brand\'s tokens', async () => {
+test("the drill restores to a point, undoes it and rebuilds the nightly copy, then empties its store, revoking none of the brand's tokens", async () => {
   const b = bucket();
   const source = newCustomer();
   await source.customer.addUser('ada');
   await source.customer.waitlistJoin('lin@example.com');
-  await source.customer.instagramSave('ada', '999', 'cmokitbrand', 'ig-token', { id: 'page-1', name: 'CMOKit', token: 'page-token' });
+  await source.customer.instagramSave('ada', '999', 'cmokitbrand', 'ig-token', {
+    id: 'page-1',
+    name: 'CMOKit',
+    token: 'page-token',
+  });
   await source.customer.metaSave('ada', 'su-1', 'ads-token', []);
   await b.put('2026-12-04/brands/cmokit.json', JSON.stringify(await source.customer.backup()));
   const { revoked, more } = revokes();
@@ -134,17 +218,33 @@ test('the drill restores to a point, undoes it and rebuilds the nightly copy, th
     forgetAgain: (people, forgotten) => customer.forgetAgain(people, forgotten),
   };
   const result = await drill({
-    bucket: b, owner: 'cmokit', drill: 'restore-drill', brand: () => store,
+    bucket: b,
+    owner: 'cmokit',
+    drill: 'restore-drill',
+    brand: () => store,
     users: () => customer.users(),
-    addUser: async (_slug, person) => { await customer.addUser(person); history.push(await customer.users()); },
-    erase: async () => { await customer.erase(); history.push([]); },
+    addUser: async (_slug, person) => {
+      await customer.addUser(person);
+      history.push(await customer.users());
+    },
+    erase: async () => {
+      await customer.erase();
+      history.push([]);
+    },
     now: () => Date.parse('2026-12-04T10:00:00Z'),
   });
-  assert.deepEqual(result.checks.map((c) => [c.name, c.passed]), [['Restore to a point', true], ['Undo the restore', true], ['Rebuild from the nightly copy', true]]);
+  assert.deepEqual(
+    result.checks.map((c) => [c.name, c.passed]),
+    [
+      ['Restore to a point', true],
+      ['Undo the restore', true],
+      ['Rebuild from the nightly copy', true],
+    ],
+  );
   assert.equal(result.passed, true);
   assert.ok(b.kept.has('points/restore-drill/2026-12-04T10:00:00.000Z.json'));
   assert.deepEqual(await customer.users(), [], 'the drill empties its store');
-  assert.deepEqual(revoked, [], 'the brand\'s Instagram and Meta tokens keep working');
+  assert.deepEqual(revoked, [], "the brand's Instagram and Meta tokens keep working");
   assert.deepEqual(sql.all('SELECT vendor FROM connections'), []);
 });
 
@@ -160,7 +260,11 @@ test('a copy rebuilt into another store leaves behind what belongs to its brand 
   await b.put('2026-12-04/manifest.json', JSON.stringify({ at: '2026-12-04T07:00:00.000Z' }));
   await b.put('2026-12-04/brands/acme.json', JSON.stringify(copy));
   const stores = { acme: newCustomer(), other: newCustomer() };
-  const store = (slug: string) => ({ restore: (c: StoreBackup) => stores[slug as keyof typeof stores].customer.restore(c), forgetAgain: async () => {} }) as unknown as BrandStore;
+  const store = (slug: string) =>
+    ({
+      restore: (c: StoreBackup) => stores[slug as keyof typeof stores].customer.restore(c),
+      forgetAgain: async () => {},
+    }) as unknown as BrandStore;
   const deps = { bucket: b, brand: store };
 
   const elsewhere = await restoreFromCopy(deps, 'acme', '2026-12-04', 'other');
@@ -170,5 +274,8 @@ test('a copy rebuilt into another store leaves behind what belongs to its brand 
 
   const home = await restoreFromCopy(deps, 'acme', '2026-12-04');
   assert.equal(home.rows.connections, copy.tables.connections!.length);
-  assert.deepEqual(stores.acme.sql.all('SELECT vendor FROM connections').length, copy.tables.connections!.length);
+  assert.deepEqual(
+    stores.acme.sql.all('SELECT vendor FROM connections').length,
+    copy.tables.connections!.length,
+  );
 });

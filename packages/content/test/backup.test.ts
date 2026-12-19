@@ -14,8 +14,9 @@ test("a brand's backup holds every table it keeps, at its schema version, with c
   await customer.connect(new URL(status.missing[0]!.link).searchParams.get('t')!, CALENDAR_KEY);
   const { version, tables } = await customer.backup();
   assert.equal(version, MIGRATIONS.length);
-  for (const table of ['users', 'connections', 'migrations', 'visits', 'boosts', 'experiments']) assert.ok(table in tables, table);
-    assert.equal(tables.connections!.length, 1);
+  for (const table of ['users', 'connections', 'migrations', 'visits', 'boosts', 'experiments'])
+    assert.ok(table in tables, table);
+  assert.equal(tables.connections!.length, 1);
   assert.equal(JSON.stringify(tables).includes(CALENDAR_KEY), false, 'the key is kept sealed');
 });
 
@@ -28,15 +29,34 @@ test('the nightly backup marks a restore point for and copies the issuer and eve
   };
   const manifest = await backUp({
     bucket: b,
-    issuer: async () => ({ tables: { user: [{ id: 'p1' }], brand: [{ person: 'p1', slug: 'acme' }, { person: 'p2', slug: 'acme' }] } }),
+    issuer: async () => ({
+      tables: {
+        user: [{ id: 'p1' }],
+        brand: [
+          { person: 'p1', slug: 'acme' },
+          { person: 'p2', slug: 'acme' },
+        ],
+      },
+    }),
     brand: async (slug) => brands[slug]!,
     mark: async (slug) => marked.push(slug),
     also: ['cmokit'],
     at: new Date('2026-12-04T07:00:00Z'),
   });
-  assert.deepEqual([...b.kept.keys()].sort(), ['2026-12-04/brands/acme.json', '2026-12-04/brands/cmokit.json', '2026-12-04/issuer.json', '2026-12-04/manifest.json']);
+  assert.deepEqual([...b.kept.keys()].sort(), [
+    '2026-12-04/brands/acme.json',
+    '2026-12-04/brands/cmokit.json',
+    '2026-12-04/issuer.json',
+    '2026-12-04/manifest.json',
+  ]);
   assert.deepEqual(JSON.parse(b.kept.get('2026-12-04/brands/acme.json')!), brands.acme);
-  assert.deepEqual(manifest.brands.map((x) => [x.slug, x.rows]), [['acme', { users: 1 }], ['cmokit', { users: 0, waitlist: 1 }]]);
+  assert.deepEqual(
+    manifest.brands.map((x) => [x.slug, x.rows]),
+    [
+      ['acme', { users: 1 }],
+      ['cmokit', { users: 0, waitlist: 1 }],
+    ],
+  );
   assert.deepEqual(manifest.issuer, { user: 1, brand: 2 });
   assert.deepEqual(manifest.failed, []);
   assert.deepEqual(marked, ['acme', 'cmokit']);
@@ -44,13 +64,21 @@ test('the nightly backup marks a restore point for and copies the issuer and eve
 
 test('a brand that fails to copy does not stop the others, and the run fails after writing its manifest', async () => {
   const b = bucket();
-  await assert.rejects(backUp({
-    bucket: b,
-    issuer: async () => ({ tables: { brand: [{ slug: 'broken' }, { slug: 'fine' }] } }),
-    brand: async (slug) => { if (slug === 'broken') throw new Error('unreachable'); return { version: 3, tables: {} }; },
-    mark: async () => undefined,
-    at: new Date('2026-12-04T07:00:00Z'),
-  }), /copied 1 brands and failed 1: broken/);
+  await assert.rejects(
+    backUp({
+      bucket: b,
+      issuer: async () => ({ tables: { brand: [{ slug: 'broken' }, { slug: 'fine' }] } }),
+      brand: async (slug) => {
+        if (slug === 'broken') throw new Error('unreachable');
+        return { version: 3, tables: {} };
+      },
+      mark: async () => undefined,
+      at: new Date('2026-12-04T07:00:00Z'),
+    }),
+    /copied 1 brands and failed 1: broken/,
+  );
   assert.ok(b.kept.has('2026-12-04/brands/fine.json'));
-  assert.deepEqual(JSON.parse(b.kept.get('2026-12-04/manifest.json')!).failed, [{ slug: 'broken', error: 'unreachable' }]);
+  assert.deepEqual(JSON.parse(b.kept.get('2026-12-04/manifest.json')!).failed, [
+    { slug: 'broken', error: 'unreachable' },
+  ]);
 });

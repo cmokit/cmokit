@@ -15,16 +15,29 @@ const noticeVariants = cva('flex items-start gap-3 rounded-md border px-3.5 py-3
   defaultVariants: { tone: 'info' },
 });
 
-export function Notice({ tone, children, onDismiss, className }: VariantProps<typeof noticeVariants> & {
+export function Notice({
+  tone,
+  children,
+  onDismiss,
+  className,
+}: VariantProps<typeof noticeVariants> & {
   children: ReactNode;
   onDismiss?: () => void;
   className?: string;
 }) {
   return (
-    <div role={tone === 'error' ? 'alert' : 'status'} className={cn(noticeVariants({ tone }), className)}>
+    <div
+      role={tone === 'error' ? 'alert' : 'status'}
+      className={cn(noticeVariants({ tone }), className)}
+    >
       <div className="min-w-0 flex-1">{children}</div>
       {onDismiss && (
-        <button type="button" onClick={onDismiss} aria-label="Dismiss" className="-my-1 -mr-1.5 h-8 w-8 shrink-0 rounded-full text-base leading-none opacity-70 hover:opacity-100 cursor-pointer">
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss"
+          className="-my-1 -mr-1.5 h-8 w-8 shrink-0 rounded-full text-base leading-none opacity-70 hover:opacity-100 cursor-pointer"
+        >
           ×
         </button>
       )}

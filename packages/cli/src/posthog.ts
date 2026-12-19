@@ -2,7 +2,13 @@
 // its experiments API with a personal API key. The key can change what visitors are served, so it is
 // read by the command line alone, from the deploying environment, and never logged.
 
-import type { Declared, ExperimentsAdmin, Results, ToolExperiment, VariantResult } from './experiments.ts';
+import type {
+  Declared,
+  ExperimentsAdmin,
+  Results,
+  ToolExperiment,
+  VariantResult,
+} from './experiments.ts';
 
 export interface PostHogAdminOptions {
   /** PostHog's app and API host, such as https://us.posthog.com. */
@@ -44,8 +50,15 @@ interface Section<T> {
 }
 
 interface SetupContext {
-  team_defaults?: Section<{ minimum_detectable_effect: number | null; product_default_minimum_detectable_effect: number }>;
-  candidate_metric: Section<{ window_days: number; persons_reached: number | null; persons_converted: number | null }>;
+  team_defaults?: Section<{
+    minimum_detectable_effect: number | null;
+    product_default_minimum_detectable_effect: number;
+  }>;
+  candidate_metric: Section<{
+    window_days: number;
+    persons_reached: number | null;
+    persons_converted: number | null;
+  }>;
 }
 
 interface Stats {
@@ -102,7 +115,9 @@ export function posthogAdmin(options: PostHogAdminOptions): ExperimentsAdmin {
           if (listed.archived || listed.deleted) continue;
           const managed = (listed.description ?? '').startsWith(MANAGED);
           // The list leaves out the flag and metrics, which only matter for experiments CMOKit manages.
-          const full = managed ? await call<PostHogExperiment>('GET', experiment(String(listed.id))) : listed;
+          const full = managed
+            ? await call<PostHogExperiment>('GET', experiment(String(listed.id)))
+            : listed;
           found.push(toTool(full, managed));
         }
         next = page.next;
@@ -147,7 +162,8 @@ export function posthogAdmin(options: PostHogAdminOptions): ExperimentsAdmin {
       const held = await call<PostHogExperiment>('GET', experiment(id));
       await call('PATCH', experiment(id), { deleted: true });
       // A deleted draft's flag would otherwise keep its key, and the flag could not be declared again.
-      if (held.feature_flag?.id) await call('PATCH', `/feature_flags/${held.feature_flag.id}/`, { deleted: true });
+      if (held.feature_flag?.id)
+        await call('PATCH', `/feature_flags/${held.feature_flag.id}/`, { deleted: true });
     },
 
     async estimate(declared, effect) {
@@ -155,45 +171,70 @@ export function posthogAdmin(options: PostHogAdminOptions): ExperimentsAdmin {
       const pathnames = declared.path === '/' ? ['/'] : [declared.path, `${declared.path}/`];
       const context = await call<SetupContext>('POST', '/experiments/setup_context/', {
         target_event: '$pageview',
-        target_properties: [{ type: 'event', key: '$pathname', operator: 'exact', value: pathnames }],
+        target_properties: [
+          { type: 'event', key: '$pathname', operator: 'exact', value: pathnames },
+        ],
         metric_event: declared.goal,
         previous_experiments_limit: 1,
         shared_metrics_limit: 1,
       });
       const { status, data } = context.candidate_metric;
-      if (status !== 'ok' || !data) throw new Error(`PostHog could not read ${declared.goal} on ${declared.path} (${status})`);
+      if (status !== 'ok' || !data)
+        throw new Error(`PostHog could not read ${declared.goal} on ${declared.path} (${status})`);
       const defaults = context.team_defaults?.data;
-      const mde = effect ?? defaults?.minimum_detectable_effect ?? defaults?.product_default_minimum_detectable_effect;
-      if (mde === undefined) throw new Error('PostHog has no default minimum detectable effect; pass --effect');
+      const mde =
+        effect ??
+        defaults?.minimum_detectable_effect ??
+        defaults?.product_default_minimum_detectable_effect;
+      if (mde === undefined)
+        throw new Error('PostHog has no default minimum detectable effect; pass --effect');
       const reached = data.persons_reached ?? 0;
       const converted = data.persons_converted ?? 0;
       const estimate = { windowDays: data.window_days, reached, converted, effect: mde };
       if (reached === 0 || converted === 0) return estimate;
 
       const shares = Object.values(declared.split);
-      const sized = await call<{ recommended_sample_size: number | null }>('POST', '/experiments/calculate_running_time/', {
-        metric_type: 'funnel',
-        minimum_detectable_effect: mde,
-        number_of_variants: shares.length,
-        baseline_value: converted / reached,
-      });
+      const sized = await call<{ recommended_sample_size: number | null }>(
+        'POST',
+        '/experiments/calculate_running_time/',
+        {
+          metric_type: 'funnel',
+          minimum_detectable_effect: mde,
+          number_of_variants: shares.length,
+          baseline_value: converted / reached,
+        },
+      );
       const sampleSize = sized.recommended_sample_size ?? undefined;
       if (sampleSize === undefined) return estimate;
       // The sample size assumes an even split; with another, the smallest variant takes longest to fill.
       const slowest = (reached / data.window_days) * (Math.min(...shares) / 100);
-      return { ...estimate, sampleSize, days: slowest > 0 ? Math.ceil(sampleSize / shares.length / slowest) : undefined };
+      return {
+        ...estimate,
+        sampleSize,
+        days: slowest > 0 ? Math.ceil(sampleSize / shares.length / slowest) : undefined,
+      };
     },
 
     async results(id, declared) {
       let answer: { baseline?: Stats | null; variant_results?: Stats[] | null };
       try {
         answer = await call('POST', '/query/', {
-          query: { kind: 'ExperimentQuery', experiment_id: Number(id), metric: goalMetric(declared) },
+          query: {
+            kind: 'ExperimentQuery',
+            experiment_id: Number(id),
+            metric: goalMetric(declared),
+          },
         });
       } catch (error) {
         // PostHog refuses with `no_data` until the control has exposures.
-        if (error instanceof Refusal && error.status === 400 && /"code"\s*:\s*"no_data"/.test(error.body)) {
-          return { waiting: (JSON.parse(error.body) as { detail?: string }).detail ?? 'No exposures yet.' };
+        if (
+          error instanceof Refusal &&
+          error.status === 400 &&
+          /"code"\s*:\s*"no_data"/.test(error.body)
+        ) {
+          return {
+            waiting: (JSON.parse(error.body) as { detail?: string }).detail ?? 'No exposures yet.',
+          };
         }
         throw error;
       }
@@ -222,7 +263,8 @@ function toVariant(s: Stats): VariantResult {
 }
 
 function toTool(e: PostHogExperiment, managed: boolean): ToolExperiment {
-  const variants = e.feature_flag?.filters?.multivariate?.variants ?? e.parameters?.feature_flag_variants ?? [];
+  const variants =
+    e.feature_flag?.filters?.multivariate?.variants ?? e.parameters?.feature_flag_variants ?? [];
   const funnel = e.metrics?.find((m) => m.metric_type === 'funnel');
   return {
     id: String(e.id),
@@ -239,7 +281,10 @@ function toTool(e: PostHogExperiment, managed: boolean): ToolExperiment {
 function flagFilters(declared: Declared) {
   return {
     multivariate: {
-      variants: Object.entries(declared.split).map(([key, rollout_percentage]) => ({ key, rollout_percentage })),
+      variants: Object.entries(declared.split).map(([key, rollout_percentage]) => ({
+        key,
+        rollout_percentage,
+      })),
     },
     groups: [{ properties: [], rollout_percentage: 100 }],
   };

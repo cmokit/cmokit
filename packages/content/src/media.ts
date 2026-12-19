@@ -8,13 +8,30 @@
 
 /** Where a brand's clips are kept, one object each, keyed `<brand>/<piece>/<file>`. */
 export interface MediaStore {
-  put(key: string, value: ArrayBuffer, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
+  put(
+    key: string,
+    value: ArrayBuffer,
+    options?: { httpMetadata?: { contentType?: string } },
+  ): Promise<unknown>;
   /** The object, or with `range` only those bytes of it, `size` still the whole object's, as R2's get. */
-  get(key: string, options?: { range?: ByteRange }): Promise<{ body: ReadableStream; size: number; httpMetadata?: { contentType?: string } } | null>;
-  list(options: { prefix: string; cursor?: string }): Promise<{ objects: { key: string }[]; truncated: boolean; cursor?: string }>;
+  get(
+    key: string,
+    options?: { range?: ByteRange },
+  ): Promise<{
+    body: ReadableStream;
+    size: number;
+    httpMetadata?: { contentType?: string };
+  } | null>;
+  list(options: {
+    prefix: string;
+    cursor?: string;
+  }): Promise<{ objects: { key: string }[]; truncated: boolean; cursor?: string }>;
   delete(keys: string | string[]): Promise<void>;
   /** Starts an upload in parts, as R2's multipart upload, for a file too big for one request. */
-  createMultipartUpload(key: string, options?: { httpMetadata?: { contentType?: string } }): Promise<MultipartUpload>;
+  createMultipartUpload(
+    key: string,
+    options?: { httpMetadata?: { contentType?: string } },
+  ): Promise<MultipartUpload>;
   /** An upload in parts already started, by its key and upload ID. */
   resumeMultipartUpload(key: string, uploadId: string): MultipartUpload;
 }
@@ -44,17 +61,40 @@ export const MAX_CLIP = 1024 * 1024 * 1024;
 export const MAX_VOICE = 100 * 1024 * 1024;
 
 /** The types a person's clip is kept as, by the file's ending. */
-const CLIP_TYPES: Record<string, string> = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' };
+const CLIP_TYPES: Record<string, string> = {
+  'video/mp4': 'mp4',
+  'video/quicktime': 'mov',
+  'video/webm': 'webm',
+};
 /** The types a person's voiceover is kept as, by the file's ending; a phone's recorder may label an audio-only file video. */
 const VOICE_TYPES: Record<string, string> = {
-  'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/mpeg': 'mp3', 'audio/webm': 'weba', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'video/mp4': 'm4a',
+  'audio/mp4': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/aac': 'aac',
+  'audio/mpeg': 'mp3',
+  'audio/webm': 'weba',
+  'audio/ogg': 'ogg',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'video/mp4': 'm4a',
 };
-const ENDINGS: Record<string, string> = { mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', m4a: 'audio/mp4', aac: 'audio/aac', mp3: 'audio/mpeg', weba: 'audio/webm', ogg: 'audio/ogg', wav: 'audio/wav' };
+const ENDINGS: Record<string, string> = {
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  mp3: 'audio/mpeg',
+  weba: 'audio/webm',
+  ogg: 'audio/ogg',
+  wav: 'audio/wav',
+};
 /**
  * A person's upload: a beat's clip as `up-<beat>`, or the voiceover, then the upload's own name, so a
  * new upload never overwrites the file still in use until it replaces it.
  */
-const UPLOAD = /^(?:up-([1-9][0-9]{0,2})|voice)-([a-z0-9]{8})\.(mp4|mov|webm|m4a|aac|mp3|weba|ogg|wav)$/;
+const UPLOAD =
+  /^(?:up-([1-9][0-9]{0,2})|voice)-([a-z0-9]{8})\.(mp4|mov|webm|m4a|aac|mp3|weba|ogg|wav)$/;
 /** An upload's own name. */
 const NAME = /^[a-z0-9]{8}$/;
 /** A Reel's video CMOKit rendered (ADR-0060): its hook, then the render's own name. */
@@ -85,19 +125,23 @@ export function isMoment(moment: string): boolean {
 /** The file a beat's clip of a moment is kept as, such as `3-brief_pd7w0pgrci.mp4`. */
 export function clipFile(beat: number, moment: string): string {
   const match = moment.match(MOMENT);
-  if (!match || !Number.isInteger(beat) || beat < 1 || beat > 999) throw new Error(`No clip file for beat ${beat} and moment ${moment}.`);
+  if (!match || !Number.isInteger(beat) || beat < 1 || beat > 999)
+    throw new Error(`No clip file for beat ${beat} and moment ${moment}.`);
   return `${beat}-${match[1]}${match[2] ? `_${match[2]}` : ''}.mp4`;
 }
 
 /** The beat and moment a clip's file was made for, or undefined for a file that is not a clip's. */
 export function clipOf(file: string): { beat: number; moment: string } | undefined {
   const match = file.match(FILE);
-  return match ? { beat: Number(match[1]), moment: match[3] ? `${match[2]} ${match[3]}` : match[2] } : undefined;
+  return match
+    ? { beat: Number(match[1]), moment: match[3] ? `${match[2]} ${match[3]}` : match[2] }
+    : undefined;
 }
 
 /** A clip's key in the media store. */
 export function clipKey(brand: string, piece: string, file: string): string {
-  if (!SLUG.test(brand) || !PIECE.test(piece) || !clipOf(file)) throw new Error(`No clip key for ${brand}, ${piece} and ${file}.`);
+  if (!SLUG.test(brand) || !PIECE.test(piece) || !clipOf(file))
+    throw new Error(`No clip key for ${brand}, ${piece} and ${file}.`);
   return `${brand}/${piece}/${file}`;
 }
 
@@ -124,7 +168,8 @@ export type UploadFor = { beat: number } | { voice: true };
 export function uploadFile(target: UploadFor, type: string, name: string): string | undefined {
   if (!NAME.test(name)) return undefined;
   const plain = type.split(';')[0]!.trim().toLowerCase();
-  if ('voice' in target) return VOICE_TYPES[plain] ? `voice-${name}.${VOICE_TYPES[plain]}` : undefined;
+  if ('voice' in target)
+    return VOICE_TYPES[plain] ? `voice-${name}.${VOICE_TYPES[plain]}` : undefined;
   if (!Number.isInteger(target.beat) || target.beat < 1 || target.beat > 999) return undefined;
   return CLIP_TYPES[plain] ? `up-${target.beat}-${name}.${CLIP_TYPES[plain]}` : undefined;
 }
@@ -144,7 +189,8 @@ export function uploadOf(file: string): UploadFor | undefined {
 
 /** An upload's key in the media store. */
 export function uploadKey(brand: string, piece: string, file: string): string {
-  if (!SLUG.test(brand) || !PIECE.test(piece) || !uploadOf(file)) throw new Error(`No upload key for ${brand}, ${piece} and ${file}.`);
+  if (!SLUG.test(brand) || !PIECE.test(piece) || !uploadOf(file))
+    throw new Error(`No upload key for ${brand}, ${piece} and ${file}.`);
   return `${brand}/${piece}/${file}`;
 }
 
@@ -157,7 +203,8 @@ export function renderOf(file: string): { hook: number } | undefined {
 /** A rendered video's key in the media store, such as `acme/p1/render-2-k2f9x0aa.mp4`. */
 export function renderKey(brand: string, piece: string, hook: number, name: string): string {
   const file = `render-${hook}-${name}.mp4`;
-  if (!SLUG.test(brand) || !PIECE.test(piece) || !NAME.test(name) || !renderOf(file)) throw new Error(`No render key for ${brand}, ${piece} and hook ${hook}.`);
+  if (!SLUG.test(brand) || !PIECE.test(piece) || !NAME.test(name) || !renderOf(file))
+    throw new Error(`No render key for ${brand}, ${piece} and hook ${hook}.`);
   return `${brand}/${piece}/${file}`;
 }
 
@@ -171,7 +218,12 @@ export function keyOfLink(link: string): string | undefined {
  * Keeps a stream of unknown length in the store, as one object when it is small and in parts of
  * UPLOAD_PART when it is not, so no more than a part is held in memory at once. Answers its size.
  */
-export async function putStream(store: MediaStore, key: string, stream: ReadableStream<Uint8Array>, contentType: string): Promise<number> {
+export async function putStream(
+  store: MediaStore,
+  key: string,
+  stream: ReadableStream<Uint8Array>,
+  contentType: string,
+): Promise<number> {
   const reader = stream.getReader();
   let held: Uint8Array[] = [];
   let heldBytes = 0;
@@ -186,7 +238,8 @@ export async function putStream(store: MediaStore, key: string, stream: Readable
       const need = Math.min(chunk.byteLength, bytes - at);
       out.set(chunk.subarray(0, need), at);
       at += need;
-      if (need === chunk.byteLength) held.shift(); else held[0] = chunk.subarray(need);
+      if (need === chunk.byteLength) held.shift();
+      else held[0] = chunk.subarray(need);
     }
     heldBytes -= bytes;
     return out.buffer;
@@ -232,7 +285,10 @@ export function isUploadLink(media: string): boolean {
 }
 
 /** The file a link to one of CMOKit's clips names, for a re-run to record it again, or undefined for any other link. */
-export function linkedClip(media: string, origin: string): { piece: string; file: string } | undefined {
+export function linkedClip(
+  media: string,
+  origin: string,
+): { piece: string; file: string } | undefined {
   if (!media.startsWith(`${origin}/media/`)) return undefined;
   const path = clipPath(media.slice(origin.length));
   if (!path) return undefined;
@@ -274,18 +330,35 @@ export function playKey(secret: string): Promise<CryptoKey> {
   const known = keys.get(secret);
   if (known) return Promise.resolve(known);
   const raw = Uint8Array.from(atob(secret), (c) => c.charCodeAt(0));
-  if (raw.byteLength !== 32) throw new Error('The play links\' secret must be 32 bytes, in base64.');
-  return crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']).then((base) => crypto.subtle.deriveKey(
-    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new TextEncoder().encode('cmokit play links') },
-    base, { name: 'HMAC', hash: 'SHA-256', length: 256 }, false, ['sign', 'verify'],
-  )).then((key) => {
-    keys.set(secret, key);
-    return key;
-  });
+  if (raw.byteLength !== 32) throw new Error("The play links' secret must be 32 bytes, in base64.");
+  return crypto.subtle
+    .importKey('raw', raw, 'HKDF', false, ['deriveKey'])
+    .then((base) =>
+      crypto.subtle.deriveKey(
+        {
+          name: 'HKDF',
+          hash: 'SHA-256',
+          salt: new Uint8Array(32),
+          info: new TextEncoder().encode('cmokit play links'),
+        },
+        base,
+        { name: 'HMAC', hash: 'SHA-256', length: 256 },
+        false,
+        ['sign', 'verify'],
+      ),
+    )
+    .then((key) => {
+      keys.set(secret, key);
+      return key;
+    });
 }
 
 const signed = (key: string, expires: number) => new TextEncoder().encode(`${key}\n${expires}`);
-const base64url = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const base64url = (bytes: ArrayBuffer) =>
+  btoa(String.fromCharCode(...new Uint8Array(bytes)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
 
 /** A kept video's links that play it, on the card and on a page of its own, until `expires` (seconds since 1970). */
 export interface Play {
@@ -298,31 +371,58 @@ export interface Play {
  * The links that play the file a link to one of the brand's kept files names, or undefined when the
  * link is to another brand's file, another origin's, or a file that is not a video.
  */
-export async function playLinks(link: string, brand: string, origin: string, key: CryptoKey, now = Date.now()): Promise<Play | undefined> {
+export async function playLinks(
+  link: string,
+  brand: string,
+  origin: string,
+  key: CryptoKey,
+  now = Date.now(),
+): Promise<Play | undefined> {
   if (!link.startsWith(`${origin}/media/`)) return undefined;
   const path = clipPath(link.slice(origin.length));
   if (!path || path.brand !== brand || !VIDEO.test(path.key)) return undefined;
   const expires = Math.floor(now / 1000) + PLAY_SECONDS;
   const query = `?e=${expires}&s=${base64url(await crypto.subtle.sign('HMAC', key, signed(path.key, expires)))}`;
-  return { play: `${origin}/play/${path.key}${query}`, watch: `${origin}/watch/${path.key}${query}`, expires };
+  return {
+    play: `${origin}/play/${path.key}${query}`,
+    watch: `${origin}/watch/${path.key}${query}`,
+    expires,
+  };
 }
 
 /** Whether a path is a signed link's, before its signature is checked. */
 export function isPlayPath(pathname: string): boolean {
   const match = pathname.match(PLAY);
-  return !!match && VIDEO.test(match[4]!) && clipPath(`/media/${match[2]}/${match[3]}/${match[4]}`) !== undefined;
+  return (
+    !!match &&
+    VIDEO.test(match[4]!) &&
+    clipPath(`/media/${match[2]}/${match[3]}/${match[4]}`) !== undefined
+  );
 }
 
 /** What a signed link plays and how, when its signature holds and it has not lapsed; undefined otherwise. */
-export async function playOf(url: URL, key: CryptoKey, now = Date.now()): Promise<{ page: 'play' | 'watch'; key: string } | undefined> {
+export async function playOf(
+  url: URL,
+  key: CryptoKey,
+  now = Date.now(),
+): Promise<{ page: 'play' | 'watch'; key: string } | undefined> {
   const match = url.pathname.match(PLAY);
   if (!match || !isPlayPath(url.pathname)) return undefined;
   const file = `${match[2]}/${match[3]}/${match[4]}`;
   const expires = Number(url.searchParams.get('e'));
   const signature = url.searchParams.get('s') ?? '';
-  if (!Number.isSafeInteger(expires) || expires * 1000 < now || !/^[A-Za-z0-9_-]{43}$/.test(signature)) return undefined;
-  const bytes = Uint8Array.from(atob(signature.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-  return await crypto.subtle.verify('HMAC', key, bytes, signed(file, expires)) ? { page: match[1] as 'play' | 'watch', key: file } : undefined;
+  if (
+    !Number.isSafeInteger(expires) ||
+    expires * 1000 < now ||
+    !/^[A-Za-z0-9_-]{43}$/.test(signature)
+  )
+    return undefined;
+  const bytes = Uint8Array.from(atob(signature.replace(/-/g, '+').replace(/_/g, '/')), (c) =>
+    c.charCodeAt(0),
+  );
+  return (await crypto.subtle.verify('HMAC', key, bytes, signed(file, expires)))
+    ? { page: match[1] as 'play' | 'watch', key: file }
+    : undefined;
 }
 
 /**
@@ -337,12 +437,21 @@ export function rangeOf(header: string | null): ByteRange | null | undefined {
   if (from === '' && to === '') return null;
   if (from === '') return Number(to) > 0 ? { suffix: Number(to) } : null;
   if (to !== '' && Number(to) < Number(from)) return null;
-  return to === '' ? { offset: Number(from) } : { offset: Number(from), length: Number(to) - Number(from) + 1 };
+  return to === ''
+    ? { offset: Number(from) }
+    : { offset: Number(from), length: Number(to) - Number(from) + 1 };
 }
 
 /** The first and last byte a range covers of an object of `size` bytes, or undefined when it covers none. */
-export function rangeBytes(range: ByteRange, size: number): { first: number; last: number } | undefined {
-  if ('suffix' in range) return size > 0 ? { first: Math.max(size - range.suffix, 0), last: size - 1 } : undefined;
+export function rangeBytes(
+  range: ByteRange,
+  size: number,
+): { first: number; last: number } | undefined {
+  if ('suffix' in range)
+    return size > 0 ? { first: Math.max(size - range.suffix, 0), last: size - 1 } : undefined;
   if (range.offset >= size) return undefined;
-  return { first: range.offset, last: range.length === undefined ? size - 1 : Math.min(range.offset + range.length, size) - 1 };
+  return {
+    first: range.offset,
+    last: range.length === undefined ? size - 1 : Math.min(range.offset + range.length, size) - 1,
+  };
 }

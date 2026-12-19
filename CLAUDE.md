@@ -35,6 +35,8 @@ Everything is TypeScript on Node 24 or later, written only in syntax Node can st
 with `node` directly. No second language without a record. `npm run check` type-checks and checks the
 decision records and the package boundaries, and `npm test` runs every package's tests with Node's
 test runner; CI runs both on every pull request. (ADR-0007)
+Prettier formats the code (`npm run format`), and `npm run check` fails on any file it would change.
+Never format by hand or argue layout in a review. (ADR-0072)
 The one exception is the cards Claude shows beside tools' results: React in TSX under
 `packages/content/apps/`, built by Vite into one page each, with any logic a test needs in plain
 `.ts` beside it. (ADR-0049)

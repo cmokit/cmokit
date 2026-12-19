@@ -2,7 +2,11 @@
 // so a test reads it: which replies wait for the person's review, and how long each can still be sent.
 
 /** One message in a conversation, oldest first. */
-export interface Message { from: 'them' | 'brand'; text: string; at: string }
+export interface Message {
+  from: 'them' | 'brand';
+  text: string;
+  at: string;
+}
 
 /** One conversation, as messages_read, messages_show and message_send answer it. */
 export interface Thread {
@@ -16,26 +20,33 @@ export interface Thread {
   link: string;
 }
 
-export interface Inbox { account: string; threads: Thread[] }
+export interface Inbox {
+  account: string;
+  threads: Thread[];
+}
 
 /** The longest reply Instagram takes, in characters. */
 export const MAX = 1000;
 
 /** The inbox in a tool's answer: messages_show's own, or message_send's. */
 export const inboxOf = (data: unknown): Inbox | undefined => {
-  const value = data as Partial<Inbox> & { inbox?: Inbox } | undefined;
+  const value = data as (Partial<Inbox> & { inbox?: Inbox }) | undefined;
   const inbox = value?.inbox ?? value;
-  return inbox && typeof inbox.account === 'string' && Array.isArray(inbox.threads) ? inbox as Inbox : undefined;
+  return inbox && typeof inbox.account === 'string' && Array.isArray(inbox.threads)
+    ? (inbox as Inbox)
+    : undefined;
 };
 
 /** Whether a reply can be sent now: the conversation waits for one, and its draft answers their newest message. */
-export const sendable = (thread: Thread): boolean => thread.state === 'new' && !!thread.draft && !thread.draft.stale;
+export const sendable = (thread: Thread): boolean =>
+  thread.state === 'new' && !!thread.draft && !thread.draft.stale;
 
 /** The replies ready for the person to review, in the inbox's order: newest conversation first. */
 export const ready = (inbox: Inbox): Thread[] => inbox.threads.filter(sendable);
 
 /** New conversations with no reply ready yet, for Claude to draft. */
-export const undrafted = (inbox: Inbox): Thread[] => inbox.threads.filter((t) => t.state === 'new' && !sendable(t));
+export const undrafted = (inbox: Inbox): Thread[] =>
+  inbox.threads.filter((t) => t.state === 'new' && !sendable(t));
 
 /** A reply's length as Instagram counts it. */
 export const length = (text: string): number => [...text].length;
@@ -66,4 +77,5 @@ export function summary(inbox: Inbox): string {
 }
 
 /** A message's text as the card shows it: one with no text was a photo, a sticker or the like. */
-export const shown = (message: Message): string => message.text || 'Sent something with no text. Open it in Instagram.';
+export const shown = (message: Message): string =>
+  message.text || 'Sent something with no text. Open it in Instagram.';

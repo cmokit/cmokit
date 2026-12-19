@@ -17,25 +17,40 @@ export interface StripeOptions {
 const API = 'https://api.stripe.com/v1';
 /** How old a signed event may be, against replay. Stripe's own libraries use five minutes. */
 const TOLERANCE_S = 300;
-const EVENTS = new Set(['customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.deleted',
-  'customer.subscription.paused', 'customer.subscription.resumed']);
+const EVENTS = new Set([
+  'customer.subscription.created',
+  'customer.subscription.updated',
+  'customer.subscription.deleted',
+  'customer.subscription.paused',
+  'customer.subscription.resumed',
+]);
 
 /** Stripe's form encoding of nested parameters, such as `line_items[0][price]`. */
 function form(params: Record<string, string | number>): string {
-  return Object.entries(params).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join('&');
+  return Object.entries(params)
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+    .join('&');
 }
 
 export function stripe(options: StripeOptions): Payments {
   const send = options.fetch ?? fetch;
   const now = options.now ?? (() => Date.now());
 
-  async function call<T>(method: 'GET' | 'POST', path: string, params?: Record<string, string | number>): Promise<T> {
+  async function call<T>(
+    method: 'GET' | 'POST',
+    path: string,
+    params?: Record<string, string | number>,
+  ): Promise<T> {
     const response = await send(`${API}${path}`, {
       method,
-      headers: { authorization: `Bearer ${options.key}`, ...(params ? { 'content-type': 'application/x-www-form-urlencoded' } : {}) },
+      headers: {
+        authorization: `Bearer ${options.key}`,
+        ...(params ? { 'content-type': 'application/x-www-form-urlencoded' } : {}),
+      },
       ...(params ? { body: form(params) } : {}),
     });
-    if (!response.ok) throw new Error(`Stripe ${method} ${path.split('?')[0]} answered ${response.status}`);
+    if (!response.ok)
+      throw new Error(`Stripe ${method} ${path.split('?')[0]} answered ${response.status}`);
     return response.json() as Promise<T>;
   }
 
@@ -57,18 +72,41 @@ export function stripe(options: StripeOptions): Payments {
     },
 
     async portal({ billing, returnUrl }) {
-      const session = await call<{ url: string }>('POST', '/billing_portal/sessions', { customer: billing, return_url: returnUrl });
+      const session = await call<{ url: string }>('POST', '/billing_portal/sessions', {
+        customer: billing,
+        return_url: returnUrl,
+      });
       return session.url;
     },
 
     async subscriptions(request) {
       if (!options.webhookSecret) return undefined;
       const body = await request.text();
-      if (!(await verify(options.webhookSecret, request.headers.get('stripe-signature') ?? '', body, now()))) return undefined;
-      const event = JSON.parse(body) as { type?: string; data?: { object?: { id?: string; object?: string } } };
+      if (
+        !(await verify(
+          options.webhookSecret,
+          request.headers.get('stripe-signature') ?? '',
+          body,
+          now(),
+        ))
+      )
+        return undefined;
+      const event = JSON.parse(body) as {
+        type?: string;
+        data?: { object?: { id?: string; object?: string } };
+      };
       const id = event.data?.object?.id;
-      if (!EVENTS.has(event.type ?? '') || event.data?.object?.object !== 'subscription' || typeof id !== 'string') return [];
-      const held = await call<{ status: Subscription['status']; customer: string; metadata?: Record<string, string> }>('GET', `/subscriptions/${encodeURIComponent(id)}`);
+      if (
+        !EVENTS.has(event.type ?? '') ||
+        event.data?.object?.object !== 'subscription' ||
+        typeof id !== 'string'
+      )
+        return [];
+      const held = await call<{
+        status: Subscription['status'];
+        customer: string;
+        metadata?: Record<string, string>;
+      }>('GET', `/subscriptions/${encodeURIComponent(id)}`);
       const customer = held.metadata?.cmokit_customer;
       const person = held.metadata?.cmokit_person;
       // A subscription CMOKit's checkout did not start names no customer, and is not this product's.
@@ -79,13 +117,31 @@ export function stripe(options: StripeOptions): Payments {
 }
 
 /** Checks a Stripe-Signature header (`t=...,v1=...`) against the body, within the tolerance. */
-export async function verify(secret: string, header: string, body: string, nowMs: number): Promise<boolean> {
+export async function verify(
+  secret: string,
+  header: string,
+  body: string,
+  nowMs: number,
+): Promise<boolean> {
   const parts = header.split(',').map((part) => part.split('=', 2) as [string, string]);
   const timestamp = Number(parts.find(([k]) => k === 't')?.[1]);
   const signatures = parts.filter(([k]) => k === 'v1').map(([, v]) => v);
-  if (!Number.isInteger(timestamp) || signatures.length === 0 || Math.abs(nowMs / 1000 - timestamp) > TOLERANCE_S) return false;
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${timestamp}.${body}`)));
+  if (
+    !Number.isInteger(timestamp) ||
+    signatures.length === 0 ||
+    Math.abs(nowMs / 1000 - timestamp) > TOLERANCE_S
+  )
+    return false;
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const mac = new Uint8Array(
+    await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${timestamp}.${body}`)),
+  );
   const expected = [...mac].map((b) => b.toString(16).padStart(2, '0')).join('');
   return signatures.some((signature) => equal(signature, expected));
 }

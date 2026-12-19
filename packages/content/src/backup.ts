@@ -16,7 +16,11 @@ import type { Row } from './sql.ts';
 
 /** The part of an R2 bucket the backup writes with. */
 export interface BackupBucket {
-  put(key: string, value: string, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
+  put(
+    key: string,
+    value: string,
+    options?: { httpMetadata?: { contentType?: string } },
+  ): Promise<unknown>;
 }
 
 export interface NightlyDeps {
@@ -41,11 +45,14 @@ export interface Manifest {
 }
 
 const json = { httpMetadata: { contentType: 'application/json' } };
-const counts = (tables: Record<string, Row[]>) => Object.fromEntries(Object.entries(tables).map(([name, rows]) => [name, rows.length]));
+const counts = (tables: Record<string, Row[]>) =>
+  Object.fromEntries(Object.entries(tables).map(([name, rows]) => [name, rows.length]));
 
 /** The brands the issuer's copy lists, with any besides, sorted. */
 export function brandsOf(issuer: { tables: Record<string, Row[]> }, also: string[] = []): string[] {
-  return [...new Set([...(issuer.tables.brand ?? []).map((row) => String(row.slug)), ...also])].sort();
+  return [
+    ...new Set([...(issuer.tables.brand ?? []).map((row) => String(row.slug)), ...also]),
+  ].sort();
 }
 
 /** Copies the issuer and every brand to the bucket under the run's date, and returns the manifest it wrote. */
@@ -53,7 +60,12 @@ export async function backUp(deps: NightlyDeps): Promise<Manifest> {
   const day = deps.at.toISOString().slice(0, 10);
   const issuer = await deps.issuer();
   await deps.bucket.put(`${day}/issuer.json`, JSON.stringify(issuer), json);
-  const manifest: Manifest = { at: deps.at.toISOString(), issuer: counts(issuer.tables), brands: [], failed: [] };
+  const manifest: Manifest = {
+    at: deps.at.toISOString(),
+    issuer: counts(issuer.tables),
+    brands: [],
+    failed: [],
+  };
   for (const slug of brandsOf(issuer, deps.also)) {
     try {
       await deps.mark(slug);
@@ -66,7 +78,9 @@ export async function backUp(deps: NightlyDeps): Promise<Manifest> {
   }
   await deps.bucket.put(`${day}/manifest.json`, JSON.stringify(manifest, null, 2), json);
   if (manifest.failed.length) {
-    throw new Error(`The backup of ${day} copied ${manifest.brands.length} brands and failed ${manifest.failed.length}: ${manifest.failed.map((f) => f.slug).join(', ')}`);
+    throw new Error(
+      `The backup of ${day} copied ${manifest.brands.length} brands and failed ${manifest.failed.length}: ${manifest.failed.map((f) => f.slug).join(', ')}`,
+    );
   }
   return manifest;
 }

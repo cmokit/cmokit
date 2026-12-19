@@ -17,13 +17,24 @@ const components: Components = {
   ul: ({ node, ...props }) => <ul className="list-disc space-y-1.5 pl-5" {...props} />,
   ol: ({ node, ...props }) => <ol className="list-decimal space-y-1.5 pl-5" {...props} />,
   strong: ({ node, ...props }) => <strong className="font-semibold" {...props} />,
-  blockquote: ({ node, ...props }) => <blockquote className="border-l-2 border-line pl-3 text-muted" {...props} />,
-  code: ({ node, ...props }) => <code className="rounded bg-sunk px-1 py-0.5 text-[.9em]" {...props} />,
-  pre: ({ node, ...props }) => <pre className="overflow-x-auto rounded-md bg-sunk p-3" {...props} />,
+  blockquote: ({ node, ...props }) => (
+    <blockquote className="border-l-2 border-line pl-3 text-muted" {...props} />
+  ),
+  code: ({ node, ...props }) => (
+    <code className="rounded bg-sunk px-1 py-0.5 text-[.9em]" {...props} />
+  ),
+  pre: ({ node, ...props }) => (
+    <pre className="overflow-x-auto rounded-md bg-sunk p-3" {...props} />
+  ),
   hr: ({ node, ...props }) => <hr className="border-line" {...props} />,
   a: ({ node, href, ...props }) => (
-    <a href={href} target="_blank" rel="noopener noreferrer nofollow"
-      className="text-accent underline decoration-1 underline-offset-[.18em] hover:text-accent-strong" {...props} />
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer nofollow"
+      className="text-accent underline decoration-1 underline-offset-[.18em] hover:text-accent-strong"
+      {...props}
+    />
   ),
 };
 
@@ -35,7 +46,13 @@ export function safeUrl(url: string): string | null {
 export function MarkdownText({ text, className }: { text: string; className?: string }) {
   return (
     <div className={cn('space-y-3 break-words', className)}>
-      <Markdown components={components} skipHtml disallowedElements={['img']} unwrapDisallowed urlTransform={safeUrl}>
+      <Markdown
+        components={components}
+        skipHtml
+        disallowedElements={['img']}
+        unwrapDisallowed
+        urlTransform={safeUrl}
+      >
         {text}
       </Markdown>
     </div>

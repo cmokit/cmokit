@@ -21,10 +21,12 @@ export function speedOf(asked: number): number {
 export const words = (script: string): number => script.split(/\s+/).filter(Boolean).length;
 
 /** How long the script takes to read at a speed, in seconds. */
-export const reading = (script: string, speed: number): number => (Math.max(1, words(script)) / (WORDS_A_MINUTE * speedOf(speed) / 100)) * 60;
+export const reading = (script: string, speed: number): number =>
+  (Math.max(1, words(script)) / ((WORDS_A_MINUTE * speedOf(speed)) / 100)) * 60;
 
 /** How far the script moves each second, in pixels, to cover `distance` in the time it takes to read. */
-export const pace = (script: string, speed: number, distance: number): number => Math.max(0, distance) / reading(script, speed);
+export const pace = (script: string, speed: number, distance: number): number =>
+  Math.max(0, distance) / reading(script, speed);
 
 /** Where the script is after `elapsed` more seconds at `perSecond`, stopping at the end. */
 export const advance = (at: number, perSecond: number, elapsed: number, distance: number): number =>
@@ -91,8 +93,14 @@ export function widths(beats: Paced[]): number[] {
 }
 
 /** How much of each beat's segment is filled `at` seconds in, from 0 to 1. */
-export const filled = (beats: Paced[], at: number): number[] => windows(beats).map((w) =>
-  w.to <= w.from ? (at >= w.to ? 1 : 0) : Math.min(1, Math.max(0, (at - w.from) / (w.to - w.from))));
+export const filled = (beats: Paced[], at: number): number[] =>
+  windows(beats).map((w) =>
+    w.to <= w.from
+      ? at >= w.to
+        ? 1
+        : 0
+      : Math.min(1, Math.max(0, (at - w.from) / (w.to - w.from))),
+  );
 
 /** The beats read at a speed: each beat's planned times stretched or shrunk by it, so 80% takes a quarter longer. */
 export const atSpeed = (beats: Paced[], speed: number): Paced[] => {
@@ -101,7 +109,11 @@ export const atSpeed = (beats: Paced[], speed: number): Paced[] => {
 };
 
 /** One beat of a take: where in it the beat's line came to the band, and its share of the take after it. */
-export interface Start { beat: number; at: number; share: number }
+export interface Start {
+  beat: number;
+  at: number;
+  share: number;
+}
 
 /**
  * Where each beat starts in a take, for the bar under its player: each beat by its number, when its line
@@ -110,5 +122,9 @@ export interface Start { beat: number; at: number; share: number }
 export function starts(at: number[], length: number): Start[] {
   const end = Math.max(length, at.at(-1) ?? 0);
   if (!(end > 0)) return at.map((t, i) => ({ beat: i + 1, at: t, share: 1 / at.length }));
-  return at.map((t, i) => ({ beat: i + 1, at: t, share: Math.max(0, (i < at.length - 1 ? at[i + 1]! : end) - t) / end }));
+  return at.map((t, i) => ({
+    beat: i + 1,
+    at: t,
+    share: Math.max(0, (i < at.length - 1 ? at[i + 1]! : end) - t) / end,
+  }));
 }

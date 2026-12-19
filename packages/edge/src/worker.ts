@@ -22,7 +22,9 @@ const LIFECYCLE_ORIGIN = 'https://lifecycle.internal';
 function lifecycleOf(binding: NonNullable<WorkerEnv['LIFECYCLE']>): Lifecycle {
   const post = async (path: string, body: unknown) => {
     const response = await binding.fetch(`${LIFECYCLE_ORIGIN}${path}`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
     });
     if (!response.ok) throw new Error(`the lifecycle answered ${response.status}`);
   };
@@ -39,7 +41,10 @@ interface ExecutionContext {
 
 export function createWorker(config: Config) {
   const resolved = resolve(defineConfig(config));
-  const tools = posthog({ key: resolved.analytics.posthog.key, host: resolved.analytics.posthog.host });
+  const tools = posthog({
+    key: resolved.analytics.posthog.key,
+    host: resolved.analytics.posthog.host,
+  });
 
   const toOrigin = (request: Request, env: WorkerEnv): Request => {
     if (!env.CMOKIT_ORIGIN) return request;

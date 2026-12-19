@@ -18,7 +18,10 @@ type State =
   | { at: 'done'; file: File; arrived: Arrived; seconds: number }
   | { at: 'failed'; file?: File; why: string };
 
-const size = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`);
+const size = (bytes: number) =>
+  bytes >= 1024 * 1024
+    ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
+    : `${Math.round(bytes / 1024)} KB`;
 
 function send(to: string, file: File, onSent: (sent: number) => void): Promise<Arrived> {
   return new Promise((resolve, reject) => {
@@ -28,7 +31,11 @@ function send(to: string, file: File, onSent: (sent: number) => void): Promise<A
     request.upload.onprogress = (event) => onSent(event.loaded);
     request.onload = () => {
       if (request.status !== 200) return reject(new Error(`CMOKit answered ${request.status}.`));
-      try { resolve(JSON.parse(request.responseText) as Arrived); } catch { reject(new Error('CMOKit\'s answer could not be read.')); }
+      try {
+        resolve(JSON.parse(request.responseText) as Arrived);
+      } catch {
+        reject(new Error("CMOKit's answer could not be read."));
+      }
     };
     request.onerror = () => reject(new Error('The upload was blocked or the connection dropped.'));
     request.send(file);
@@ -53,19 +60,24 @@ function Root() {
   useHostStyles(app, app?.getHostContext());
   useEffect(() => setContext(app?.getHostContext()), [app]);
 
-  if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
+  if (error)
+    return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
 
   const fullscreen = context?.displayMode === 'fullscreen';
   const inset = fullscreen ? context?.safeAreaInsets : undefined;
   const toggle = async () => {
     if (!app) return;
-    await app.requestDisplayMode({ mode: fullscreen ? 'inline' : 'fullscreen' }).catch(() => undefined);
+    await app
+      .requestDisplayMode({ mode: fullscreen ? 'inline' : 'fullscreen' })
+      .catch(() => undefined);
   };
 
   const picked = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    setState(file ? { at: 'picked', file } : { at: 'failed', why: 'No file came back from the picker.' });
+    setState(
+      file ? { at: 'picked', file } : { at: 'failed', why: 'No file came back from the picker.' },
+    );
   };
   const upload = async (file: File) => {
     if (!to) return setState({ at: 'failed', file, why: 'The card has no upload address yet.' });
@@ -73,7 +85,12 @@ function Root() {
     setState({ at: 'sending', file, sent: 0 });
     try {
       const arrived = await send(to, file, (sent) => setState({ at: 'sending', file, sent }));
-      setState({ at: 'done', file, arrived, seconds: Math.max(1, Math.round((Date.now() - started) / 1000)) });
+      setState({
+        at: 'done',
+        file,
+        arrived,
+        seconds: Math.max(1, Math.round((Date.now() - started) / 1000)),
+      });
     } catch (failed) {
       setState({ at: 'failed', file, why: (failed as Error).message });
     }
@@ -82,48 +99,94 @@ function Root() {
   const file = 'file' in state ? state.file : undefined;
   const busy = state.at === 'sending';
   return (
-    <div style={inset && { paddingTop: inset.top, paddingRight: inset.right, paddingBottom: inset.bottom, paddingLeft: inset.left }}>
+    <div
+      style={
+        inset && {
+          paddingTop: inset.top,
+          paddingRight: inset.right,
+          paddingBottom: inset.bottom,
+          paddingLeft: inset.left,
+        }
+      }
+    >
       <div className="m-1 flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 text-ink">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-base font-semibold">Upload test</h2>
-          {context?.availableDisplayModes?.includes('fullscreen') && <Button size="sm" variant="ghost" onClick={toggle}>{fullscreen ? 'Back to chat' : 'Full screen'}</Button>}
+          {context?.availableDisplayModes?.includes('fullscreen') && (
+            <Button size="sm" variant="ghost" onClick={toggle}>
+              {fullscreen ? 'Back to chat' : 'Full screen'}
+            </Button>
+          )}
         </div>
 
-        <label className={`inline-flex h-11 cursor-pointer items-center justify-center rounded-full bg-accent px-4 text-sm font-medium text-on-accent ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+        <label
+          className={`inline-flex h-11 cursor-pointer items-center justify-center rounded-full bg-accent px-4 text-sm font-medium text-on-accent ${busy ? 'pointer-events-none opacity-50' : ''}`}
+        >
           Pick a clip
-          <input type="file" accept="video/*" className="sr-only" onChange={picked} disabled={busy} />
+          <input
+            type="file"
+            accept="video/*"
+            className="sr-only"
+            onChange={picked}
+            disabled={busy}
+          />
         </label>
 
         {file && (
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-            <dt className="text-muted">Picked</dt><dd className="break-all">{file.name || '(no name)'}</dd>
-            <dt className="text-muted">Size</dt><dd>{size(file.size)}</dd>
-            <dt className="text-muted">Type</dt><dd>{file.type || '(none given)'}</dd>
+            <dt className="text-muted">Picked</dt>
+            <dd className="break-all">{file.name || '(no name)'}</dd>
+            <dt className="text-muted">Size</dt>
+            <dd>{size(file.size)}</dd>
+            <dt className="text-muted">Type</dt>
+            <dd>{file.type || '(none given)'}</dd>
           </dl>
         )}
 
-        {state.at === 'picked' && <Button size="md" variant="primary" onClick={() => upload(state.file)}>Upload it</Button>}
+        {state.at === 'picked' && (
+          <Button size="md" variant="primary" onClick={() => upload(state.file)}>
+            Upload it
+          </Button>
+        )}
         {state.at === 'sending' && (
           <div className="flex flex-col gap-1 text-sm">
-            <div className="h-2 overflow-hidden rounded-full bg-sunk"><div className="h-full bg-accent" style={{ width: `${Math.round((state.sent / Math.max(1, state.file.size)) * 100)}%` }} /></div>
-            <span className="text-muted">Sending {size(state.sent)} of {size(state.file.size)}</span>
+            <div className="h-2 overflow-hidden rounded-full bg-sunk">
+              <div
+                className="h-full bg-accent"
+                style={{
+                  width: `${Math.round((state.sent / Math.max(1, state.file.size)) * 100)}%`,
+                }}
+              />
+            </div>
+            <span className="text-muted">
+              Sending {size(state.sent)} of {size(state.file.size)}
+            </span>
           </div>
         )}
         {state.at === 'done' && (
-          <p className={`text-sm font-medium ${state.arrived.bytes === state.file.size ? 'text-accent' : 'text-problem'}`}>
+          <p
+            className={`text-sm font-medium ${state.arrived.bytes === state.file.size ? 'text-accent' : 'text-problem'}`}
+          >
             {state.arrived.bytes === state.file.size
               ? `It worked: CMOKit got all ${size(state.arrived.bytes)} in ${state.seconds}s.`
               : `CMOKit got ${size(state.arrived.bytes)}, not ${size(state.file.size)}.`}
           </p>
         )}
-        {state.at === 'failed' && <p className="text-sm font-medium text-problem">It did not work: {state.why}</p>}
+        {state.at === 'failed' && (
+          <p className="text-sm font-medium text-problem">It did not work: {state.why}</p>
+        )}
 
         <p className="text-xs text-muted">
-          {fullscreen ? 'Full screen' : 'Inline'} · {context?.platform ?? 'unknown platform'} · CMOKit keeps nothing from this test.
+          {fullscreen ? 'Full screen' : 'Inline'} · {context?.platform ?? 'unknown platform'} ·
+          CMOKit keeps nothing from this test.
         </p>
       </div>
     </div>
   );
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Root />
+  </StrictMode>,
+);

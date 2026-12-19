@@ -1,0 +1,3 @@
+# Written by scripts, which own their format.
+docs/contracts/
+packages/issuer/src/schema.ts

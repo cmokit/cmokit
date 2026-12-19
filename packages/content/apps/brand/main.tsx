@@ -13,10 +13,18 @@ import { callTool, keepTap } from '../ui/call.ts';
 import { BrandCard, type Outcome } from './card.tsx';
 import { proposedOf, type BrandProposed } from './view.ts';
 
-type Result = { structuredContent?: unknown; content?: { type: string; text?: string }[]; isError?: boolean };
+type Result = {
+  structuredContent?: unknown;
+  content?: { type: string; text?: string }[];
+  isError?: boolean;
+};
 
-const textOf = (result: Result): string => result.content?.find((c) => c.type === 'text')?.text ?? 'That did not work.';
-const NOT_YET: Outcome = { tone: 'error', text: 'The card is not connected to Claude yet. Try again in a moment.' };
+const textOf = (result: Result): string =>
+  result.content?.find((c) => c.type === 'text')?.text ?? 'That did not work.';
+const NOT_YET: Outcome = {
+  tone: 'error',
+  text: 'The card is not connected to Claude yet. Try again in a moment.',
+};
 
 function Root() {
   const [proposed, setProposed] = useState<BrandProposed | null>(null);
@@ -37,12 +45,16 @@ function Root() {
   });
   useHostStyles(app, app?.getHostContext());
 
-  if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
+  if (error)
+    return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
 
   const approve = async (change: BrandProposed): Promise<Outcome | null> => {
     if (!app) return NOT_YET;
     try {
-      const result = await callTool(app, withBrand({ name: 'brand_approve', arguments: { id: change.proposal.id } })) as Result;
+      const result = (await callTool(
+        app,
+        withBrand({ name: 'brand_approve', arguments: { id: change.proposal.id } }),
+      )) as Result;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       const fresh = proposedOf(result.structuredContent);
       if (fresh) setProposed(fresh);
@@ -55,4 +67,8 @@ function Root() {
   return <BrandCard proposed={proposed} approve={approve} />;
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Root />
+  </StrictMode>,
+);

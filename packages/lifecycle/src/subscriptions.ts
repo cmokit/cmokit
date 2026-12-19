@@ -15,12 +15,27 @@ export interface Subscription {
   person: string;
   /** The customer's id at the payment processor, which the portal is opened for. */
   billing: string;
-  status: 'trialing' | 'active' | 'past_due' | 'unpaid' | 'canceled' | 'incomplete' | 'incomplete_expired' | 'paused';
+  status:
+    | 'trialing'
+    | 'active'
+    | 'past_due'
+    | 'unpaid'
+    | 'canceled'
+    | 'incomplete'
+    | 'incomplete_expired'
+    | 'paused';
 }
 
 export interface Payments {
   /** A hosted checkout link that starts the trial and creates the customer with its first user. */
-  checkout(options: { customer: string; person: string; price: string; trialDays: number; successUrl: string; cancelUrl: string }): Promise<string>;
+  checkout(options: {
+    customer: string;
+    person: string;
+    price: string;
+    trialDays: number;
+    successUrl: string;
+    cancelUrl: string;
+  }): Promise<string>;
   /** A link to the customer's self-service portal (SUB-03). */
   portal(options: { billing: string; returnUrl: string }): Promise<string>;
   /**
@@ -51,29 +66,45 @@ export function accessFor(status: Subscription['status']): Access {
   return 'lapsed';
 }
 
-const URL_FIELD = (value: unknown): value is string => typeof value === 'string' && URL.canParse(value) && new URL(value).protocol === 'https:';
+const URL_FIELD = (value: unknown): value is string =>
+  typeof value === 'string' && URL.canParse(value) && new URL(value).protocol === 'https:';
 
-export function createSubscriptions(options: { config: Resolved; payments: Payments; product: Product; newCustomer?(): string }) {
+export function createSubscriptions(options: {
+  config: Resolved;
+  payments: Payments;
+  product: Product;
+  newCustomer?(): string;
+}) {
   const { payments, product } = options;
   const subscription = options.config.subscription;
-  const newCustomer = options.newCustomer ?? (() => `c${crypto.randomUUID().replace(/-/g, '').slice(0, 15)}`);
+  const newCustomer =
+    options.newCustomer ?? (() => `c${crypto.randomUUID().replace(/-/g, '').slice(0, 15)}`);
 
   return {
     /** Answers the product's ask for a checkout link for a signed-in person. */
     async checkout(request: Request): Promise<Response> {
       if (!subscription) return new Response('This product sells no subscription', { status: 404 });
-      const body = await request.json().catch(() => ({})) as Record<string, unknown>;
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
       const { person, successUrl, cancelUrl } = body;
-      if (typeof person !== 'string' || !person || !URL_FIELD(successUrl) || !URL_FIELD(cancelUrl)) return new Response(null, { status: 400 });
-      const url = await payments.checkout({ customer: newCustomer(), person, price: subscription.price, trialDays: subscription.trialDays, successUrl, cancelUrl });
+      if (typeof person !== 'string' || !person || !URL_FIELD(successUrl) || !URL_FIELD(cancelUrl))
+        return new Response(null, { status: 400 });
+      const url = await payments.checkout({
+        customer: newCustomer(),
+        person,
+        price: subscription.price,
+        trialDays: subscription.trialDays,
+        successUrl,
+        cancelUrl,
+      });
       return Response.json({ url });
     },
 
     /** Answers the product's ask for a portal link for one of its customers. */
     async portal(request: Request): Promise<Response> {
-      const body = await request.json().catch(() => ({})) as Record<string, unknown>;
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
       const { billing, returnUrl } = body;
-      if (typeof billing !== 'string' || !billing || !URL_FIELD(returnUrl)) return new Response(null, { status: 400 });
+      if (typeof billing !== 'string' || !billing || !URL_FIELD(returnUrl))
+        return new Response(null, { status: 400 });
       return Response.json({ url: await payments.portal({ billing, returnUrl }) });
     },
 

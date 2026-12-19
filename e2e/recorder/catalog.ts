@@ -6,8 +6,18 @@ import type { Example } from '../../packages/content/src/index.ts';
 import type { Chat } from './chat.ts';
 
 export const CATALOG = {
-  status: false, plan: false, setup: false, brand: false, brief: true, make: true, boost: true, boosts: true,
-  question: false, ask: false, answer: false, stock: false,
+  status: false,
+  plan: false,
+  setup: false,
+  brand: false,
+  brief: true,
+  make: true,
+  boost: true,
+  boosts: true,
+  question: false,
+  ask: false,
+  answer: false,
+  stock: false,
 } as const;
 export type MomentName = keyof typeof CATALOG;
 
@@ -37,7 +47,8 @@ export const EXAMPLES: MomentName[] = ['boosts'];
 /** What is wrong with a moment as asked for, or undefined when the catalog plays it. */
 export function momentProblem(moment: string): string | undefined {
   const [name, record] = moment.split(' ');
-  if (!(name in CATALOG)) return `${name} is not a moment the recorder knows; it knows ${Object.keys(CATALOG).join(', ')}`;
+  if (!(name in CATALOG))
+    return `${name} is not a moment the recorder knows; it knows ${Object.keys(CATALOG).join(', ')}`;
   const needs = CATALOG[name as MomentName];
   if (needs && !record) return `${name} needs the piece it shows, as ${name} <piece>`;
   if (!needs && record) return `${name} shows no one piece, so it takes nothing after its name`;

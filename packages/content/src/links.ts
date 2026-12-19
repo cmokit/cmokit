@@ -20,16 +20,29 @@ export function destinationProblem(destination: string): string | undefined {
   return undefined;
 }
 
-export function trackedLink(destination: string, link: { platform: Platform; campaign: string; piece: string }): string {
+export function trackedLink(
+  destination: string,
+  link: { platform: Platform; campaign: string; piece: string },
+): string {
   const hashAt = destination.indexOf('#');
   const fragment = hashAt === -1 ? '' : destination.slice(hashAt);
   const beforeHash = hashAt === -1 ? destination : destination.slice(0, hashAt);
   const queryAt = beforeHash.indexOf('?');
   const base = queryAt === -1 ? beforeHash : beforeHash.slice(0, queryAt);
-  const kept = queryAt === -1 ? [] : beforeHash.slice(queryAt + 1).split('&')
-    .filter((pair) => pair !== '' && !PARAMS.includes(decodeURIComponent(pair.split('=')[0])));
+  const kept =
+    queryAt === -1
+      ? []
+      : beforeHash
+          .slice(queryAt + 1)
+          .split('&')
+          .filter(
+            (pair) => pair !== '' && !PARAMS.includes(decodeURIComponent(pair.split('=')[0])),
+          );
   const added = [
-    ['utm_source', link.platform], ['utm_medium', 'social'], ['utm_campaign', link.campaign], ['utm_content', link.piece],
+    ['utm_source', link.platform],
+    ['utm_medium', 'social'],
+    ['utm_campaign', link.campaign],
+    ['utm_content', link.piece],
   ].map(([name, value]) => `${name}=${encodeURIComponent(value)}`);
   return `${base}?${[...kept, ...added].join('&')}${fragment}`;
 }

@@ -16,7 +16,14 @@ export interface Boost {
   /** Whose Instagram inbox a boost for messages sends people to, by username. */
   inbox?: string | null;
   /** The experiment it tests; null, or absent on a boost proposed before experiments, for a plain boost. */
-  experiment?: { id: string; hypothesis: string; metric: string; win_bar: string; read_on: string | null; reads?: string } | null;
+  experiment?: {
+    id: string;
+    hypothesis: string;
+    metric: string;
+    win_bar: string;
+    read_on: string | null;
+    reads?: string;
+  } | null;
   post: { id: string; link: string; caption: string; kind: string };
   ad_account: { id: string; name: string; currency: string };
   budget: { amount: number; per: 'day' | 'total' };
@@ -26,8 +33,12 @@ export interface Boost {
   end: string;
   /** The brand's audience it aims at, and its targeting as sent. */
   audience: {
-    name?: 'primary' | 'secondary' | null; countries: string[]; place?: { address: string; country: string; radius_km: number } | null;
-    age_min: number; age_max: number; languages?: { key: number; name: string }[];
+    name?: 'primary' | 'secondary' | null;
+    countries: string[];
+    place?: { address: string; country: string; radius_km: number } | null;
+    age_min: number;
+    age_max: number;
+    languages?: { key: number; name: string }[];
   };
   /** Who pays and who benefits, for an ad aimed at the EU. */
   dsa?: { payor: string; beneficiary: string } | null;
@@ -38,7 +49,16 @@ export interface Boost {
   expires_at: string;
   approved_at?: string;
   failure?: string;
-  results?: { delivery: string; spend: number; impressions: number; reach: number; clicks: number; link_clicks?: number; conversations?: number; read_at: string };
+  results?: {
+    delivery: string;
+    spend: number;
+    impressions: number;
+    reach: number;
+    clicks: number;
+    link_clicks?: number;
+    conversations?: number;
+    read_at: string;
+  };
   /** A change that can raise spend, waiting for the person's approval. */
   change?: { restart?: true; budget?: number; end?: string; most: number; expires_at: string };
 }
@@ -70,12 +90,22 @@ export const host = (link: string) => {
   }
 };
 
-const day = (at: string) => new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const day = (at: string) =>
+  new Date(at).toLocaleDateString('en', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
 
 /** Who a boost reaches, in a line: the brand's audience it is, if any, where, the ages and the languages. */
 function reach(audience: Boost['audience']): string {
-  const where = audience.place ? `within ${audience.place.radius_km} km of ${audience.place.address}` : `in ${audience.countries.join(', ')}`;
-  const languages = audience.languages?.length ? `, in ${audience.languages.map((l) => l.name).join(', ')}` : '';
+  const where = audience.place
+    ? `within ${audience.place.radius_km} km of ${audience.place.address}`
+    : `in ${audience.countries.join(', ')}`;
+  const languages = audience.languages?.length
+    ? `, in ${audience.languages.map((l) => l.name).join(', ')}`
+    : '';
   const ages = `ages ${audience.age_min} to ${audience.age_max}${audience.age_max === 65 ? '+' : ''}`;
   return `${audience.name ? `${audience.name[0]!.toUpperCase()}${audience.name.slice(1)} audience: ${ages}` : `${ages[0]!.toUpperCase()}${ages.slice(1)}`} ${where}${languages}`;
 }
@@ -87,9 +117,17 @@ export function terms(boost: Boost): { label: string; value: string }[] {
 
 /** What the boost is for: for visits the tracked link it runs, and for messages the button that starts the conversation. */
 export function aim(boost: Boost): { label: string; value: string }[] {
-  if (boost.goal === 'messages' && boost.inbox) return [{ label: 'Goal', value: `Messages to @${boost.inbox}` }, { label: 'Button', value: 'Send message' }];
+  if (boost.goal === 'messages' && boost.inbox)
+    return [
+      { label: 'Goal', value: `Messages to @${boost.inbox}` },
+      { label: 'Button', value: 'Send message' },
+    ];
   // The whole link a boost for visits runs, tags and all, so the person sees what its visits are counted by.
-  if (boost.goal === 'visits' && boost.link) return [{ label: 'Goal', value: `Visits to ${host(boost.link)}` }, { label: 'Tracked link', value: boost.link }];
+  if (boost.goal === 'visits' && boost.link)
+    return [
+      { label: 'Goal', value: `Visits to ${host(boost.link)}` },
+      { label: 'Tracked link', value: boost.link },
+    ];
   return [{ label: 'Goal', value: 'Engagement on the post' }];
 }
 
@@ -98,15 +136,44 @@ export function details(boost: Boost): { label: string; value: string }[] {
   const { currency } = boost.ad_account;
   const { audience } = boost;
   return [
-    { label: boost.partnership ? 'Creator\'s post' : 'Post', value: boost.post.caption ? `${boost.post.caption.slice(0, 80)}${boost.post.caption.length > 80 ? '…' : ''}` : boost.post.link },
-    ...(boost.partnership ? [{ label: 'Partnership ad', value: 'Shows the creator and the brand, with the brand as sponsor' }] : []),
-    { label: 'Budget', value: `${money(boost.budget.amount, currency)} ${boost.budget.per === 'day' ? 'a day' : 'in all'}, ${money(boost.most, currency)} at most` },
+    {
+      label: boost.partnership ? "Creator's post" : 'Post',
+      value: boost.post.caption
+        ? `${boost.post.caption.slice(0, 80)}${boost.post.caption.length > 80 ? '…' : ''}`
+        : boost.post.link,
+    },
+    ...(boost.partnership
+      ? [
+          {
+            label: 'Partnership ad',
+            value: 'Shows the creator and the brand, with the brand as sponsor',
+          },
+        ]
+      : []),
+    {
+      label: 'Budget',
+      value: `${money(boost.budget.amount, currency)} ${boost.budget.per === 'day' ? 'a day' : 'in all'}, ${money(boost.most, currency)} at most`,
+    },
     { label: 'Dates', value: `${day(boost.start)} to ${day(boost.end)}` },
     { label: 'Audience', value: reach(audience) },
-    { label: 'Spend limit', value: `${money(boost.spend_limit.amount, currency)} on ${boost.ad_account.name}${boost.spend_limit.current === boost.spend_limit.amount ? '' : boost.spend_limit.current === null ? ', new' : `, changed from ${money(boost.spend_limit.current, currency)}`}` },
-    ...(boost.dsa ? [{ label: 'Paid for by', value: `${boost.dsa.payor}, for ${boost.dsa.beneficiary}` }] : []),
+    {
+      label: 'Spend limit',
+      value: `${money(boost.spend_limit.amount, currency)} on ${boost.ad_account.name}${boost.spend_limit.current === boost.spend_limit.amount ? '' : boost.spend_limit.current === null ? ', new' : `, changed from ${money(boost.spend_limit.current, currency)}`}`,
+    },
+    ...(boost.dsa
+      ? [{ label: 'Paid for by', value: `${boost.dsa.payor}, for ${boost.dsa.beneficiary}` }]
+      : []),
     ...test(boost),
-    ...(boost.special_ad_categories.length ? [{ label: 'Special category', value: boost.special_ad_categories.map((c) => c.toLowerCase().replace(/_/g, ' ')).join(', ') }] : []),
+    ...(boost.special_ad_categories.length
+      ? [
+          {
+            label: 'Special category',
+            value: boost.special_ad_categories
+              .map((c) => c.toLowerCase().replace(/_/g, ' '))
+              .join(', '),
+          },
+        ]
+      : []),
   ];
 }
 
@@ -118,7 +185,14 @@ export function changes(boost: Boost): { label: string; value: string }[] {
   const per = boost.budget.per === 'day' ? 'a day' : 'in all';
   return [
     ...(c.restart ? [{ label: 'Restart', value: 'Runs again from now, as approved before' }] : []),
-    ...(c.budget !== undefined ? [{ label: 'Budget', value: `${money(c.budget, currency)} ${per}, was ${money(boost.budget.amount, currency)}` }] : []),
+    ...(c.budget !== undefined
+      ? [
+          {
+            label: 'Budget',
+            value: `${money(c.budget, currency)} ${per}, was ${money(boost.budget.amount, currency)}`,
+          },
+        ]
+      : []),
     ...(c.end ? [{ label: 'Ends', value: `${day(c.end)}, was ${day(boost.end)}` }] : []),
     { label: 'At most', value: `${money(c.most, currency)}, was ${money(boost.most, currency)}` },
   ];
@@ -131,9 +205,17 @@ export function test(boost: Boost): { label: string; value: string }[] {
   const e = boost.experiment;
   if (!e) return [{ label: 'Test', value: 'None: a plain boost, not an experiment' }];
   return [
-    { label: 'Testing', value: `${e.id}: ${e.hypothesis.length > 140 ? `${e.hypothesis.slice(0, 140)}…` : e.hypothesis}` },
+    {
+      label: 'Testing',
+      value: `${e.id}: ${e.hypothesis.length > 140 ? `${e.hypothesis.slice(0, 140)}…` : e.hypothesis}`,
+    },
     { label: 'Judged by', value: `${e.metric}; a win is ${e.win_bar}` },
-    { label: 'Read', value: e.read_on ? day(`${e.read_on}T00:00:00Z`) : sentence(e.reads ?? 'the day after its last boost ends') },
+    {
+      label: 'Read',
+      value: e.read_on
+        ? day(`${e.read_on}T00:00:00Z`)
+        : sentence(e.reads ?? 'the day after its last boost ends'),
+    },
   ];
 }
 
@@ -150,12 +232,22 @@ export function numbers(boost: Boost): { label: string; value: string }[] {
     ...(boost.goal === 'visits'
       ? [
           { label: 'Link clicks', value: (r.link_clicks ?? 0).toLocaleString('en') },
-          { label: 'Per link click', value: r.link_clicks ? money(r.spend / r.link_clicks, boost.ad_account.currency) : 'None yet' },
+          {
+            label: 'Per link click',
+            value: r.link_clicks
+              ? money(r.spend / r.link_clicks, boost.ad_account.currency)
+              : 'None yet',
+          },
         ]
       : boost.goal === 'messages'
         ? [
             { label: 'Conversations', value: (r.conversations ?? 0).toLocaleString('en') },
-            { label: 'Per conversation', value: r.conversations ? money(r.spend / r.conversations, boost.ad_account.currency) : 'None yet' },
+            {
+              label: 'Per conversation',
+              value: r.conversations
+                ? money(r.spend / r.conversations, boost.ad_account.currency)
+                : 'None yet',
+            },
           ]
         : [{ label: 'Clicks', value: r.clicks.toLocaleString('en') }]),
   ];

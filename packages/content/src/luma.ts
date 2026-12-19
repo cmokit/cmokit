@@ -52,7 +52,9 @@ export function luma(fetcher: typeof fetch = fetch): Events {
   async function get<T>(key: string, path: string, query: Record<string, string> = {}): Promise<T> {
     const url = new URL(path, API);
     for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
-    const response = await fetcher(url, { headers: { 'x-luma-api-key': key, accept: 'application/json' } });
+    const response = await fetcher(url, {
+      headers: { 'x-luma-api-key': key, accept: 'application/json' },
+    });
     if (!response.ok) throw new LumaError(response.status);
     return response.json() as Promise<T>;
   }
@@ -61,7 +63,11 @@ export function luma(fetcher: typeof fetch = fetch): Events {
     const found: T[] = [];
     let cursor: string | undefined;
     do {
-      const page = await get<Page<T>>(key, path, { ...query, pagination_limit: String(PAGE), ...(cursor ? { pagination_cursor: cursor } : {}) });
+      const page = await get<Page<T>>(key, path, {
+        ...query,
+        pagination_limit: String(PAGE),
+        ...(cursor ? { pagination_cursor: cursor } : {}),
+      });
       found.push(...page.entries);
       cursor = page.has_more ? page.next_cursor : undefined;
     } while (cursor);
@@ -71,15 +77,21 @@ export function luma(fetcher: typeof fetch = fetch): Events {
   return {
     vendor: 'luma',
     label: 'Luma',
-    keyHelp: 'In Luma, open your calendar, then Settings, then Developer, and create an API key. The API needs Luma Plus on the calendar.',
+    keyHelp:
+      'In Luma, open your calendar, then Settings, then Developer, and create an API key. The API needs Luma Plus on the calendar.',
 
     async verify(key) {
       try {
-        const answer = await get<{ id: string; name: string; calendar?: { id: string; name: string } }>(key, '/v1/calendars/get');
+        const answer = await get<{
+          id: string;
+          name: string;
+          calendar?: { id: string; name: string };
+        }>(key, '/v1/calendars/get');
         const calendar = answer.calendar ?? answer;
         return { id: calendar.id, name: calendar.name };
       } catch (error) {
-        if (error instanceof LumaError && (error.status === 401 || error.status === 403)) return undefined;
+        if (error instanceof LumaError && (error.status === 401 || error.status === 403))
+          return undefined;
         throw error;
       }
     },

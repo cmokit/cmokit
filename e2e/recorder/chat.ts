@@ -12,18 +12,23 @@ export type Chat = NonNullable<Piece['beats'][number]['chat']>;
 export const DEMO_CHAT: Chat = {
   title: 'studio-marketing',
   asked: 'What should the first Reel about the spring workshop show?',
-  answer: 'Show the clay, not the room. Hands opening a bag of clay, a first pinch pot, and the shelf of finished pieces at the end.\n\nOne line on screen per beat, and the date last.',
+  answer:
+    'Show the clay, not the room. Hands opening a bag of clay, a first pinch pot, and the shelf of finished pieces at the end.\n\nOne line on screen per beat, and the date last.',
   tap: 'Draft it',
 };
 
-const escape = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const escape = (text: string) =>
+  text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 /**
  * The page: the conversation's name at the top, the messages, and the box to type in. With `sent`, the
  * question is already in the conversation; otherwise the box holds `typed`. The typed question and the
  * tapped choice stay in the middle of the screen, clear of what Instagram lays over a Reel's top and bottom.
  */
-function screen(chat: Chat, { typed = '', sent = false, empty = false }: { typed?: string; sent?: boolean; empty?: boolean }): string {
+function screen(
+  chat: Chat,
+  { typed = '', sent = false, empty = false }: { typed?: string; sent?: boolean; empty?: boolean },
+): string {
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <style>
   :root { --bg: #faf9f5; --ink: #1f1e1d; --muted: #73726c; --bubble: #f0eee6; --line: #dedcd4; --accent: #c96442; --chip: #faece4; }
@@ -57,20 +62,30 @@ function screen(chat: Chat, { typed = '', sent = false, empty = false }: { typed
 const hold = (page: Page, ms: number) => page.waitForTimeout(ms);
 
 /** The question typed in a new conversation, the cursor blinking after it. */
-export async function question(page: Page, chat: Chat, step: (run: () => Promise<void>) => Promise<void>): Promise<void> {
+export async function question(
+  page: Page,
+  chat: Chat,
+  step: (run: () => Promise<void>) => Promise<void>,
+): Promise<void> {
   await page.setContent(screen(chat, { typed: chat.asked, empty: true }));
   await focusEnd(page);
   await step(() => hold(page, 3500));
 }
 
 /** The question typed letter by letter in a new conversation, then sent. */
-export async function ask(page: Page, chat: Chat, step: (run: () => Promise<void>) => Promise<void>): Promise<void> {
+export async function ask(
+  page: Page,
+  chat: Chat,
+  step: (run: () => Promise<void>) => Promise<void>,
+): Promise<void> {
   await page.setContent(screen(chat, { empty: true }));
   await focusEnd(page);
   await step(async () => {
     await hold(page, 500);
     // About eight seconds in all, whatever the question's length.
-    await page.getByRole('textbox', { name: 'Message' }).pressSequentially(chat.asked, { delay: Math.min(60, Math.round(5500 / chat.asked.length)) });
+    await page
+      .getByRole('textbox', { name: 'Message' })
+      .pressSequentially(chat.asked, { delay: Math.min(60, Math.round(5500 / chat.asked.length)) });
     await hold(page, 700);
     await page.getByRole('button', { name: 'Send' }).click();
     await page.evaluate((asked) => {
@@ -88,7 +103,11 @@ export async function ask(page: Page, chat: Chat, step: (run: () => Promise<void
 }
 
 /** The answer coming in under the question, then the choice under it tapped. */
-export async function answer(page: Page, chat: Chat, step: (run: () => Promise<void>) => Promise<void>): Promise<void> {
+export async function answer(
+  page: Page,
+  chat: Chat,
+  step: (run: () => Promise<void>) => Promise<void>,
+): Promise<void> {
   if (!chat.answer) throw new Error('The chat has no answer to replay.');
   await page.setContent(screen(chat, { sent: true }));
   const words = chat.answer.split(/(\s+)/);
@@ -96,20 +115,30 @@ export async function answer(page: Page, chat: Chat, step: (run: () => Promise<v
     await hold(page, 400);
     // The answer in about four seconds, the screen following its last line as it comes in.
     const per = Math.max(8, Math.round(4000 / words.length));
-    await page.evaluate(async ({ words, per }) => {
-      const answer = document.querySelector('.answer')!;
-      let shown = '';
-      for (const word of words) {
-        shown += word;
-        answer.replaceChildren(...shown.split(/\n\s*\n/).map((text) => {
-          const p = document.createElement('p');
-          p.textContent = text.trim();
-          return p;
-        }));
-        window.scrollTo({ top: Math.max(0, answer.getBoundingClientRect().bottom + window.scrollY - window.innerHeight * 0.6) });
-        await new Promise((r) => setTimeout(r, per));
-      }
-    }, { words, per });
+    await page.evaluate(
+      async ({ words, per }) => {
+        const answer = document.querySelector('.answer')!;
+        let shown = '';
+        for (const word of words) {
+          shown += word;
+          answer.replaceChildren(
+            ...shown.split(/\n\s*\n/).map((text) => {
+              const p = document.createElement('p');
+              p.textContent = text.trim();
+              return p;
+            }),
+          );
+          window.scrollTo({
+            top: Math.max(
+              0,
+              answer.getBoundingClientRect().bottom + window.scrollY - window.innerHeight * 0.6,
+            ),
+          });
+          await new Promise((r) => setTimeout(r, per));
+        }
+      },
+      { words, per },
+    );
     if (chat.tap) {
       await page.evaluate((tap) => {
         const chip = document.createElement('button');
@@ -121,7 +150,10 @@ export async function answer(page: Page, chat: Chat, step: (run: () => Promise<v
       // The choice in the middle of the screen, then tapped.
       await page.evaluate(() => {
         const chip = document.querySelector('.chip')!.getBoundingClientRect();
-        window.scrollBy({ top: chip.top + chip.height / 2 - window.innerHeight / 2, behavior: 'smooth' });
+        window.scrollBy({
+          top: chip.top + chip.height / 2 - window.innerHeight / 2,
+          behavior: 'smooth',
+        });
       });
       await hold(page, 1200);
       await chip.click();

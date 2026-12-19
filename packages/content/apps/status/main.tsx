@@ -25,10 +25,22 @@ import { statusOf, type StatusAction, type WorkStatus } from './view.ts';
 /** The step's own card for the answer of the tool that shows it, at work in this frame; null if it reads as none. */
 function cardFor(app: App, name: string, result: Result): ReactNode | null {
   const data = result.structuredContent;
-  if (name === 'piece_show') { const read = briefOf(data); return read ? <BriefLive app={app} initial={read} /> : null; }
-  if (name === 'piece_make') { const read = makingOf(data); return read ? <MakeLive app={app} initial={read} /> : null; }
-  if (name === 'boost_results') { const read = shownOf(data); return read ? <BoostLive app={app} initial={read} /> : null; }
-  if (name === 'experiment_show') { const read = planOf(data); return read ? <PlanLive app={app} initial={read} /> : null; }
+  if (name === 'piece_show') {
+    const read = briefOf(data);
+    return read ? <BriefLive app={app} initial={read} /> : null;
+  }
+  if (name === 'piece_make') {
+    const read = makingOf(data);
+    return read ? <MakeLive app={app} initial={read} /> : null;
+  }
+  if (name === 'boost_results') {
+    const read = shownOf(data);
+    return read ? <BoostLive app={app} initial={read} /> : null;
+  }
+  if (name === 'experiment_show') {
+    const read = planOf(data);
+    return read ? <PlanLive app={app} initial={read} /> : null;
+  }
   return null;
 }
 
@@ -52,7 +64,8 @@ function Root() {
   });
   useHostStyles(app, app?.getHostContext());
 
-  if (error) return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
+  if (error)
+    return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
   if (opened) return opened;
 
   const act = async (action: StatusAction): Promise<Outcome | null> => {
@@ -66,7 +79,10 @@ function Root() {
       return null;
     }
     if (action.refresh) {
-      const answer = await openCard(app, { name: 'work_status', arguments: status?.experiment ? { experiment: status.experiment } : {} });
+      const answer = await openCard(app, {
+        name: 'work_status',
+        arguments: status?.experiment ? { experiment: status.experiment } : {},
+      });
       if ('failed' in answer) return answer.failed;
       const read = statusOf(answer.opened.structuredContent);
       if (!read) return { tone: 'error', text: textOf(answer.opened) };
@@ -80,4 +96,8 @@ function Root() {
   return <StatusCard status={status} act={act} />;
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Root />
+  </StrictMode>,
+);

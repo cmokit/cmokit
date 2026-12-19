@@ -35,11 +35,16 @@ let id = 0;
 async function rpc<T>(method: string, params: object): Promise<T> {
   const response = await fetch('/mcp', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}` },
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      authorization: `Bearer ${token}`,
+    },
     body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }),
   });
-  const body = await response.json() as { result?: T; error?: { message: string } };
-  if (!body.result) throw new Error(body.error?.message ?? `${method} failed with ${response.status}`);
+  const body = (await response.json()) as { result?: T; error?: { message: string } };
+  if (!body.result)
+    throw new Error(body.error?.message ?? `${method} failed with ${response.status}`);
   return body.result;
 }
 
@@ -81,7 +86,10 @@ function bubble(kind: 'user' | 'note', text: string): void {
 const say = query.get('say');
 if (say) bubble('user', say);
 
-const listed = await rpc<{ tools: { name: string; _meta?: { ui?: { resourceUri?: string } } }[] }>('tools/list', {});
+const listed = await rpc<{ tools: { name: string; _meta?: { ui?: { resourceUri?: string } } }[] }>(
+  'tools/list',
+  {},
+);
 const uri = listed.tools.find((t) => t.name === tool)?._meta?.ui?.resourceUri;
 if (!uri) throw new Error(`${tool} shows no card`);
 const [read, result] = await Promise.all([
@@ -97,23 +105,39 @@ frame.setAttribute('sandbox', 'allow-scripts allow-forms');
 card.append(frame);
 main.append(card);
 
-const bridge = new AppBridge(null, { name: 'cmokit-stand-in-host', version: '1.0.0' }, {
-  openLinks: {}, serverTools: {}, logging: {}, message: { text: {} }, updateModelContext: { text: {} },
-}, {
-  hostContext: {
-    theme: 'light', displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'],
-    platform: mobile ? 'mobile' : 'desktop', locale: 'en-US', timeZone: 'America/New_York',
-    containerDimensions: { maxWidth: main.clientWidth },
-    deviceCapabilities: { touch: mobile, hover: !mobile },
+const bridge = new AppBridge(
+  null,
+  { name: 'cmokit-stand-in-host', version: '1.0.0' },
+  {
+    openLinks: {},
+    serverTools: {},
+    logging: {},
+    message: { text: {} },
+    updateModelContext: { text: {} },
   },
-});
+  {
+    hostContext: {
+      theme: 'light',
+      displayMode: 'inline',
+      availableDisplayModes: ['inline', 'fullscreen'],
+      platform: mobile ? 'mobile' : 'desktop',
+      locale: 'en-US',
+      timeZone: 'America/New_York',
+      containerDimensions: { maxWidth: main.clientWidth },
+      deviceCapabilities: { touch: mobile, hover: !mobile },
+    },
+  },
+);
 bridge.oncalltool = async (params) => {
   seen.calls.push({ name: params.name, arguments: params.arguments ?? {} });
   if (unmade) return { content: [] };
   return rpc('tools/call', params);
 };
 bridge.onmessage = async (params) => {
-  const text = params.content.map((part) => ('text' in part ? part.text : '')).join(' ').trim();
+  const text = params.content
+    .map((part) => ('text' in part ? part.text : ''))
+    .join(' ')
+    .trim();
   seen.messages.push(text);
   bubble('user', text);
   return {};

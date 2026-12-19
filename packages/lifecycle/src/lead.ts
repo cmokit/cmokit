@@ -79,8 +79,14 @@ export class Lead {
     const next = now + sequence.messages[0].afterMs;
     const token = (this.#deps.newToken ?? (() => crypto.randomUUID()))();
     this.#sql.all(
-      'INSERT INTO lead VALUES (?, ?, ?, ?, ?, ?, 0, ?, 0, \'active\', NULL, ?)',
-      capture.key, capture.email, capture.visitor, capture.sequence, capture.origin, token, next,
+      "INSERT INTO lead VALUES (?, ?, ?, ?, ?, ?, 0, ?, 0, 'active', NULL, ?)",
+      capture.key,
+      capture.email,
+      capture.visitor,
+      capture.sequence,
+      capture.origin,
+      token,
+      next,
       JSON.stringify(capture.properties ?? {}),
     );
     await this.#capture(this.held()!, 'sequence_started', {});
@@ -103,15 +109,21 @@ export class Lead {
     // The step is taken before the message is sent, so a message is sent at most once.
     this.#sql.all(
       'UPDATE lead SET step = ?, next_at = ?, attempts = 0, state = ? WHERE key = ?',
-      held.step + 1, next, following ? 'active' : 'done', held.key,
+      held.step + 1,
+      next,
+      following ? 'active' : 'done',
+      held.key,
     );
     const { config, templates } = this.#deps;
     const messaging = config.messaging!;
-    const unsubscribeUrl = `${held.origin}${LEADS_PATH}/unsubscribe?s=${encodeURIComponent(held.sequence)}`
-      + `&l=${held.key}&t=${held.token}`;
+    const unsubscribeUrl =
+      `${held.origin}${LEADS_PATH}/unsubscribe?s=${encodeURIComponent(held.sequence)}` +
+      `&l=${held.key}&t=${held.token}`;
     try {
       const content = render(templates[message.template], {
-        site: new URL(held.origin).host, unsubscribeUrl, address: messaging.address,
+        site: new URL(held.origin).host,
+        unsubscribeUrl,
+        address: messaging.address,
       });
       await this.#deps.messaging.send({
         to: held.email,
@@ -120,10 +132,17 @@ export class Lead {
         ...content,
         unsubscribeUrl,
         group: messaging.unsubscribeGroup,
-        tags: { cmokit_lead: held.key, cmokit_visitor: held.visitor, cmokit_sequence: held.sequence, cmokit_message: message.template },
+        tags: {
+          cmokit_lead: held.key,
+          cmokit_visitor: held.visitor,
+          cmokit_sequence: held.sequence,
+          cmokit_message: message.template,
+        },
       });
     } catch (error) {
-      console.error(`sequence ${held.sequence}, message ${message.template}: ${(error as Error).message}`);
+      console.error(
+        `sequence ${held.sequence}, message ${message.template}: ${(error as Error).message}`,
+      );
       // The lead is read again after the send, so one stopped or unsubscribed meanwhile stays stopped (ADR-0030).
       if (this.held()?.state !== (following ? 'active' : 'done')) return null;
       const attempts = held.attempts + 1;
@@ -132,8 +151,11 @@ export class Lead {
         return null;
       }
       this.#sql.all(
-        'UPDATE lead SET step = ?, next_at = ?, attempts = ?, state = \'active\' WHERE key = ?',
-        held.step, now + RETRY_MS, attempts, held.key,
+        "UPDATE lead SET step = ?, next_at = ?, attempts = ?, state = 'active' WHERE key = ?",
+        held.step,
+        now + RETRY_MS,
+        attempts,
+        held.key,
       );
       return now + RETRY_MS;
     }
@@ -153,7 +175,11 @@ export class Lead {
     }
     const held = this.held();
     if (!held || held.state !== 'active') return;
-    this.#sql.all('UPDATE lead SET state = \'stopped\', reason = ?, next_at = NULL WHERE key = ?', reason, held.key);
+    this.#sql.all(
+      "UPDATE lead SET state = 'stopped', reason = ?, next_at = NULL WHERE key = ?",
+      reason,
+      held.key,
+    );
     this.#forget();
     await this.#capture(held, 'sequence_ended', { reason });
   }
@@ -180,8 +206,12 @@ export class Lead {
 
   async #capture(held: Held, name: string, properties: Record<string, unknown>) {
     const captured = JSON.parse(held.properties) as Record<string, unknown>;
-    await this.#deps.analytics.capture({
-      name, visitor: held.visitor, properties: { ...captured, sequence: held.sequence, ...properties },
-    }).catch(() => undefined);
+    await this.#deps.analytics
+      .capture({
+        name,
+        visitor: held.visitor,
+        properties: { ...captured, sequence: held.sequence, ...properties },
+      })
+      .catch(() => undefined);
   }
 }

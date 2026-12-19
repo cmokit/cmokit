@@ -6,7 +6,8 @@ import { APP_ORIGIN, seed, settle, signIn } from './flow.ts';
 
 test('a creator signs in to the account page and looks around', async ({ page, request }) => {
   const brand = await seed(request, 'account');
-  const tab = (name: string) => page.getByRole('navigation', { name: 'Account' }).getByRole('link', { name });
+  const tab = (name: string) =>
+    page.getByRole('navigation', { name: 'Account' }).getByRole('link', { name });
 
   await test.step('Sign in to CMOKit', async () => {
     await signIn(page, brand);
@@ -14,7 +15,7 @@ test('a creator signs in to the account page and looks around', async ({ page, r
     await settle(page);
   });
 
-  await test.step('See the brand\'s connections', async () => {
+  await test.step("See the brand's connections", async () => {
     const connections = page.getByRole('heading', { name: 'Connections' });
     await connections.scrollIntoViewIfNeeded();
     await expect(page.getByText('Brightwater events')).toBeVisible();
@@ -45,7 +46,9 @@ test('a creator signs in to the account page and looks around', async ({ page, r
   await test.step('Make an invite link and copy it', async () => {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.getByRole('button', { name: 'Invite someone to Brightwater Studio' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Invite someone to Brightwater Studio' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Invite someone to Brightwater Studio' }),
+    ).toBeVisible();
     const link = page.locator('pre code');
     await expect(link).toContainText(`${APP_ORIGIN}/invite?b=${brand.slug}&t=`);
     await settle(page);
