@@ -139,7 +139,11 @@ test("a conversion's lead and later events are posted to the lifecycle's interna
     down = true;
     const unheard = await convert({ name: 'pricing_viewed' }, `cmokit_id=v1; cmokit_lead=${key}`);
     assert.equal(unheard.status, 204, 'a conversion PostHog cannot hear still succeeds');
-    for (const refused of [Response.json({}), new Response(null, { status: 503 })]) {
+    for (const refused of [
+      Response.json({}),
+      Response.json({ key: 5 }),
+      new Response(null, { status: 503 }),
+    ]) {
       answer = refused;
       const kept = await convert({ name: 'signup', email: 'bo@example.com' }, 'cmokit_id=v2');
       assert.equal(kept.status, 204, 'a lead the lifecycle does not capture still converts');

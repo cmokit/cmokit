@@ -62,8 +62,8 @@ export interface CapturedLead {
 
 /** The lifecycle, which keeps each lead's sequence of messages (ADR-0014). */
 export interface Lifecycle {
-  /** Captures a lead and answers with their key, which only the lifecycle can make (ADR-0077). */
-  capture(lead: CapturedLead): Promise<string>;
+  /** Captures a lead and answers with their key, which only the lifecycle makes (ADR-0077), if it gave one. */
+  capture(lead: CapturedLead): Promise<string | undefined>;
   /** A later conversion by a captured lead, which may end its sequence. */
   event(key: string, name: string): Promise<void>;
   /**

@@ -32,8 +32,7 @@ function lifecycleOf(binding: NonNullable<WorkerEnv['LIFECYCLE']>): Lifecycle {
   return {
     async capture(lead) {
       const { key }: { key?: unknown } = await (await post(LIFECYCLE_LEAD, lead)).json();
-      if (typeof key !== 'string') throw new Error('the lifecycle answered with no key');
-      return key;
+      return typeof key === 'string' ? key : undefined;
     },
     async event(key, event) {
       await post(LIFECYCLE_EVENT, { key, event });

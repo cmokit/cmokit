@@ -17,7 +17,7 @@ const templates = {
   in: '---\nsubject: You are in\n---\nStart here: [your account]({{link}}).',
 };
 
-function setup(options: { sending?: boolean; waitlistKey?: string } = {}) {
+function setup(options: { sending?: boolean; waitlistKey?: string; config?: typeof config } = {}) {
   const m = messagingStandIn();
   const a = analyticsStandIn();
   const list = new Waitlist(sqlite(), () => 'wtok');
@@ -41,7 +41,7 @@ function setup(options: { sending?: boolean; waitlistKey?: string } = {}) {
   // Each address's key is the one the test joins it with.
   const keys = new Map<string, string>();
   const handle = createLifecycle({
-    config,
+    config: options.config ?? config,
     keyFor: async (email) => keys.get(normal(email)) ?? 'unknown',
     leads,
     messaging: m.messaging,
@@ -236,4 +236,22 @@ test("the activation message's unsubscribe link stops it and suppresses the addr
     true,
     'an unsubscribed person can still be activated, with no message',
   );
+});
+
+test('without a sending key, joining that would also start a sequence still joins, and answers with the key', async () => {
+  const starts = resolve({
+    ...CONFIG,
+    sequences: [
+      {
+        name: 'welcome',
+        start: 'waitlist_joined',
+        messages: [{ template: 'welcome', after: '0m' }],
+      },
+    ],
+    waitlist: { event: 'waitlist_joined', template: 'in', link: 'https://app.site.example/start' },
+  });
+  const w = setup({ sending: false, config: starts });
+  assert.deepEqual(await (await w.join('k1', 'ada@example.com')).json(), { key: 'k1' });
+  assert.deepEqual(w.started, [], 'no sequence starts that could not send');
+  assert.equal(w.list.list().length, 1);
 });
