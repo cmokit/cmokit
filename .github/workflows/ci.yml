@@ -196,6 +196,8 @@ jobs:
       - run: npm run check:contracts
       - run: npm run build:starter
       - run: npm run check:hosted
+      # Each Worker through its real entry point and bindings, in Cloudflare's local runtime (ADR-0075).
+      - run: npm run test:workers
 
   # The recorded flows; on a push to main they also publish the recordings, which is the only write.
   flows:

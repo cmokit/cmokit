@@ -59,6 +59,9 @@ is loaded by no test and is not on that file's list, or when under 90% of a pull
 run in a test. Every area aims at 95% of lines and 90% of branches and functions. Floors only go up:
 when coverage passes one, `npm run test:update` raises it. Never lower a floor or add a file to the
 list without a maintainer's word. (ADR-0064)
+`npm run test:workers`, after `npm run build`, starts each deployed Worker from its own
+`wrangler.jsonc` in Cloudflare's local runtime and tests it through its entry point; a new Worker
+gets a test file in `test/workers/`, and outside services get stand-ins. (ADR-0075)
 `npm run e2e` runs the recorded flows in `e2e/`: each card and the account page in Chromium, against
 a local stack with a fictional demo brand and stand-ins for every outside service. It needs
 `npm run build` first and Chromium (`npx playwright install chromium`). CI records them on every pull

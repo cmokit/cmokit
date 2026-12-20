@@ -42,6 +42,7 @@
     "packages/create-cmokit/template/messages/*.ts",
     "hosted/*/*.ts",
     "e2e/**/*.ts",
+    "test/**/*.ts",
     "playwright.config.ts"
   ]
 }

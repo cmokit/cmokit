@@ -33,10 +33,11 @@ export type Measure = { areas: Record<string, Percents>; untested: string[] };
 
 const NOT_SOURCE = ['**/*.d.ts', '**/node_modules/**'];
 
-/** The areas: each package's own code, the cards apart from the rest of content, then the scripts, the
- * hosted Workers and the browser flows' helpers. Card components (.tsx) and the flows themselves
- * (.spec.ts) are covered by the browser flows (ADR-0049, ADR-0057), and the renderer's server, which
- * only runs FFmpeg, by the render test against its own image in CI (ADR-0060), not here. */
+/** The areas: each package's own code, the cards apart from the rest of content, then the scripts and
+ * the browser flows' helpers. Card components (.tsx) and the flows themselves (.spec.ts) are covered by
+ * the browser flows (ADR-0049, ADR-0057); the renderer's server, which only runs FFmpeg, by the render
+ * test against its own image in CI (ADR-0060); and the hosted Workers' entry points, and the fonts they
+ * bundle, which run only in Cloudflare's runtime, by the Worker tests there (ADR-0075), not here. */
 export function areas(packages: string[]): Area[] {
   return [
     ...packages.map((name) => ({
@@ -45,7 +46,6 @@ export function areas(packages: string[]): Area[] {
     })),
     { name: 'cards', include: ['packages/content/apps/**/*.ts'] },
     { name: 'scripts', include: ['scripts/**/*.ts'], exclude: ['scripts/test/**'] },
-    { name: 'hosted', include: ['hosted/**/*.ts'] },
     { name: 'e2e', include: ['e2e/**/*.ts'], exclude: ['**/*.spec.ts'] },
   ];
 }

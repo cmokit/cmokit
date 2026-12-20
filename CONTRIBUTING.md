@@ -114,6 +114,7 @@ npm run format  # formats the code with Prettier
 npm run check   # types, formatting, lint, the decision records, the package boundaries, the generated pages, unused code
 npm test        # every package's tests, with Node's test runner, each area's coverage floor, and your change's own lines
 npm run build && npm run build:starter
+npm run test:workers  # each Worker in Cloudflare's local runtime, after the build
 ```
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs these on every pull request, with the
