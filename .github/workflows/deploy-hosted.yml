@@ -132,22 +132,24 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
+      # The operator token, derived on this runner from the credential key as the content server derives
+      # it, masked and kept for the steps after this one; the key itself reaches only this step (NFR-07).
+      - name: Derive the operator token
+        run: node scripts/operator-token.ts
+        env:
+          CREDENTIAL_KEY: ${{ secrets.CREDENTIAL_KEY }}
+
       # Before the content server changes, every brand's place in its store's history is recorded as a
       # restore point, so a deploy that harms records can be undone (docs/how-to/restore-a-brand.md).
-      # The content server deployed before restore points has no mark action; only its replacement's
-      # deploy goes on without one.
       - name: Mark a restore point for every brand
         run: |
           body=$(jq -n --arg reason "deploy ${DEPLOY_SHA::7}" '{reason: $reason}')
           status=$(curl -sS -o mark.json -w '%{http_code}' -X POST https://mcp.cmokit.ai/operator/mark \
-            -H "authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "x-operator: deploy run $GITHUB_RUN_ID" -H 'content-type: application/json' --data "$body")
+            -H "authorization: Bearer $OPERATOR_TOKEN" -H "x-operator: deploy run $GITHUB_RUN_ID" -H 'content-type: application/json' --data "$body")
           cat mark.json
           [ "$status" = 200 ] && exit 0
-          if grep -q 'Unknown action' mark.json; then echo "::warning::The deployed content server has no restore points yet; this deploy adds them."; exit 0; fi
           echo "::error::Marking restore points answered $status, so the deploy stops."
           exit 1
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
       # Wrangler builds the renderer's image from its Dockerfile, which starts from CMOKit's own copy of
       # its base in GitHub's container registry (ADR-0063).
