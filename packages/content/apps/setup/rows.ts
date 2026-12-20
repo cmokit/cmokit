@@ -4,7 +4,7 @@
 // page, is where it is disconnected; the card only links there.
 
 /** A connection that is there, as account_status lists it. */
-export interface Connected {
+interface Connected {
   vendor: string;
   label?: string;
   calendar: string;
@@ -12,7 +12,7 @@ export interface Connected {
   page?: string;
 }
 /** Something not there yet, with the link that connects it. */
-export interface Missing {
+interface Missing {
   what: string;
   vendor?: string;
   label: string;

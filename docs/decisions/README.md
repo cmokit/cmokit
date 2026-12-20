@@ -78,6 +78,7 @@ from [adr-template.md](adr-template.md).
 | [0071](0071-published-interfaces-are-committed-and-a-change-to-one-is-reviewed.md) | Published interfaces are committed, and a change to one is reviewed | Proposed |
 | [0072](0072-code-is-formatted-by-prettier-and-ci-fails-on-unformatted-code.md) | Code is formatted by Prettier, and CI fails on unformatted code | Proposed |
 | [0073](0073-code-is-linted-by-oxlint-type-aware-with-a-budget-per-area-that-only-falls.md) | Code is linted by oxlint, type-aware, with a budget per area that only falls | Proposed |
+| [0074](0074-unused-files-exports-and-dependencies-fail-ci.md) | Unused files, exports and dependencies fail CI | Proposed |
 
 ## Status of this corpus
 

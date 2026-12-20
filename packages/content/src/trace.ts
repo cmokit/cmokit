@@ -52,7 +52,7 @@ const clip = (value: unknown): string | number | boolean | undefined => {
 };
 
 /** A row's fields, each kept short and plain; anything else is left out. */
-export function traceFields(
+function traceFields(
   fields: Record<string, unknown>,
   only?: readonly string[],
 ): Record<string, string | number | boolean> {

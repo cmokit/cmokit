@@ -10,7 +10,7 @@
     "packages/create-cmokit/template"
   ],
   "scripts": {
-    "check": "npm run typecheck && npm run check:format && npm run lint && npm run check:decisions && npm run check:releases && npm run check:boundaries && npm run check:architecture && npm run check:images",
+    "check": "npm run typecheck && npm run check:format && npm run lint && npm run check:decisions && npm run check:releases && npm run check:boundaries && npm run check:architecture && npm run check:images && npm run check:unused",
     "typecheck": "tsc",
     "format": "prettier --write \"**/*.{ts,tsx,js,mjs,cjs,css}\"",
     "check:format": "prettier --check \"**/*.{ts,tsx,js,mjs,cjs,css}\"",
@@ -20,6 +20,7 @@
     "check:releases": "node scripts/releases.ts",
     "check:boundaries": "node scripts/check-boundaries.ts",
     "check:images": "node scripts/base-image.ts check",
+    "check:unused": "knip --no-progress",
     "test": "node --disable-warning=ExperimentalWarning scripts/coverage.ts",
     "test:update": "node --disable-warning=ExperimentalWarning scripts/coverage.ts --update",
     "build": "npm run build -w @cmokit/cli && npm run build -w @cmokit/edge -w @cmokit/astro -w @cmokit/lifecycle -w @cmokit/issuer -w @cmokit/content -w create-cmokit",
@@ -36,18 +37,21 @@
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^1.12.0",
+    "@changesets/changelog-git": "1.0.1",
     "@changesets/cli": "3.2.0",
     "@cloudflare/containers": "^0.3.7",
     "@fontsource-variable/instrument-sans": "^5.3.0",
     "@fontsource-variable/schibsted-grotesk": "^5.3.0",
+    "@modelcontextprotocol/ext-apps": "2.0.4",
     "@playwright/test": "^1.65.2",
     "@types/node": "^24.19.2",
-    "astro": "^7.4.2",
     "esbuild": "0.28.2",
+    "knip": "6.55.0",
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",
     "prettier": "3.10.2",
     "publint": "0.3.25",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "wrangler": "^4.152.0"
   }
 }

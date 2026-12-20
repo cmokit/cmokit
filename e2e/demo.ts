@@ -35,7 +35,7 @@ export const SYSTEM_TOKEN = 'stand-in-system-token';
 const HANDLE = 'brightwater.studio';
 export const INSTAGRAM_ID = 'ig-brightwater';
 /** The Facebook Page the brand's Instagram account is linked to, through which its messages are read and sent (ADR-0062). */
-export const PAGE: InstagramPage = {
+const PAGE: InstagramPage = {
   id: 'page-brightwater',
   name: 'Brightwater Studio',
   token: 'stand-in-page-token',
@@ -315,7 +315,7 @@ export function metaStandIn(copied?: {
  * Reels, and a waitlist with people on it.
  */
 /** A renderer that stands in for FFmpeg's container: it measures nothing, and its video is the first clip it is sent, as it was. */
-export function rendererStandIn(): Renderer {
+function rendererStandIn(): Renderer {
   const sent = new Map<string, RenderFile[]>();
   return {
     async probe({ id, files }) {

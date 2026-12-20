@@ -99,7 +99,7 @@ export type Brand = { slug: string; name: string };
 /** The tool that lists a person's brands, the one call that names no brand (HST-21). */
 export const BRANDS_LIST = 'brands_list';
 /** Whether another of these brands has this brand's name, in any case, so the name alone can't pick it. */
-export const nameShared = (brand: Brand, brands: Brand[]) =>
+const nameShared = (brand: Brand, brands: Brand[]) =>
   brands.some((b) => b.slug !== brand.slug && b.name.toLowerCase() === brand.name.toLowerCase());
 /**
  * The line a channel's or project's instructions keep to say which brand that conversation works on:

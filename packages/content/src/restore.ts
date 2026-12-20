@@ -194,7 +194,7 @@ const BOUND_TO_BRAND = ['connections', 'links', 'invites', 'instagram_starts'];
  * A brand's copy as another store may hold it: without what belongs to that brand alone. A store that
  * held a brand's credentials could post or spend as that brand, and erasing it would revoke them at Meta.
  */
-export function forAnotherStore(copy: StoreBackup): StoreBackup {
+function forAnotherStore(copy: StoreBackup): StoreBackup {
   return {
     ...copy,
     tables: Object.fromEntries(

@@ -28,16 +28,16 @@ import {
 
 export const WIDTH = 1080;
 export const HEIGHT = 1920;
-export const FPS = 30;
+const FPS = 30;
 /** How long a beat lasts when the brief gives no seconds for it or the Reel. */
-export const BEAT_SECONDS = 3;
+const BEAT_SECONDS = 3;
 /** The longest a beat lasts, and the longest Reel rendered. */
 const MOST_BEAT = 60;
 const MOST_REEL = 180;
 /** The font the renderer gives each job, under this name in its folder. */
-export const FONT = 'font.otf';
+const FONT = 'font.otf';
 /** The video a job makes, in its folder. */
-export const OUTPUT = 'out.mp4';
+const OUTPUT = 'out.mp4';
 /** The letters on a line of on-screen text before it wraps. */
 const LINE = 22;
 
@@ -131,10 +131,7 @@ export function wrap(text: string, most = LINE): string[] {
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
 /** A beat's length in seconds: its own, else the Reel's shared evenly, else BEAT_SECONDS. */
-export function beatSeconds(
-  beat: Piece['beats'][number],
-  piece: Pick<Piece, 'brief' | 'beats'>,
-): number {
+function beatSeconds(beat: Piece['beats'][number], piece: Pick<Piece, 'brief' | 'beats'>): number {
   const own = beat.seconds ? beat.seconds.to - beat.seconds.from : 0;
   const shared =
     piece.brief?.seconds && piece.beats.length ? piece.brief.seconds / piece.beats.length : 0;
@@ -457,8 +454,8 @@ export function rendererOf(job: string, count: number): number {
 }
 
 /** How the renderer's server answers when FFmpeg could not make the video, and when FFmpeg ran too long. */
-export const FFMPEG_FAILED = 422;
-export const FFMPEG_TIMED_OUT = 504;
+const FFMPEG_FAILED = 422;
+const FFMPEG_TIMED_OUT = 504;
 
 /**
  * A render the renderer could not make: unreachable, when the renderer did not answer as itself (not

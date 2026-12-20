@@ -11,7 +11,7 @@ import { callTool } from './call.ts';
 import { Button } from './button.tsx';
 
 /** A kept video's signed links: one the card plays, one that opens it on a page of its own. */
-export type Play = { play: string; watch: string };
+type Play = { play: string; watch: string };
 /** The card's signed links, by the link to the kept file each plays. */
 export type Plays = Record<string, Play>;
 
@@ -64,7 +64,7 @@ export function usePlays(app: App | null | undefined, links: (string | null | un
 }
 
 /** Seconds as a clock, such as 0:14. */
-export function clock(seconds: number): string {
+function clock(seconds: number): string {
   const whole = Math.round(seconds);
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }

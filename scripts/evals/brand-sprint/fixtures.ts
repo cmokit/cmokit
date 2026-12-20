@@ -57,9 +57,9 @@ In copy, address "people who care for pets for a living", not "providers".`,
 - "It makes the admin small enough that I say yes to new clients."`,
 } as const;
 
-export type Source = keyof typeof SAVED;
-export type Kind = 'real' | 'planted' | 'harness';
-export type Mode = 'spoken' | 'typed';
+type Source = keyof typeof SAVED;
+type Kind = 'real' | 'planted' | 'harness';
+type Mode = 'spoken' | 'typed';
 
 export interface Line {
   id: string;

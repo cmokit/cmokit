@@ -277,7 +277,7 @@ export function status(shown: BriefShown): Status[] {
 }
 
 /** True while CMOKit is making the video, as approving starts it once everything it needs is in. */
-export const making = (shown: BriefShown): boolean =>
+const making = (shown: BriefShown): boolean =>
   shown.render === 'queued' || shown.render === 'rendering';
 
 /** True while the person can edit the brief on the card: drafted or approved, before it is posted, and not while its video is being made. */

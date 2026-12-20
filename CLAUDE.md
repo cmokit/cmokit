@@ -45,6 +45,9 @@ Never format by hand or argue layout in a review. (ADR-0072)
 `scripts/lint-budget.json` allows. Never add a finding or raise a budget; when you fix some, run
 `npm run lint:update` to lower it. Outside tests, no `any`, no non-null assertion, no file over 800
 lines, no function over 120. (ADR-0073)
+`npm run check:unused` runs knip, and fails on an unused file, export or dependency, or one used
+without being listed. Delete what nothing uses; a new entry point (a card, a Worker, a script) gets
+a line in `knip.json`. (ADR-0074)
 The one exception is the cards Claude shows beside tools' results: React in TSX under
 `packages/content/apps/`, built by Vite into one page each, with any logic a test needs in plain
 `.ts` beside it. (ADR-0049)

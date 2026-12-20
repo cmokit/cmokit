@@ -20,7 +20,7 @@ type Customer = NonNullable<AccountView['customer']>;
 type Waitlist = NonNullable<Customer['waitlist']>;
 
 /** What a person sees for a brand they never named, such as the first one made when they were activated. */
-export const UNNAMED_BRAND = 'Unnamed brand';
+const UNNAMED_BRAND = 'Unnamed brand';
 
 const ACCESS: Record<string, string> = {
   trial: 'Free trial',
@@ -35,7 +35,7 @@ const TABS: { tab: AccountTab; path: string; label: string }[] = [
 ];
 
 /** A new creator's setup: two steps here, the rest in Claude Desktop (ADR-0024, ADR-0029), and the page their Reels send people to (ADR-0050). */
-export const SETUP = [
+const SETUP = [
   'Sign in',
   'Name your brand',
   'Add CMOKit to Claude Desktop',
@@ -45,7 +45,7 @@ export const SETUP = [
   'Plan your first Reel',
 ];
 
-export const CLAUDE_STEPS = [
+const CLAUDE_STEPS = [
   'Open Claude Desktop and go to Customize, then Plugins. It needs Claude Pro or higher.',
   "Add CMOKit's marketplace, cmokit/cmokit on GitHub, then add the cmokit plugin.",
   'Turn on "Code execution and file creation" in Claude\'s settings.',

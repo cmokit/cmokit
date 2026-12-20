@@ -16,9 +16,8 @@ import type { Sql } from './sql.ts';
 /** How long a code works, how many tries it allows, and how many may be sent. */
 export const CODE_LIFETIME = 10 * 60_000;
 export const CODE_ATTEMPTS = 5;
-/** Codes sent to one address, and from one network, in an hour. */
+/** Codes sent to one address in an hour. */
 export const SENDS_PER_ADDRESS = 5;
-export const SENDS_PER_NETWORK = 20;
 const HOUR = 60 * 60_000;
 
 export type CodeCheck = 'ok' | 'wrong' | 'gone';

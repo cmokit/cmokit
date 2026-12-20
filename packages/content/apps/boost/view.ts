@@ -116,7 +116,7 @@ export function terms(boost: Boost): { label: string; value: string }[] {
 }
 
 /** What the boost is for: for visits the tracked link it runs, and for messages the button that starts the conversation. */
-export function aim(boost: Boost): { label: string; value: string }[] {
+function aim(boost: Boost): { label: string; value: string }[] {
   if (boost.goal === 'messages' && boost.inbox)
     return [
       { label: 'Goal', value: `Messages to @${boost.inbox}` },

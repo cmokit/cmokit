@@ -1,24 +1,16 @@
 // What every recorded flow shares (ADR-0057): seeding a demo brand of its own, showing a card in the
 // stand-in host, reading records back over MCP, and the pacing that lets a person follow the video.
 
-import {
-  expect,
-  type APIRequestContext,
-  type FrameLocator,
-  type Locator,
-  type Page,
-} from '@playwright/test';
+import { expect, type APIRequestContext, type FrameLocator, type Page } from '@playwright/test';
 import { APP_ORIGIN, MCP_ORIGIN, type Seeded } from './names.ts';
 import type { Example } from '../packages/content/src/index.ts';
 
-export { APP_ORIGIN, MCP_ORIGIN };
+export { APP_ORIGIN };
 
 // A pause on each screen so a person watching the recording can read it, and typing a person can
 // see; neither in a run nobody watches.
 export const PACE = Number(process.env.E2E_PACE ?? '0');
 export const settle = (page: Page) => (PACE > 0 ? page.waitForTimeout(PACE) : Promise.resolve());
-export const type = (field: Locator, text: string) =>
-  PACE > 0 ? field.pressSequentially(text, { delay: 35 }) : field.fill(text);
 
 export interface Brand {
   token: string;

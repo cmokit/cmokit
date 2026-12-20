@@ -1,0 +1,38 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/*.ts",
+        "scripts/test/**/*.test.ts",
+        "hosted/*/worker.ts",
+        "e2e/host/host.ts",
+        "e2e/*.spec.ts"
+      ],
+      "project": ["scripts/**/*.ts", "hosted/**/*.ts", "e2e/**/*.ts"]
+    },
+    "packages/*": {
+      "entry": ["test/**/*.test.ts"],
+      "project": ["src/**/*.ts", "test/**/*.ts"]
+    },
+    "packages/cli": {
+      "entry": ["src/bin.ts", "src/command.ts", "src/experiments.ts", "test/**/*.test.ts"],
+      "project": ["src/**/*.ts", "test/**/*.ts"]
+    },
+    "packages/content": {
+      "entry": ["test/**/*.test.ts", "apps/*/main.tsx", "renderer/*.ts"],
+      "project": ["src/**/*.ts", "test/**/*.ts", "apps/**/*.{ts,tsx}", "renderer/**/*.ts"]
+    },
+    "packages/issuer": {
+      "entry": ["test/**/*.test.ts", "scripts/*.ts"],
+      "project": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts"]
+    },
+    "packages/lifecycle": {
+      "entry": ["src/sendgrid.ts", "test/**/*.test.ts"],
+      "project": ["src/**/*.ts", "test/**/*.ts"]
+    },
+    "packages/create-cmokit/template": {}
+  },
+  "ignoreBinaries": ["ffmpeg", "ffprobe", "fc-match"],
+  "ignoreDependencies": ["@changesets/config", "oxlint", "oxlint-tsgolint"]
+}

@@ -56,7 +56,7 @@ function inTransaction(db: DatabaseSync) {
   };
 }
 
-export const EVENTS: EventSummary[] = [
+const EVENTS: EventSummary[] = [
   {
     id: 'evt-1',
     name: 'Supper',
@@ -137,7 +137,7 @@ export function newCustomer(
  * A customer whose calls cross JSON as the worker's calls to a brand's object do,
  * so a test sees the arguments and answers production sees.
  */
-export function overTheWire(direct: Customer): Customer {
+function overTheWire(direct: Customer): Customer {
   return new Proxy(direct, {
     get(target, key) {
       const value = Reflect.get(target, key, target);

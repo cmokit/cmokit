@@ -14,7 +14,7 @@ import { counts, next, rest, type StatusAction, type StatusLine, type WorkStatus
 export type Outcome = { tone: 'info' | 'warning' | 'error'; text: string };
 
 /** How many things left show under the next one before "Show more". */
-export const SHOWN = 2;
+const SHOWN = 2;
 
 export function StatusCard({
   status,

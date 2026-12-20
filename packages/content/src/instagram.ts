@@ -9,7 +9,7 @@
 import { MetaError, metaGraph, type MetaAppOptions } from './meta.ts';
 
 /** The most recent Reels whose comments are read, which keeps a count within a Worker's subrequests. */
-export const REELS_COUNTED = 25;
+const REELS_COUNTED = 25;
 
 /** One comment on one of the brand's Reels: who wrote it and what it says. */
 export interface ReelComment {
@@ -65,8 +65,8 @@ export interface DirectThread {
 }
 
 /** How many of the brand's recent conversations are read, and how many messages of each: Meta gives the latest 20. */
-export const THREADS_READ = 25;
-export const MESSAGES_READ = 20;
+const THREADS_READ = 25;
+const MESSAGES_READ = 20;
 
 export interface InstagramApp {
   /** Meta's login page for the brand, which comes back to the redirect address with `state`. */

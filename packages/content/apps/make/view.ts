@@ -59,14 +59,14 @@ export function makerLine(maker: 'cmokit' | 'edits'): string {
 }
 
 /** Whether the card should look again soon: while CMOKit is making a video. */
-export function rendering(making: Making): boolean {
+function rendering(making: Making): boolean {
   return making.steps.some(
     (s) => s.render?.status === 'queued' || s.render?.status === 'rendering',
   );
 }
 
 /** Whether a post to Instagram is under way: asked for on Post now, and not yet up or failed. */
-export function posting(making: Making): boolean {
+function posting(making: Making): boolean {
   return making.posting?.status === 'queued' || making.posting?.status === 'posting';
 }
 
