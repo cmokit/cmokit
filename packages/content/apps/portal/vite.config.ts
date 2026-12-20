@@ -34,8 +34,10 @@ export default defineConfig(
     : {
         plugins: [react(), tailwindcss()],
         build: {
-          // Inline source maps only for the recorded flows' coverage run (e2e/coverage.ts).
+          // Inline source maps, unminified, only for the recorded flows' coverage run (e2e/coverage.ts):
+          // minified, a line's coverage maps back to its neighbours' lines.
           sourcemap: process.env.CMOKIT_COVERAGE === '1' ? 'inline' : false,
+          minify: process.env.CMOKIT_COVERAGE !== '1',
           outDir,
           emptyOutDir: false,
           modulePreload: false,
