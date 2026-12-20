@@ -29,6 +29,7 @@ const {
   issuerTokens,
   lifecycleBilling,
   rendererFor,
+  sameSecret,
 } = await import('../src/worker.ts');
 
 test("the Worker routes each address to its customer's object, and refusals come back as tool errors", async () => {
@@ -586,7 +587,15 @@ test("the Worker's cron trigger backs up the issuer and each brand it lists thro
   assert.ok('migrations' in JSON.parse(kept.get('2026-12-04/brands/acme.json')!).tables);
 });
 
-test('the restore path answers only a Cloudflare token that can manage the account, and rebuilds a brand from its copy', async () => {
+test('a value is the secret only when every character is the same', async () => {
+  assert.equal(await sameSecret('operator-token', 'operator-token'), true);
+  assert.equal(await sameSecret('operator-tokem', 'operator-token'), false);
+  assert.equal(await sameSecret('operator-toke', 'operator-token'), false);
+  assert.equal(await sameSecret('operator-tokens', 'operator-token'), false);
+  assert.equal(await sameSecret('', 'operator-token'), false);
+});
+
+test('the restore path answers only the operator token, and rebuilds a brand from its copy', async () => {
   const { worker, Customer } = createContentWorker({
     tokens: () => ({ check: async () => undefined }),
   });
@@ -596,7 +605,7 @@ test('the restore path answers only a Cloudflare token that can manage the accou
     ISSUER_URL: 'https://auth.example',
     AUDIENCE: 'aud',
     CREDENTIAL_KEY: KEY,
-    CLOUDFLARE_ACCOUNT_ID: 'acct',
+    OPERATOR_TOKEN: 'good',
     ISSUER: { backup: async () => ({ tables: { brand: [{ person: 'ada', slug: 'acme' }] } }) },
     BACKUPS: {
       put: async (key: string, value: string) => void kept.set(key, value),
@@ -635,15 +644,7 @@ test('the restore path answers only a Cloudflare token that can manage the accou
     '2026-12-04/brands/acme.json',
     JSON.stringify({ version: 3, tables: { users: [{ person: 'ada', added_at: 1 }] } }),
   );
-  const checked: string[] = [];
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = (async (input: string, init?: RequestInit) => {
-    checked.push(`${input} ${new Headers(init?.headers).get('authorization')}`);
-    return new Response(null, {
-      status: new Headers(init?.headers).get('authorization') === 'Bearer good' ? 200 : 403,
-    });
-  }) as typeof fetch;
-  try {
+  {
     const call = (token: string | null) =>
       worker.fetch(
         new Request('https://mcp.example/operator/rebuild', {
@@ -655,10 +656,26 @@ test('the restore path answers only a Cloudflare token that can manage the accou
       );
     assert.equal((await call(null)).status, 404);
     assert.equal((await call('bad')).status, 404);
+    // Only a POST is answered, and a server with no operator token answers nobody, whatever they bear.
+    const asking = (method: string, token: string, to: ContentEnv) =>
+      worker.fetch(
+        new Request('https://mcp.example/operator/points', {
+          method,
+          ...(method === 'POST' ? { body: '{}' } : {}),
+          headers: { authorization: `Bearer ${token}` },
+        }),
+        to,
+      );
+    assert.equal((await asking('GET', 'good', env)).status, 404);
+    const unset = { ...env, OPERATOR_TOKEN: undefined } as unknown as ContentEnv;
+    for (const bearer of ['good', 'undefined', ''])
+      assert.equal((await asking('POST', bearer, unset)).status, 404, bearer);
+    // Let in, the same request is read, and refused for naming no brand.
+    assert.equal((await asking('POST', 'good', env)).status, 400);
     assert.equal(
       objects.has('acme'),
       false,
-      'nothing is restored for a token that cannot manage the account',
+      'nothing is restored for a token other than the operator token',
     );
     const done = await call('good');
     assert.equal(done.status, 200);
@@ -667,10 +684,6 @@ test('the restore path answers only a Cloudflare token that can manage the accou
       rows: { users: 1 },
       deletionsRedone: 0,
     });
-    assert.deepEqual(checked, [
-      'https://api.cloudflare.com/client/v4/accounts/acct/workers/scripts Bearer bad',
-      'https://api.cloudflare.com/client/v4/accounts/acct/workers/scripts Bearer good',
-    ]);
     const operate = (action: string, body: unknown) =>
       worker.fetch(
         new Request(`https://mcp.example/operator/${action}`, {
@@ -692,8 +705,6 @@ test('the restore path answers only a Cloudflare token that can manage the accou
       listed.points.map((p) => [p.at, p.reason, p.bookmark]),
       [[marked.at, 'deploy abc123', 'bookmark-acme']],
     );
-  } finally {
-    globalThis.fetch = realFetch;
   }
 });
 

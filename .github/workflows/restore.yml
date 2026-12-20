@@ -1,7 +1,7 @@
 # Restores one brand's records, lists or marks restore points, or deletes again the accounts deleted
 # since a moment, or runs the restore drill (NFR-07, ADR-0030). A maintainer starts it from the Actions tab; the drill also runs
-# by itself each quarter. It calls the content server's restore path with the deploy's Cloudflare
-# token, which the server checks can manage the account's Workers, and names the run that called it.
+# by itself each quarter. It calls the content server's restore path with the operator token, the
+# server's own secret, which nothing else is let in with, and names the run that called it.
 # The run's summary and its kept result are the record of what was restored, by whom and when.
 # How to choose an action is in docs/how-to/restore-a-brand.md.
 name: restore
@@ -38,7 +38,7 @@ jobs:
     steps:
       - name: Call the restore path
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          OPERATOR_TOKEN: ${{ secrets.OPERATOR_TOKEN }}
           ACTION: ${{ inputs.action || 'drill' }}
           BRAND: ${{ inputs.brand }}
           AT: ${{ inputs.at }}
@@ -54,7 +54,7 @@ jobs:
             *) body='{}' ;;
           esac
           status=$(curl -sS -o result.json -w '%{http_code}' -X POST "https://mcp.cmokit.ai/operator/$ACTION" \
-            -H "authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "x-operator: $BY" -H 'content-type: application/json' --data "$body")
+            -H "authorization: Bearer $OPERATOR_TOKEN" -H "x-operator: $BY" -H 'content-type: application/json' --data "$body")
           { echo "### $ACTION by $BY, $(date -u +%Y-%m-%dT%H:%M:%SZ)"; echo '```json'; jq . result.json || cat result.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           jq . result.json || cat result.json
           [ "$status" = 200 ] || { echo "::error::The restore path answered $status."; exit 1; }

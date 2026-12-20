@@ -40,7 +40,7 @@ export async function hosted() {
     CREDENTIAL_KEY: KEY,
     APP_URL: 'https://app.example',
     WAITLIST_CUSTOMER: 'acme',
-    CLOUDFLARE_ACCOUNT_ID: 'acct',
+    OPERATOR_TOKEN: 'good',
     MEDIA: media.store,
     ISSUER: {
       fetch: async () => new Response(null, { status: 404 }),

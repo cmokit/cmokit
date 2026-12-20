@@ -121,6 +121,7 @@ up hosted CMOKit](../how-to/set-up-hosted-cmokit.md) says how to get each one.
 | `CLOUDFLARE_ACCOUNT_ID` | Variable | Yes | CMOKit's own Cloudflare account. |
 | `CLOUDFLARE_API_TOKEN` | Secret | Yes | A Cloudflare API token from the "Edit Cloudflare Workers" template, for the account and the `cmokit.ai` zone, with the account permission D1 Edit added, so the deploy can create the issuer's database. |
 | `CREDENTIAL_KEY` | Secret | Yes | Deployed as the content server's and the issuer's secret of the same name. |
+| `OPERATOR_TOKEN` | Secret | Yes | Deployed as the content server's secret of the same name: its restore path lets in only a bearer of it. |
 | `ACTIVATED_EMAILS` | Variable | For the closed beta | Deployed as the content server's variable of the same name. |
 | `WAITLIST_CUSTOMER` | Variable | For the closed beta | Deployed as the content server's variable of the same name. |
 | `INSTAGRAM_APP_ID`, `INSTAGRAM_CONFIG_ID`, `INSTAGRAM_APP_SECRET` | Variables, secret | For Connect Instagram | Deployed as the content server's of the same names; the app ID and secret also as the issuer's. |
@@ -151,13 +152,12 @@ Before the content server's deploy, the workflow makes the R2 bucket `cmokit-bac
 missing, with a lock rule, `nightly`, that keeps every object from being changed or deleted for 90
 days, and a lifecycle rule, `backups-expire`, that deletes each after 91. The content server binds it
 as `BACKUPS`, and its cron trigger at 07:00 UTC writes each night's backup there (`NFR-07`). The "Edit
-Cloudflare Workers" template's R2 permission covers making the bucket and its rules. The deploy passes
-`CLOUDFLARE_ACCOUNT_ID` to the content server too, so its restore path can check that a caller's token
-manages this account. The deploy also makes the private R2 bucket `cmokit-media` if it is missing, with no lock or
+Cloudflare Workers" template's R2 permission covers making the bucket and its rules. The deploy
+gives the content server `OPERATOR_TOKEN`, and its restore path lets in only a bearer of it. The deploy also makes the private R2 bucket `cmokit-media` if it is missing, with no lock or
 lifecycle rule, and the content server binds it as `MEDIA`: it holds the marketing clips the
 `record-clips` workflow records (ADR-0058), which the account page serves only to the brand's users.
-The `restore` and `record-clips` workflows run in the same `production` environment with the same
-token and nothing else; how to run it is in `docs/how-to/restore-a-brand.md`. Before the content server deploys,
+The `restore` and `record-clips` workflows run in the same `production` environment with
+`OPERATOR_TOKEN` and no other secret; how to run it is in `docs/how-to/restore-a-brand.md`. Before the content server deploys,
 the deploy takes a restore point of every brand through the same path.
 
 A site that sells a subscription also sets the secrets `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`

@@ -6,7 +6,7 @@
 //
 //     node e2e/recorder/run.ts <piece> [brand]
 //
-// CLOUDFLARE_API_TOKEN lets it onto the operator path; RECORDER names the run that called it.
+// OPERATOR_TOKEN lets it onto the operator path; RECORDER names the run that called it.
 
 import { spawnSync } from 'node:child_process';
 import {
@@ -70,14 +70,14 @@ export function askProblem(
   if (!piece || !/^[a-z0-9]{1,40}$/.test(piece)) return 'Name the piece, as its id.';
   if (brand !== undefined && brand !== '' && !/^[a-z0-9][a-z0-9-]{0,62}$/.test(brand))
     return `${brand} is not a brand's slug.`;
-  if (!token) return 'CLOUDFLARE_API_TOKEN is needed to read the brand and keep its clips.';
+  if (!token) return 'OPERATOR_TOKEN is needed to read the brand and keep its clips.';
   return undefined;
 }
 
 /** What the recorder is asked, from its arguments and environment, or what is wrong with them. */
 export function askFrom(argv: string[], env: NodeJS.ProcessEnv): Ask | string {
   const [piece = '', brand] = argv;
-  const token = env.CLOUDFLARE_API_TOKEN ?? '';
+  const token = env.OPERATOR_TOKEN ?? '';
   return (
     askProblem(piece, brand, token) ?? {
       piece,
@@ -190,7 +190,7 @@ export async function recordPiece(ask: Ask, outside: Outside): Promise<boolean> 
   const media = await downloaded(record, ask, headers, outside);
   writeFileSync(mediaFile, JSON.stringify(media));
   // The token goes no further than this script: the browser and the local stack never see it.
-  const { CLOUDFLARE_API_TOKEN: _, ...rest } = outside.env;
+  const { OPERATOR_TOKEN: _, ...rest } = outside.env;
   const played = asked.filter((r) => !isCut(r));
   const env = {
     ...rest,

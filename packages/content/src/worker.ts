@@ -107,10 +107,10 @@ export interface ContentEnv {
   /** The R2 bucket, locked, that the nightly backup writes every brand's records and the issuer's to (NFR-07). */
   BACKUPS?: RestoreBucket;
   /**
-   * CMOKit's Cloudflare account. The restore path lets in only a caller whose Cloudflare token can
-   * manage this account's Workers, as the deploy's can (NFR-07). A variable.
+   * The operator path's own token: the restore path lets in only a caller that bears it, as the deploy,
+   * restore and record-clips workflows do (NFR-07). Without it the path answers nobody. A secret.
    */
-  CLOUDFLARE_ACCOUNT_ID?: string;
+  OPERATOR_TOKEN?: string;
   /** The private R2 bucket that keeps brands' marketing clips, served on the account page to their users (ADR-0058). */
   MEDIA?: MediaStore;
   /**
@@ -238,6 +238,21 @@ export function activatedEmails(env: ContentEnv): Set<string> {
       .map((a) => a.trim().toLowerCase())
       .filter(Boolean),
   );
+}
+
+/** A value's SHA-256 digest. */
+const sha256 = async (value: string) =>
+  new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
+
+/**
+ * Whether a value someone sent is the secret, taking as long whatever the value: both are hashed, and
+ * every byte of the hashes compared, so the time a check takes tells nothing about the secret.
+ */
+export async function sameSecret(given: string, secret: string): Promise<boolean> {
+  const [a, b] = await Promise.all([sha256(given), sha256(secret)]);
+  let differ = 0;
+  for (const [i, byte] of a.entries()) differ |= byte ^ (b[i] ?? 0);
+  return differ === 0;
 }
 
 /** An activated person's first brand's slug, the same every time, so activating them twice makes one brand. */
@@ -736,18 +751,17 @@ export function createContentWorker(options: {
 
   /**
    * The restore path (NFR-07), at /operator/ on the content server, for the restore workflow. It lets
-   * in only a bearer of a Cloudflare token that can manage this account's Workers, and logs each call
-   * with the workflow run that made it.
+   * in only a bearer of the server's OPERATOR_TOKEN, and logs each call with the workflow run that
+   * made it.
    */
   const operator = async (request: Request, env: ContentEnv, action: string): Promise<Response> => {
-    const token = request.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1];
-    if (request.method !== 'POST' || !token || !env.CLOUDFLARE_ACCOUNT_ID)
+    const token = request.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1] ?? '';
+    if (
+      request.method !== 'POST' ||
+      !env.OPERATOR_TOKEN ||
+      !(await sameSecret(token, env.OPERATOR_TOKEN))
+    )
       return new Response(null, { status: 404 });
-    const check = await fetch(
-      `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID)}/workers/scripts`,
-      { headers: { authorization: `Bearer ${token}` } },
-    );
-    if (!check.ok) return new Response(null, { status: 404 });
     if (action === 'snapshot' || action === 'media' || action === 'clip')
       return recorder(request, env, action);
     const bucket = env.BACKUPS;
