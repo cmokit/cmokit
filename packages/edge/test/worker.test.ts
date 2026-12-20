@@ -58,24 +58,7 @@ test('a lead request is handed to the lifecycle through its binding', async () =
   assert.deepEqual(forwarded, ['https://site.example/_cmokit/leads/unsubscribe?s=welcome&l=k&t=t']);
 });
 
-test("a conversion's lead and later events are posted to the lifecycle's internal addresses", async () => {
-  const site = createWorker({
-    analytics: { posthog: { key: 'phc_test' } },
-    experiments: [],
-    messaging: {
-      from: 'hello@site.example',
-      address: '1 Main St',
-      sendgrid: { unsubscribeGroup: 1 },
-    },
-    sequences: [
-      {
-        name: 'welcome',
-        start: 'signup',
-        stop: ['trial_started'],
-        messages: [{ template: 'welcome', after: '0m' }],
-      },
-    ],
-  });
+test("a conversion's lead and later events are posted to the lifecycle's internal addresses, and PostHog being down fails none", async () => {
   const posted: { url: string; body: Record<string, unknown> }[] = [];
   const LIFECYCLE = {
     fetch: async (input: Request | string, init?: RequestInit) => {
@@ -86,10 +69,35 @@ test("a conversion's lead and later events are posted to the lifecycle's interna
       return new Response(null, { status: 202 });
     },
   };
-  // PostHog is outside; what the edge sends it is answered here.
+  // PostHog is outside; what the edge sends it is answered here, so the Worker is made after it.
   const outside = globalThis.fetch;
-  globalThis.fetch = async () => new Response('{}');
+  const analytics: string[] = [];
+  let down = false;
+  globalThis.fetch = async (input) => {
+    if (down) throw new Error('PostHog is down');
+    analytics.push(
+      typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
+    );
+    return new Response('{}');
+  };
   try {
+    const site = createWorker({
+      analytics: { posthog: { key: 'phc_test' } },
+      experiments: [],
+      messaging: {
+        from: 'hello@site.example',
+        address: '1 Main St',
+        sendgrid: { unsubscribeGroup: 1 },
+      },
+      sequences: [
+        {
+          name: 'welcome',
+          start: 'signup',
+          stop: ['trial_started'],
+          messages: [{ template: 'welcome', after: '0m' }],
+        },
+      ],
+    });
     const convert = async (body: object, cookie: string) => {
       waited.length = 0;
       const response = await site.fetch(
@@ -122,6 +130,13 @@ test("a conversion's lead and later events are posted to the lifecycle's interna
       url: 'https://lifecycle.internal/internal/event',
       body: { key, event: 'trial_started' },
     });
+    assert.ok(
+      analytics.length > 0 && analytics.every((url) => url.startsWith('https://us.i.posthog.com/')),
+      'every event goes to PostHog, answered here',
+    );
+    down = true;
+    const unheard = await convert({ name: 'pricing_viewed' }, `cmokit_id=v1; cmokit_lead=${key}`);
+    assert.equal(unheard.status, 204, 'a conversion PostHog cannot hear still succeeds');
   } finally {
     globalThis.fetch = outside;
   }
