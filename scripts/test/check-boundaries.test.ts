@@ -1,0 +1,154 @@
+// The package boundaries of scripts/check-boundaries.ts, checked over a repository built here: a sound
+// one holds, and each way of crossing a boundary is reported once, naming the file or package.
+
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { boundaryProblems, type Tree } from '../check-boundaries.ts';
+
+type Files = Record<string, string>;
+
+/** A tree over these files: read gives a file's text, list a folder's direct entries. */
+function treeOf(files: Files): Tree {
+  return {
+    read: (path) => files[path],
+    list: (dir) => [
+      ...new Set(
+        Object.keys(files)
+          .filter((path) => path.startsWith(`${dir}/`))
+          .map((path) => path.slice(dir.length + 1).split('/')[0] ?? ''),
+      ),
+    ],
+  };
+}
+
+const manifest = (name: string, dependencies: string[] = []) =>
+  JSON.stringify({ name, dependencies: Object.fromEntries(dependencies.map((d) => [d, '*'])) });
+
+/** A repository whose boundaries hold, with `changes` laid over it. */
+function repository(changes: Files = {}): Tree {
+  return treeOf({
+    'packages/edge/package.json': manifest('@cmokit/edge', ['@cmokit/cli']),
+    'packages/edge/src/index.ts': "import { config } from '@cmokit/cli';\n",
+    'packages/edge/src/posthog.ts': 'export const host = "posthog";\n',
+    'packages/cli/package.json': manifest('@cmokit/cli'),
+    'packages/cli/src/index.ts': 'export const config = {};\n',
+    'packages/lifecycle/package.json': manifest('@cmokit/lifecycle'),
+    'packages/lifecycle/src/send.ts': 'export const send = () => {};\n',
+    'packages/content/package.json': manifest('@cmokit/content'),
+    'packages/content/src/server.ts': 'export {};\n',
+    'packages/issuer/package.json': manifest('@cmokit/issuer'),
+    'packages/issuer/src/worker.ts': 'await env.OAUTH_KV.list(); await env.OAUTH_KV.delete(key);\n',
+    'plugins/cmokit/.claude-plugin/plugin.json': JSON.stringify({
+      name: 'cmokit',
+      mcpServers: { cmokit: { url: 'https://mcp.example/mcp' } },
+    }),
+    ...changes,
+  });
+}
+
+test('a repository whose boundaries hold reports nothing', () => {
+  assert.deepEqual(boundaryProblems(repository()), []);
+});
+
+test('the edge reaches neither the lifecycle nor a database client, even through another package', () => {
+  for (const forbidden of ['@cmokit/lifecycle', 'kysely']) {
+    assert.deepEqual(
+      boundaryProblems(
+        repository({ 'packages/cli/package.json': manifest('@cmokit/cli', [forbidden]) }),
+      ).filter((p) => p.startsWith('@cmokit/edge')),
+      [`@cmokit/edge depends on ${forbidden} through @cmokit/cli`],
+    );
+  }
+});
+
+test('no package depends on a database client', () => {
+  assert.deepEqual(
+    boundaryProblems(
+      repository({ 'packages/content/package.json': manifest('@cmokit/content', ['pg']) }),
+    ),
+    ['packages/content depends on the database client pg'],
+  );
+});
+
+test('only adapters and Workers name a bought tool', () => {
+  for (const [pkg, file, tool] of [
+    ['edge', 'flags.ts', 'GrowthBook'],
+    ['lifecycle', 'send.ts', 'SendGrid'],
+    ['issuer', 'pages.ts', 'Stripe'],
+  ] as const) {
+    assert.deepEqual(
+      boundaryProblems(repository({ [`packages/${pkg}/src/${file}`]: `// ${tool}\n` })),
+      [`packages/${pkg}/src/${file} names a bought tool`],
+    );
+  }
+  assert.deepEqual(
+    boundaryProblems(repository({ 'packages/edge/src/notes.md': 'PostHog\n' })),
+    [],
+    'only TypeScript is read',
+  );
+});
+
+test("only the issuer names a KV namespace, and only its Worker lists and deletes the old library's grants", () => {
+  assert.deepEqual(
+    boundaryProblems(repository({ 'packages/content/src/store.ts': 'type A = KVNamespace;\n' })),
+    ['packages/content/src/store.ts names a KV namespace'],
+  );
+  assert.deepEqual(
+    boundaryProblems(repository({ 'packages/issuer/src/worker.ts': 'env.OAUTH_KV.put(k, v);\n' })),
+    ["packages/issuer/src/worker.ts reads or writes the old OAuth library's namespace"],
+  );
+  assert.deepEqual(
+    boundaryProblems(repository({ 'packages/issuer/src/grants.ts': 'env.OAUTH_KV.list();\n' })),
+    ["packages/issuer/src/grants.ts reads or writes the old OAuth library's namespace"],
+  );
+});
+
+test("the edge takes only the command line's main entry, and that entry imports nothing local", () => {
+  assert.deepEqual(
+    boundaryProblems(
+      repository({
+        'packages/edge/src/admin.ts': "import { key } from '@cmokit/cli/experiments';\n",
+      }),
+    ),
+    ['packages/edge/src/admin.ts imports @cmokit/cli/experiments'],
+  );
+  assert.deepEqual(
+    boundaryProblems(repository({ 'packages/cli/src/index.ts': "export * from './command';\n" })),
+    ['packages/cli/src/index.ts imports a module of its own, which the edge would bundle'],
+  );
+});
+
+test('the plugin declares no local MCP server and pins no version', () => {
+  const local = { mcpServers: { tool: { command: 'node' } } };
+  assert.deepEqual(
+    boundaryProblems(repository({ 'plugins/cmokit/.mcp.json': JSON.stringify(local) })),
+    ['plugins/cmokit/.mcp.json declares tool, a local MCP server'],
+  );
+  assert.deepEqual(
+    boundaryProblems(
+      repository({
+        'plugins/cmokit/.claude-plugin/plugin.json': JSON.stringify({
+          name: 'cmokit',
+          version: '1.0.0',
+          ...local,
+        }),
+      }),
+    ),
+    [
+      'plugins/cmokit/.claude-plugin/plugin.json declares tool, a local MCP server',
+      'plugins/cmokit/.claude-plugin/plugin.json pins a version, so a Claude Code install would stay on its first copy',
+    ],
+  );
+});
+
+test("this repository's boundaries hold, run as the program CI runs", () => {
+  const root = join(import.meta.dirname, '..', '..');
+  const run = spawnSync(process.execPath, ['scripts/check-boundaries.ts'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stdout, 'Package boundaries hold.\n');
+});

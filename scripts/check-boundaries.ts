@@ -12,9 +12,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const root = join(import.meta.dirname, '..');
-const packages = join(root, 'packages');
-
 const FORBIDDEN_FOR_EDGE = [
   '@cmokit/lifecycle',
   'pg',
@@ -28,102 +25,137 @@ const DATABASE_CLIENTS = FORBIDDEN_FOR_EDGE.slice(1);
 const WIRING = ['posthog.ts', 'sendgrid.ts', 'luma.ts', 'stripe.ts', 'worker.ts', 'workers.d.ts'];
 const TOOLS = /posthog|growthbook|statsig|cloudflare|sendgrid|stripe|twilio|customer\.io|luma/i;
 
-const errors: string[] = [];
-
-function dependencies(name: string): string[] {
-  const dir = readdirSync(packages)
-    .map((d) => join(packages, d))
-    .find((d) => {
-      const manifest = join(d, 'package.json');
-      return existsSync(manifest) && JSON.parse(readFileSync(manifest, 'utf8')).name === name;
-    });
-  if (!dir) return [];
-  const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
-  return Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies });
+/** The repository as the check sees it: a file's text, or undefined where there is none, and a folder's entries. */
+export interface Tree {
+  read(path: string): string | undefined;
+  list(dir: string): string[];
 }
 
-const seen = new Set<string>();
-const queue = ['@cmokit/edge'];
-while (queue.length > 0) {
-  const name = queue.shift()!;
-  for (const dep of dependencies(name)) {
-    if (FORBIDDEN_FOR_EDGE.includes(dep))
-      errors.push(`@cmokit/edge depends on ${dep} through ${name}`);
-    if (!seen.has(dep)) {
-      seen.add(dep);
-      queue.push(dep);
+interface Manifest {
+  name?: string;
+  dependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+}
+
+const manifestOf = (tree: Tree, dir: string): Manifest | undefined => {
+  const text = tree.read(`packages/${dir}/package.json`);
+  if (text === undefined) return undefined;
+  const manifest: Manifest = JSON.parse(text);
+  return manifest;
+};
+
+const dependenciesOf = (manifest: Manifest | undefined) =>
+  Object.keys({ ...manifest?.dependencies, ...manifest?.peerDependencies });
+
+/** The edge reaches neither the lifecycle nor a database client, directly or through another package. */
+function edgeProblems(tree: Tree): string[] {
+  const byName = new Map(
+    tree.list('packages').map((dir) => [manifestOf(tree, dir)?.name, manifestOf(tree, dir)]),
+  );
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  const queue = ['@cmokit/edge'];
+  for (let name = queue.shift(); name !== undefined; name = queue.shift()) {
+    for (const dep of dependenciesOf(byName.get(name))) {
+      if (FORBIDDEN_FOR_EDGE.includes(dep))
+        problems.push(`@cmokit/edge depends on ${dep} through ${name}`);
+      if (!seen.has(dep)) {
+        seen.add(dep);
+        queue.push(dep);
+      }
     }
   }
+  return problems;
 }
 
-for (const dir of readdirSync(packages)) {
-  for (const dep of dependencies(
-    JSON.parse(readFileSync(join(packages, dir, 'package.json'), 'utf8')).name,
-  )) {
-    if (DATABASE_CLIENTS.includes(dep))
-      errors.push(`packages/${dir} depends on the database client ${dep}`);
-  }
-}
+/** The TypeScript files of a package's src folder, with their text. */
+const sources = (tree: Tree, pkg: string): [string, string][] =>
+  tree
+    .list(`packages/${pkg}/src`)
+    .filter((file) => file.endsWith('.ts'))
+    .map((file) => [file, tree.read(`packages/${pkg}/src/${file}`) ?? '']);
 
-const edgeSource = join(packages, 'edge', 'src');
-for (const pkg of ['edge', 'lifecycle', 'content', 'issuer']) {
-  const source = join(packages, pkg, 'src');
-  for (const file of readdirSync(source)) {
-    if (!file.endsWith('.ts') || WIRING.includes(file)) continue;
-    if (TOOLS.test(readFileSync(join(source, file), 'utf8')))
-      errors.push(`packages/${pkg}/src/${file} names a bought tool`);
-  }
-}
-
-// Only the issuer names a KV namespace, the old OAuth library's. Only its Worker lists that namespace's grants, for the
-// one-time copy of people, and deletes them, when a person is erased; nothing puts anything in it (ADR-0035).
-for (const dir of readdirSync(packages)) {
-  const source = join(packages, dir, 'src');
-  if (!existsSync(source)) continue;
-  for (const file of readdirSync(source).filter((f) => f.endsWith('.ts'))) {
-    const text = readFileSync(join(source, file), 'utf8');
+/** Only the issuer names a KV namespace, the old OAuth library's; only its Worker lists and deletes its grants (ADR-0035). */
+function namespaceProblems(tree: Tree, dir: string): string[] {
+  const problems: string[] = [];
+  for (const [file, text] of sources(tree, dir)) {
     if (dir !== 'issuer' && /OAUTH_KV|KVNamespace/.test(text))
-      errors.push(`packages/${dir}/src/${file} names a KV namespace`);
+      problems.push(`packages/${dir}/src/${file} names a KV namespace`);
     const reads =
       dir === 'issuer' && file === 'worker.ts'
         ? /OAUTH_KV\s*\.\s*(get|put|getWithMetadata)\b/
         : /OAUTH_KV\s*\.\s*(get|put|list|delete|getWithMetadata)\b/;
     if (reads.test(text))
-      errors.push(`packages/${dir}/src/${file} reads or writes the old OAuth library's namespace`);
+      problems.push(
+        `packages/${dir}/src/${file} reads or writes the old OAuth library's namespace`,
+      );
   }
+  return problems;
 }
 
-// The edge imports `@cmokit/cli` only by its main entry, and that entry imports nothing local.
-for (const file of readdirSync(edgeSource).filter((f) => f.endsWith('.ts'))) {
-  for (const [, specifier] of readFileSync(join(edgeSource, file), 'utf8').matchAll(
-    /from '(@cmokit\/cli[^']*)'/g,
-  )) {
-    if (specifier !== '@cmokit/cli') errors.push(`packages/edge/src/${file} imports ${specifier}`);
+/** The cmokit plugin declares no local MCP server, and pins no version (ADR-0022). */
+function pluginProblems(tree: Tree): string[] {
+  const problems: string[] = [];
+  for (const file of ['.claude-plugin/plugin.json', '.mcp.json']) {
+    const text = tree.read(`plugins/cmokit/${file}`);
+    if (text === undefined) continue;
+    const json: { mcpServers?: Record<string, { command?: string }> } = JSON.parse(text);
+    for (const [name, server] of Object.entries(json.mcpServers ?? {})) {
+      if (server.command)
+        problems.push(`plugins/cmokit/${file} declares ${name}, a local MCP server`);
+    }
   }
-}
-const cliEntry = readFileSync(join(packages, 'cli', 'src', 'index.ts'), 'utf8');
-if (/from '\.\//.test(cliEntry))
-  errors.push('packages/cli/src/index.ts imports a module of its own, which the edge would bundle');
-
-// The cmokit plugin declares no local MCP server, in its manifest or in a .mcp.json of its own.
-const plugin = join(root, 'plugins', 'cmokit');
-for (const file of [join('.claude-plugin', 'plugin.json'), '.mcp.json']) {
-  const path = join(plugin, file);
-  if (!existsSync(path)) continue;
-  const json = JSON.parse(readFileSync(path, 'utf8'));
-  for (const [name, server] of Object.entries<{ command?: string }>(json.mcpServers ?? {})) {
-    if (server.command) errors.push(`plugins/cmokit/${file} declares ${name}, a local MCP server`);
-  }
-}
-// It carries no version, so every install, Claude Code's included, follows the commits (ADR-0022).
-const manifest = JSON.parse(readFileSync(join(plugin, '.claude-plugin', 'plugin.json'), 'utf8'));
-if ('version' in manifest)
-  errors.push(
-    'plugins/cmokit/.claude-plugin/plugin.json pins a version, so a Claude Code install would stay on its first copy',
+  const manifest: object = JSON.parse(
+    tree.read('plugins/cmokit/.claude-plugin/plugin.json') ?? '{}',
   );
-
-if (errors.length > 0) {
-  console.error(errors.join('\n'));
-  process.exit(1);
+  if ('version' in manifest)
+    problems.push(
+      'plugins/cmokit/.claude-plugin/plugin.json pins a version, so a Claude Code install would stay on its first copy',
+    );
+  return problems;
 }
-console.log('Package boundaries hold.');
+
+/** Every broken boundary, in the words the check prints. */
+export function boundaryProblems(tree: Tree): string[] {
+  const problems = edgeProblems(tree);
+  const packages = tree.list('packages');
+  for (const dir of packages) {
+    for (const dep of dependenciesOf(manifestOf(tree, dir))) {
+      if (DATABASE_CLIENTS.includes(dep))
+        problems.push(`packages/${dir} depends on the database client ${dep}`);
+    }
+  }
+  for (const pkg of ['edge', 'lifecycle', 'content', 'issuer']) {
+    for (const [file, text] of sources(tree, pkg)) {
+      if (!WIRING.includes(file) && TOOLS.test(text))
+        problems.push(`packages/${pkg}/src/${file} names a bought tool`);
+    }
+  }
+  for (const dir of packages) problems.push(...namespaceProblems(tree, dir));
+  // The edge imports `@cmokit/cli` only by its main entry, and that entry imports nothing local.
+  for (const [file, text] of sources(tree, 'edge')) {
+    for (const [, specifier] of text.matchAll(/from '(@cmokit\/cli[^']*)'/g)) {
+      if (specifier !== '@cmokit/cli')
+        problems.push(`packages/edge/src/${file} imports ${specifier}`);
+    }
+  }
+  if (/from '\.\//.test(tree.read('packages/cli/src/index.ts') ?? ''))
+    problems.push(
+      'packages/cli/src/index.ts imports a module of its own, which the edge would bundle',
+    );
+  return [...problems, ...pluginProblems(tree)];
+}
+
+if (import.meta.main) {
+  const root = join(import.meta.dirname, '..');
+  const problems = boundaryProblems({
+    read: (path) =>
+      existsSync(join(root, path)) ? readFileSync(join(root, path), 'utf8') : undefined,
+    list: (dir) => (existsSync(join(root, dir)) ? readdirSync(join(root, dir)) : []),
+  });
+  if (problems.length > 0) {
+    console.error(problems.join('\n'));
+    process.exit(1);
+  }
+  console.log('Package boundaries hold.');
+}
