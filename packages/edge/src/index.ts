@@ -20,7 +20,6 @@ import {
   VISITOR_COOKIE,
   WAITLIST_PATH,
   bareUrl,
-  leadKey,
   normalizePath,
   referralCode,
   variantCookie,
@@ -51,7 +50,6 @@ export interface Analytics {
 
 /** A lead the edge captured from a form that carried an email address. */
 export interface CapturedLead {
-  key: string;
   email: string;
   visitor: string;
   /** The conversion event that captured it. */
@@ -64,7 +62,8 @@ export interface CapturedLead {
 
 /** The lifecycle, which keeps each lead's sequence of messages (ADR-0014). */
 export interface Lifecycle {
-  capture(lead: CapturedLead): Promise<void>;
+  /** Captures a lead and answers with their key, which only the lifecycle makes (ADR-0077), if it gave one. */
+  capture(lead: CapturedLead): Promise<string | undefined>;
   /** A later conversion by a captured lead, which may end its sequence. */
   event(key: string, name: string): Promise<void>;
   /**
@@ -328,14 +327,15 @@ async function convert(
   let answer: string | null = null;
   if (tools.lifecycle) {
     if (email && (waitlist || config.sequences.some((s) => s.start === name))) {
-      const key = await leadKey(email);
-      later(
-        tools.lifecycle.capture({ key, email, visitor, event: name, origin: site, properties }),
-      );
-      set.push(cookie(LEAD_COOKIE, key));
+      // A lead the lifecycle could not capture gets no cookie and no referral link.
+      const key = await tools.lifecycle
+        .capture({ email, visitor, event: name, origin: site, properties })
+        .catch(() => undefined);
+      // Only the edge reads the lead's cookie, so it is kept from the page's scripts.
+      if (key) set.push(`${cookie(LEAD_COOKIE, key)}; HttpOnly`);
       // The person's own referral link is the page they joined on, with every query parameter it
       // had, carrying their code in place of any code they arrived with (ADR-0014, LEAD-04).
-      if (waitlist) {
+      if (key && waitlist) {
         const link = new URL(
           page && URL.canParse(page) && new URL(page).origin === site ? page : `${site}/`,
         );

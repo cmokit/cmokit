@@ -213,7 +213,6 @@ export declare const PARAM: RegExp;
 export declare function bareUrl(url: string): string;
 export declare function referralCode(key: string): Promise<string>;
 export declare const EMAIL: RegExp;
-export declare function leadKey(email: string): Promise<string>;
 export declare function delayMs(delay: string): number | undefined;
 export declare const EVENT_NAME: RegExp;
 export declare function normalizePath(path: string): string;

@@ -6,6 +6,7 @@ import { CONFIG, TEMPLATES, analyticsStandIn, messagingStandIn, sqlite } from '.
 
 const T0 = 1_800_000_000_000;
 const KEY = 'maintainer-key';
+const normal = (email: string) => email.trim().toLowerCase();
 
 const config = resolve({
   ...CONFIG,
@@ -16,7 +17,7 @@ const templates = {
   in: '---\nsubject: You are in\n---\nStart here: [your account]({{link}}).',
 };
 
-function setup(options: { sending?: boolean; waitlistKey?: string } = {}) {
+function setup(options: { sending?: boolean; waitlistKey?: string; config?: typeof config } = {}) {
   const m = messagingStandIn();
   const a = analyticsStandIn();
   const list = new Waitlist(sqlite(), () => 'wtok');
@@ -37,8 +38,11 @@ function setup(options: { sending?: boolean; waitlistKey?: string } = {}) {
     stop: async () => undefined,
     unsubscribe: async () => undefined,
   };
+  // Each address's key is the one the test joins it with.
+  const keys = new Map<string, string>();
   const handle = createLifecycle({
-    config,
+    config: options.config ?? config,
+    keyFor: async (email) => keys.get(normal(email)) ?? 'unknown',
     leads,
     messaging: m.messaging,
     analytics: a.analytics,
@@ -49,11 +53,11 @@ function setup(options: { sending?: boolean; waitlistKey?: string } = {}) {
   });
   const call = (path: string, init: RequestInit = {}) =>
     handle(new Request(`https://site.example${path}`, init));
-  const join = (key: string, email: string, ref?: string) =>
-    call('/internal/lead', {
+  const join = (key: string, email: string, ref?: string) => {
+    keys.set(normal(email), key);
+    return call('/internal/lead', {
       method: 'POST',
       body: JSON.stringify({
-        key,
         email,
         visitor: `v-${key}`,
         event: 'waitlist_joined',
@@ -61,13 +65,14 @@ function setup(options: { sending?: boolean; waitlistKey?: string } = {}) {
         properties: ref ? { ref } : {},
       }),
     });
+  };
   const auth = { authorization: `Bearer ${KEY}` };
   return { list, call, join, auth, started, ...m, ...a };
 }
 
 test('the waitlist ranks people by how many joined through their link, then by who joined first', async () => {
   const w = setup();
-  assert.equal((await w.join('k1', 'ada@example.com')).status, 204);
+  assert.deepEqual(await (await w.join('k1', 'ada@example.com')).json(), { key: 'k1' });
   const ada = await referralCode('k1');
   await w.join('k2', 'bo@example.com');
   await w.join('k3', 'cy@example.com', ada);
@@ -203,7 +208,7 @@ test('a product asks whether an address is activated, in any case', async () => 
 
 test('without a sending key, people still join the waitlist and are activated, and are told by the maintainer', async () => {
   const w = setup({ sending: false });
-  assert.equal((await w.join('k1', 'ada@example.com')).status, 204);
+  assert.deepEqual(await (await w.join('k1', 'ada@example.com')).json(), { key: 'k1' });
   const answer = await (
     await w.call('/_cmokit/waitlist/activate', {
       method: 'POST',
@@ -231,4 +236,22 @@ test("the activation message's unsubscribe link stops it and suppresses the addr
     true,
     'an unsubscribed person can still be activated, with no message',
   );
+});
+
+test('without a sending key, joining that would also start a sequence still joins, and answers with the key', async () => {
+  const starts = resolve({
+    ...CONFIG,
+    sequences: [
+      {
+        name: 'welcome',
+        start: 'waitlist_joined',
+        messages: [{ template: 'welcome', after: '0m' }],
+      },
+    ],
+    waitlist: { event: 'waitlist_joined', template: 'in', link: 'https://app.site.example/start' },
+  });
+  const w = setup({ sending: false, config: starts });
+  assert.deepEqual(await (await w.join('k1', 'ada@example.com')).json(), { key: 'k1' });
+  assert.deepEqual(w.started, [], 'no sequence starts that could not send');
+  assert.equal(w.list.list().length, 1);
 });

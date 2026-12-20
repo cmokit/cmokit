@@ -81,6 +81,7 @@ from [adr-template.md](adr-template.md).
 | [0074](0074-unused-files-exports-and-dependencies-fail-ci.md) | Unused files, exports and dependencies fail CI | Proposed |
 | [0075](0075-each-worker-is-tested-through-its-real-entry-point-in-cloudflares-local-runtime.md) | Each Worker is tested through its real entry point in Cloudflare's local runtime | Proposed |
 | [0076](0076-a-pull-requests-changed-logic-lines-are-mutation-tested-and-held-to-80-percent.md) | A pull request's changed logic lines are mutation tested and held to 80% | Proposed |
+| [0077](0077-a-leads-key-is-a-keyed-hash-under-a-secret-the-lifecycle-keeps.md) | A lead's key is a keyed hash of their address, under a secret the lifecycle makes and keeps | Proposed |
 
 ## Status of this corpus
 

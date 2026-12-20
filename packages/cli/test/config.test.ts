@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  EVENT_NAME,
+  PARAM,
+  TEMPLATE,
   defineConfig,
   normalizePath,
   problems,
@@ -183,5 +186,47 @@ test("a subscription names its price and trial, and resolves without its process
       'subscription.trialDays must be a whole number of days from 0 to 730',
       'subscription.stripe.price must be a price id, such as price_1Abc',
     ],
+  );
+});
+
+test('a waitlist and the parameters a site records are checked', () => {
+  const sending = {
+    from: 'hello@site.example',
+    address: '1 Main St',
+    sendgrid: { unsubscribeGroup: 42 },
+  };
+  const waitlist = {
+    event: 'waitlist_joined',
+    template: 'in',
+    link: 'https://app.site.example/start',
+  };
+  assert.deepEqual(problems({ ...valid, messaging: sending, waitlist }), []);
+  assert.deepEqual(
+    problems({
+      ...valid,
+      analytics: { posthog: { key: 'phc_test' }, params: ['plan', 'not a name'] },
+      waitlist: {
+        event: 'Joined!',
+        referral: 'ref code',
+        template: 'In.md',
+        link: 'http://site.example',
+      },
+    }),
+    [
+      `analytics.params: "not a name" must match ${PARAM}`,
+      `waitlist.event must be an event name matching ${EVENT_NAME}`,
+      `waitlist.referral must match ${PARAM}`,
+      `waitlist.template must match ${TEMPLATE}`,
+      'waitlist.link must be an https address',
+      "messaging is needed to send the waitlist's activation message",
+    ],
+  );
+  assert.ok(
+    problems({
+      ...valid,
+      messaging: sending,
+      waitlist: { ...waitlist, link: 'https://' },
+    }).includes('waitlist.link must be an https address'),
+    'an address that only starts like one',
   );
 });

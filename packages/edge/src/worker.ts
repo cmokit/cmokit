@@ -27,10 +27,16 @@ function lifecycleOf(binding: NonNullable<WorkerEnv['LIFECYCLE']>): Lifecycle {
       body: JSON.stringify(body),
     });
     if (!response.ok) throw new Error(`the lifecycle answered ${response.status}`);
+    return response;
   };
   return {
-    capture: (lead) => post(LIFECYCLE_LEAD, lead),
-    event: (key, event) => post(LIFECYCLE_EVENT, { key, event }),
+    async capture(lead) {
+      const { key }: { key?: unknown } = await (await post(LIFECYCLE_LEAD, lead)).json();
+      return typeof key === 'string' ? key : undefined;
+    },
+    async event(key, event) {
+      await post(LIFECYCLE_EVENT, { key, event });
+    },
     forward: (request) => binding.fetch(request),
   };
 }

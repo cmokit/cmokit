@@ -20,7 +20,6 @@ export interface Analytics {
     relay(request: Request, path: string): Promise<Response>;
 }
 export interface CapturedLead {
-    key: string;
     email: string;
     visitor: string;
     event: string;
@@ -28,7 +27,7 @@ export interface CapturedLead {
     properties: Record<string, unknown>;
 }
 export interface Lifecycle {
-    capture(lead: CapturedLead): Promise<void>;
+    capture(lead: CapturedLead): Promise<string | undefined>;
     event(key: string, name: string): Promise<void>;
     forward(request: Request): Promise<Response>;
 }
