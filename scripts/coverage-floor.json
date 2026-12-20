@@ -27,7 +27,7 @@
     },
     "e2e": {
       "lines": 98,
-      "branches": 95,
+      "branches": 96,
       "functions": 99
     },
     "edge": {
@@ -59,7 +59,6 @@
     "e2e/recorder/copied.ts",
     "e2e/recorder/example.ts",
     "e2e/recorder/moments.ts",
-    "e2e/recorder/run.ts",
     "e2e/stack.ts",
     "packages/content/apps/portal/server.ts",
     "packages/content/apps/portal/vite.config.ts",
