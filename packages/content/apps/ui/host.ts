@@ -49,9 +49,13 @@ export async function openCard(
   }
 }
 
+/** What to say in place of the card when it could not read what is saved now, or null when it could. */
+export const unread = (result: Result): string | null =>
+  result.isError ? `Could not reach CMOKit: ${textOf(result)}` : null;
+
 /**
  * The answer a card shows for the one its host handed it: the same thing read again as it stands now,
- * as a host may hand a card an answer long out of date (ui/fresh.ts), or the handed one if the read fails.
+ * as a host may hand a card an answer long out of date (ui/fresh.ts), or the read's failure, never the handed one.
  */
 export const shownNow = (app: App, handed: unknown): Promise<Result> =>
   current(handed as Result, (call) => callTool(app, withBrand(call)));

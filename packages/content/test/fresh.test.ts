@@ -3,7 +3,11 @@ import { test } from 'node:test';
 import { createContentServer, type Tokens } from '../src/index.ts';
 import { FRESH_META, freshOf } from '../src/fresh.ts';
 import { TOOLS } from '../src/tools.ts';
+import { App } from '@modelcontextprotocol/ext-apps';
+import { callTool, keepTap, type Result } from '../apps/ui/call.ts';
 import { current, freshCall, FRESH_META as CARD_FRESH_META } from '../apps/ui/fresh.ts';
+import { unread } from '../apps/ui/host.ts';
+import { TAP_META, tapToken, TAP_SECONDS } from '../src/taps.ts';
 import { briefOf, state, waiting } from '../apps/brief/view.ts';
 import { KEY, readyCustomer } from './fixtures.ts';
 
@@ -13,6 +17,10 @@ const tokens: Tokens = {
     return token === 'ada-token' ? { person: 'ada', audience: ORIGIN } : undefined;
   },
 };
+/** A tool's result as Claude hands it to a card. */
+type Answer = Awaited<ReturnType<App['callServerTool']>>;
+/** Where a result carries what the model is not handed. */
+const META = '_meta';
 const page = '<html><head><title>card</title></head><body></body></html>';
 
 // One answer of each kind each card shows, with the arguments of the call that answered it.
@@ -101,7 +109,7 @@ test('the read names the same thing the answer showed, never what a relative arg
   assert.equal(FRESH_META, CARD_FRESH_META, 'the card reads the key the server writes');
 });
 
-test("a card shows the read's answer, and the one it was handed only when there is no read or it fails", async () => {
+test("a card shows the read's answer, or that it could not read it, and the one it was handed only when it carries no read", async () => {
   const handed = {
     structuredContent: { piece: { id: 'p1', status: 'drafted' } },
     _meta: { [FRESH_META]: { name: 'piece_show', arguments: { id: 'p1' } } },
@@ -116,23 +124,23 @@ test("a card shows the read's answer, and the one it was handed only when there 
     now,
   );
   assert.deepEqual(asked, [{ name: 'piece_show', arguments: { id: 'p1' } }]);
-  assert.equal(
-    await current(handed, async () => ({ isError: true, content: [{ type: 'text', text: 'No' }] })),
-    handed,
-    'a refused read',
-  );
-  assert.equal(
-    await current(handed, async () => ({ content: [] })),
-    handed,
-    'an answer with no record',
-  );
-  assert.equal(
+  const refused = { isError: true, content: [{ type: 'text', text: 'No' }] };
+  assert.equal(await current(handed, async () => refused), refused, 'a refused read, as refused');
+  const empty = await current(handed, async () => ({ content: [] }));
+  assert.equal(empty.isError, true, 'an answer with no record');
+  assert.equal(empty.structuredContent, undefined, 'and never the handed brief');
+  const offline = await current(handed, async () => {
+    throw new Error('offline');
+  });
+  assert.deepEqual(offline, { content: [{ type: 'text', text: 'offline' }], isError: true });
+  assert.deepEqual(
     await current(handed, async () => {
-      throw new Error('offline');
+      throw 'gone';
     }),
-    handed,
-    'an unreachable CMOKit',
+    { content: [{ type: 'text', text: 'gone' }], isError: true },
   );
+  assert.equal(unread(offline), 'Could not reach CMOKit: offline');
+  assert.equal(unread(now), null);
   const bare = { structuredContent: { piece: { id: 'p1' } } };
   assert.equal(
     await current(bare, async () => {
@@ -258,4 +266,116 @@ test('a brief card drawn again from its first answer after Approve all shows the
     state(briefOf(shown.structuredContent)!).text,
     'not as the first answer showed it',
   );
+});
+
+test('every copy of the brief card in the chat shows the lines saved now, however old its address', async () => {
+  const { customer } = await readyCustomer();
+  await customer.pieceSave('ada', {
+    signal: 'planned',
+    week: '2026-W46',
+    offer: 'supper',
+    format: 'teaser',
+    kind: 'reel',
+    destination: 'https://supper.example/',
+  });
+  const save = (lines: string[]) =>
+    customer.pieceSave('ada', {
+      id: 'p1',
+      signal: 'drafted',
+      brief: {
+        title: 'The quiet table',
+        beats: lines.map((line, i) => ({ beat: i + 1, text: `Beat ${i + 1}`, line })),
+      },
+      handoff: { hooks: [{ text: 'Beat 1' }], caption: 'Join us.', script: lines.join(' ') },
+    });
+  const handle = createContentServer({
+    issuer: 'https://auth.example',
+    audience: ORIGIN,
+    tokens,
+    apps: {
+      waitlist: page,
+      setup: page,
+      boost: page,
+      make: page,
+      status: page,
+      brief: page,
+      brand: page,
+      plan: page,
+      messages: page,
+    },
+    tapSecret: KEY,
+    customer: () => customer,
+  });
+  const mcp = async (name: string, args: Record<string, unknown>): Promise<Answer> => {
+    const response = await handle(
+      new Request(`${ORIGIN}/customers/acme/mcp`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer ada-token', 'content-type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name, arguments: args },
+        }),
+      }),
+    );
+    const body: { result: Answer } = await response.json();
+    return body.result;
+  };
+  // The card's own taps reach the server; Claude's calls go through its connection as the person.
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (to: string | URL | Request, init?: RequestInit) =>
+    handle(new Request(typeof to === 'string' ? to : to instanceof URL ? to.href : to.url, init));
+  const host = new App({ name: 'card', version: '1' });
+  let viaClaude = 0;
+  host.callServerTool = async (call) => {
+    viaClaude++;
+    return mcp(call.name, call.arguments ?? {});
+  };
+
+  try {
+    const older = ['Short.', 'Lines.', 'Here.'];
+    await save(older);
+    const first = await mcp('piece_show', { id: 'p1' });
+    // A copy shown more than its address lasts ago: its address has lapsed.
+    const lapsed = await tapToken(
+      { brand: 'acme', person: 'ada', card: 'brief' },
+      KEY,
+      Date.now() - TAP_SECONDS * 1000 - 60_000,
+    );
+    const oldest: Result = {
+      ...first,
+      [META]: { ...first[META], [TAP_META]: `${ORIGIN}/tap/${lapsed}` },
+    };
+    const recent = await mcp('piece_show', { id: 'p1' });
+    const saved = ['The whole first line.', 'The whole second line.', 'The whole third line.'];
+    await save(saved);
+    const newest = await mcp('piece_show', { id: 'p1' });
+
+    for (const [copy, handed] of Object.entries({ oldest, recent, newest })) {
+      keepTap(handed);
+      const shown = briefOf(
+        (await current(handed, (call) => callTool(host, call))).structuredContent,
+      );
+      assert.ok(shown, copy);
+      assert.deepEqual(
+        shown.beats.map((b) => b.line),
+        saved,
+        `the ${copy} copy shows the lines saved now`,
+      );
+    }
+    assert.equal(viaClaude, 1, 'only the copy whose address lapsed read through Claude');
+
+    // When neither CMOKit nor Claude can be reached, the copy says so and shows no brief at all.
+    keepTap(oldest);
+    host.callServerTool = async () => {
+      throw new Error('Claude is offline');
+    };
+    const cut = await current(oldest, (call) => callTool(host, call));
+    assert.equal(cut.isError, true);
+    assert.equal(cut.structuredContent, undefined, 'never the lines it was first handed');
+    assert.match(unread(cut) ?? '', /^Could not reach CMOKit: /);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

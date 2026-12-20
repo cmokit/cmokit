@@ -7,11 +7,12 @@ import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { keepBrand } from '../ui/brand.ts';
 import { keepTap } from '../ui/call.ts';
-import { type Result, shownNow } from '../ui/host.ts';
+import { type Result, shownNow, unread } from '../ui/host.ts';
 import { BoostLive } from './live.tsx';
 import { shownOf, type Shown } from './view.ts';
 
 function Root() {
+  const [unreadable, setUnreadable] = useState<string | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
   const { app, error } = useApp({
     appInfo: { name: 'cmokit-boost', version: '0.1.0' },
@@ -22,6 +23,9 @@ function Root() {
         keepTap(result);
         // What the card shows as it stands now, not as it was when the host first handed it (ADR-0049).
         void shownNow(created, result).then((result) => {
+          const failed = unread(result);
+          setUnreadable(failed);
+          if (failed) return;
           const read = shownOf((result as Result).structuredContent);
           if (read) setShown(read);
         });
@@ -32,6 +36,7 @@ function Root() {
 
   if (error)
     return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
+  if (unreadable) return <p className="p-4 text-problem">{unreadable}</p>;
   return <BoostLive app={app} initial={shown} />;
 }
 
