@@ -149,6 +149,78 @@ test('a lead stopped while a send fails stays stopped, and is not tried again', 
   assert.equal(events.filter((e) => e.name === 'sequence_ended').length, 1);
 });
 
+/** A lead in a one-message sequence whose send waits until it is let go, then fails or goes. */
+async function heldSend(fails: boolean) {
+  const m = messagingStandIn();
+  let reached!: () => void;
+  let letGo!: () => void;
+  const sending = new Promise<void>((resolve) => {
+    reached = resolve;
+  });
+  const released = new Promise<void>((resolve) => {
+    letGo = resolve;
+  });
+  let sent = 0;
+  m.messaging.send = async () => {
+    reached();
+    await released;
+    if (fails) throw new Error('SendGrid is down');
+    sent += 1;
+  };
+  const made = newLead(m);
+  await made.lead.start({ ...CAPTURE, sequence: 'webinar' }, T0);
+  const waking = made.lead.wake(T0 + DAY);
+  await sending;
+  return { ...made, waking, letGo, sent: () => sent };
+}
+
+test('a lead stopped while its last message fails stays stopped, and is not tried again', async () => {
+  const { lead, events, waking, letGo } = await heldSend(true);
+  assert.equal(lead.held()?.state, 'sending');
+  assert.equal(await lead.unsubscribe('tok'), 'ada@example.com', 'the unsubscribe takes');
+  letGo();
+  assert.equal(await waking, null, 'no retry is set');
+  assert.equal(lead.held()?.state, 'stopped');
+  assert.equal(lead.held()?.reason, 'unsubscribed');
+  assert.equal(await lead.wake(T0 + 2 * DAY), null);
+  assert.equal(events.filter((e) => e.name === 'sequence_ended').length, 1);
+});
+
+test('a last message that fails with no stop is tried again an hour later', async () => {
+  const { lead, waking, letGo } = await heldSend(true);
+  letGo();
+  assert.equal(await waking, T0 + DAY + 3_600_000);
+  assert.equal(lead.held()?.state, 'active');
+  assert.equal(lead.held()?.step, 0, 'the same message, again');
+});
+
+test('a lead stopped while its last message goes ends once, by the stop', async () => {
+  const { lead, events, waking, letGo, sent } = await heldSend(false);
+  await lead.stop('converted: trial_started', undefined);
+  letGo();
+  assert.equal(await waking, null);
+  assert.equal(sent(), 1);
+  assert.equal(lead.held()?.state, 'stopped');
+  assert.deepEqual(
+    events.filter((e) => e.name === 'sequence_ended').map((e) => e.properties.reason),
+    ['converted: trial_started'],
+  );
+});
+
+test('a last message that goes with no stop ends the sequence as finished', async () => {
+  const { lead, events, waking, letGo } = await heldSend(false);
+  letGo();
+  assert.equal(await waking, null);
+  assert.equal(lead.held()?.state, 'done');
+  assert.equal(lead.held()?.email, null, 'the address is forgotten');
+  await lead.stop('unsubscribed', undefined);
+  assert.equal(lead.held()?.state, 'done', 'a finished sequence is not stopped again');
+  assert.deepEqual(
+    events.filter((e) => e.name === 'sequence_ended').map((e) => e.properties.reason),
+    ['finished'],
+  );
+});
+
 test('a sequence with no messages starts nothing', async () => {
   const { lead } = newLead();
   const empty = new Lead(sqlite(), {

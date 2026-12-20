@@ -96,7 +96,8 @@ the loop can propose a change to it like any other.
 Tests of the waitlist assert the ranking, that nobody refers themselves, that reading and activating
 need the key, that the activation message is sent once and can be stopped, and that joining works
 with no sending key. Tests of the sequence run against a stand-in for the messaging interface and assert, for each step
-and each stopping event, the messages sent and that delivering an event twice acts once. That no
+and each stopping event, the messages sent and that delivering an event twice acts once, and that a
+stop that arrives while the last message is being sent ends the sequence, so it is not tried again. That no
 handler names a messaging vendor is checked in review.
 
 ## Pros and Cons of the Options

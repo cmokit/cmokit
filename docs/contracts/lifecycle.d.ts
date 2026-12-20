@@ -98,7 +98,7 @@ export interface LeadDeps {
     analytics: Analytics;
     newToken?(): string;
 }
-type State = 'active' | 'done' | 'stopped';
+type State = 'active' | 'sending' | 'done' | 'stopped';
 interface Held {
     key: string;
     email: string | null;
