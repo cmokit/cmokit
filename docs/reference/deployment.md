@@ -159,7 +159,8 @@ lifecycle rule, and the content server binds it as `MEDIA`: it holds the marketi
 `record-clips` workflow records (ADR-0058), which the account page serves only to the brand's users.
 The `restore` and `record-clips` workflows run in the same `production` environment, and give
 `CREDENTIAL_KEY` only to the step that derives the operator token; how to run it is in `docs/how-to/restore-a-brand.md`. Before the content server deploys,
-the deploy takes a restore point of every brand through the same path.
+the deploy takes a restore point of every brand through the same path, with the operator token it
+derives the same way, and stops if the path refuses.
 
 A site that sells a subscription also sets the secrets `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`
 for its own deploy, which deploys them as the lifecycle Worker's secrets of the same names.
