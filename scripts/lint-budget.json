@@ -9,7 +9,7 @@
     "eslint(complexity)": 6,
     "eslint(max-lines-per-function)": 12,
     "eslint(max-lines)": 3,
-    "eslint(no-shadow)": 12,
+    "eslint(no-shadow)": 11,
     "eslint(no-underscore-dangle)": 3,
     "import(no-unassigned-import)": 11,
     "jsx-a11y(anchor-has-content)": 1,

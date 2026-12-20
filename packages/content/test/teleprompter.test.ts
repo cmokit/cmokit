@@ -18,6 +18,12 @@ import {
   windows,
   words,
   type Paced,
+  BACK_GRACE,
+  backFrom,
+  nextFrom,
+  beatStart,
+  moveBy,
+  takeTime,
 } from '../apps/portal/teleprompter.ts';
 
 test('the teleprompter reads at a steady pace, set as a share of the planned pace', () => {
@@ -238,4 +244,77 @@ test('where each beat starts in a take: its time, and its share of the take unti
     [1],
     'with no length, the beats share the bar evenly',
   );
+});
+
+test('Back reads this beat again, or, pressed just after it starts, goes to the beat before', () => {
+  const run = random(21);
+  for (let r = 0; r < 300; r++) {
+    const beats = planned(run, 1 + Math.floor(run() * 7), r % 2 === 1);
+    const shown = windows(beats);
+    const at = run() * paced(beats);
+    const i = beatAt(beats, at);
+    const into = at - shown[i]!.from;
+    const expected = i > 0 && into <= BACK_GRACE ? shown[i - 1]!.from : shown[i]!.from;
+    assert.equal(
+      backFrom(beats, at),
+      expected,
+      `run ${r}: ${into.toFixed(2)} s into beat ${i + 1}`,
+    );
+    assert.ok(backFrom(beats, at) <= at, `run ${r}: Back never goes forward`);
+  }
+  const two: Paced[] = [
+    { line: 'A', from: 0, to: 4 },
+    { line: 'B', from: 4, to: 9 },
+  ];
+  assert.equal(backFrom(two, 7), 4, 'three seconds into beat 2: beat 2 again');
+  assert.equal(backFrom(two, 4.5), 0, 'half a second into beat 2: beat 1');
+  assert.equal(backFrom(two, 1), 0, 'in the first beat: its start');
+  assert.equal(backFrom([], 3), 0);
+});
+
+test('Next goes to the start of the next beat, or to the end after the last', () => {
+  const run = random(23);
+  for (let r = 0; r < 300; r++) {
+    const beats = planned(run, 1 + Math.floor(run() * 7), r % 2 === 1);
+    const shown = windows(beats);
+    const at = run() * paced(beats);
+    const i = beatAt(beats, at);
+    assert.equal(nextFrom(beats, at), shown[i + 1]?.from ?? paced(beats), `run ${r}`);
+    assert.ok(
+      nextFrom(beats, at) >= at || nextFrom(beats, at) === paced(beats),
+      `run ${r}: Next never goes back`,
+    );
+  }
+});
+
+test('a tap on a beat in the bar goes to where that beat starts', () => {
+  const beats: Paced[] = [
+    { line: 'A', from: 0, to: 4 },
+    { line: 'B', from: 4, to: 9 },
+    { line: 'C', from: 9, to: 12 },
+  ];
+  assert.deepEqual(
+    [0, 1, 2].map((k) => beatStart(beats, k)),
+    windows(beats).map((w) => w.from),
+  );
+  assert.equal(beatStart(beats, 5), 0, 'a beat it does not have: the start');
+});
+
+test('a scrolling script moves back or on by a line, never past its start or end', () => {
+  assert.equal(moveBy(100, -39, 500), 61);
+  assert.equal(moveBy(20, -39, 500), 0, 'not before the start');
+  assert.equal(moveBy(480, 39, 500), 500, 'not past the end');
+  assert.equal(moveBy(10, 5, -3), 0, 'a script with nowhere to move stays put');
+});
+
+test("a take's time leaves out its pauses, ended or under way", () => {
+  // Began at 1000 ms; held 3000 ms in earlier pauses; paused again at 9000 ms, now 10000 ms.
+  assert.equal(takeTime(10_000, 1_000, 3_000, 9_000), (10_000 - 1_000 - 3_000 - 1_000) / 1000);
+  assert.equal(
+    takeTime(10_000, 1_000, 3_000, null),
+    (10_000 - 1_000 - 3_000) / 1000,
+    'running again',
+  );
+  assert.equal(takeTime(1_000, 1_000, 0, null), 0, 'just begun');
+  assert.equal(takeTime(500, 1_000, 0, null), 0, 'never below nothing');
 });

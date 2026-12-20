@@ -128,3 +128,40 @@ export function starts(at: number[], length: number): Start[] {
     share: Math.max(0, (i < at.length - 1 ? at[i + 1]! : end) - t) / end,
   }));
 }
+
+/** How far into a beat Back still goes to the beat before; any later, it starts this beat again. */
+export const BACK_GRACE = 1.5;
+
+/**
+ * Where Back goes `at` seconds in: to the start of this beat, to read it again, or, pressed within
+ * BACK_GRACE of its start, to the start of the beat before, as a music player's back button does.
+ */
+export function backFrom(beats: Paced[], at: number): number {
+  const shown = windows(beats);
+  const i = beatAt(beats, at);
+  const w = shown[i];
+  if (!w) return 0;
+  const before = shown[i - 1];
+  return before && at - w.from <= BACK_GRACE ? before.from : w.from;
+}
+
+/** Where Next goes `at` seconds in: to the start of the next beat, or to the end after the last. */
+export function nextFrom(beats: Paced[], at: number): number {
+  const shown = windows(beats);
+  const i = beatAt(beats, at);
+  return shown[i + 1]?.from ?? paced(beats);
+}
+
+/** Where a beat starts, for a tap on it in the bar: beat 0 from the start. */
+export const beatStart = (beats: Paced[], beat: number): number => windows(beats)[beat]?.from ?? 0;
+
+/** A scrolling script moved by `by` pixels, back or forward, within its start and end. */
+export const moveBy = (at: number, by: number, distance: number): number =>
+  Math.min(Math.max(0, distance), Math.max(0, at + by));
+
+/**
+ * How long a take has run, in seconds, leaving out its pauses: from when it began to `now`, less the
+ * time held in pauses that have ended and in one still under way since `paused`, all in milliseconds.
+ */
+export const takeTime = (now: number, began: number, held: number, paused: number | null): number =>
+  Math.max(0, now - began - held - (paused === null ? 0 : now - paused)) / 1000;

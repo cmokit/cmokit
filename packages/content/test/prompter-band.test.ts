@@ -55,3 +55,27 @@ test("a beat's whole line shows in the band, however long it runs past its beat'
     );
   }
 });
+
+test('while practicing, each beat in the bar is a button that goes to it; while recording, none is', () => {
+  const beats: Paced[] = [0, 1, 2, 3].map((k) => ({
+    line: `Line ${k}`,
+    from: k * 3,
+    to: (k + 1) * 3,
+  }));
+  const render = (recording: boolean) =>
+    renderToStaticMarkup(
+      createElement(BeatPrompter, {
+        beats,
+        running: false,
+        recording,
+        count: null,
+        onEnd: () => {},
+      }),
+    );
+  const practicing = render(false);
+  assert.deepEqual(
+    [...practicing.matchAll(/aria-label="Go to beat (\d+)"/g)].map((m) => Number(m[1])),
+    beats.map((_, k) => k + 1),
+  );
+  assert.doesNotMatch(render(true), /Go to beat/);
+});
