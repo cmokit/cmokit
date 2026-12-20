@@ -1,7 +1,7 @@
 // The waitlist card (ADR-0049): the most engaged people waiting, activating them with a second tap to
 // confirm, and the full list in full screen, where they now show under Activated.
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { call, seed, seen, settle, showCard } from './flow.ts';
 
 test('a creator activates the most engaged people on the waitlist', async ({ page, request }) => {

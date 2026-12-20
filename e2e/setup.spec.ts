@@ -1,7 +1,7 @@
 // The setup card (ADR-0019, ADR-0049): what is connected and what is left, and Connect, which opens
 // the account page's own connection page, where Meta ads connects through Meta's sign-in.
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { APP_ORIGIN, call, seed, seen, settle, showCard, signIn } from './flow.ts';
 
 test('a creator connects Meta ads from the setup card', async ({ page, request }) => {

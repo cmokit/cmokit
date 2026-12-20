@@ -5,7 +5,7 @@
 // or the script, approved by that save. Ask Claude keeps the person's question on the piece, with a
 // link back to the card they asked it from.
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { APP_ORIGIN, call, seed, settle, signIn } from './flow.ts';
 
 /** A few bytes standing in for a phone's clip or recording: the server keeps what it is sent. */

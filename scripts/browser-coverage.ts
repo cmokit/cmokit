@@ -1,0 +1,78 @@
+// Holds the card components' coverage in the recorded browser flows (ADR-0057) to a floor that only
+// rises, as scripts/coverage.ts holds the unit tests' (ADR-0064): the .tsx of the cards and the account
+// page, as the flows ran them in Chromium (e2e/coverage.ts). Run after a covering run of the flows:
+//
+//   npm run flows:coverage                 runs the flows with coverage, then this
+//   node scripts/browser-coverage.ts       checks the last covering run
+//   node scripts/browser-coverage.ts --update   raises the floor to it
+
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { BROWSER_LCOV } from '../e2e/coverage.ts';
+import {
+  measure,
+  parseLcov,
+  problems,
+  raised,
+  sources,
+  table,
+  type Advice,
+  type Area,
+  type Measure,
+} from './coverage.ts';
+
+/** The one area the flows measure: every card and account page component. */
+export const BROWSER_AREAS: Area[] = [
+  { name: 'card components', include: ['packages/content/apps/**/*.tsx'] },
+];
+
+export const FLOOR_FILE = 'scripts/browser-coverage-floor.json';
+
+const ADVICE: Advice = {
+  update: `run \`npm run flows:coverage -- --update\` and commit ${FLOOR_FILE}`,
+  untested: 'Show it in a recorded flow.',
+};
+
+/** A covering run's report against its floor, the floor raised when updating, and what falls short. */
+export function browserVerdict(run: {
+  lcov: string;
+  root: string;
+  source: Map<string, string>;
+  floor: Measure | undefined;
+  updating: boolean;
+}): { floor: Measure | undefined; report: string; found: string[] } {
+  const measured = measure(parseLcov(run.lcov, run.root), run.source);
+  const floor = run.updating ? raised(measured, run.floor) : run.floor;
+  return {
+    floor,
+    report: `${table(measured, floor)}\n\nThe floor this run sets:\n${JSON.stringify(raised(measured, run.floor), null, 2)}`,
+    found: floor
+      ? problems(measured, floor, ADVICE)
+      : [`${FLOOR_FILE} is missing: ${ADVICE.update}.`],
+  };
+}
+
+if (import.meta.main) {
+  // Run from the repository's root, as npm and CI run it.
+  const root = process.cwd();
+  const lcov = join(root, BROWSER_LCOV);
+  if (!existsSync(lcov)) {
+    console.error(`No coverage at ${BROWSER_LCOV}: run the flows with \`npm run flows:coverage\`.`);
+    process.exit(1);
+  }
+  const floorPath = join(root, FLOOR_FILE);
+  const updating = process.argv.includes('--update');
+  const { floor, report, found } = browserVerdict({
+    lcov: readFileSync(lcov, 'utf8'),
+    root,
+    source: sources(root, BROWSER_AREAS),
+    floor: existsSync(floorPath) ? JSON.parse(readFileSync(floorPath, 'utf8')) : undefined,
+    updating,
+  });
+  if (updating && floor) writeFileSync(floorPath, `${JSON.stringify(floor, null, 2)}\n`);
+  console.log(report);
+  if (found.length > 0) {
+    console.error(`\nbrowser coverage (ADR-0057):\n${found.map((line) => `  ${line}`).join('\n')}`);
+    process.exit(1);
+  }
+}

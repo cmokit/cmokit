@@ -54,7 +54,7 @@ terminal, and Claude Code never sees your GitHub credentials. Claude Code does t
 3. **Run Claude Code** in the clone.
 4. **Paste this prompt:**
 
-````text
+```text
 Set me up to contribute to CMOKit. Do not use any GitHub credentials, and do not commit, push or
 open pull requests. Go one step at a time, and wait for me where a step needs me.
 
@@ -63,7 +63,7 @@ open pull requests. Go one step at a time, and wait for me where a step needs me
    run `npm ci`.
 3. Run `npm run check` and `npm test`, then `npm run build` and `npm run build:starter`.
 4. Report each step's result, and anything you could not do, with the error output.
-````
+```
 
 When you have a change ready, ask Claude Code to commit it on a branch, then push and open the pull
 request yourself from your terminal ([Opening a pull request](#opening-a-pull-request)):
@@ -92,9 +92,9 @@ has changed. That hook does nothing locally, so a local session needs Node 24 in
 
 **Hosts it needs to reach:**
 
-| For | Host |
-|---|---|
-| Node 24, in a cloud session | `nodejs.org` |
+| For                         | Host                 |
+| --------------------------- | -------------------- |
+| Node 24, in a cloud session | `nodejs.org`         |
 | The dependencies (`npm ci`) | `registry.npmjs.org` |
 
 A cloud environment's default allow list already has the npm registry, and reaches GitHub through
@@ -115,6 +115,7 @@ npm run check   # types, formatting, lint, the decision records, the package bou
 npm test        # every package's tests, with Node's test runner, each area's coverage floor, and your change's own lines
 npm run build && npm run build:starter
 npm run test:workers  # each Worker in Cloudflare's local runtime, after the build
+npm run flows:coverage  # the recorded flows in Chromium, holding the card components' coverage to its floor
 ```
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs these on every pull request, with the
@@ -150,8 +151,8 @@ only hold a pull request back; whether one may merge without the maintainer is d
 policy that reads no prose (ADR-0038).
 
 A maintainer will review, and [`.github/CODEOWNERS`](.github/CODEOWNERS) names the paths that always
-wait for one: CI, the rules and records, sign-in, the stored data's shape, and hosted CMOKit. Expect as many questions about reasoning as about code: *which record
-does this follow, and does it still hold?* is the substance of the review.
+wait for one: CI, the rules and records, sign-in, the stored data's shape, and hosted CMOKit. Expect as many questions about reasoning as about code: _which record
+does this follow, and does it still hold?_ is the substance of the review.
 
 ## Releasing
 

@@ -157,10 +157,17 @@ export const floorOf = (now: number) => Math.max(0, Math.floor(now) - 1);
  * point of the one that set the floor never asks. */
 export const pastFloor = (now: number, least: number) => Math.floor(now) >= least + 3;
 
+/** What a run's problems tell a contributor to do: how to raise the floor, and what to do for a file no test loads. */
+export type Advice = { update: string; untested: string };
+const UNIT_ADVICE: Advice = {
+  update: 'run `npm run test:update` and commit scripts/coverage-floor.json',
+  untested: 'Move its logic into plain functions and test them.',
+};
+
 /** Every way a run falls short of its floor, or has moved past it, as a sentence that says what to do. */
-export function problems(measured: Measure, floor: Measure): string[] {
+export function problems(measured: Measure, floor: Measure, advice = UNIT_ADVICE): string[] {
   const found: string[] = [];
-  const update = 'run `npm run test:update` and commit scripts/coverage-floor.json';
+  const { update } = advice;
   for (const [area, now] of Object.entries(measured.areas)) {
     const least = floor.areas[area];
     if (!least) {
@@ -183,10 +190,7 @@ export function problems(measured: Measure, floor: Measure): string[] {
   }
   const listed = new Set(floor.untested);
   for (const path of measured.untested) {
-    if (!listed.has(path))
-      found.push(
-        `${path} is loaded by no test. Move its logic into plain functions and test them.`,
-      );
+    if (!listed.has(path)) found.push(`${path} is loaded by no test. ${advice.untested}`);
   }
   const untested = new Set(measured.untested);
   for (const path of floor.untested) {

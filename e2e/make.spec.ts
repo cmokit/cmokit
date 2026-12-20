@@ -4,7 +4,7 @@
 // Instagram and records it; then Propose a boost, whose
 // form opens the boost card in place, where only Approve spends. The voiceover step shows its script whole.
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { CAPTIONS } from './names.ts';
 import { call, seed, seen, settle, showCard } from './flow.ts';
 

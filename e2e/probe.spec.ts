@@ -1,7 +1,7 @@
 // The upload probe's card: a throwaway test that a card can pick a video and send it to CMOKit, which
 // counts what arrived and keeps nothing.
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { seed, settle, showCard } from './flow.ts';
 
 test('a person picks a clip on the card and sees all of it arrive', async ({ page, request }) => {

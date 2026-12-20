@@ -1,7 +1,7 @@
 // The plan card (ADR-0049): next week's plan with the experiment it runs and each piece's brief, which
 // only the person's Approve the week starts and approves, together.
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { call, seed, seen, settle, showCard } from './flow.ts';
 
 test("a creator approves next week's plan, its experiment and its briefs, in one tap", async ({
