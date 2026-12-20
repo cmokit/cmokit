@@ -31,8 +31,6 @@ export default defineConfig({
       ? { launchOptions: { args: ['--disable-features=IsolateSandboxedIframes'] } }
       : {}),
   },
-  // A covering run writes the card components' coverage once every flow has run.
-  globalTeardown: './e2e/coverage.ts',
   // Mobile first: the person is a creator on a phone. Pull requests record the phone; main records both.
   // The recorder's moments run only in their own project, `reel` (ADR-0058): a phone's screen drawn at
   // three times its size, filmed at the 1080 by 1920 of a Reel by the recorder itself, since
@@ -64,6 +62,10 @@ export default defineConfig({
     command: 'node --conditions=cmokit-source --import ./scripts/tsx.ts e2e/stack.ts',
     url: 'http://localhost:4310/health',
     reuseExistingServer: !process.env.CI,
+    // A covering run lets the stack exit, so Node writes its coverage (e2e/coverage.ts).
+    ...(process.env.CMOKIT_COVERAGE === '1'
+      ? { gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 5000 } }
+      : {}),
     stdout: 'pipe',
   },
 });

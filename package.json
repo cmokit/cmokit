@@ -22,7 +22,7 @@
     "check:images": "node scripts/base-image.ts check",
     "check:unused": "knip --no-progress",
     "test": "node --disable-warning=ExperimentalWarning scripts/coverage.ts",
-    "flows:coverage": "CMOKIT_COVERAGE=1 npm run build && CMOKIT_COVERAGE=1 playwright test && node scripts/browser-coverage.ts",
+    "flows:coverage": "CMOKIT_COVERAGE=1 npm run build && CMOKIT_COVERAGE=1 NODE_V8_COVERAGE=coverage/node playwright test && node scripts/browser-coverage.ts",
     "test:workers": "node --test --test-concurrency=1 test/workers/*.test.ts",
     "test:update": "node --disable-warning=ExperimentalWarning scripts/coverage.ts --update",
     "build": "npm run build -w @cmokit/cli && npm run build -w @cmokit/edge -w @cmokit/astro -w @cmokit/lifecycle -w @cmokit/issuer -w @cmokit/content -w create-cmokit",

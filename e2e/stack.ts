@@ -83,6 +83,8 @@ const [{ text: host } = { text: '' }] = (
     target: 'es2022',
     write: false,
     conditions: ['cmokit-source'],
+    // A covering run (e2e/coverage.ts) maps the host page's coverage back to this file.
+    ...(process.env.CMOKIT_COVERAGE === '1' ? { sourcemap: 'inline' as const } : {}),
   })
 ).outputFiles;
 
@@ -284,3 +286,5 @@ for (const origin of [MCP_ORIGIN, APP_ORIGIN]) {
   }).listen(Number(new URL(origin).port), 'localhost');
 }
 console.log(`Stack up: ${MCP_ORIGIN} and ${APP_ORIGIN}`);
+// A covering run stops the stack with SIGTERM, and Node writes the stack's coverage only as it exits.
+process.on('SIGTERM', () => process.exit(0));

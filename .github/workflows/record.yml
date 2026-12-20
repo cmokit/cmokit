@@ -48,6 +48,7 @@ jobs:
         env:
           E2E_PACE: 1200
           CMOKIT_COVERAGE: '1'
+          NODE_V8_COVERAGE: ${{ github.workspace }}/coverage/node
         run: npx playwright test ${{ github.event_name == 'pull_request' && '--project=mobile --project=reel' || '' }}
       - name: Cut the clips
         run: node e2e/cut-clips.ts recording
@@ -64,9 +65,9 @@ jobs:
         env:
           URL: ${{ steps.upload.outputs.artifact-url }}
         run: node e2e/summary.ts "$URL" >> "$GITHUB_STEP_SUMMARY"
-      # The card components' coverage in the flows holds its floor on a pull request (ADR-0057). Main
-      # also records the laptop, so it measures more than the floor a pull request sets, and only reports.
-      - name: Hold the card components' coverage to its floor
+      # What the flows cover holds its floor on a pull request (ADR-0057). Main also records the laptop,
+      # so it measures more than the floor a pull request sets, and only reports.
+      - name: Hold what the flows cover to its floor
         shell: bash
         run: |
           if [ "$EVENT" = pull_request ]; then
@@ -76,6 +77,13 @@ jobs:
           fi
         env:
           EVENT: ${{ github.event_name }}
+      - name: Keep what the flows covered, line by line
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: flow-coverage
+          path: coverage/browser/lcov.info
+          if-no-files-found: ignore
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
