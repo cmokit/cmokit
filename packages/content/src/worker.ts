@@ -241,7 +241,7 @@ export function activatedEmails(env: ContentEnv): Set<string> {
 }
 
 /** A value's SHA-256 digest. */
-const digest = async (value: string) =>
+const sha256 = async (value: string) =>
   new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
 
 /**
@@ -249,7 +249,7 @@ const digest = async (value: string) =>
  * every byte of the hashes compared, so the time a check takes tells nothing about the secret.
  */
 export async function sameSecret(given: string, secret: string): Promise<boolean> {
-  const [a, b] = await Promise.all([digest(given), digest(secret)]);
+  const [a, b] = await Promise.all([sha256(given), sha256(secret)]);
   let differ = 0;
   for (const [i, byte] of a.entries()) differ |= byte ^ (b[i] ?? 0);
   return differ === 0;
