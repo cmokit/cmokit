@@ -4,8 +4,8 @@
 
 /** A record's status, from its front matter, or undefined when it has none. */
 export function statusOf(text: string): string | undefined {
-  const front = text.match(/^---\n([\s\S]*?)\n---\n/);
-  return front?.[1].match(/^status:\s*"?([^"\n]*)"?\s*$/m)?.[1];
+  const [, front = ''] = text.match(/^---\n([\s\S]*?)\n---\n/) ?? [];
+  return front.match(/^status:\s*"?([^"\n]*)"?\s*$/m)?.[1];
 }
 
 /** A record with its status blanked, so two versions compare equal when only the status differs. */

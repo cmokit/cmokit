@@ -26,7 +26,9 @@ const unique = (values: Iterable<string>) => [...new Set(values)];
 
 // Requirements: every id defined once; no decision record cited.
 const requirements = read(requirementsPath);
-const defined = [...requirements.matchAll(/^\| \*\*([A-Z]{2,5}-\d{2})\*\* \|/gm)].map((m) => m[1]);
+const defined = [...requirements.matchAll(/^\| \*\*([A-Z]{2,5}-\d{2})\*\* \|/gm)].map(
+  ([, id = '']) => id,
+);
 const liveIds = new Set(defined);
 for (const id of unique(defined.filter((id, i) => defined.indexOf(id) !== i))) {
   fail('requirements.md', `${id} is defined more than once`);
@@ -71,14 +73,15 @@ files.forEach((file, index) => {
     fail(file, 'has no front matter');
     return;
   }
+  const [, frontText = ''] = front;
   const field = (name: string) =>
-    front[1].match(new RegExp(`^${name}:\\s*"?([^"\\n]*)"?\\s*$`, 'm'))?.[1];
+    frontText.match(new RegExp(`^${name}:\\s*"?([^"\\n]*)"?\\s*$`, 'm'))?.[1];
 
   const status = field('status') ?? '';
   const superseded = status.match(/^superseded by ADR-(\d{4})$/);
   if (superseded) {
-    if (!numbers.has(superseded[1]))
-      fail(file, `is superseded by ADR-${superseded[1]}, which does not exist`);
+    const [, by = ''] = superseded;
+    if (!numbers.has(by)) fail(file, `is superseded by ADR-${by}, which does not exist`);
   } else if (!STATUSES.includes(status)) {
     fail(
       file,
@@ -117,17 +120,20 @@ files.forEach((file, index) => {
     if (!numbers.has(ref.slice(4))) fail(file, `refers to ${ref}, which does not exist`);
   }
 
-  records.push({ file, number, title: heading[2].trim(), status });
+  const [, , title = ''] = heading;
+  records.push({ file, number, title: title.trim(), status });
 });
 
 // Index: one row per record, linking its file, with its title and status.
 const index = read(join(decisionsDir, 'README.md'));
-const rows = [...index.matchAll(/^\| \[(\d{4})\]\(([^)]+)\) \| (.+?) \| (.+?) \|$/gm)].map((m) => ({
-  number: m[1],
-  link: m[2],
-  title: m[3].trim(),
-  status: m[4].trim(),
-}));
+const rows = [...index.matchAll(/^\| \[(\d{4})\]\(([^)]+)\) \| (.+?) \| (.+?) \|$/gm)].map(
+  ([, number, link, title = '', status = '']) => ({
+    number,
+    link,
+    title: title.trim(),
+    status: status.trim(),
+  }),
+);
 const capitalized = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 for (const record of records) {

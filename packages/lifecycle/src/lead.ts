@@ -75,8 +75,9 @@ export class Lead {
     const held = this.held();
     if (held) return held.state === 'active' ? held.next_at : null;
     const sequence = this.#sequence(capture.sequence);
-    if (!sequence) return null;
-    const next = now + sequence.messages[0].afterMs;
+    const [first] = sequence?.messages ?? [];
+    if (!first) return null;
+    const next = now + first.afterMs;
     const token = (this.#deps.newToken ?? (() => crypto.randomUUID()))();
     this.#sql.all(
       "INSERT INTO lead VALUES (?, ?, ?, ?, ?, ?, 0, ?, 0, 'active', NULL, ?)",
@@ -120,7 +121,7 @@ export class Lead {
       `${held.origin}${LEADS_PATH}/unsubscribe?s=${encodeURIComponent(held.sequence)}` +
       `&l=${held.key}&t=${held.token}`;
     try {
-      const content = render(templates[message.template], {
+      const content = render(templates[message.template] ?? '', {
         site: new URL(held.origin).host,
         unsubscribeUrl,
         address: messaging.address,

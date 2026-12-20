@@ -54,7 +54,7 @@ async function plan(
 
 test('an offer keeps the goal it is promoted for, and a goal is checked when saved', async () => {
   const { customer } = await withGoal('registrations');
-  assert.deepEqual((await customer.brandRead()).context.offers[0].goal, {
+  assert.deepEqual((await customer.brandRead()).context.offers[0]!.goal, {
     result: 'registrations',
     target: 40,
     by: '2026-12-15',
@@ -406,7 +406,7 @@ test('experiments list by status, offer, variable and metric, with their pieces,
   );
 
   later(7 * DAY);
-  assert.equal((await customer.experimentsList({ status: 'running' })).experiments[0].due, true);
+  assert.equal((await customer.experimentsList({ status: 'running' })).experiments[0]!.due, true);
   const due = (await customer.resultsRead({ from: '2026-11-09', to: '2026-11-15' }))
     .experiments_due;
   assert.deepEqual(
@@ -423,9 +423,9 @@ test('experiments list by status, offer, variable and metric, with their pieces,
       ],
     ],
   );
-  assert.equal(due[0].win_bar, "at least 3 joins and 1.5 times the next piece's joins per reach");
-  assert.equal(due[0].read?.label, 'too_early');
-  assert.equal(due[0].read?.why, "Too early: no piece's reach is in yet.");
+  assert.equal(due[0]!.win_bar, "at least 3 joins and 1.5 times the next piece's joins per reach");
+  assert.equal(due[0]!.read?.label, 'too_early');
+  assert.equal(due[0]!.read?.why, "Too early: no piece's reach is in yet.");
 
   await customer.experimentSave('ada', {
     id: 'EXP-001',
@@ -467,9 +467,9 @@ test("a goal's result is counted where it is kept: the event platform, or what t
   later(7 * DAY);
   const due = (await customer.resultsRead({ from: '2026-11-09', to: '2026-11-15' }))
     .experiments_due;
-  assert.equal(due[0].counted_from, 'reported');
+  assert.equal(due[0]!.counted_from, 'reported');
   assert.deepEqual(
-    due[0].pieces,
+    due[0]!.pieces,
     [
       { id: 'p1', result: 5 },
       { id: 'p2', result: null },
@@ -507,9 +507,9 @@ test('a trial reel is marked as one, and sends per reach comes from the shares a
     numbers: { reach: 2000, shares: 30, non_follower_reach: 1700 },
   });
   const [row] = (await customer.resultsRead({ from: '2026-11-09', to: '2026-11-15' })).pieces;
-  assert.equal(row.trial, true);
-  assert.equal(row.sends_per_reach, 0.015);
-  assert.equal(row.reported.non_follower_reach, 1700);
+  assert.equal(row!.trial, true);
+  assert.equal(row!.sends_per_reach, 0.015);
+  assert.equal(row!.reported.non_follower_reach, 1700);
 });
 
 test('a piece planned before its experiment links to it later, until the experiment is analyzed', async () => {
@@ -544,7 +544,7 @@ test('a piece planned before its experiment links to it later, until the experim
     experiment: 'EXP-001',
   });
   assert.equal(linked.experiment, 'EXP-001');
-  assert.deepEqual((await customer.experimentsList()).experiments[0].pieces, ['p1']);
+  assert.deepEqual((await customer.experimentsList()).experiments[0]!.pieces, ['p1']);
   assert.deepEqual(
     (await customer.piecesList({ experiment: 'EXP-001' })).map((p) => p.id),
     ['p1'],
@@ -557,7 +557,7 @@ test('a piece planned before its experiment links to it later, until the experim
   await customer.pieceSave('ada', { id: 'p2', signal: 'posted', posted_at: '2026-11-10' });
   await customer.pieceSave('ada', { id: 'p2', signal: 'linked', experiment: 'EXP-001' });
   assert.deepEqual(
-    (await customer.experimentsList()).experiments[0].pieces,
+    (await customer.experimentsList()).experiments[0]!.pieces,
     ['p1', 'p2'],
     'a running experiment still takes a piece posted before it was linked',
   );

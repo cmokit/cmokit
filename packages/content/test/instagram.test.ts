@@ -588,7 +588,7 @@ test("the ads client logs in with the ads configuration and reads the ad account
       { id: 'act_2', name: 'Old', currency: 'EUR', status: 'closed' },
     ],
   });
-  assert.equal(new URL(asked[2]).searchParams.get('fields'), 'id,name,currency,account_status');
+  assert.equal(new URL(asked[2]!).searchParams.get('fields'), 'id,name,currency,account_status');
 });
 
 test('the Instagram client logs in with the configuration, trades the code on the Graph API, and reads Reel comments', async () => {
@@ -641,7 +641,7 @@ test('the Instagram client logs in with the configuration, trades the code on th
     username: 'acmebrand',
     page: null,
   });
-  const exchange = new URL(asked[0]);
+  const exchange = new URL(asked[0]!);
   assert.equal(exchange.searchParams.get('code'), 'the-code');
   assert.equal(exchange.searchParams.get('client_secret'), 'secret');
   assert.equal(exchange.searchParams.get('redirect_uri'), `${APP}/instagram/callback`);

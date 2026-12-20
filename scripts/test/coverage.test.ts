@@ -102,7 +102,7 @@ test("an area's percent is its hits over what it found, and a source file no tes
       for (const kind of ['lines', 'branches'] as const) {
         const expected =
           sum(kind, 'found') === 0 ? 100 : (100 * sum(kind, 'hit')) / sum(kind, 'found');
-        assert.equal(result.areas[area][kind], expected, `seed ${seed}, ${area} ${kind}`);
+        assert.equal(result.areas[area]![kind], expected, `seed ${seed}, ${area} ${kind}`);
       }
     }
     const missing = [...source.keys()]
@@ -129,18 +129,18 @@ test('a run fails below a floor, passes up to three points above it, and asks to
       if (now < least) {
         assert.equal(found.length, 1, at);
         assert.match(
-          found[0],
+          found[0]!,
           new RegExp(`^alpha: lines are at ${now.toFixed(1)}%, below the floor of ${least}%`),
           at,
         );
       } else if (Math.floor(now) >= least + 3) {
         assert.equal(found.length, 1, at);
         assert.match(
-          found[0],
+          found[0]!,
           new RegExp(`^alpha: lines are at ${now.toFixed(1)}%, past the floor of ${least}%`),
           at,
         );
-        assert.match(found[0], /npm run test:update/, at);
+        assert.match(found[0]!, /npm run test:update/, at);
       } else {
         assert.deepEqual(found, [], at);
       }

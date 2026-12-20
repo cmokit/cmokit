@@ -133,9 +133,9 @@ export function clipFile(beat: number, moment: string): string {
 /** The beat and moment a clip's file was made for, or undefined for a file that is not a clip's. */
 export function clipOf(file: string): { beat: number; moment: string } | undefined {
   const match = file.match(FILE);
-  return match
-    ? { beat: Number(match[1]), moment: match[3] ? `${match[2]} ${match[3]}` : match[2] }
-    : undefined;
+  if (!match) return undefined;
+  const [, beat, moment = '', variant] = match;
+  return { beat: Number(beat), moment: variant ? `${moment} ${variant}` : moment };
 }
 
 /** A clip's key in the media store. */
@@ -153,8 +153,10 @@ export function clipLink(origin: string, key: string): string {
 /** The key an account page path names, or undefined for a path that is not a clip's or an upload's. */
 export function clipPath(pathname: string): { brand: string; key: string } | undefined {
   const match = pathname.match(PATH);
-  if (!match || !(clipOf(match[3]) || uploadOf(match[3]) || renderOf(match[3]))) return undefined;
-  return { brand: match[1], key: `${match[1]}/${match[2]}/${match[3]}` };
+  if (!match) return undefined;
+  const [, brand = '', piece, file = ''] = match;
+  if (!(clipOf(file) || uploadOf(file) || renderOf(file))) return undefined;
+  return { brand, key: `${brand}/${piece}/${file}` };
 }
 
 /** What a person uploads: a beat's clip, or the piece's voiceover. */
@@ -292,7 +294,7 @@ export function linkedClip(
   if (!media.startsWith(`${origin}/media/`)) return undefined;
   const path = clipPath(media.slice(origin.length));
   if (!path) return undefined;
-  const [, piece, file] = path.key.split('/');
+  const [, piece = '', file = ''] = path.key.split('/');
   return { piece, file };
 }
 

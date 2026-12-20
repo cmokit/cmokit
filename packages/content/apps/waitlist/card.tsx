@@ -64,11 +64,12 @@ export function WaitlistCard({
       if (outcome.tone === 'error') failed.push(outcome);
     }
     const done = emails.length - failed.length;
+    const [first] = failed;
     setNotice(
-      failed.length
+      first
         ? {
             tone: 'error',
-            text: `Activated ${plural(done, 'person', 'people')}. ${failed.length} failed: ${failed[0].text}`,
+            text: `Activated ${plural(done, 'person', 'people')}. ${failed.length} failed: ${first.text}`,
           }
         : {
             tone: 'info',

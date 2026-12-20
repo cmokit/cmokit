@@ -76,13 +76,12 @@ function parse(args: string[]): Parsed | undefined {
   )
     return undefined;
   const parsed: Parsed = { command, file: CONFIG_FILE, dryRun: false, json: false };
-  for (let i = 0; i < rest.length; i++) {
-    const arg = rest[i];
+  for (let arg = rest.shift(); arg !== undefined; arg = rest.shift()) {
     if (arg.startsWith('--') && !ALLOWED[command].includes(arg)) return undefined;
     if (arg === '--dry-run') parsed.dryRun = true;
     else if (arg === '--json') parsed.json = true;
     else if (arg === '--config' || arg === '--effect') {
-      const value = rest[++i];
+      const value = rest.shift();
       if (value === undefined) return undefined;
       if (arg === '--config') parsed.file = value;
       else {
@@ -103,9 +102,9 @@ function parseWaitlist(
   let email: string | undefined;
   let json = false;
   const activating = rest[0] === 'activate';
-  for (let i = activating ? 1 : 0; i < rest.length; i++) {
-    const arg = rest[i];
-    if (arg === '--site') site = rest[++i];
+  if (activating) rest.shift();
+  for (let arg = rest.shift(); arg !== undefined; arg = rest.shift()) {
+    if (arg === '--site') site = rest.shift();
     else if (arg === '--json' && !activating) json = true;
     else if (activating && email === undefined && !arg.startsWith('--')) email = arg;
     else return undefined;

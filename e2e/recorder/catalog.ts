@@ -46,7 +46,7 @@ export const EXAMPLES: MomentName[] = ['boosts'];
 
 /** What is wrong with a moment as asked for, or undefined when the catalog plays it. */
 export function momentProblem(moment: string): string | undefined {
-  const [name, record] = moment.split(' ');
+  const [name = '', record] = moment.split(' ');
   if (!(name in CATALOG))
     return `${name} is not a moment the recorder knows; it knows ${Object.keys(CATALOG).join(', ')}`;
   const needs = CATALOG[name as MomentName];

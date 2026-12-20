@@ -99,8 +99,8 @@ test('a conversion with an address captures a lead with its variant and channel,
     },
   ]);
   assert.match(response.headers.get('set-cookie') ?? '', new RegExp(`^cmokit_lead=${key};`));
-  assert.deepEqual(edge.events[0].properties.$set, { email: 'Ada@Example.com' });
-  assert.equal(edge.events[0].properties.utm_source, 'news');
+  assert.deepEqual(edge.events[0]!.properties.$set, { email: 'Ada@Example.com' });
+  assert.equal(edge.events[0]!.properties.utm_source, 'news');
 });
 
 test("a conversion carries the first arrival's parameters, wherever on the site it happens", async () => {
@@ -109,8 +109,8 @@ test("a conversion carries the first arrival's parameters, wherever on the site 
     { name: 'pricing_viewed' },
     'cmokit_id=v1; cmokit_from=utm_source%3Dreel%26utm_content%3Dp1',
   );
-  assert.equal(edge.events[0].properties.utm_source, 'reel');
-  assert.equal(edge.events[0].properties.utm_content, 'p1');
+  assert.equal(edge.events[0]!.properties.utm_source, 'reel');
+  assert.equal(edge.events[0]!.properties.utm_content, 'p1');
 });
 
 test("joining the waitlist captures a lead with no sequence and answers with the person's referral link", async () => {
@@ -138,7 +138,7 @@ test("joining the waitlist captures a lead with no sequence and answers with the
   );
   assert.equal(edge.captured.length, 1);
   assert.equal(
-    edge.captured[0].properties.ref,
+    edge.captured[0]!.properties.ref,
     'friend1',
     'the code the person arrived with goes to the lifecycle',
   );

@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CAPTURE, messagingStandIn, newLead } from './fixtures.ts';
+import { Lead } from '../src/index.ts';
+import {
+  analyticsStandIn,
+  CAPTURE,
+  messagingStandIn,
+  newLead,
+  resolved,
+  sqlite,
+  TEMPLATES,
+} from './fixtures.ts';
 
 const DAY = 86_400_000;
 const T0 = 1_800_000_000_000;
@@ -11,30 +20,30 @@ test('a lead is sent each message in turn, then the sequence ends and the addres
   assert.equal(await lead.wake(T0), T0 + 3 * DAY);
   assert.equal(sent.length, 1);
   const [first] = sent;
-  assert.equal(first.to, 'ada@example.com');
-  assert.equal(first.from, 'hello@site.example');
-  assert.equal(first.subject, 'Welcome aboard');
-  assert.equal(first.group, 42);
+  assert.equal(first!.to, 'ada@example.com');
+  assert.equal(first!.from, 'hello@site.example');
+  assert.equal(first!.subject, 'Welcome aboard');
+  assert.equal(first!.group, 42);
   assert.equal(
-    first.unsubscribeUrl,
+    first!.unsubscribeUrl,
     'https://site.example/_cmokit/leads/unsubscribe?s=welcome&l=k1&t=tok',
   );
-  assert.deepEqual(first.tags, {
+  assert.deepEqual(first!.tags, {
     cmokit_lead: 'k1',
     cmokit_visitor: 'v1',
     cmokit_sequence: 'welcome',
     cmokit_message: 'welcome',
   });
   assert.match(
-    first.text,
+    first!.text,
     /signed up at site\.example\. Unsubscribe: https:\/\/site\.example\/_cmokit\/leads\/unsubscribe/,
   );
-  assert.match(first.text, /1 Main St, Springfield/);
+  assert.match(first!.text, /1 Main St, Springfield/);
 
   assert.equal(await lead.wake(T0 + DAY), T0 + 3 * DAY, 'nothing is due yet');
   assert.equal(sent.length, 1);
   assert.equal(await lead.wake(T0 + 3 * DAY), null);
-  assert.equal(sent[1].subject, 'Three days in');
+  assert.equal(sent[1]!.subject, 'Three days in');
   assert.equal(lead.held()?.state, 'done');
   assert.equal(lead.held()?.email, null);
 
@@ -138,4 +147,36 @@ test('a lead stopped while a send fails stays stopped, and is not tried again', 
   assert.equal(lead.held()?.state, 'stopped');
   assert.equal(lead.held()?.reason, 'unsubscribed');
   assert.equal(events.filter((e) => e.name === 'sequence_ended').length, 1);
+});
+
+test('a sequence with no messages starts nothing', async () => {
+  const { lead } = newLead();
+  const empty = new Lead(sqlite(), {
+    config: { ...resolved, sequences: [{ ...resolved.sequences[0]!, messages: [] }] },
+    templates: TEMPLATES,
+    messaging: messagingStandIn().messaging,
+    analytics: analyticsStandIn().analytics,
+  });
+  assert.equal(await empty.start(CAPTURE, T0), null);
+  assert.equal(empty.held(), undefined);
+  assert.equal(
+    await lead.start(CAPTURE, T0),
+    T0,
+    'the same capture starts a sequence with messages',
+  );
+});
+
+test('a message whose template is missing is not sent, and is tried again an hour later', async () => {
+  const m = messagingStandIn();
+  const lead = new Lead(sqlite(), {
+    config: resolved,
+    templates: { 'follow-up': TEMPLATES['follow-up']! },
+    messaging: m.messaging,
+    analytics: analyticsStandIn().analytics,
+    newToken: () => 'tok',
+  });
+  await lead.start(CAPTURE, T0);
+  assert.equal(await lead.wake(T0), T0 + 3_600_000);
+  assert.equal(m.sent.length, 0);
+  assert.equal(lead.held()?.step, 0);
 });

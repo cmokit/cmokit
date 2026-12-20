@@ -55,13 +55,13 @@ test("plan estimates the running time from the page's traffic and the goal's bas
     '  Detecting a 30% lift needs 11,498 visitors across 2 variants: about 115 days.',
   ]);
   const [context, sizing] = tool.asked;
-  assert.equal(context.path, '/experiments/setup_context/');
-  assert.equal(context.body.target_event, '$pageview');
-  assert.deepEqual(context.body.target_properties, [
+  assert.equal(context!.path, '/experiments/setup_context/');
+  assert.equal(context!.body.target_event, '$pageview');
+  assert.deepEqual(context!.body.target_properties, [
     { type: 'event', key: '$pathname', operator: 'exact', value: ['/'] },
   ]);
-  assert.equal(context.body.metric_event, 'signup');
-  assert.deepEqual(sizing.body, {
+  assert.equal(context!.body.metric_event, 'signup');
+  assert.deepEqual(sizing!.body, {
     metric_type: 'funnel',
     minimum_detectable_effect: 30,
     number_of_variants: 2,
@@ -79,9 +79,9 @@ test('plan takes the effect to detect, and counts a page with and without its tr
     '50',
   );
   assert.equal(lines.length, 2, 'the ended experiment is left out');
-  assert.match(lines[1], /Detecting a 50% lift needs [\d,]+ visitors across 3 variants/);
-  assert.deepEqual(tool.asked[0].body.target_properties[0].value, ['/pricing', '/pricing/']);
-  assert.equal(tool.asked[1].body.minimum_detectable_effect, 50);
+  assert.match(lines[1]!, /Detecting a 50% lift needs [\d,]+ visitors across 3 variants/);
+  assert.deepEqual(tool.asked[0]!.body.target_properties[0].value, ['/pricing', '/pricing/']);
+  assert.equal(tool.asked[1]!.body.minimum_detectable_effect, 50);
 });
 
 test('plan says when there is no baseline, and asks for no sample size', async () => {
@@ -143,10 +143,10 @@ test("results reads a running experiment's results as PostHog computes them", as
     '  b        990 exposed, 45 converted (4.5%): lift +2% to +95%, chance to win 96%, significant',
   ]);
   const [query] = tool.asked;
-  assert.equal(query.path, '/query/');
-  assert.equal(query.body.query.kind, 'ExperimentQuery');
-  assert.equal(query.body.query.experiment_id, tool.held[0].id);
-  assert.deepEqual(query.body.query.metric.series, [{ kind: 'EventsNode', event: 'signup' }]);
+  assert.equal(query!.path, '/query/');
+  assert.equal(query!.body.query.kind, 'ExperimentQuery');
+  assert.equal(query!.body.query.experiment_id, tool.held[0]!.id);
+  assert.deepEqual(query!.body.query.metric.series, [{ kind: 'EventsNode', event: 'signup' }]);
 });
 
 test('results waits while the control has no exposures, and does not query a draft', async () => {
@@ -178,7 +178,7 @@ test('results reports any other refusal from PostHog as an error', async () => {
   });
   const { code, lines } = await cmokit(tool, config(landing('running')), 'results');
   assert.equal(code, 1);
-  assert.match(lines[0], /^cmokit: PostHog POST \/query\/ answered 403: .*query:read/);
+  assert.match(lines[0]!, /^cmokit: PostHog POST \/query\/ answered 403: .*query:read/);
 });
 
 test('each command takes only its own options', async () => {

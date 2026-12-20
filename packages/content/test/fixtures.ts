@@ -160,7 +160,7 @@ export async function readyCustomer(
   const { customer } = made;
   await customer.addUser('ada');
   const { missing } = await customer.status('ada', 'https://content.example/customers/acme');
-  const token = new URL(missing[0].link).searchParams.get('t')!;
+  const token = new URL(missing[0]!.link).searchParams.get('t')!;
   await customer.connect(token, CALENDAR_KEY);
   await brandSave(customer, 'ada', {
     base_version: 0,

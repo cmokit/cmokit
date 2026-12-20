@@ -68,7 +68,7 @@ test('only the hash of a code is kept', async () => {
   const identity = new Identity(sql);
   const code = (await identity.issueCode(T0))!;
   const [row] = sql.all('SELECT * FROM code');
-  assert.ok(!Object.values(row).some((value) => String(value).includes(code)));
+  assert.ok(!Object.values(row!).some((value) => String(value).includes(code)));
 });
 
 test('an identity belongs to the first person who claims it', async () => {

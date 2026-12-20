@@ -35,14 +35,17 @@ export function trackedLink(
       : beforeHash
           .slice(queryAt + 1)
           .split('&')
-          .filter(
-            (pair) => pair !== '' && !PARAMS.includes(decodeURIComponent(pair.split('=')[0])),
-          );
-  const added = [
-    ['utm_source', link.platform],
-    ['utm_medium', 'social'],
-    ['utm_campaign', link.campaign],
-    ['utm_content', link.piece],
-  ].map(([name, value]) => `${name}=${encodeURIComponent(value)}`);
+          .filter((pair) => {
+            const [name = ''] = pair.split('=');
+            return pair !== '' && !PARAMS.includes(decodeURIComponent(name));
+          });
+  const added = (
+    [
+      ['utm_source', link.platform],
+      ['utm_medium', 'social'],
+      ['utm_campaign', link.campaign],
+      ['utm_content', link.piece],
+    ] as const
+  ).map(([name, value]) => `${name}=${encodeURIComponent(value)}`);
   return `${base}?${[...kept, ...added].join('&')}${fragment}`;
 }

@@ -186,7 +186,7 @@ test('a run moves as_of, and verifies only the current entries whose sources wer
   ] as const);
   const after = stamp(rules, new Map(results), '2026-12-01');
   const verified = (id: string) =>
-    after.split(`### ${id}\n`)[1].match(/^- verified_on: (.*)$/m)?.[1];
+    after.split(`### ${id}\n`)[1]!.match(/^- verified_on: (.*)$/m)?.[1];
   assert.match(after, /^as_of: 2026-12-01$/m);
   assert.equal(verified('TT-1'), '2026-11-06');
   assert.equal(verified('TT-2'), '2026-12-01');
@@ -209,13 +209,13 @@ test('every paid reference entry rests only on monitored sources, with a status 
       assert.ok(urls.length > 0, `${file} ${id} names no source`);
       for (const url of urls)
         assert.ok(monitored.has(url), `${file} ${id}: ${url} is not in policy-sources.json`);
-      const entry = text.split(`### ${id}\n`)[1].split(/^### /m)[0];
+      const entry = text.split(`### ${id}\n`)[1]!.split(/^### /m)[0];
       assert.match(
-        entry,
+        entry!,
         /^- status: (current|needs_verification|unfetchable)$/m,
         `${file} ${id} status`,
       );
-      assert.match(entry, /^- verified_on: \d{4}-\d{2}-\d{2}$/m, `${file} ${id} verified_on`);
+      assert.match(entry!, /^- verified_on: \d{4}-\d{2}-\d{2}$/m, `${file} ${id} verified_on`);
     }
   }
 });

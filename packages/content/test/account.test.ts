@@ -207,9 +207,9 @@ test('signing in sends the person to the issuer with PKCE, and the callback keep
   assert.equal(done.status, 302);
   assert.equal(done.headers.get('location'), '/');
   const sent = exchanged[0];
-  assert.equal(sent.get('grant_type'), 'authorization_code');
-  assert.equal(sent.get('client_id'), `${APP}/client.json`);
-  assert.equal(sent.get('code_verifier'), pair.split('=')[1].split('.')[1]);
+  assert.equal(sent!.get('grant_type'), 'authorization_code');
+  assert.equal(sent!.get('client_id'), `${APP}/client.json`);
+  assert.equal(sent!.get('code_verifier'), pair!.split('=')[1]!.split('.')[1]);
   const cookies = done.headers.getSetCookie();
   const kept = cookies.find((c) => c.startsWith('__Host-cmokit-session=ada-token'))!;
   assert.match(kept, /HttpOnly/);
@@ -248,7 +248,7 @@ test('the page is three tabs at paths of their own, with a tab bar that marks th
     ['/waitlist', 'Waitlist'],
     ['/account', 'Account'],
   ]) {
-    const html = await (await get(path, session('ada-token'))).text();
+    const html = await (await get(path!, session('ada-token'))).text();
     const nav = html.match(/<nav aria-label="Account".*?<\/nav>/)?.[0] ?? '';
     assert.deepEqual(
       [...nav.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]),
@@ -504,7 +504,7 @@ test("a brand's users list its sites, get the form to paste, and activate people
   const done = await post('/waitlist/activate', { email: 'cy@example.com' }, session('ada-token'));
   assert.equal(done.status, 303);
   assert.equal(done.headers.get('location'), '/waitlist?activated=done');
-  assert.ok((await acme.waitlistList())[0].activated);
+  assert.ok((await acme.waitlistList())[0]!.activated);
   assert.match(
     await (await get('/waitlist?activated=done', session('ada-token'))).text(),
     /CMOKit sends no email yet/,
@@ -894,8 +894,8 @@ test("a brand's user invites someone by a one-time link, and the invitee joins i
   assert.match(shown, />Copy link</);
   assert.doesNotMatch(shown, /aria-label="Account"/);
   const link = new URL(
-    shown
-      .match(/<code[^>]*>(https:\/\/app\.example\/invite\?[^<]+)<\/code>/)![1]
+    shown!
+      .match(/<code[^>]*>(https:\/\/app\.example\/invite\?[^<]+)<\/code>/)![1]!
       .replace(/&amp;/g, '&'),
   );
   assert.equal(link.searchParams.get('b'), 'acme');
@@ -991,7 +991,7 @@ test("the account page lists a brand's people and pending invites, and any user 
     (
       await post(
         '/brands/invite/cancel',
-        { invite: pending.id },
+        { invite: pending!.id },
         session('ada-token'),
         'https://evil.example',
       )
@@ -999,15 +999,15 @@ test("the account page lists a brand's people and pending invites, and any user 
     403,
   );
   assert.equal(
-    (await post('/brands/invite/cancel', { invite: pending.id }, session('bob-token'))).headers.get(
-      'location',
-    ),
+    (
+      await post('/brands/invite/cancel', { invite: pending!.id }, session('bob-token'))
+    ).headers.get('location'),
     '/account?invite=cancelled',
   );
   assert.equal(
-    (await post('/brands/invite/cancel', { invite: pending.id }, session('ada-token'))).headers.get(
-      'location',
-    ),
+    (
+      await post('/brands/invite/cancel', { invite: pending!.id }, session('ada-token'))
+    ).headers.get('location'),
     '/account?invite=gone',
   );
   assert.deepEqual(await acme.invites(), []);
@@ -1064,9 +1064,9 @@ test('a session whose access token expired is renewed with its refresh token, wi
   exchanged.length = 0;
   const page = await get('/', '__Host-cmokit-renew=ada-renew');
   assert.equal(page.status, 200);
-  assert.equal(exchanged[0].get('grant_type'), 'refresh_token');
-  assert.equal(exchanged[0].get('client_id'), `${APP}/client.json`);
-  assert.equal(exchanged[0].get('resource'), ORIGIN);
+  assert.equal(exchanged[0]!.get('grant_type'), 'refresh_token');
+  assert.equal(exchanged[0]!.get('client_id'), `${APP}/client.json`);
+  assert.equal(exchanged[0]!.get('resource'), ORIGIN);
   const cookies = page.headers.getSetCookie();
   assert.ok(
     cookies.some((c) => c.startsWith('__Host-cmokit-session=ada-token;')),

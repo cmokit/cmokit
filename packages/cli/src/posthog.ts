@@ -250,12 +250,14 @@ export function posthogAdmin(options: PostHogAdminOptions): ExperimentsAdmin {
 }
 
 function toVariant(s: Stats): VariantResult {
-  const interval = s.credible_interval ?? s.confidence_interval;
+  const [low, high, ...more] = s.credible_interval ?? s.confidence_interval ?? [];
+  const interval: [number, number] | undefined =
+    low !== undefined && high !== undefined && more.length === 0 ? [low, high] : undefined;
   return {
     key: s.key,
     exposed: s.number_of_samples,
     converted: s.sum,
-    ...(interval?.length === 2 ? { interval: [interval[0], interval[1]] as [number, number] } : {}),
+    ...(interval ? { interval } : {}),
     ...(typeof s.chance_to_win === 'number' ? { chanceToWin: s.chance_to_win } : {}),
     ...(typeof s.p_value === 'number' ? { pValue: s.p_value } : {}),
     ...(typeof s.significant === 'boolean' ? { significant: s.significant } : {}),

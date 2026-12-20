@@ -75,7 +75,7 @@ const copy = process.env.RECORD_COPY
 const copiedMedia = process.env.RECORD_MEDIA
   ? (JSON.parse(await readFile(process.env.RECORD_MEDIA, 'utf8')) as CopiedMedia)
   : {};
-const host = (
+const [{ text: host } = { text: '' }] = (
   await build({
     entryPoints: [root('e2e/host/host.ts')],
     bundle: true,
@@ -84,7 +84,7 @@ const host = (
     write: false,
     conditions: ['cmokit-source'],
   })
-).outputFiles[0].text;
+).outputFiles;
 
 // Each seeded brand, by its slug, with the person who uses it. A token is `demo-<slug>`.
 const brands = new Map<string, { customer: Customer; person: string; seeded: Seeded }>();

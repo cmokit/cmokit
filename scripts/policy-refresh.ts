@@ -108,13 +108,19 @@ export function compare(source: Source, text: string | null): Outcome {
   return { ...base, result: hash === source.content_hash ? 'unchanged' : 'changed', hash };
 }
 
+/** An entry's id: the text of its first line. */
+const idOf = (entry: string): string => {
+  const [line = ''] = entry.split('\n', 1);
+  return line.trim();
+};
+
 /** The ids of entries in the policies file whose status says they still need a person or the model. */
 export function pendingEntries(policies: string): string[] {
   return policies
     .split(/^### /m)
     .slice(1)
     .filter((entry) => /^- status: (needs_verification|unfetchable)\s*$/m.test(entry))
-    .map((entry) => entry.split('\n', 1)[0].trim());
+    .map(idOf);
 }
 
 export type EntryResult = 'unchanged' | 'changed' | 'unread';
@@ -124,7 +130,7 @@ export function entrySources(policies: string): Map<string, string[]> {
   const entries = new Map<string, string[]>();
   for (const entry of policies.split(/^### /m).slice(1)) {
     const line = entry.match(/^- source_url: (.*)$/m)?.[1] ?? '';
-    entries.set(entry.split('\n', 1)[0].trim(), line.match(/https?:\/\/[^\s;]+/g) ?? []);
+    entries.set(idOf(entry), line.match(/https?:\/\/[^\s;]+/g) ?? []);
   }
   return entries;
 }
@@ -138,7 +144,7 @@ export function entryResults(
   sources: Source[],
   outcomes: Outcome[],
 ): Map<string, EntryResult> {
-  const byUrl = new Map(sources.map((source, i) => [source.url, outcomes[i].result]));
+  const byUrl = new Map(outcomes.map((outcome, i) => [sources[i]?.url, outcome.result]));
   const results = new Map<string, EntryResult>();
   for (const [id, urls] of entrySources(policies)) {
     const found = urls.map((url) => byUrl.get(url) ?? 'unfetchable');
@@ -153,9 +159,9 @@ export function entryResults(
  * unchanged is verified today, since its source still says what it said when it was last read.
  */
 export function stamp(policies: string, results: Map<string, EntryResult>, today: string): string {
-  const [head, ...entries] = policies.split(/^(?=### )/m);
+  const [head = '', ...entries] = policies.split(/^(?=### )/m);
   const stamped = entries.map((entry) => {
-    const id = entry.slice(4).split('\n', 1)[0].trim();
+    const id = idOf(entry.slice(4));
     const current = /^- status: current\s*$/m.test(entry);
     return current && results.get(id) === 'unchanged'
       ? entry.replace(/^- verified_on: .*$/m, `- verified_on: ${today}`)
@@ -169,7 +175,7 @@ export const needsModel = (sources: Source[], outcomes: Outcome[]) =>
   outcomes.some(
     (o, i) =>
       o.result === 'changed' ||
-      (o.result === 'unfetchable' && sources[i].fetch_status !== 'unfetchable'),
+      (o.result === 'unfetchable' && sources[i]?.fetch_status !== 'unfetchable'),
   );
 
 /** The record of each source after this run. An unfetchable page keeps its last good hash. */
@@ -252,7 +258,12 @@ async function main(args: string[]): Promise<void> {
     const sourcesPath = join(set.references, 'policy-sources.json');
     const sources = JSON.parse(readFileSync(sourcesPath, 'utf8')) as Source[];
     const outcomes: Outcome[] = [];
-    for (const source of sources) outcomes.push(compare(source, await fetchText(source.url)));
+    const records: Source[] = [];
+    for (const source of sources) {
+      const outcome = compare(source, await fetchText(source.url));
+      outcomes.push(outcome);
+      records.push(updated(source, outcome, today));
+    }
     const rules = set.rules.map((file) => ({
       path: join(set.references, file),
       text: readFileSync(join(set.references, file), 'utf8'),
@@ -277,14 +288,7 @@ async function main(args: string[]): Promise<void> {
     );
     model ||= needsModel(sources, outcomes);
     if (dryRun) continue;
-    writeFileSync(
-      sourcesPath,
-      `${JSON.stringify(
-        sources.map((source, i) => updated(source, outcomes[i], today)),
-        null,
-        2,
-      )}\n`,
-    );
+    writeFileSync(sourcesPath, `${JSON.stringify(records, null, 2)}\n`);
     for (const { path, text } of rules)
       writeFileSync(path, stamp(text, entryResults(text, sources, outcomes), today));
   }

@@ -62,7 +62,7 @@ function customer() {
 async function linkFrom(made: Customer) {
   await made.addUser('ada');
   const { missing } = await made.status('ada', 'https://content.example/customers/acme');
-  return new URL(missing[0].link).searchParams.get('t')!;
+  return new URL(missing[0]!.link).searchParams.get('t')!;
 }
 
 test('a one-time link given twice while the event platform checks the key connects once', async () => {

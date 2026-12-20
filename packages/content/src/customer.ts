@@ -914,7 +914,7 @@ export const MIGRATIONS: readonly Migration[] = [
             partnership: boost.partnership ?? null,
             ...(meta ? { made: meta } : {}),
           }),
-          row.id,
+          row.id ?? null,
         );
       }
     },
@@ -934,7 +934,7 @@ export const MIGRATIONS: readonly Migration[] = [
             experiment: piece.experiment ?? null,
             beats: piece.beats ?? [],
           }),
-          row.id,
+          row.id ?? null,
         );
       }
     },
@@ -955,7 +955,7 @@ export const MIGRATIONS: readonly Migration[] = [
             handoff: piece.handoff ?? null,
             made: piece.made ?? {},
           }),
-          row.id,
+          row.id ?? null,
         );
       }
     },
@@ -1013,7 +1013,7 @@ export const MIGRATIONS: readonly Migration[] = [
         sql.all(
           'UPDATE pieces SET record = ? WHERE id = ?',
           JSON.stringify({ ...piece, brief, approved, beats, handoff }),
-          row.id,
+          row.id ?? null,
         );
       }
     },
@@ -1051,7 +1051,7 @@ export const MIGRATIONS: readonly Migration[] = [
         sql.all(
           'UPDATE experiments SET record = ? WHERE id = ?',
           JSON.stringify({ ...experiment, design: { ...kept, ...read, written } }),
-          row.id,
+          row.id ?? null,
         );
       }
     },
@@ -1074,7 +1074,7 @@ export const MIGRATIONS: readonly Migration[] = [
         sql.all(
           'UPDATE pieces SET record = ? WHERE id = ?',
           JSON.stringify({ ...piece, made, captured }),
-          row.id,
+          row.id ?? null,
         );
       }
     },
@@ -1091,7 +1091,7 @@ export const MIGRATIONS: readonly Migration[] = [
         sql.all(
           'UPDATE pieces SET record = ? WHERE id = ?',
           JSON.stringify({ ...piece, made }),
-          row.id,
+          row.id ?? null,
         );
       }
     },
@@ -1109,7 +1109,7 @@ export const MIGRATIONS: readonly Migration[] = [
         sql.all(
           'UPDATE pieces SET record = ? WHERE id = ?',
           JSON.stringify({ ...piece, voice: null }),
-          row.id,
+          row.id ?? null,
         );
       }
     },
@@ -1126,7 +1126,7 @@ export const MIGRATIONS: readonly Migration[] = [
         sql.all(
           'UPDATE pieces SET record = ? WHERE id = ?',
           JSON.stringify({ ...piece, maker: piece.maker ?? null, render: piece.render ?? null }),
-          row.id,
+          row.id ?? null,
         );
       }
     },
@@ -1144,7 +1144,7 @@ export const MIGRATIONS: readonly Migration[] = [
         sql.all(
           'UPDATE pieces SET record = ? WHERE id = ?',
           JSON.stringify({ ...piece, left: null }),
-          row.id,
+          row.id ?? null,
         );
       }
     },
@@ -5709,7 +5709,7 @@ export class Customer {
           const columns = Object.keys(row);
           this.#sql.all(
             `INSERT INTO "${table}" (${columns.map((c) => `"${c}"`).join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
-            ...columns.map((c) => row[c]),
+            ...columns.map((c) => row[c] ?? null),
           );
         }
         rows[table] = copied.length;
@@ -5758,8 +5758,8 @@ export class Customer {
       shown: `joined${i + 1}@example.com`,
       code: `joined${i + 1}`,
       referred_by: row.referred_by ? (codes.get(row.referred_by as string) ?? null) : null,
-      joined_at: row.joined_at,
-      activated_at: row.activated_at,
+      joined_at: row.joined_at ?? null,
+      activated_at: row.activated_at ?? null,
       declined_at: row.declined_at ?? null,
       source: row.source ?? null,
       engaged: row.engaged ?? null,

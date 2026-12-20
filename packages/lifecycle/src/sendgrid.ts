@@ -146,12 +146,13 @@ function base64(text: string): Uint8Array<ArrayBuffer> {
 // Web Crypto takes an ECDSA signature as r and s side by side, 32 bytes each; SendGrid sends the
 // ASN.1 DER sequence of the two integers.
 function derToRaw(der: Uint8Array): Uint8Array<ArrayBuffer> {
-  if (der[0] !== 0x30) throw new Error('not a DER signature');
-  let at = der[1] & 0x80 ? 2 + (der[1] & 0x7f) : 2;
+  const { 0: tag, 1: size = 0 } = der;
+  if (tag !== 0x30) throw new Error('not a DER signature');
+  let at = size & 0x80 ? 2 + (size & 0x7f) : 2;
   const raw = new Uint8Array(64);
   for (const offset of [0, 32]) {
     if (der[at] !== 0x02) throw new Error('not a DER integer');
-    const length = der[at + 1];
+    const { [at + 1]: length = 0 } = der;
     let value = der.subarray(at + 2, at + 2 + length);
     while (value.length > 32 && value[0] === 0) value = value.subarray(1);
     if (value.length > 32) throw new Error('integer too long');

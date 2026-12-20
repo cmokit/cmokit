@@ -656,16 +656,16 @@ export function createContentServer(options: ContentServerOptions) {
 
     if (url.pathname === PROBE_PATH) return probe(request);
     if ((match = url.pathname.match(CONNECT)))
-      return connectPage(request, url, options.customer(match[1]));
+      return connectPage(request, url, options.customer(match[1] ?? ''));
     if ((match = url.pathname.match(TERMS_PAGE))) {
       return options.terms
-        ? acceptPage(request, url, options.customer(match[1]), options.terms)
+        ? acceptPage(request, url, options.customer(match[1] ?? ''), options.terms)
         : new Response('Not found', { status: 404 });
     }
     if (url.pathname === SUBSCRIPTION && request.method === 'GET')
       return subscriptionPage(url.searchParams.get('s') ?? '');
     if ((match = url.pathname.match(JOIN))) {
-      const slug = match[1];
+      const [, slug = ''] = match;
       const customer = options.customer(slug);
       // The form's Instagram step names the brand's account, so it shows only while an app is set up.
       return handleJoin(
@@ -1117,8 +1117,9 @@ async function instagramCallback(
 ): Promise<Response> {
   const state = url.searchParams.get('state')?.match(INSTAGRAM_STATE);
   if (!state) return gonePage();
-  const customer = customerOf(state[1]);
-  const start = await customer.instagramTake(state[2]);
+  const [, slug = '', nonce = ''] = state;
+  const customer = customerOf(slug);
+  const start = await customer.instagramTake(nonce);
   if (!start) return gonePage();
   // Instagram is connected from the waitlist tab, and the ad accounts from the home tab.
   const ads = start.kind === 'ads' ? meta : undefined;

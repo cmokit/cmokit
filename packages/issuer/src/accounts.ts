@@ -68,7 +68,7 @@ export class Identity {
   /** Counts a send against a limit per hour. False, and nothing counted, when the limit is reached. */
   async allow(limit: number, now: number): Promise<boolean> {
     this.#sql.all('DELETE FROM sends WHERE at <= ?', now - HOUR);
-    const [{ n }] = this.#sql.all('SELECT count(*) AS n FROM sends');
+    const [{ n = 0 } = {}] = this.#sql.all('SELECT count(*) AS n FROM sends');
     if (Number(n) >= limit) return false;
     this.#sql.all('INSERT INTO sends (at) VALUES (?)', now);
     return true;
@@ -78,7 +78,7 @@ export class Identity {
   async issueCode(now: number): Promise<string | undefined> {
     if (!(await this.allow(SENDS_PER_ADDRESS, now))) return undefined;
     let draw: number;
-    do draw = crypto.getRandomValues(new Uint32Array(1))[0];
+    do [draw = 0] = crypto.getRandomValues(new Uint32Array(1));
     while (draw >= 4_294_000_000);
     const code = String(draw % 1_000_000).padStart(6, '0');
     this.#sql.all(

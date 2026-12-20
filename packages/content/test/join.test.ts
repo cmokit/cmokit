@@ -54,8 +54,8 @@ test("a page on the brand's site adds a person, and gets their referral link wit
   assert.match(link.searchParams.get('ref') ?? '', /^[A-Za-z0-9]{10}$/);
   assert.equal(link.hash, '');
   const [person] = await customer.waitlistList();
-  assert.equal(person.email, 'Cy@Example.com');
-  assert.equal(person.activated, null);
+  assert.equal(person!.email, 'Cy@Example.com');
+  assert.equal(person!.activated, null);
 
   // Joining again keeps the same code and adds no one.
   const again = (await (await join({ email: 'cy@example.com', page: `${SITE}/` })).json()) as {
@@ -193,8 +193,8 @@ test("the page's tracking tags are kept as where a person came from, from their 
   await join({ email: 'di@example.com' });
   await join({ email: 'cy@example.com', page: `${SITE}/?utm_content=reel-2` });
   const [cy, di] = await customer.waitlistList();
-  assert.deepEqual(cy.source, { utm_source: 'instagram', utm_content: 'reel-1' });
-  assert.deepEqual(di.source, {});
+  assert.deepEqual(cy!.source, { utm_source: 'instagram', utm_content: 'reel-1' });
+  assert.deepEqual(di!.source, {});
 });
 
 test("a brand's waitlist made before tags and Instagram were kept gains them, and a handle typed then is not shown", async () => {
@@ -241,14 +241,14 @@ test("the snippet posts to the brand's join address and sends the page and the c
   assert.match(snippet, /get\('ref'\)/);
   assert.match(snippet, /name="website"/);
   const [join, instagram] = snippet.split('data-cmokit-instagram hidden');
-  assert.match(join, /<input type="email" name="email"/);
+  assert.match(join!, /<input type="email" name="email"/);
   assert.doesNotMatch(
-    join,
+    join!,
     /<input type="text" name="(?!website)/,
     'joining asks for the address alone',
   );
   assert.match(
-    instagram,
+    instagram!,
     /Boost even more: comment this code on one of our Reels.*data-cmokit-code.*data-cmokit-account/s,
     'commenting the code is the step after joining',
   );

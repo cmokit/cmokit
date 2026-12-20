@@ -38,10 +38,10 @@ test('a template needs front matter with a subject, and every configured message
   });
   assert.deepEqual(templateProblems(resolved, TEMPLATES), []);
   assert.deepEqual(
-    templateProblems(resolved, { welcome: TEMPLATES.welcome, 'follow-up': 'oops' }),
+    templateProblems(resolved, { welcome: TEMPLATES.welcome!, 'follow-up': 'oops' }),
     ['messages/follow-up.md needs front matter between --- lines, with a subject'],
   );
-  assert.deepEqual(templateProblems(resolved, { 'follow-up': TEMPLATES['follow-up'] }), [
+  assert.deepEqual(templateProblems(resolved, { 'follow-up': TEMPLATES['follow-up']! }), [
     'sequence "welcome": no template messages/welcome.md',
     'sequence "webinar": no template messages/welcome.md',
   ]);

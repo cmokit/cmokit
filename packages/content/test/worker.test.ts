@@ -211,7 +211,7 @@ test("a person whose proven address is activated becomes CMOKit's customer at th
   const { worker, Customer } = createContentWorker({
     tokens: () => ({
       check: async (token) => {
-        const person = Object.keys(people).find((p) => people[p].token === token);
+        const person = Object.keys(people).find((p) => people[p]!.token === token);
         return person ? { person, audience: 'aud' } : undefined;
       },
     }),

@@ -48,7 +48,7 @@ const message = {
 test('a message is sent through Mail Send with its unsubscribe group, one-click headers and tags', async () => {
   const { calls, fetch } = recording();
   await sendgrid({ key: 'SG.secret', fetch }).send(message);
-  const [{ url, init }] = calls;
+  const { url, init } = calls[0]!;
   assert.equal(url, 'https://api.sendgrid.com/v3/mail/send');
   assert.equal(new Headers(init.headers).get('authorization'), 'Bearer SG.secret');
   const body = JSON.parse(String(init.body));
@@ -79,8 +79,8 @@ test('a refusal is an error naming the status, never the key, and suppressing ad
   );
   const { calls, fetch } = recording();
   await sendgrid({ key: 'SG.secret', fetch }).suppress('ada@example.com', 42);
-  assert.equal(calls[0].url, 'https://api.sendgrid.com/v3/asm/groups/42/suppressions');
-  assert.deepEqual(JSON.parse(String(calls[0].init.body)), {
+  assert.equal(calls[0]!.url, 'https://api.sendgrid.com/v3/asm/groups/42/suppressions');
+  assert.deepEqual(JSON.parse(String(calls[0]!.init.body)), {
     recipient_emails: ['ada@example.com'],
   });
 });
@@ -121,7 +121,7 @@ test('the event webhook is read only when its signature verifies', async () => {
     at: 1800000000000,
     tags: { cmokit_lead: 'k', cmokit_visitor: 'v' },
   });
-  assert.equal(reports[1].url, 'https://site.example/guide');
+  assert.equal(reports[1]!.url, 'https://site.example/guide');
 
   assert.equal(
     await adapter.reports(signed(events, '1800000000', true)),

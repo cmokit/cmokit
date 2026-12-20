@@ -41,11 +41,11 @@ function cli(
 test('lists the waitlist, ranked as the site ranks it, with the waitlist key', async () => {
   const c = cli(() => Response.json({ waitlist: LIST }));
   assert.equal(await c.go('waitlist', '--site', 'https://site.example/any/page'), 0);
-  assert.equal(c.asked[0].url, 'https://site.example/_cmokit/waitlist');
-  assert.equal((c.asked[0].init.headers as Record<string, string>).authorization, 'Bearer k');
-  assert.match(c.lines[0], /1\. ada@example\.com\s+2 referrals, joined 2026-11-10, waiting/);
+  assert.equal(c.asked[0]!.url, 'https://site.example/_cmokit/waitlist');
+  assert.equal((c.asked[0]!.init.headers as Record<string, string>).authorization, 'Bearer k');
+  assert.match(c.lines[0]!, /1\. ada@example\.com\s+2 referrals, joined 2026-11-10, waiting/);
   assert.match(
-    c.lines[1],
+    c.lines[1]!,
     /2\. bo@example\.com\s+0 referrals, joined 2026-11-10, activated 2026-11-11/,
   );
 });
@@ -56,9 +56,9 @@ test('activates a person and says whether the message went out', async () => {
     await c.go('waitlist', 'activate', 'ada@example.com', '--site', 'https://site.example'),
     0,
   );
-  assert.equal(c.asked[0].url, 'https://site.example/_cmokit/waitlist/activate');
-  assert.equal(c.asked[0].init.method, 'POST');
-  assert.equal(c.asked[0].init.body, JSON.stringify({ email: 'ada@example.com' }));
+  assert.equal(c.asked[0]!.url, 'https://site.example/_cmokit/waitlist/activate');
+  assert.equal(c.asked[0]!.init.method, 'POST');
+  assert.equal(c.asked[0]!.init.body, JSON.stringify({ email: 'ada@example.com' }));
   assert.equal(c.lines[0], 'Activated ada@example.com, and sent the activation message.');
 });
 

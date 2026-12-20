@@ -57,7 +57,7 @@ test('every FROM line that is not a pinned copy under our registry is a problem,
       const { base, problems } = readBase(dockerfile(...lines));
       assert.equal(base, null, lines.join(' then '));
       assert.equal(problems.length, 1, lines.join(' then '));
-      assert.match(problems[0], new RegExp(image.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+      assert.match(problems[0]!, new RegExp(image.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     }
   }
   assert.deepEqual(readBase('RUN true').problems, ['names no base image']);

@@ -90,7 +90,7 @@ test('a moment is named on a screen option, and its clip has one file, key and a
 test("a screen recording is a source of a beat's media", async () => {
   const { customer } = await asked();
   const [piece] = await customer.piecesList();
-  assert.deepEqual(piece.beats[0].options[0], {
+  assert.deepEqual(piece!.beats[0]!.options[0], {
     media: 'moment: brief p1',
     source: 'screen',
     watched: false,
@@ -119,9 +119,9 @@ test("a copy for the recorder keeps the brand, its pieces and its results, and n
     'visits',
     'waitlist',
   ]);
-  assert.equal(copy.tables.pieces.length, 1);
+  assert.equal(copy.tables.pieces!.length, 1);
   assert.deepEqual(
-    copy.tables.waitlist.map((row) => [row.email, row.code, row.referred_by, row.source]),
+    copy.tables.waitlist!.map((row) => [row.email, row.code, row.referred_by, row.source]),
     [
       ['joined1@example.com', 'joined1', null, '{"utm_content":"p1"}'],
       ['joined2@example.com', 'joined2', 'joined1', null],
@@ -144,7 +144,7 @@ test("a copy loads into another store, as CI's local stack loads it", async () =
   const copy = await customer.snapshot();
   const { customer: local } = await readyCustomer();
   await local.restore(copy);
-  assert.equal((await local.piecesList())[0].beats[0].options[0].media, 'moment: brief p1');
+  assert.equal((await local.piecesList())[0]!.beats[0]!.options[0]!.media, 'moment: brief p1');
   assert.equal((await local.waitlistList()).length, 1);
   assert.equal(await local.isUser('ada'), false, 'the copy brings no users');
 });
@@ -154,17 +154,17 @@ test('a clip replaces the option that asked for it, as a media signal by the run
   const link = 'https://app.example/media/acme/p1/2-brief_p1.mp4';
   const saved = await customer.pieceClip('recorder, owner run 7', 'p1', 2, 'brief p1', link);
   assert.deepEqual(
-    saved.beats[0].options.map((o) => [o.media, o.source, o.state]),
+    saved.beats[0]!.options.map((o) => [o.media, o.source, o.state]),
     [
       [link, 'screen', 'picked'],
       ['film the laptop', 'film', 'option'],
     ],
   );
-  assert.equal(saved.beats[0].need, 'the brief, approved');
+  assert.equal(saved.beats[0]!.need, 'the brief, approved');
   const signals = (await customer.signals('p1')).filter((s) => s.kind === 'media');
   assert.equal(signals.at(-1)!.person, 'recorder, owner run 7');
   const again = await customer.pieceClip('recorder, owner run 8', 'p1', 2, 'brief p1', link);
-  assert.equal(again.beats[0].options[0].media, link, 'recording it again keeps the same link');
+  assert.equal(again.beats[0]!.options[0]!.media, link, 'recording it again keeps the same link');
   assert.equal(
     (await customer.signals('p1')).filter((s) => s.kind === 'media').length,
     signals.length,
@@ -413,7 +413,7 @@ test("the recorder's actions answer only a Cloudflare token that can manage the 
     const [piece] = (await call('acme', 'piecesList')) as {
       beats: { options: { media: string }[] }[];
     }[];
-    assert.equal(piece.beats[0].options[0].media, link);
+    assert.equal(piece!.beats[0]!.options[0]!.media, link);
     assert.equal(
       (await clip(`brief ${id}`)).status,
       200,

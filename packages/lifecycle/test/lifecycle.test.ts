@@ -137,8 +137,8 @@ test("the sending service's events are recorded once each, and a bounce ends the
       ['sequence_ended', undefined],
     ],
   );
-  assert.equal(lc.events[1].properties.url, 'https://site.example/guide');
-  assert.equal(lc.events[0].visitor, 'v1');
+  assert.equal(lc.events[1]!.properties.url, 'https://site.example/guide');
+  assert.equal(lc.events[0]!.visitor, 'v1');
   assert.equal(lc.object('welcome', 'k1').held()?.reason, 'bounced');
 });
 

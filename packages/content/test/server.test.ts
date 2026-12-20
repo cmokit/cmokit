@@ -196,7 +196,7 @@ test('a person who had no customer at sign-in is served the one they have now, o
   await acme.customer.setAccess('lapsed');
   const closed = (await rpc('tools/call', { name: 'brand_read', arguments: {} })).result;
   assert.equal(closed.isError, true);
-  assert.match(closed.content![0].text, /lapsed/);
+  assert.match(closed.content![0]!.text, /lapsed/);
   assert.equal(
     (await rpc('tools/call', { name: 'account_status', arguments: {} })).result.structuredContent
       .access,
@@ -214,8 +214,8 @@ test('a person who had no customer at sign-in is served the one they have now, o
   assert.ok((await rpc('tools/list')).result.tools!.some((t) => t.name === 'brands_list'));
   const unnamed = (await rpc('tools/call', { name: 'brand_read', arguments: {} })).result;
   assert.equal(unnamed.isError, true);
-  assert.match(unnamed.content![0].text, /several brands: acme, globex/);
-  assert.match(unnamed.content![0].text, /CMOKit brand: acme/);
+  assert.match(unnamed.content![0]!.text, /several brands: acme, globex/);
+  assert.match(unnamed.content![0]!.text, /CMOKit brand: acme/);
   const named = (await rpc('tools/call', { name: 'brand_read', arguments: { brand: 'ACME' } }))
     .result;
   assert.equal(named.isError, undefined);
@@ -249,7 +249,8 @@ test('one connection works on two brands at once, each call naming its own, and 
     audience: ORIGIN,
     tokens,
     customer: (slug) => customers[slug] ?? newCustomer().customer,
-    brandsOf: async (person) => (theirs[person] ?? []).map((slug) => ({ slug, name: names[slug] })),
+    brandsOf: async (person) =>
+      (theirs[person] ?? []).map((slug) => ({ slug, name: names[slug]! })),
   });
   const call = async (token: string, name: string, args: object = {}) => {
     const response = await handle(
@@ -285,8 +286,8 @@ test('one connection works on two brands at once, each call naming its own, and 
   // A brand that is not theirs is refused, with the brands they have.
   const unknown = await call('ada-token', 'brand_read', { brand: 'Initech' });
   assert.equal(unknown.isError, true);
-  assert.match(unknown.content[0].text, /Acme/);
-  assert.match(unknown.content[0].text, /Globex Bakery/);
+  assert.match(unknown.content[0]!.text, /Acme/);
+  assert.match(unknown.content[0]!.text, /Globex Bakery/);
 
   // brands_list gives each brand's line for a channel's or project's instructions.
   const listed = (await call('ada-token', 'brands_list')).structuredContent.brands;
@@ -356,10 +357,10 @@ test('two brands with the same name are never picked silently: the name is refus
 
   const byName = await call('brand_read', { brand: 'Acme' });
   assert.equal(byName.isError, true);
-  assert.match(byName.content[0].text, /More than one/);
-  assert.match(byName.content[0].text, /\(a1b2c3d4\)/);
-  assert.match(byName.content[0].text, /\(e5f6a7b8\)/);
-  assert.match(byName.content[0].text, /CMOKit brand: a1b2c3d4/);
+  assert.match(byName.content[0]!.text, /More than one/);
+  assert.match(byName.content[0]!.text, /\(a1b2c3d4\)/);
+  assert.match(byName.content[0]!.text, /\(e5f6a7b8\)/);
+  assert.match(byName.content[0]!.text, /CMOKit brand: a1b2c3d4/);
 
   const listed = (await call('brands_list')).structuredContent.brands;
   assert.deepEqual(
@@ -385,7 +386,7 @@ test("without billing, a person who is no customer's user is told to ask whoever
     result: { isError: boolean; content: { text: string }[] };
   };
   assert.equal(result.isError, true);
-  assert.match(result.content[0].text, /Ask whoever runs it/);
+  assert.match(result.content[0]!.text, /Ask whoever runs it/);
 });
 
 test("a person is refused at another customer's address", async () => {
@@ -526,7 +527,7 @@ test("a tool call reaches only its customer's records, and a refusal is a tool e
     sections: { voice: 'y' },
   });
   assert.equal(refused.isError, true);
-  assert.match(refused.content[0].text, /now version 1/);
+  assert.match(refused.content[0]!.text, /now version 1/);
   const status = await call('acme', 'ada-token', 'account_status');
   assert.doesNotMatch(
     JSON.stringify(status),
@@ -570,7 +571,7 @@ test('waitlist_activate and waitlist_decline change one person and answer the wh
   );
   const refused = await call('acme', 'ada-token', 'waitlist_activate', { email: 'cy@example.com' });
   assert.equal(refused.isError, true);
-  assert.match(refused.content[0].text, /Restore them/);
+  assert.match(refused.content[0]!.text, /Restore them/);
   await call('acme', 'ada-token', 'waitlist_decline', { email: 'cy@example.com', restore: true });
   const activated = await call('acme', 'ada-token', 'waitlist_activate', {
     email: 'CY@example.com ',
@@ -580,17 +581,17 @@ test('waitlist_activate and waitlist_decline change one person and answer the wh
       .activated,
   );
   assert.match(
-    (await call('acme', 'ada-token', 'waitlist_decline', { email: 'cy@example.com' })).content[0]
+    (await call('acme', 'ada-token', 'waitlist_decline', { email: 'cy@example.com' })).content[0]!
       .text,
     /already activated/,
   );
   assert.match(
-    (await call('acme', 'ada-token', 'waitlist_activate', { email: 'nobody@example.com' }))
-      .content[0].text,
+    (await call('acme', 'ada-token', 'waitlist_activate', { email: 'nobody@example.com' }))!
+      .content[0]!.text,
     /not on the waitlist/,
   );
   assert.match(
-    (await call('acme', 'ada-token', 'waitlist_activate', {})).content[0].text,
+    (await call('acme', 'ada-token', 'waitlist_activate', {})).content[0]!.text,
     /Give the person's address/,
   );
   assert.deepEqual(

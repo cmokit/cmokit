@@ -27,7 +27,7 @@ test('verify returns the calendar a key reaches, and undefined for a key Luma re
   const events = luma(fetcher);
   assert.deepEqual(await events.verify('k'), { id: 'cal-1', name: 'Example Events' });
   assert.equal(await events.verify('wrong'), undefined);
-  assert.equal(requests[0].url.origin, 'https://public-api.luma.com');
+  assert.equal(requests[0]!.url.origin, 'https://public-api.luma.com');
 });
 
 test('events are listed page by page within a range', async () => {
@@ -57,8 +57,8 @@ test('events are listed page by page within a range', async () => {
       ['evt-2', 'https://luma.com/supper-dec', 'Example Hall', 40, 12],
     ],
   );
-  assert.equal(requests[0].url.searchParams.get('after'), '2026-11-09T00:00:00.000Z');
-  assert.equal(requests[1].url.searchParams.get('pagination_cursor'), 'c2');
+  assert.equal(requests[0]!.url.searchParams.get('after'), '2026-11-09T00:00:00.000Z');
+  assert.equal(requests[1]!.url.searchParams.get('pagination_cursor'), 'c2');
 });
 
 test('guests are counted per utm_content, and nothing about a guest leaves the adapter', async () => {
@@ -108,6 +108,6 @@ test('guests are counted per utm_content, and nothing about a guest leaves the a
     },
     unattributed: { registrations: 1, checkIns: 0, revenue: 2500 },
   });
-  assert.equal(requests[0].url.searchParams.get('event_id'), 'evt-1');
+  assert.equal(requests[0]!.url.searchParams.get('event_id'), 'evt-1');
   assert.doesNotMatch(JSON.stringify(found), /Grace|grace@|private|gst/);
 });
