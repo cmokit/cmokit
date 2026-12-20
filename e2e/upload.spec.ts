@@ -118,6 +118,9 @@ test("a creator uploads a Reel's clips and voiceover from their phone", async ({
     for (const name of ['Start over', 'Back', 'Play', 'Next']) {
       await expect(card('Voiceover').getByRole('button', { name, exact: true })).toBeVisible();
     }
+    for (const name of ['Next', 'Next', 'Back', 'Start over']) {
+      await card('Voiceover').getByRole('button', { name, exact: true }).click();
+    }
     await card('Voiceover')
       .getByRole('slider', { name: /^Speed/ })
       .fill('125');
