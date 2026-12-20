@@ -16,10 +16,12 @@ import {
   parseLcov,
   problems,
   raised,
+  ranges,
   sources,
   table,
   type Advice,
   type Area,
+  type FileCoverage,
   type Measure,
 } from './coverage.ts';
 
@@ -41,6 +43,23 @@ const ADVICE: Advice = {
   untested: 'Show it in a recorded flow.',
 };
 
+/** Each measured file's lines no flow ran, the file missing most first, so a run's report shows where a
+ * flow would add the most. */
+export function unrun(files: FileCoverage[], source: Map<string, string>): string[] {
+  return files
+    .filter((file) => source.has(file.path))
+    .map((file) => ({
+      path: file.path,
+      lines: [...file.hits]
+        .filter(([, count]) => count === 0)
+        .map(([line]) => line)
+        .toSorted((a, b) => a - b),
+    }))
+    .filter((file) => file.lines.length > 0)
+    .toSorted((a, b) => b.lines.length - a.lines.length || a.path.localeCompare(b.path))
+    .map((file) => `${file.path}: ${ranges(file.lines)}`);
+}
+
 /** A covering run's report against its floor, the floor raised when updating, and what falls short. */
 export function browserVerdict(run: {
   lcov: string;
@@ -49,11 +68,13 @@ export function browserVerdict(run: {
   floor: Measure | undefined;
   updating: boolean;
 }): { floor: Measure | undefined; report: string; found: string[] } {
-  const measured = measure(parseLcov(run.lcov, run.root), run.source);
+  const files = parseLcov(run.lcov, run.root);
+  const measured = measure(files, run.source);
+  const missed = unrun(files, run.source);
   const floor = run.updating ? raised(measured, run.floor) : run.floor;
   return {
     floor,
-    report: `${table(measured, floor)}\n\nThe floor this run sets:\n${JSON.stringify(raised(measured, run.floor), null, 2)}`,
+    report: `${table(measured, floor)}\n\nLines no flow ran:\n${missed.map((line) => `  ${line}`).join('\n') || '  none'}\n\nThe floor this run sets:\n${JSON.stringify(raised(measured, run.floor), null, 2)}`,
     found: floor
       ? problems(measured, floor, ADVICE)
       : [`${FLOOR_FILE} is missing: ${ADVICE.update}.`],

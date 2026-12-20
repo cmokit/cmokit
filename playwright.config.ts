@@ -25,11 +25,19 @@ export default defineConfig({
     locale: 'en-US',
     timezoneId: 'America/New_York',
     trace: 'retain-on-failure',
-    // A covering run (e2e/coverage.ts) keeps each card's sandboxed frame in its page's process, where
-    // the page's coverage reaches it.
-    ...(process.env.CMOKIT_COVERAGE === '1'
-      ? { launchOptions: { args: ['--disable-features=IsolateSandboxedIframes'] } }
-      : {}),
+    // A stand-in microphone, allowed, so a flow records a voiceover as a phone would.
+    permissions: ['microphone'],
+    launchOptions: {
+      args: [
+        '--use-fake-device-for-media-stream',
+        '--use-fake-ui-for-media-stream',
+        // A covering run (e2e/coverage.ts) keeps each card's sandboxed frame in its page's process,
+        // where the page's coverage reaches it.
+        ...(process.env.CMOKIT_COVERAGE === '1'
+          ? ['--disable-features=IsolateSandboxedIframes']
+          : []),
+      ],
+    },
   },
   // Mobile first: the person is a creator on a phone. Pull requests record the phone; main records both.
   // The recorder's moments run only in their own project, `reel` (ADR-0058): a phone's screen drawn at

@@ -301,7 +301,7 @@ export function changedCoverage(
 }
 
 /** Line numbers as ranges, such as 3-5, 9. */
-const ranges = (lines: number[]) =>
+export const ranges = (lines: number[]) =>
   lines
     .reduce<[number, number][]>((runs, line) => {
       const last = runs.at(-1);

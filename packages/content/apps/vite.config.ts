@@ -13,8 +13,10 @@ export default defineConfig({
   root: fileURLToPath(new URL(`./${card}`, import.meta.url)),
   plugins: [react(), tailwindcss(), viteSingleFile()],
   build: {
-    // Inline source maps only for the recorded flows' coverage run (e2e/coverage.ts), never a deployed card.
+    // Inline source maps, unminified, only for the recorded flows' coverage run (e2e/coverage.ts), never a
+    // deployed card: minified, a line's coverage maps back to its neighbours' lines.
     sourcemap: process.env.CMOKIT_COVERAGE === '1' ? 'inline' : false,
+    minify: process.env.CMOKIT_COVERAGE !== '1',
     outDir: fileURLToPath(new URL('../dist/apps', import.meta.url)),
     emptyOutDir: false,
     rollupOptions: { input: fileURLToPath(new URL(`./${card}/${card}.html`, import.meta.url)) },

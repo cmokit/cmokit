@@ -172,6 +172,11 @@ test("a covering run's page coverage is written as the component's lines, and ch
       'packages/content/apps/ui/unshown.tsx is loaded by no test. Show it in a recorded flow.',
     ]);
     assert.match(first.report, /The floor this run sets:/);
+    // The report names the line the flows never ran, and only in a measured file.
+    assert.ok(
+      first.report.includes(`Lines no flow ran:\n  ${card}: ${hiddenLine}\n`),
+      first.report,
+    );
 
     // Run as the program, from a root holding the component: no floor fails, --update sets one, and
     // the run then holds it.
