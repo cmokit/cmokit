@@ -35,5 +35,10 @@
     "packages/create-cmokit/template": {}
   },
   "ignoreBinaries": ["ffmpeg", "ffprobe", "fc-match"],
-  "ignoreDependencies": ["@changesets/config", "oxlint", "oxlint-tsgolint"]
+  "ignoreDependencies": [
+    "@changesets/config",
+    "@stryker-mutator/tap-runner",
+    "oxlint",
+    "oxlint-tsgolint"
+  ]
 }

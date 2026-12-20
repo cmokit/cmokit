@@ -80,6 +80,7 @@ from [adr-template.md](adr-template.md).
 | [0073](0073-code-is-linted-by-oxlint-type-aware-with-a-budget-per-area-that-only-falls.md) | Code is linted by oxlint, type-aware, with a budget per area that only falls | Proposed |
 | [0074](0074-unused-files-exports-and-dependencies-fail-ci.md) | Unused files, exports and dependencies fail CI | Proposed |
 | [0075](0075-each-worker-is-tested-through-its-real-entry-point-in-cloudflares-local-runtime.md) | Each Worker is tested through its real entry point in Cloudflare's local runtime | Proposed |
+| [0076](0076-a-pull-requests-changed-logic-lines-are-mutation-tested-and-held-to-80-percent.md) | A pull request's changed logic lines are mutation tested and held to 80% | Proposed |
 
 ## Status of this corpus
 
