@@ -21,9 +21,14 @@ import {
   type Measure,
 } from './coverage.ts';
 
-/** The one area the flows measure: every card and account page component. */
+/** The one area the flows measure: every card and account page component, but the account page's
+ * server renderer, which never runs in a browser and which `npm test` measures. */
 export const BROWSER_AREAS: Area[] = [
-  { name: 'card components', include: ['packages/content/apps/**/*.tsx'] },
+  {
+    name: 'card components',
+    include: ['packages/content/apps/**/*.tsx'],
+    exclude: ['packages/content/apps/portal/render.tsx'],
+  },
 ];
 
 export const FLOOR_FILE = 'scripts/browser-coverage-floor.json';

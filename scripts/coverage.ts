@@ -44,7 +44,11 @@ export function areas(packages: string[]): Area[] {
       name,
       include: [`packages/${name}/src/**/*.ts`, `packages/${name}/scripts/**/*.ts`],
     })),
-    { name: 'cards', include: ['packages/content/apps/**/*.ts'] },
+    // The account page's server renderer runs on the server, never in a browser, so it is measured here.
+    {
+      name: 'cards',
+      include: ['packages/content/apps/**/*.ts', 'packages/content/apps/portal/render.tsx'],
+    },
     { name: 'scripts', include: ['scripts/**/*.ts'], exclude: ['scripts/test/**'] },
     { name: 'e2e', include: ['e2e/**/*.ts'], exclude: ['**/*.spec.ts'] },
   ];
