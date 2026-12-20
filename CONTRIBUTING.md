@@ -112,7 +112,7 @@ for PostHog, SendGrid and Cloudflare.
 ```bash
 npm run format  # formats the code with Prettier
 npm run check   # types, formatting, lint, the decision records, the package boundaries, the generated pages, unused code
-npm test        # every package's tests, with Node's test runner, and each area's coverage floor
+npm test        # every package's tests, with Node's test runner, each area's coverage floor, and your change's own lines
 npm run build && npm run build:starter
 ```
 

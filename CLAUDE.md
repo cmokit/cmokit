@@ -54,9 +54,11 @@ The one exception is the cards Claude shows beside tools' results: React in TSX 
 Anything that calculates (a time, an amount, a choice, a layout) lives in a plain function with unit
 tests whose expectations are worked out from the inputs, never copied from one run. Browser, card and
 Worker code only wires those functions up. `npm test` measures coverage and fails when an area falls
-below its floor in `scripts/coverage-floor.json`, or when a source file is loaded by no test and is
-not on that file's list. Floors only go up: when coverage passes one, `npm run test:update` raises it.
-Never lower a floor or add a file to the list without a maintainer's word. (ADR-0064)
+below its floor for lines, branches or functions in `scripts/coverage-floor.json`, when a source file
+is loaded by no test and is not on that file's list, or when under 90% of a pull request's own lines
+run in a test. Every area aims at 95% of lines and 90% of branches and functions. Floors only go up:
+when coverage passes one, `npm run test:update` raises it. Never lower a floor or add a file to the
+list without a maintainer's word. (ADR-0064)
 `npm run e2e` runs the recorded flows in `e2e/`: each card and the account page in Chromium, against
 a local stack with a fictional demo brand and stand-ins for every outside service. It needs
 `npm run build` first and Chromium (`npx playwright install chromium`). CI records them on every pull
