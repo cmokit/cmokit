@@ -11,15 +11,18 @@ import type { Page } from '@playwright/test';
 
 const FPS = 30;
 
+/** What the camera reads of a page: a screenshot of it, and whether it has closed. */
+type Filmed = Pick<Page, 'isClosed' | 'screenshot'>;
+
 /** Who waits on each filmed page for a screenshot begun after they asked. */
-const waiting = new WeakMap<Page, { since: number; done: () => void }[]>();
+const waiting = new WeakMap<Filmed, { since: number; done: () => void }[]>();
 
 /**
  * Resolves once the camera holds a screenshot begun after this call. The video shows each screenshot
  * until the next, so a clip that starts after this opens on the page as it is now, not on a frame
  * taken while it was still drawing. Resolves at once on a page that isn't filmed.
  */
-export function fresh(page: Page): Promise<void> {
+export function fresh(page: Filmed): Promise<void> {
   const list = waiting.get(page);
   if (!list) return Promise.resolve();
   const since = Date.now();
@@ -27,7 +30,7 @@ export function fresh(page: Page): Promise<void> {
 }
 
 /** Takes the page's screenshots until stopped; stopping joins them into an MP4 and gives its path. */
-export function film(page: Page, dir: string): { started: Date; stop(): Promise<string> } {
+export function film(page: Filmed, dir: string): { started: Date; stop(): Promise<string> } {
   mkdirSync(dir, { recursive: true });
   const started = new Date();
   const shots: { file: string; at: number }[] = [];
