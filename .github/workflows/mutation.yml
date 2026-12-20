@@ -1,0 +1,46 @@
+# The weekly mutation run (ADR-0076): Stryker mutates every logic file in each package, whole, and runs
+# the package's own tests on each mutant. Each package's score and the mutants its tests left alive go
+# in the run's summary, to burn down. A pull request's own lines are held to 80% in CI; this run
+# reports the code written before that rule.
+name: mutation
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.package }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [astro, cli, content, create-cmokit, edge, issuer, lifecycle]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Mutate the package and report what survives
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          set -euo pipefail
+          node scripts/mutation.ts --all "$PACKAGE" | tee mutation.log
+          {
+            echo "## $PACKAGE"
+            echo '```'
+            sed -n '/^mutation (ADR-0076):/,$p' mutation.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

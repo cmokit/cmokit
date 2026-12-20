@@ -106,6 +106,28 @@ jobs:
         env:
           PR_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
 
+  # Whether the tests check what a pull request's changed logic lines decide (ADR-0076): Stryker
+  # mutates those lines and runs each package's own tests on them, and the job fails when they kill
+  # under 80% of the mutants. Only a pull request has lines of its own to mutate.
+  mutation:
+    name: mutants in the changed lines
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      # Two commits deep, so a pull request's own lines can be found against its base.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/mutation.ts
+        env:
+          PR_BASE: HEAD^1
+
   # Known vulnerabilities and the workflows' own security (ADR-0068). npm audit reads the lockfile and
   # fails on any high or critical advisory; zizmor checks every workflow's permissions, credentials,
   # triggers and pins, with what it may ignore, and why, in .github/zizmor.yml.
@@ -212,14 +234,14 @@ jobs:
   gates:
     name: All gates
     if: always()
-    needs: [changes, check, test, security, dependencies, renderer, build, flows]
+    needs: [changes, check, test, mutation, security, dependencies, renderer, build, flows]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any gate failed
         # Each result is compared exactly. Every job must succeed; `skipped` is accepted only for the
         # renderer, build and flows jobs, and only when `what changed` succeeded and found no code, and
-        # for the new dependencies job outside a pull request, which has nothing to compare. A skip
-        # for any other reason, a failure and a cancellation all fail here.
+        # for the new dependencies and mutation jobs outside a pull request, which have nothing to
+        # compare. A skip for any other reason, a failure and a cancellation all fail here.
         env:
           NEEDS: ${{ toJSON(needs) }}
           CHANGES_CODE: ${{ needs.changes.outputs.code }}
@@ -233,6 +255,10 @@ jobs:
             if [ "$result" = "success" ]; then continue; fi
             if [ "$result" = "skipped" ] && [ "$job" = "dependencies" ] && [ "$EVENT" != "pull_request" ]; then
               echo "  skipped: only a pull request adds dependencies to review"
+              continue
+            fi
+            if [ "$result" = "skipped" ] && [ "$job" = "mutation" ] && [ "$EVENT" != "pull_request" ]; then
+              echo "  skipped: only a pull request has lines of its own to mutate"
               continue
             fi
             if [ "$result" = "skipped" ] && [ "$CHANGES_RESULT" = "success" ] && [ "$CHANGES_CODE" = "false" ]; then

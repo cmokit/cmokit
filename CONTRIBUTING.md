@@ -113,6 +113,7 @@ for PostHog, SendGrid and Cloudflare.
 npm run format  # formats the code with Prettier
 npm run check   # types, formatting, lint, the decision records, the package boundaries, the generated pages, unused code
 npm test        # every package's tests, with Node's test runner, each area's coverage floor, and your change's own lines
+npm run mutation  # mutates your change's lines in the packages, and names each mutant no test fails on
 npm run build && npm run build:starter
 npm run test:workers  # each Worker in Cloudflare's local runtime, after the build
 npm run flows:coverage  # the recorded flows, holding what they cover to its floor

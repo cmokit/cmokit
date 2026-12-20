@@ -15,3 +15,5 @@ playwright-report/
 recording/
 # The coverage report npm test writes (ADR-0064).
 coverage/
+# Stryker's sandbox while it mutation tests (ADR-0076).
+.stryker-tmp/
