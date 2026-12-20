@@ -7,9 +7,10 @@
         "scripts/test/**/*.test.ts",
         "hosted/*/worker.ts",
         "e2e/host/host.ts",
-        "e2e/*.spec.ts"
+        "e2e/*.spec.ts",
+        "test/workers/*.test.ts"
       ],
-      "project": ["scripts/**/*.ts", "hosted/**/*.ts", "e2e/**/*.ts"]
+      "project": ["scripts/**/*.ts", "hosted/**/*.ts", "e2e/**/*.ts", "test/**/*.ts"]
     },
     "packages/*": {
       "entry": ["test/**/*.test.ts"],

@@ -56,7 +56,9 @@ backlog to be paid first, and needs nothing beyond Node.
 How it works, as `scripts/coverage.ts` builds it:
 
 * **Areas.** Each package's `src` (and `scripts`) is an area, and so are the cards' plain `.ts`, the
-  repository's `scripts`, the hosted Workers and the browser flows' helpers. Card components (`.tsx`)
+  repository's `scripts` and the browser flows' helpers. The hosted Workers' entry points, and the
+  fonts they bundle, run only in Cloudflare's runtime, so the Worker tests cover them there
+  (ADR-0075). Card components (`.tsx`)
   and the flows themselves (`.spec.ts`) are covered by the recorded flows (ADR-0049, ADR-0057). The
   renderer's server only runs FFmpeg, which CI's runner lacks, so CI tests it against its own image
   (ADR-0060) and it has no floor; the render logic it runs lives in `content`, which does. A file of

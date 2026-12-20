@@ -310,10 +310,10 @@ test('a file of types alone runs nothing, and a file with any statement does', (
   }
 });
 
-test('every package is an area of its own, with the cards, scripts, hosted Workers and flow helpers beside them', () => {
+test('every package is an area of its own, with the cards, scripts and flow helpers beside them', () => {
   const packages = ['one', 'two', 'three'];
   const names = areas(packages).map((area) => area.name);
-  assert.deepEqual(names, [...packages, 'cards', 'scripts', 'hosted', 'e2e']);
+  assert.deepEqual(names, [...packages, 'cards', 'scripts', 'e2e']);
   assert.equal(new Set(names).size, names.length, 'no two areas share a name');
 });
 
