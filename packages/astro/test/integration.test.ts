@@ -48,12 +48,12 @@ test('the page script knows only running experiments, relays through the edge in
     ['dev', 'https://eu.i.posthog.com', 'browser'],
   ]) {
     const scripts: string[] = [];
-    hook('astro:config:setup')({
+    hook('astro:config:setup')!({
       command,
       config: { root: new URL('file:///site/') },
       injectScript: (_stage: string, code: string) => scripts.push(code),
     });
-    const options = JSON.parse(scripts[0].slice(scripts[0].indexOf('start(') + 6, -2));
+    const options = JSON.parse(scripts[0]!.slice(scripts[0]!.indexOf('start(') + 6, -2));
     assert.deepEqual(options, {
       key: 'phc_test',
       apiHost,
@@ -65,13 +65,13 @@ test('the page script knows only running experiments, relays through the edge in
 });
 
 test("the build passes when every draft and running experiment's pages were built", async () => {
-  await hook('astro:build:done')({ pages: BUILT });
+  await hook('astro:build:done')!({ pages: BUILT });
 });
 
 test("the build fails when a draft or running experiment's page was not built", async () => {
   for (const missing of ['variants/landing/b/', 'variants/pricing/b/']) {
     await assert.rejects(
-      async () => hook('astro:build:done')({ pages: BUILT.filter((p) => p.pathname !== missing) }),
+      async () => hook('astro:build:done')!({ pages: BUILT.filter((p) => p.pathname !== missing) }),
       new RegExp(`no page was built at /${missing}`),
     );
   }
@@ -102,12 +102,12 @@ test("the build fails when a sequence's message has no template, or one without 
         },
       ],
     }).hooks as Record<string, Hook>;
-    hooks['astro:config:setup']({
+    hooks['astro:config:setup']!({
       command: 'build',
       config: { root: pathToFileURL(`${root}/`) },
       injectScript: () => {},
     });
-    return hooks['astro:build:done']({ pages: BUILT });
+    return hooks['astro:build:done']!({ pages: BUILT });
   };
   await withSequence(['welcome']);
   await assert.rejects(

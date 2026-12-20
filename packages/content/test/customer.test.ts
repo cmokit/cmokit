@@ -20,9 +20,9 @@ test('a missing calendar gets a one-time link, and the key given on its page is 
   const status = await customer.status('ada', BASE);
   assert.equal(status.access, 'active');
   assert.equal(status.missing.length, 1);
-  assert.equal(status.missing[0].optional, true);
-  const token = new URL(status.missing[0].link).searchParams.get('t')!;
-  assert.ok(status.missing[0].link.startsWith(`${BASE}/connect?t=`));
+  assert.equal(status.missing[0]!.optional, true);
+  const token = new URL(status.missing[0]!.link).searchParams.get('t')!;
+  assert.ok(status.missing[0]!.link.startsWith(`${BASE}/connect?t=`));
 
   assert.deepEqual(await customer.linkFor(token), {
     vendor: 'stand-in',
@@ -49,7 +49,7 @@ test('a missing calendar gets a one-time link, and the key given on its page is 
   );
   const after = await customer.status('ada', BASE);
   assert.deepEqual(after.missing, []);
-  assert.equal(after.connections[0].calendar, 'Supper calendar');
+  assert.equal(after.connections[0]!.calendar, 'Supper calendar');
 });
 
 test('Instagram is offered where the account page connects it, and each connection disconnects on its own page', async () => {
@@ -128,7 +128,7 @@ test("the event platform's page makes a one-time link for its key", async () => 
   const { customer, sql } = newCustomer();
   const link = await customer.eventsLink('ada', BASE);
   assert.ok(link.startsWith(`${BASE}/connect?t=`));
-  assert.equal(sql.all('SELECT vendor FROM links')[0].vendor, 'stand-in');
+  assert.equal(sql.all('SELECT vendor FROM links')[0]!.vendor, 'stand-in');
 });
 
 test('Meta ads are offered where the account page connects them, kept with their ad accounts, and disconnect on their own', async () => {
@@ -167,7 +167,7 @@ test('Meta ads are offered where the account page connects them, kept with their
     },
   );
   const row = sql.all('SELECT sealed FROM connections WHERE vendor = ?', 'meta')[0];
-  assert.doesNotMatch(String(row.sealed), /system-token/, 'the token is sealed');
+  assert.doesNotMatch(String(row!.sealed), /system-token/, 'the token is sealed');
 
   await customer.metaDisconnect();
   assert.equal(await customer.metaAds(), null);
@@ -246,7 +246,7 @@ test('erasing a brand revokes its Instagram and Meta ads tokens at Meta, once ea
 
 test('a one-time link expires within minutes', async () => {
   const { customer, later } = newCustomer();
-  const token = new URL((await customer.status('ada', BASE)).missing[0].link).searchParams.get(
+  const token = new URL((await customer.status('ada', BASE)).missing[0]!.link).searchParams.get(
     't',
   )!;
   later(16 * 60_000);
@@ -340,7 +340,7 @@ test('the brand context changes only with an approval, from the current version,
       [1, 'bea', 'First', null],
     ],
   );
-  assert.deepEqual(history[1].signals, ['p1', 'p2']);
+  assert.deepEqual(history[1]!.signals, ['p1', 'p2']);
   await assert.rejects(
     customer.brandChange('ada', {
       base_version: 3,
@@ -447,7 +447,7 @@ test('a piece is planned with its tracked link, and every signal is kept', async
     posted_at: '2026-11-10',
   });
   assert.equal(posted.status, 'posted');
-  assert.equal(posted.posts[0].at, '2026-11-10');
+  assert.equal(posted.posts[0]!.at, '2026-11-10');
   await assert.rejects(
     customer.pieceSave('ada', { id: 'p1', signal: 'reported', numbers: { vibes: 3 } }),
     /vibes/,
@@ -468,13 +468,13 @@ test('a piece is planned with its tracked link, and every signal is kept', async
     signals.map((s) => s.kind),
     ['planned', 'drafted', 'edited', 'rejected', 'edited', 'approved', 'posted', 'reported'],
   );
-  assert.deepEqual(signals[2].data, { brief: { title: 'Hook B' } });
+  assert.deepEqual(signals[2]!.data, { brief: { title: 'Hook B' } });
   assert.deepEqual(
-    signals[5].data,
+    signals[5]!.data,
     { brief: approved.brief, beats: [], handoff: null },
     'the approval keeps the brief as approved',
   );
-  assert.deepEqual(signals[3].data, { reason: 'weak_hook', note: 'Too slow' });
+  assert.deepEqual(signals[3]!.data, { reason: 'weak_hook', note: 'Too slow' });
   assert.deepEqual(
     (await customer.piecesList({ status: 'posted' })).map((p) => p.id),
     ['p1'],
@@ -668,10 +668,10 @@ test('results join each piece to its registrations, beside what the person repor
     teaser: { pieces: 1, registrations: 3, check_ins: 1, views: 900, reported_conversions: 0 },
     spotlight: { pieces: 1, registrations: 1, check_ins: 0, views: 0, reported_conversions: 0 },
   });
-  assert.equal(results.by_offer.supper.pieces, 2);
+  assert.equal(results.by_offer.supper!.pieces, 2);
   assert.deepEqual(results.unattributed, { registrations: 2, check_ins: 0, revenue: null });
   assert.equal(
-    (await customer.piecesList())[0].results?.registrations,
+    (await customer.piecesList())[0]!.results?.registrations,
     3,
     'the counts are kept with the piece',
   );
@@ -766,10 +766,10 @@ test('any user cancels an invite or removes another user, but not themselves, an
   await customer.addUser('bob');
   const token = await customer.inviteCreate('bob', 'Acme');
   const [pending] = await customer.invites();
-  assert.equal(pending.invitedBy, 'bob');
-  await assert.rejects(customer.inviteCancel('stranger', pending.id), /Only a user/);
-  assert.equal(await customer.inviteCancel('ada', pending.id), true);
-  assert.equal(await customer.inviteCancel('ada', pending.id), false, 'already cancelled');
+  assert.equal(pending!.invitedBy, 'bob');
+  await assert.rejects(customer.inviteCancel('stranger', pending!.id), /Only a user/);
+  assert.equal(await customer.inviteCancel('ada', pending!.id), true);
+  assert.equal(await customer.inviteCancel('ada', pending!.id), false, 'already cancelled');
   assert.equal(
     await customer.inviteAccept(token, 'cy'),
     undefined,

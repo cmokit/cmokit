@@ -165,4 +165,5 @@ bridge.oninitialized = async () => {
 };
 
 await bridge.connect(new PostMessageTransport(frame.contentWindow!, frame.contentWindow!));
-frame.srcdoc = read.contents[0].text;
+const [{ text: page } = { text: '' }] = read.contents;
+frame.srcdoc = page;

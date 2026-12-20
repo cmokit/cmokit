@@ -19,7 +19,7 @@ function standIn(answers: Record<string, unknown>) {
   const calls: { url: string; init?: RequestInit | undefined }[] = [];
   const fetch = (async (url: string, init?: RequestInit) => {
     calls.push({ url, init });
-    const answer = answers[url.split('?')[0]];
+    const answer = answers[url.split('?')[0]!];
     return answer === undefined ? new Response('{}', { status: 404 }) : Response.json(answer);
   }) as typeof globalThis.fetch;
   return {
@@ -41,9 +41,9 @@ test('checkout is a subscription session that collects a payment method and carr
     cancelUrl: 'https://content.example/no',
   });
   assert.equal(url, 'https://checkout.stripe.com/c/pay/1');
-  const sent = new URLSearchParams(String(s.calls[0].init!.body));
+  const sent = new URLSearchParams(String(s.calls[0]!.init!.body));
   assert.equal(
-    (s.calls[0].init!.headers as Record<string, string>).authorization,
+    (s.calls[0]!.init!.headers as Record<string, string>).authorization,
     'Bearer sk_test',
   );
   assert.deepEqual(Object.fromEntries(sent), {
@@ -68,7 +68,7 @@ test('the portal is opened for the customer at Stripe', async () => {
     await s.payments.portal({ billing: 'cus_1', returnUrl: 'https://content.example/back' }),
     'https://billing.stripe.com/p/1',
   );
-  assert.deepEqual(Object.fromEntries(new URLSearchParams(String(s.calls[0].init!.body))), {
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(String(s.calls[0]!.init!.body))), {
     customer: 'cus_1',
     return_url: 'https://content.example/back',
   });
@@ -89,7 +89,7 @@ test('a signed subscription event is read again from Stripe, and the subscriptio
   assert.deepEqual(await s.payments.subscriptions(signed(event)), [
     { customer: 'cacme', person: 'ada', billing: 'cus_1', status: 'past_due' },
   ]);
-  assert.equal(s.calls[0].init!.method, 'GET');
+  assert.equal(s.calls[0]!.init!.method, 'GET');
 });
 
 test('a forged, stale or replayed signature is refused, and an event about something else is nothing', async () => {

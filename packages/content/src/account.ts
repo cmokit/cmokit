@@ -561,7 +561,7 @@ async function serveAccount(
   if (route === 'GET /invite' || route === 'POST /invite') {
     const value = readCookie(request, INVITE) ?? '';
     if (!account.joinBrand || !invited(value)) return invitePage({ kind: 'gone' });
-    const [slug, token] = value.split('.');
+    const [slug = '', token = ''] = value.split('.');
     const invitedTo = context.customer(slug);
     if (route === 'GET /invite') {
       const found = await invitedTo.inviteFor(token);
@@ -880,7 +880,7 @@ async function serveAccount(
       "This deployment has no account page built. Run the content package's build and hand the server its portal.",
       { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } },
     );
-  return portalPage(context.portal, view, tab);
+  return portalPage(context.portal, view, tab ?? 'home');
 }
 
 /** The line the page shows after a change, from the address its form sent the person back to. */
@@ -1327,7 +1327,7 @@ function base64url(bytes: Uint8Array): string {
 
 /** How the account page names a way in, from the identity it names (ADR-0018). */
 export function wayLabel(identity: string, instagram: string | null = null): string {
-  const [provider] = identity.split(':', 1);
+  const [provider = ''] = identity.split(':', 1);
   const rest = identity.slice(provider.length + 1);
   if (provider === 'email') return rest;
   if (provider === 'instagram') return instagram ? `Instagram (@${instagram})` : 'Instagram';

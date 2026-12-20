@@ -255,9 +255,10 @@ async function serve(
   variant: string,
   options: EdgeOptions,
 ): Promise<Response> {
-  if (variant === CONTROL) return options.origin(request);
+  const path = experiment.variants[variant];
+  if (variant === CONTROL || path === undefined) return options.origin(request);
   // The variant's page gets the query the page was requested with, as the control does.
-  const target = new URL(experiment.variants[variant], url);
+  const target = new URL(path, url);
   const query = new URLSearchParams(url.search);
   query.delete(PREVIEW_PARAM);
   target.search = query.toString();

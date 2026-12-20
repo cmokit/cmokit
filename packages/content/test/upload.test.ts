@@ -170,9 +170,9 @@ test("an uploaded clip is the beat's pick, ready on the make card, and a new one
     open: first,
   });
   const [piece] = await customer.piecesList();
-  assert.equal(piece.status, 'approved', 'an upload keeps the approval');
+  assert.equal(piece!.status, 'approved', 'an upload keeps the approval');
   assert.deepEqual(
-    piece.beats[0].options.map((o) => [o.media, o.source, o.state]),
+    piece!.beats[0]!.options.map((o) => [o.media, o.source, o.state]),
     [
       ['film the notes app', 'film', 'option'],
       [first, 'own', 'picked'],
@@ -216,7 +216,7 @@ test("an uploaded clip is the beat's pick, ready on the make card, and a new one
   assert.equal(again.replaced, first);
   const [now] = await customer.piecesList();
   assert.deepEqual(
-    now.beats[0].options.map((o) => [o.media, o.state]),
+    now!.beats[0]!.options.map((o) => [o.media, o.state]),
     [
       ['film the notes app', 'option'],
       [second, 'picked'],
@@ -247,8 +247,8 @@ test("a beat's recording steps are saved with its media, keep the approval, and 
     ],
   });
   const [piece] = await customer.piecesList();
-  assert.equal(piece.status, 'approved', 'recording steps need no new approval');
-  assert.equal(piece.beats[2].need, 'the plan card', 'the shot need is kept');
+  assert.equal(piece!.status, 'approved', 'recording steps need no new approval');
+  assert.equal(piece!.beats[2]!.need, 'the plan card', 'the shot need is kept');
   assert.deepEqual((await customer.pieceUploads('p1')).beats.at(-1), {
     beat: 3,
     need: 'the plan card',
@@ -316,10 +316,10 @@ test('a question left on the upload page waits on the piece for Claude, with a l
     back: `${ORIGIN}/upload?b=acme&p=p1&beat=3`,
   });
   const [piece] = await customer.piecesList();
-  assert.equal(piece.left!.by, 'ada');
-  assert.equal(piece.status, 'approved', 'asking changes nothing else');
+  assert.equal(piece!.left!.by, 'ada');
+  assert.equal(piece!.status, 'approved', 'asking changes nothing else');
   assert.deepEqual(
-    pieceLines(piece, [], false).left[0],
+    pieceLines(piece!, [], false).left[0],
     {
       what: 'Answer your question on Show the mess',
       detail: 'Should I show the whole plan or just the top?',
@@ -353,9 +353,9 @@ test("text edited and saved on the upload page changes the piece, and the save i
   const shown = await customer.pieceText('bob', 'p1', 1, '  My notes are a mess  ');
   assert.equal(shown.beats[0]!.text, 'My notes are a mess');
   let [piece] = await customer.piecesList();
-  assert.equal(piece.beats[0].text, 'My notes are a mess');
-  assert.equal(piece.status, 'approved', 'the save approves it as it now reads');
-  assert.equal(piece.approved!.by, 'bob');
+  assert.equal(piece!.beats[0]!.text, 'My notes are a mess');
+  assert.equal(piece!.status, 'approved', 'the save approves it as it now reads');
+  assert.equal(piece!.approved!.by, 'bob');
   const signals = await customer.signals('p1');
   assert.deepEqual(
     signals.slice(-2).map((s) => [s.kind, s.person]),
@@ -376,7 +376,7 @@ test("text edited and saved on the upload page changes the piece, and the save i
     'Your notes are chaos.',
   );
   [piece] = await customer.piecesList();
-  assert.equal(piece.handoff!.script, 'Your notes are chaos.');
+  assert.equal(piece!.handoff!.script, 'Your notes are chaos.');
   assert.equal(
     (await customer.pieceText('ada', 'p1', 1, '  ')).beats[0]!.text,
     null,
@@ -577,7 +577,7 @@ test('a clip goes up in parts, lands on its beat, is served with its type, and a
     beats: { options: { media: string; state: string }[] }[];
   }[];
   assert.deepEqual(
-    piece.beats[0].options.map((o) => [o.media, o.state]),
+    piece!.beats[0]!.options.map((o) => [o.media, o.state]),
     [
       ['film the notes app', 'option'],
       [link, 'picked'],
@@ -635,8 +635,8 @@ test('the voiceover goes up the same way, and an upload left unfinished is dropp
   const [piece] = (await call('acme', 'piecesList')) as {
     voice: { link: string; by: string; starts?: number[] };
   }[];
-  assert.equal(piece.voice.by, 'ada');
-  assert.deepEqual(piece.voice.starts, [0, 4.5, 7]);
+  assert.equal(piece!.voice.by, 'ada');
+  assert.deepEqual(piece!.voice.starts, [0, 4.5, 7]);
 
   const left = (await (
     await json(ada)('/upload/start', { b: 'acme', p: id, beat: 1, type: 'video/mp4', size: 4 })
@@ -660,7 +660,7 @@ test("the page keeps a question for Claude and shows the piece again on coming b
     1,
   );
   const [piece] = (await call('acme', 'piecesList')) as { left: { text: string; by: string } }[];
-  assert.deepEqual([piece.left.text, piece.left.by], ['Is a screenshot enough?', 'ada']);
+  assert.deepEqual([piece!.left.text, piece!.left.by], ['Is a screenshot enough?', 'ada']);
   assert.equal(
     (await json(ada)('/upload/ask', { b: 'acme', p: id, text: 'Where?' })).status,
     400,
@@ -715,7 +715,7 @@ test("the page saves edited text as the person's approval, for the brand's users
     beats: { text: string }[];
   }[];
   assert.deepEqual(
-    [piece.status, piece.approved.by, piece.beats[0].text],
+    [piece!.status, piece!.approved.by, piece!.beats[0]!.text],
     ['approved', 'ada', 'My notes are a mess'],
   );
   assert.equal(

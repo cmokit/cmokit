@@ -384,7 +384,10 @@ async function same(given: string, expected: string): Promise<boolean> {
     new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
   const [a, b] = await Promise.all([digest(given), digest(expected)]);
   let difference = 0;
-  for (let i = 0; i < a.length; i++) difference |= a[i] ^ b[i];
+  for (const [i, byte] of a.entries()) {
+    const { [i]: other = 0 } = b;
+    difference |= byte ^ other;
+  }
   return difference === 0 && given.length > 0;
 }
 

@@ -67,7 +67,7 @@ test("classify reads the pull request, its diff and its manifests, and gives the
     name: 'x',
     devDependencies: { a: '1.1.0', b: '1.0.0' },
   });
-  assert.deepEqual(JSON.parse(classifyPullRequest(host, '9', '').reasons), [
+  assert.deepEqual(JSON.parse(classifyPullRequest(host, '9', '').reasons!), [
     '`package.json` changes more than versions',
   ]);
 });

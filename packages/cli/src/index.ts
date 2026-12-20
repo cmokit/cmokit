@@ -372,12 +372,11 @@ export function parseTemplate(
 ): { subject: string; body: string } | { problem: string } {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(template);
   if (!m) return { problem: 'needs front matter between --- lines, with a subject' };
-  const subject = /^subject:\s*(.+)$/m
-    .exec(m[1])?.[1]
-    .trim()
-    .replace(/^(['"])(.*)\1$/, '$2');
+  const [, front = '', body = ''] = m;
+  const [, given = ''] = /^subject:[ \t]*(\S.*)$/m.exec(front) ?? [];
+  const subject = given.trim().replace(/^(['"])(.*)\1$/, '$2');
   if (!subject) return { problem: 'needs a subject in its front matter' };
-  return { subject, body: m[2].trim() };
+  return { subject, body: body.trim() };
 }
 
 /** Checks a configuration and returns it, so `cmokit.config.ts` fails as soon as it is loaded. */

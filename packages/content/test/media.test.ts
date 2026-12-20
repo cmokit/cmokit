@@ -24,7 +24,7 @@ const option = (media: string, extra: Record<string, unknown> = {}) => ({
 
 test('a piece keeps every option for each beat, which were watched, the pick and the drops, each with why', async () => {
   const { customer } = await planned();
-  assert.deepEqual((await customer.piecesList())[0].beats, [], 'a new piece has no beats');
+  assert.deepEqual((await customer.piecesList())[0]!.beats, [], 'a new piece has no beats');
   await customer.pieceSave('ada', {
     id: 'p1',
     signal: 'media',
@@ -64,7 +64,7 @@ test('a piece keeps every option for each beat, which were watched, the pick and
     [1, 2],
     'beats are in order, and beat 2 is kept when only beat 1 is saved',
   );
-  assert.deepEqual(saved.beats[0].options, [
+  assert.deepEqual(saved.beats[0]!.options, [
     {
       media: 'https://stock.example/room',
       source: 'stock',
@@ -80,10 +80,10 @@ test('a piece keeps every option for each beat, which were watched, the pick and
       why: 'Real chairs from the last event',
     },
   ]);
-  assert.equal(saved.beats[1].options[0].media, 'https://stock.example/laptop');
+  assert.equal(saved.beats[1]!.options[0]!.media, 'https://stock.example/laptop');
   const signals = (await customer.signals('p1')).filter((s) => s.kind === 'media');
   assert.equal(signals.length, 2, 'every media save is kept as a signal, with who and when');
-  assert.equal(signals[1].person, 'ada');
+  assert.equal(signals[1]!.person, 'ada');
 });
 
 test("a beat's media is checked: one pick at most, a why on every pick and drop, each beat once", async () => {
@@ -149,5 +149,5 @@ test('a carousel, Story or photo post keeps its slides, frames or images as beat
       },
     ],
   });
-  assert.equal(saved.beats[0].options[0].source, 'card');
+  assert.equal(saved.beats[0]!.options[0]!.source, 'card');
 });

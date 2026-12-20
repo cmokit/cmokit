@@ -107,11 +107,11 @@ test('a new visitor is assigned, served their variant at the page address, and e
   );
   assert.deepEqual(edge.asked, ['visitor-1:landing']);
   assert.equal(edge.events.length, 1);
-  assert.equal(edge.events[0].name, '$feature_flag_called');
-  assert.equal(edge.events[0].visitor, 'visitor-1');
-  assert.equal(edge.events[0].properties.$feature_flag, 'landing');
-  assert.equal(edge.events[0].properties.$feature_flag_response, 'b');
-  assert.equal(edge.events[0].properties.utm_source, 'news');
+  assert.equal(edge.events[0]!.name, '$feature_flag_called');
+  assert.equal(edge.events[0]!.visitor, 'visitor-1');
+  assert.equal(edge.events[0]!.properties.$feature_flag, 'landing');
+  assert.equal(edge.events[0]!.properties.$feature_flag_response, 'b');
+  assert.equal(edge.events[0]!.properties.utm_source, 'news');
 });
 
 test("a variant's page gets the query its page was requested with, and the exposure its channel", async () => {
@@ -120,7 +120,7 @@ test("a variant's page gets the query its page was requested with, and the expos
   assert.deepEqual(edge.fetched, [
     'https://site.example/variants/landing/b/?utm_source=ads&gclid=abc&fbclid=def&plan=pro&utm_x=1',
   ]);
-  const { properties } = edge.events[0];
+  const { properties } = edge.events[0]!;
   assert.equal(properties.utm_source, 'ads');
   assert.equal(properties.gclid, 'abc');
   assert.equal(properties.fbclid, 'def');
@@ -147,7 +147,7 @@ test('a visit records the parameters the site names, and its referrer without qu
     'https://site.example/variants/landing/b/?ref=abc&email=ada%40example.com',
     'every parameter reaches the page',
   );
-  const { properties } = edge.events[0];
+  const { properties } = edge.events[0]!;
   assert.equal(properties.ref, 'abc');
   assert.equal(
     'email' in properties,
@@ -191,7 +191,7 @@ test('a returning visitor keeps their variant without asking the tool', async ()
   assert.equal(body, 'variant b page');
   assert.deepEqual(cookies, []);
   assert.deepEqual(edge.asked, []);
-  assert.equal(edge.events[0].visitor, 'v9');
+  assert.equal(edge.events[0]!.visitor, 'v9');
 });
 
 test('the control is served from the page itself and still exposed', async () => {
@@ -199,7 +199,7 @@ test('the control is served from the page itself and still exposed', async () =>
   const { body, cookies } = await edge.get('/');
   assert.equal(body, 'control page');
   assert.ok(cookies.some((c) => c.startsWith('cmokit_x_landing=control')));
-  assert.equal(edge.events[0].properties.$feature_flag_response, 'control');
+  assert.equal(edge.events[0]!.properties.$feature_flag_response, 'control');
 });
 
 test('an unreachable tool serves the control unassigned', async () => {
@@ -257,7 +257,7 @@ test("a conversion carries only running experiments' variants", async () => {
     { name: 'signup' },
     { cookie: 'cmokit_id=v9; cmokit_x_landing=b' },
   );
-  assert.equal(edge.events[0].properties['$feature/landing'], undefined);
+  assert.equal(edge.events[0]!.properties['$feature/landing'], undefined);
 });
 
 test('agents get the control, no cookie and no exposure, and are labeled', async () => {
@@ -273,7 +273,7 @@ test('agents get the control, no cookie and no exposure, and are labeled', async
     edge.events.map((e) => e.name),
     ['agent_visit'],
   );
-  assert.equal(edge.events[0].properties.$process_person_profile, false);
+  assert.equal(edge.events[0]!.properties.$process_person_profile, false);
 });
 
 test('a variant page address redirects to the page under experiment', async () => {
@@ -316,9 +316,9 @@ test('a conversion is captured server-side with the visitor and their variants',
     },
   );
   assert.equal(response.status, 204);
-  assert.equal(edge.events[0].name, 'signup');
-  assert.equal(edge.events[0].visitor, 'v9');
-  assert.equal(edge.events[0].properties['$feature/landing'], 'b');
+  assert.equal(edge.events[0]!.name, 'signup');
+  assert.equal(edge.events[0]!.visitor, 'v9');
+  assert.equal(edge.events[0]!.properties['$feature/landing'], 'b');
 });
 
 test('a conversion from another site is refused, and one without a visitor is dropped', async () => {
@@ -340,7 +340,7 @@ test('a conversion from another site is refused, and one without a visitor is dr
 test('an invalid event name is recorded as a conversion', async () => {
   const edge = setup();
   await edge.post('/_cmokit/convert', { name: 'Drop Table' }, { cookie: 'cmokit_id=v9' });
-  assert.equal(edge.events[0].name, 'conversion');
+  assert.equal(edge.events[0]!.name, 'conversion');
 });
 
 test('browser analytics are relayed', async () => {

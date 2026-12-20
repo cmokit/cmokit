@@ -45,12 +45,12 @@ test('an experiment goes from draft to running to ended to archived, and each se
 
   await expect(config(landing('draft')), ['create landing']);
   const created = tool.held[0];
-  assert.ok(created.description.startsWith(MANAGED));
-  assert.deepEqual(created.feature_flag.filters.multivariate.variants, [
+  assert.ok(created!.description.startsWith(MANAGED));
+  assert.deepEqual(created!.feature_flag.filters.multivariate.variants, [
     { key: 'control', rollout_percentage: 50 },
     { key: 'b', rollout_percentage: 50 },
   ]);
-  assert.deepEqual(created.metrics, [
+  assert.deepEqual(created!.metrics, [
     {
       kind: 'ExperimentMetric',
       metric_type: 'funnel',
@@ -121,7 +121,7 @@ test('an experiment CMOKit did not create is refused, and nothing else changes',
   };
   const { code, lines } = await cmokit(tool, config(landing('draft'), pricing));
   assert.equal(code, 1);
-  assert.match(lines[0], /did not create/);
+  assert.match(lines[0]!, /did not create/);
   assert.deepEqual(tool.changes, []);
 });
 
@@ -142,19 +142,19 @@ test('the plan refuses what the tool cannot do', () => {
   ];
   const problems = (status: Status, tool: ToolExperiment[], extra: Partial<Experiment> = {}) =>
     plan(resolve(config(landing(status, extra))), tool).problems;
-  assert.match(problems('draft', held('running'))[0], /cannot return to draft/);
+  assert.match(problems('draft', held('running'))[0]!, /cannot return to draft/);
   assert.match(
-    problems('running', held('running', { goal: 'other' }))[0],
+    problems('running', held('running', { goal: 'other' }))[0]!,
     /cannot change while it runs/,
   );
   assert.match(
-    problems('running', held('running'), { split: { control: 90, b: 10 } })[0],
+    problems('running', held('running'), { split: { control: 90, b: 10 } })[0]!,
     /cannot change while it runs/,
   );
-  assert.match(problems('running', held('ended'))[0], /cannot start again/);
+  assert.match(problems('running', held('ended'))[0]!, /cannot start again/);
   assert.deepEqual(problems('ended', held('ended')), []);
   assert.match(
-    problems('draft', [...held('draft'), ...held('draft', { id: '2' })])[0],
+    problems('draft', [...held('draft'), ...held('draft', { id: '2' })])[0]!,
     /2 experiments on this flag/,
   );
 });
@@ -185,6 +185,6 @@ test('a refusal from PostHog is reported with its status', async () => {
     new Response('{"detail":"Invalid token"}', { status: 401 })) as typeof fetch;
   const { code, lines } = await cmokit({ ...tool, fetch: failing }, config(landing('draft')));
   assert.equal(code, 1);
-  assert.match(lines[0], /answered 401: \{"detail":"Invalid token"\}/);
+  assert.match(lines[0]!, /answered 401: \{"detail":"Invalid token"\}/);
   assert.doesNotMatch(lines.join('\n'), /phx_secret/);
 });

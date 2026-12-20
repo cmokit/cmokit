@@ -60,7 +60,7 @@ export function readBase(dockerfile: string): { base: Base | null; problems: str
       problems.push(`starts from ${image}, which is not pinned as name:tag@sha256:digest`);
       continue;
     }
-    const [, name, tag, digest] = match;
+    const [, name, tag = '', digest = ''] = match;
     base ??= { copy: `${REGISTRY}/${name}`, upstream: `docker.io/library/${name}`, tag, digest };
   }
   return { base: problems.length === 0 ? base : null, problems };

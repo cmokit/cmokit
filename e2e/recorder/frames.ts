@@ -133,7 +133,7 @@ export function fillsFrame(clip: string): boolean {
     'rgb24',
     '-',
   ]);
-  const [r, g, b] = corner.stdout ?? [];
+  const [r, g = 0, b = 0] = corner.stdout ?? [];
   if (corner.status !== 0 || r === undefined) return false;
   return !(Math.abs(r - 128) <= 2 && Math.abs(g - 128) <= 2 && Math.abs(b - 128) <= 2);
 }

@@ -125,7 +125,10 @@ function browser(
       );
       for (const cookie of response.headers.getSetCookie()) {
         const [pair] = cookie.split(';');
-        const [name, value] = [pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)];
+        const [name, value] = [
+          pair!.slice(0, pair!.indexOf('=')),
+          pair!.slice(pair!.indexOf('=') + 1),
+        ];
         if (/max-age=0/i.test(cookie) || value === '') jar.delete(name);
         else jar.set(name, value);
       }
@@ -1646,14 +1649,14 @@ test('the nightly cleanup deletes sign-in sessions that ended more than 90 days 
     // The first ended 91 days ago, kept in the form the database keeps its times in.
     const ended = Date.now() - 91 * 86_400_000;
     db.prepare('UPDATE session SET expiresAt = ? WHERE id = ?').run(
-      typeof sessions[0].expiresAt === 'number' ? ended : new Date(ended).toISOString(),
-      sessions[0].id,
+      typeof sessions[0]!.expiresAt === 'number' ? ended : new Date(ended).toISOString(),
+      sessions[0]!.id,
     );
 
     await worker.pruneSessions();
     assert.deepEqual(
       (db.prepare('SELECT id FROM session').all() as { id: string }[]).map((r) => r.id),
-      [sessions[1].id],
+      [sessions[1]!.id],
       'a session still running is kept',
     );
   } finally {

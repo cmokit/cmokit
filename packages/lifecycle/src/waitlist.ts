@@ -96,7 +96,7 @@ export class Waitlist {
   activate(email: string, now: number): Activated | undefined {
     const row = this.#find(email);
     if (!row || row.activated_at !== null) return undefined;
-    this.#sql.all('UPDATE waitlist SET activated_at = ? WHERE key = ?', now, row.key);
+    this.#sql.all('UPDATE waitlist SET activated_at = ? WHERE key = ?', now, row.key ?? null);
     if (row.unsubscribed) return undefined;
     return {
       key: row.key as string,

@@ -60,7 +60,7 @@ async function snapshot(): Promise<Snapshot> {
   const found = result.filter((n) => n.class === CLASS && n.script === WORKER);
   if (found.length !== 1)
     throw new Error(`expected one ${CLASS} namespace on ${WORKER}, found ${found.length}`);
-  const [{ id }] = found;
+  const [{ id } = { id: '' }] = found;
   const objects: Snapshot['objects'] = [];
   let cursor = '';
   do {

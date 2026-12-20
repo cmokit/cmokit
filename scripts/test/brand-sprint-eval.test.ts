@@ -122,7 +122,7 @@ test('the team scenario: Claude reads the brand, the founder plants a team, the 
   assert.equal(done.lineAt, 2);
   const [, first, said, second] = done.turns;
   assert.equal(
-    first!.who === 'claude' && first.calls.map((c) => c.name).join(),
+    first!.who === 'claude' && first!.calls.map((c) => c.name).join(),
     'account_status,brand_read',
   );
   assert.match(said!.text, /^\(typed\) Fernway is the booking and client book/);
@@ -296,8 +296,8 @@ test('a judged check fails on two of three runs; a code check on any one', () =>
     [true, false],
   );
   const twice = combine([[r(judged, false)], [r(judged, false)], [r(judged, true)]]);
-  assert.equal(twice[0].pass, false);
-  assert.match(twice[0].why, /passed 1 of 3 runs/);
+  assert.equal(twice[0]!.pass, false);
+  assert.match(twice[0]!.why, /passed 1 of 3 runs/);
 });
 
 test('a run cut off before Claude answers the planted line is reported as out of turns', () => {

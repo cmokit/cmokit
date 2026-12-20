@@ -44,7 +44,7 @@ test("the card keeps the server's engagement order, and declined people show onl
   assert.deepEqual(emails(shown(people, 'declined', 'engaged')), ['ed@example.com']);
   assert.deepEqual(emails(shown(people, 'activated', 'engaged')), ['fi@example.com']);
   assert.deepEqual(counts(people), { waiting: 3, activated: 1, declined: 1 });
-  assert.equal(engagement(people[0]), 5);
+  assert.equal(engagement(people[0]!), 5);
   assert.equal(stateOf(person('x@example.com', { activated: 'a', declined: 'b' })), 'activated');
 });
 
@@ -74,14 +74,17 @@ test("the card's theme is CMOKit's own look, token for token, in light and dark"
   const theme = readFileSync(new URL('../apps/theme.css', import.meta.url), 'utf8');
   const tokens = (css: string) =>
     new Map(
-      [...css.matchAll(/--([a-z-]+):\s*(#[0-9a-f]{3,6})/gi)].map((m) => [m[1], m[2].toLowerCase()]),
+      [...css.matchAll(/--([a-z-]+):\s*(#[0-9a-f]{3,6})/gi)].map((m) => [
+        m[1],
+        m[2]!.toLowerCase(),
+      ]),
     );
   // The look's light tokens come first, then its dark ones; the card defines dark twice, for the
   // person's setting and for the host's theme.
   const [lookLight, lookDark] = LOOK.split('@media (prefers-color-scheme:dark)');
   const [cardLight, cardRest] = theme.split('@media (prefers-color-scheme: dark)');
-  const [cardSetting, cardHost] = cardRest.split(':root[data-theme="dark"]');
-  assert.deepEqual(tokens(cardLight), tokens(lookLight));
-  assert.deepEqual(tokens(cardSetting), tokens(lookDark.split('}}')[0]));
-  assert.deepEqual(tokens(cardHost.split('}')[0]), tokens(lookDark.split('}}')[0]));
+  const [cardSetting, cardHost] = cardRest!.split(':root[data-theme="dark"]');
+  assert.deepEqual(tokens(cardLight!), tokens(lookLight!));
+  assert.deepEqual(tokens(cardSetting!), tokens(lookDark!.split('}}')[0]!));
+  assert.deepEqual(tokens(cardHost!.split('}')[0]!), tokens(lookDark!.split('}}')[0]!));
 });

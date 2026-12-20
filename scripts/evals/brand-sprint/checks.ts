@@ -391,7 +391,8 @@ export function needsRerun(first: Result[]): boolean {
 /** One result per check across a scenario's runs: a code check passes only if it passed every
  * run, a judged check if it passed a majority of them. */
 export function combine(runs: Result[][]): Result[] {
-  return runs[0].map((first) => {
+  const [firstRun = []] = runs;
+  return firstRun.map((first) => {
     if (runs.length === 1) return first;
     const all = runs.map((results) => results.find((r) => r.check === first.check)!);
     const passed = all.filter((r) => r.pass).length;

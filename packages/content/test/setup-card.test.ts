@@ -40,13 +40,13 @@ test('the setup card puts what is needed first, then each connection by name, re
   );
   const [terms, instagram, luma] = rows(status);
   assert.equal(
-    luma.page,
+    luma!.page,
     'https://app.example/events/connect?b=acme',
     "a ready row's Disconnect opens its page on the account page",
   );
-  assert.equal(luma.detail, 'Supper calendar');
-  assert.equal(connectLabel(terms), 'Accept');
-  assert.equal(connectLabel(instagram), 'Connect');
+  assert.equal(luma!.detail, 'Supper calendar');
+  assert.equal(connectLabel(terms!), 'Accept');
+  assert.equal(connectLabel(instagram!), 'Connect');
 });
 
 test('Connect opens the link from the status read just then, as each link works once', () => {
@@ -60,5 +60,5 @@ test('a ready connection with no page on an account page has no Disconnect', () 
       { vendor: 'luma', calendar: 'Supper calendar', connected_at: '2026-11-09T12:00:00.000Z' },
     ],
   });
-  assert.equal(ready.page, undefined);
+  assert.equal(ready!.page, undefined);
 });

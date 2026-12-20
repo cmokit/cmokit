@@ -43,7 +43,8 @@ language every runtime CMOKit targets already runs, and it types the interfaces 
 > parameter properties — so scripts and checks run directly with `node`, with no build step, and
 > the compiler only checks. A second language arrives only with a record of its own.
 > The compiler checks strictly: `strict`, and with it exact optional properties, no unused locals or
-> parameters, an explicit `override`, a return on every path and no fallthrough between cases.
+> parameters, an explicit `override`, a return on every path, no fallthrough between cases, and
+> checked index access, so a value read by index or key may be missing until the code shows it is not.
 
 ### Consequences
 
@@ -53,6 +54,9 @@ language every runtime CMOKit targets already runs, and it types the interfaces 
 * Neutral, because packages still choose for themselves how they are built for publishing.
 * Bad, because exact optional properties make code say `| undefined` where a value may be absent,
   or leave the key out, which is more to write than letting `undefined` stand for absent.
+* Bad, because checked index access makes code say what happens when an entry is missing, even where
+  it cannot be, such as a regular expression's required group; destructuring with a default says it
+  without a branch that tests never take.
 
 ### Confirmation
 

@@ -71,8 +71,9 @@ export async function call<T = Record<string, unknown>>(
   const { result } = (await response.json()) as {
     result: { content: { text: string }[]; structuredContent?: T; isError?: boolean };
   };
-  expect(result.isError, result.content[0]?.text).toBeFalsy();
-  return result.structuredContent ?? (JSON.parse(result.content[0].text) as T);
+  const [{ text } = { text: '' }] = result.content;
+  expect(result.isError, text).toBeFalsy();
+  return result.structuredContent ?? (JSON.parse(text) as T);
 }
 
 /**

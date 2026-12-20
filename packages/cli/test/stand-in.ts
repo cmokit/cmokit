@@ -100,7 +100,7 @@ export function standIn(held: Held[] = [], analytics: Analytics = {}) {
       return json({ id }, 201);
     }
     m = path.match(/^\/experiments\/(\d+)\/(?:(launch|end|archive)\/)?$/);
-    const e = m ? find(m[1]) : undefined;
+    const e = m ? find(m[1]!) : undefined;
     if (!m || !e) return json({ detail: 'Not found.' }, 404);
     const action = m[2];
     if (method === 'GET' && !action) return json(e);

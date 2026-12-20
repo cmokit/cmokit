@@ -17,7 +17,8 @@ export function parseChangeset(text: string): Map<string, Bump> {
   const bumps = new Map<string, Bump>();
   for (const line of (front?.[1] ?? '').split('\n')) {
     const entry = line.match(/^\s*["']?([^"':]+)["']?\s*:\s*(patch|minor|major)\s*$/);
-    if (entry) bumps.set(entry[1].trim(), entry[2] as Bump);
+    const [, name = '', bump] = entry ?? [];
+    if (bump) bumps.set(name.trim(), bump as Bump);
   }
   return bumps;
 }

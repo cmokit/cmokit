@@ -29,6 +29,9 @@ import { stripe } from './stripe.ts';
 import { createSubscriptions, type Product } from './subscriptions.ts';
 import type { Sql } from './sql.ts';
 
+/** What the Worker sends its object: each action reads the fields it names. */
+type Body = Record<'email' | 'token' | 'key' | 'reason' | 'eventId', string>;
+
 export interface LifecycleEnv {
   LEADS: DurableObjectNamespace;
   /** A SendGrid API key with Mail Send and Suppressions access. A secret. */
@@ -142,7 +145,7 @@ export function createLifecycleWorker(
 
     async fetch(request: Request): Promise<Response> {
       const action = new URL(request.url).pathname;
-      const body = (await request.json()) as Record<string, string>;
+      const body = (await request.json()) as Body;
       if (action.startsWith(`/${WAITLIST}/`))
         return this.#waitlist(action.slice(WAITLIST.length + 1), body);
       if (action === '/start') {
@@ -169,7 +172,7 @@ export function createLifecycleWorker(
     }
 
     // The waitlist's object holds no lead, and a lead's object no waitlist.
-    async #waitlist(action: string, body: Record<string, string>): Promise<Response> {
+    async #waitlist(action: string, body: Body): Promise<Response> {
       const list = new WaitlistLogic(this.#sql);
       if (action === '/join') {
         await list.join(body as unknown as Joining, Date.now());

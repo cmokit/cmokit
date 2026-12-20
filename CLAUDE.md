@@ -36,8 +36,9 @@ with `node` directly. No second language without a record. `npm run check` type-
 decision records and the package boundaries, and `npm test` runs every package's tests with Node's
 test runner; CI runs both on every pull request. (ADR-0007)
 The compiler runs `strict` with exact optional properties, no unused locals or parameters, explicit
-`override`, a return on every path and no case fallthrough. Never loosen one; an unused parameter
-starts with `_`. (ADR-0007)
+`override`, a return on every path, no case fallthrough and checked index access. Never loosen one;
+an unused parameter starts with `_`, and outside tests a value read by index is checked, not
+asserted with `!`. (ADR-0007)
 Prettier formats the code (`npm run format`), and `npm run check` fails on any file it would change.
 Never format by hand or argue layout in a review. (ADR-0072)
 `npm run lint` runs oxlint, type-aware, and fails when an area has more findings of a rule than

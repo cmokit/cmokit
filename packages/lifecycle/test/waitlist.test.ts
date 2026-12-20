@@ -88,13 +88,13 @@ test('the waitlist ranks people by how many joined through their link, then by w
       ['ed@example.com', 0],
     ],
   );
-  assert.equal(waitlist[0].referredBy, null, 'joining again changes nothing');
+  assert.equal(waitlist[0]!.referredBy, null, 'joining again changes nothing');
 });
 
 test('a person cannot refer themselves', async () => {
   const w = setup();
   await w.join('k1', 'ada@example.com', await referralCode('k1'));
-  assert.equal(w.list.list()[0].referredBy, null);
+  assert.equal(w.list.list()[0]!.referredBy, null);
 });
 
 test('reading or activating the waitlist needs the waitlist key', async () => {
@@ -133,14 +133,14 @@ test('activating sends the activation message once, with the configured link', a
     sent: false,
   });
   assert.equal(w.sent.length, 1);
-  assert.equal(w.sent[0].to, 'Ada@Example.com');
-  assert.equal(w.sent[0].subject, 'You are in');
-  assert.match(w.sent[0].text, /https:\/\/app\.site\.example\/start/);
+  assert.equal(w.sent[0]!.to, 'Ada@Example.com');
+  assert.equal(w.sent[0]!.subject, 'You are in');
+  assert.match(w.sent[0]!.text, /https:\/\/app\.site\.example\/start/);
   assert.equal(
-    w.sent[0].unsubscribeUrl,
+    w.sent[0]!.unsubscribeUrl,
     'https://site.example/_cmokit/leads/unsubscribe?s=waitlist&l=k1&t=wtok',
   );
-  assert.equal(w.sent[0].tags.cmokit_sequence, 'waitlist');
+  assert.equal(w.sent[0]!.tags.cmokit_sequence, 'waitlist');
   assert.equal(w.events.at(-1)?.name, 'waitlist_activated');
   const missing = await w.call('/_cmokit/waitlist/activate', {
     method: 'POST',
