@@ -25,10 +25,14 @@ export function cardSource(path: string): string | undefined {
   return `packages/content/${normal.slice(at)}`;
 }
 
+const SOURCE_MAP = '//# sourceMappingURL=data:application/json';
+
 export const OPTIONS: CoverageReportOptions = {
   name: 'Card components in the browser flows',
   outputDir: BROWSER_DIR,
   reports: [['lcovonly', { file: 'lcov.info' }], 'console-summary'],
+  // Only a bundle with an inline source map can be a card's; the host page and others are left out.
+  entryFilter: (entry) => entry.source?.includes(SOURCE_MAP) === true,
   sourceFilter: (path) => cardSource(path) !== undefined,
   sourcePath: (path) => cardSource(path) ?? path,
 };

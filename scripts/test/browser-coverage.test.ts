@@ -52,10 +52,24 @@ function bundle(): string {
   return `${code}\n//# sourceMappingURL=data:application/json;base64,${Buffer.from(JSON.stringify(map)).toString('base64')}`;
 }
 
-/** Chromium's coverage of the bundle: the script ran, and the function on line 2 never did. */
+/** Chromium's coverage of the bundle: the script ran, and the function on line 2 never did; and of the
+ * host page's own script, which has no source map and is no card's. */
 function coverage(source: string) {
   const hidden = source.indexOf('function Hidden');
+  const host = 'document.title = "host";';
   return [
+    {
+      url: 'http://localhost:4310/host.js',
+      scriptId: '2',
+      source: host,
+      functions: [
+        {
+          functionName: '',
+          isBlockCoverage: true,
+          ranges: [{ startOffset: 0, endOffset: host.length, count: 1 }],
+        },
+      ],
+    },
     {
       url: 'http://localhost:4310/card.js',
       scriptId: '1',

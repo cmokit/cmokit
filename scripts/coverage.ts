@@ -51,8 +51,10 @@ export function areas(packages: string[]): Area[] {
 }
 
 /** Whether TypeScript source runs anything once its types are gone. A file of types alone is never
- * loaded, so it needs no test. */
-export function hasCode(source: string): boolean {
+ * loaded, so it needs no test. A component (.tsx) always renders something, and Node's type stripping
+ * reads no JSX, so it counts as code. */
+export function hasCode(source: string, path = ''): boolean {
+  if (path.endsWith('.tsx')) return true;
   return (
     stripTypeScriptTypes(source)
       .replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
@@ -68,7 +70,7 @@ export function sources(root: string, list: Area[]): Map<string, string> {
       cwd: root,
       exclude: [...NOT_SOURCE, ...(area.exclude ?? [])],
     })) {
-      if (hasCode(readFileSync(join(root, path), 'utf8')))
+      if (hasCode(readFileSync(join(root, path), 'utf8'), path))
         found.set(path.split(sep).join('/'), area.name);
     }
   }
