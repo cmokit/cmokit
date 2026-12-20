@@ -137,6 +137,9 @@ The cmokit plugin's manifest pins no version. (ADR-0022)
   repository, and each lead's place in it in a Durable Object of its own; the sending service only
   sends, and keeps unsubscribes and suppressions. Its key is a Worker secret, never in a browser.
   (ADR-0014, ADR-0015)
+- **A lead's key is the lifecycle's to make.** It is an HMAC of the address under a secret the
+  lifecycle makes and keeps; the edge never makes one, and keeps it only in an `HttpOnly` cookie.
+  (ADR-0077)
 - **One identity.** The edge's visitor cookie is the analytics tool's distinct id, in the edge and the
   browser alike; the browser evaluates no flags and records no exposures. (ADR-0010)
 - **No product-specific code.** A product's lifecycle is reached by configured calls to its published

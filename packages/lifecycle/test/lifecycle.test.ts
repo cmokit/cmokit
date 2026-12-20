@@ -33,6 +33,7 @@ function setup(reports: Report[] = []) {
   };
   const handle = createLifecycle({
     config: resolved,
+    keyFor: async (email) => (email === LEAD.email ? 'k1' : `k-${email}`),
     leads,
     messaging: m.messaging,
     analytics: a.analytics,
@@ -49,7 +50,6 @@ function setup(reports: Report[] = []) {
 }
 
 const LEAD = {
-  key: 'k1',
   email: 'ada@example.com',
   visitor: 'v1',
   event: 'signup',
@@ -59,7 +59,8 @@ const LEAD = {
 
 test('a captured lead starts each sequence its event starts, and a later conversion ends it', async () => {
   const lc = setup();
-  assert.equal((await lc.post('/internal/lead', LEAD)).status, 204);
+  const captured = await lc.post('/internal/lead', LEAD);
+  assert.deepEqual(await captured.json(), { key: 'k1' }, 'the lead is answered with its key');
   assert.deepEqual([...lc.objects.keys()], ['welcome:k1']);
   const held = lc.object('welcome', 'k1').held()!;
   assert.equal(held.origin, 'https://site.example');

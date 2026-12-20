@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { leadKey, referralCode, resolve, type Resolved } from '@cmokit/cli';
+import { referralCode, resolve, type Resolved } from '@cmokit/cli';
 import {
   createEdge,
   type AnalyticsEvent,
@@ -41,7 +41,10 @@ function setup(
   const forwarded: string[] = [];
   const work: Promise<unknown>[] = [];
   const lifecycle: Lifecycle = {
-    capture: async (lead) => void captured.push(lead),
+    capture: async (lead) => {
+      captured.push(lead);
+      return `lead-${lead.email.split('@')[0]!.toLowerCase()}`;
+    },
     event: async (key, name) => void later.push(`${key}:${name}`),
     forward: async (request) => {
       forwarded.push(new URL(request.url).pathname);
@@ -83,10 +86,9 @@ test('a conversion with an address captures a lead with its variant and channel,
   const edge = setup();
   const response = await edge.convert({ name: 'signup', email: ' Ada@Example.com ' });
   assert.equal(response.status, 204);
-  const key = await leadKey('ada@example.com');
+  const key = 'lead-ada';
   assert.deepEqual(edge.captured, [
     {
-      key,
       email: 'Ada@Example.com',
       visitor: 'v1',
       event: 'signup',
@@ -98,7 +100,11 @@ test('a conversion with an address captures a lead with its variant and channel,
       },
     },
   ]);
-  assert.match(response.headers.get('set-cookie') ?? '', new RegExp(`^cmokit_lead=${key};`));
+  assert.match(
+    response.headers.get('set-cookie') ?? '',
+    new RegExp(`^cmokit_lead=${key};[^,]*; HttpOnly`),
+    'the lead keeps the key the lifecycle answered with, out of the page scripts reach',
+  );
   assert.deepEqual(edge.events[0]!.properties.$set, { email: 'Ada@Example.com' });
   assert.equal(edge.events[0]!.properties.utm_source, 'news');
 });
@@ -129,7 +135,7 @@ test("joining the waitlist captures a lead with no sequence and answers with the
     'cmokit_id=v1; cmokit_from=ref%3Dfriend1',
   );
   assert.equal(response.status, 200);
-  const key = await leadKey('ada@example.com');
+  const key = 'lead-ada';
   const { referral } = (await response.json()) as { referral: string };
   assert.equal(
     referral,
@@ -161,7 +167,7 @@ test('a referral link replaces the code the person arrived with and drops the fr
   );
   const response = await edge.convert({ name: 'waitlist_joined', email: 'ada@example.com' });
   const { referral } = (await response.json()) as { referral: string };
-  const code = await referralCode(await leadKey('ada@example.com'));
+  const code = await referralCode('lead-ada');
   assert.equal(referral, `https://site.example/beta?ref=${code}&utm_campaign=launch`);
 });
 
@@ -227,7 +233,9 @@ test("CMOKit's own routes answer 502 when the tool behind them fails, while a si
         },
       },
       lifecycle: {
-        capture: async () => undefined,
+        capture: async () => {
+          throw new Error('down');
+        },
         event: async () => undefined,
         forward: async () => {
           throw new Error('down');
@@ -257,4 +265,45 @@ test("CMOKit's own routes answer 502 when the tool behind them fails, while a si
   );
   assert.equal(await page.text(), 'page');
   assert.deepEqual(reached, ['/b/', '/']);
+});
+
+test('a lead the lifecycle cannot capture gets no cookie and no referral link, and still converts', async () => {
+  const waitlisted = resolve({
+    analytics: { posthog: { key: 'phc_test' } },
+    messaging: {
+      from: 'hello@site.example',
+      address: '1 Main St',
+      sendgrid: { unsubscribeGroup: 42 },
+    },
+    waitlist: { event: 'waitlist_joined', template: 'in', link: 'https://app.site.example/start' },
+  });
+  const handle = createEdge({
+    config: waitlisted,
+    origin: async () => new Response('page'),
+    tools: {
+      experiments: { variantFor: async () => 'b' },
+      analytics: { capture: async () => undefined, relay: async () => new Response() },
+      lifecycle: {
+        capture: async () => {
+          throw new Error('down');
+        },
+        event: async () => undefined,
+        forward: async () => new Response(),
+      },
+    },
+    background: () => undefined,
+  });
+  const response = await handle(
+    new Request('https://site.example/_cmokit/convert', {
+      method: 'POST',
+      headers: {
+        'user-agent': BROWSER,
+        cookie: 'cmokit_id=v1',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ name: 'waitlist_joined', email: 'ada@example.com' }),
+    }),
+  );
+  assert.equal(response.status, 204);
+  assert.doesNotMatch(response.headers.get('set-cookie') ?? '', /cmokit_lead/);
 });

@@ -118,6 +118,8 @@ export const WAITLIST = 'waitlist';
 
 export interface LifecycleOptions {
   config: Resolved;
+  /** A lead's key from their address (ADR-0077). */
+  keyFor(email: string): Promise<string>;
   leads: Leads;
   messaging: Messaging;
   analytics: Analytics;
@@ -168,11 +170,12 @@ export function createLifecycle(
     return new Response('Not found', { status: 404 });
   };
 
+  // A lead the edge captured, answered with their key, which the edge keeps in their cookie and makes
+  // their referral code from.
   async function lead(request: Request): Promise<Response> {
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-    const { key, email, visitor, event: name, origin } = body;
+    const { email, visitor, event: name, origin } = body;
     if (
-      typeof key !== 'string' ||
       typeof email !== 'string' ||
       !EMAIL.test(email) ||
       typeof visitor !== 'string' ||
@@ -187,6 +190,7 @@ export function createLifecycle(
         ? (body.properties as Record<string, unknown>)
         : {};
     const site = new URL(origin).origin;
+    const key = await options.keyFor(email);
     const joins = config.waitlist?.event === name && options.waitlist ? config.waitlist : undefined;
     if (joins) {
       const referredBy = properties[joins.referral];
@@ -201,13 +205,13 @@ export function createLifecycle(
     const starting = config.sequences.filter((s) => s.start === name);
     if (starting.length > 0 && options.sending === false) {
       return joins
-        ? new Response(null, { status: 204 })
+        ? Response.json({ key })
         : new Response('No message can be sent', { status: 503 });
     }
     for (const sequence of starting) {
       await leads.start({ key, email, visitor, sequence: sequence.name, origin: site, properties });
     }
-    return new Response(null, { status: 204 });
+    return Response.json({ key });
   }
 
   async function activated(request: Request): Promise<Response> {

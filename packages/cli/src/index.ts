@@ -219,15 +219,6 @@ export async function referralCode(key: string): Promise<string> {
 /** A form field carrying a lead's email address. */
 export const EMAIL = /^[^\s@<>()",;:]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,24}$/i;
 
-/** A lead's key: a hash of its address, so a lead is found again without the address in a cookie. */
-export async function leadKey(email: string): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    'SHA-256',
-    new TextEncoder().encode(email.trim().toLowerCase()),
-  );
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 const DELAY = /^(\d{1,4})([mhd])$/;
 const UNIT_MS = { m: 60_000, h: 3_600_000, d: 86_400_000 } as const;
 

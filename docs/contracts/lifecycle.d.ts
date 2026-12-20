@@ -61,6 +61,7 @@ export interface WaitlistCalls {
 export declare const WAITLIST = "waitlist";
 export interface LifecycleOptions {
     config: Resolved;
+    keyFor(email: string): Promise<string>;
     leads: Leads;
     messaging: Messaging;
     analytics: Analytics;
@@ -71,6 +72,12 @@ export interface LifecycleOptions {
     subscriptions?: ReturnType<typeof createSubscriptions>;
 }
 export declare function createLifecycle(options: LifecycleOptions): (request: Request) => Promise<Response>;
+
+// dist/keys.d.ts
+import type { Sql } from './sql.ts';
+export declare const KEYS = "keys";
+export declare function keySecret(sql: Sql, random?: () => Uint8Array): string;
+export declare function leadKey(secret: string, email: string): Promise<string>;
 
 // dist/lead.d.ts
 import { type Resolved } from '@cmokit/cli';

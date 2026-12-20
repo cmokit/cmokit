@@ -70,7 +70,7 @@ the loop can propose a change to it like any other.
 > joins it, its referral parameter, its activation message's template and the link that message
 > gives. A conversion of that event with an email address puts the person on the list, kept in one
 > Durable Object for the site, and the edge answers it with the person's own referral link: the page
-> they joined on, with a code made from their lead key. A person who arrives through that link and
+> they joined on, with a code made from their lead key (ADR-0077). A person who arrives through that link and
 > joins counts toward its owner, and the list is ranked by those counts, then by who joined first. A
 > maintainer reads the list and activates a person through the edge's waitlist address, with a key
 > the site's lifecycle holds; activating sends the activation message once, with an unsubscribe link

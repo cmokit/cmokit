@@ -6,7 +6,8 @@
 //
 // with the site's CMOKit configuration and its message templates bundled into it at deploy
 // (ADR-0008), and `Lead` bound as the Durable Object class LEADS. The site's waitlist is one more
-// object of that class, named `waitlist`, so a waitlist needs no binding of its own (ADR-0014). It has
+// object of that class, named `waitlist`, so a waitlist needs no binding of its own (ADR-0014), and so
+// is the secret leads' keys are made with, named `keys` (ADR-0077). It has
 // no route of its own: the edge reaches it through a service binding, and so does a product's Worker
 // that asks it for checkout and portal links or whether an address is activated. It reaches the
 // product through a service binding named PRODUCT (ADR-0017). The only host-specific code in the
@@ -20,6 +21,7 @@ import {
   type Messaging,
   type WaitlistCalls,
 } from './index.ts';
+import { KEYS, keySecret, leadKey } from './keys.ts';
 import { Lead as LeadLogic, type Capture } from './lead.ts';
 import { Waitlist as WaitlistLogic, type Joining } from './waitlist.ts';
 import { parse } from './render.ts';
@@ -103,6 +105,14 @@ export function templateProblems(config: Resolved, templates: Record<string, str
   return found;
 }
 
+// The secret lives in one object of the lead class, named `keys`, made there on first use (ADR-0077).
+const keyFor = (env: LifecycleEnv) => async (email: string) => {
+  const stub = env.LEADS.get(env.LEADS.idFromName(KEYS));
+  const response = await stub.fetch(`https://lead/${KEYS}`, { method: 'POST', body: '{}' });
+  const { secret }: { secret: string } = await response.json();
+  return leadKey(secret, email);
+};
+
 export function createLifecycleWorker(
   config: Config,
   templates: Record<string, string>,
@@ -148,6 +158,7 @@ export function createLifecycleWorker(
       const body = (await request.json()) as Body;
       if (action.startsWith(`/${WAITLIST}/`))
         return this.#waitlist(action.slice(WAITLIST.length + 1), body);
+      if (action === `/${KEYS}`) return Response.json({ secret: keySecret(this.#sql) });
       if (action === '/start') {
         const at = await this.#lead.start(body as unknown as Capture, Date.now());
         if (at !== null) await this.#ctx.storage.setAlarm(at);
@@ -258,6 +269,7 @@ export function createLifecycleWorker(
       // Without a key no message can be sent, so no lead is captured into a sequence it would fail.
       const handle = createLifecycle({
         config: resolved,
+        keyFor: keyFor(env),
         leads: leadsFor(env),
         messaging: messagingFor(env),
         analytics,

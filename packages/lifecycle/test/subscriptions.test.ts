@@ -32,6 +32,7 @@ function setup(held: Subscription[] | 'forged' = []) {
   });
   const handle = createLifecycle({
     config: SOLD,
+    keyFor: async () => 'k1',
     messaging: messagingStandIn([]).messaging,
     analytics: analyticsStandIn().analytics,
     subscriptions,
@@ -111,6 +112,7 @@ test('an event that is not genuinely from the payment processor is refused and a
 test('a product that sells no subscription has none of these routes', async () => {
   const handle = createLifecycle({
     config: resolved,
+    keyFor: async () => 'k1',
     messaging: messagingStandIn([]).messaging,
     analytics: analyticsStandIn().analytics,
     leads: {
