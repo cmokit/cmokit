@@ -357,6 +357,7 @@ const CALLS = [
   'provision',
   'setAccess',
   'addUser',
+  'addFirstUser',
   'exportAll',
   'claudeSeen',
   'claudeConnected',
@@ -560,6 +561,7 @@ export function createContentWorker(options: {
     | 'provision'
     | 'setAccess'
     | 'addUser'
+    | 'addFirstUser'
     | 'waitlistActivated'
     | 'waitlistActivatedInstagram'
     | 'leave'
@@ -664,8 +666,9 @@ export function createContentWorker(options: {
         )
           return undefined;
       }
+      // The person's own brand, made once: activating them again never adds them back to it.
       const slug = await activatedSlug(person);
-      await customerFor(env, slug).addUser(person);
+      if (!(await customerFor(env, slug).addFirstUser(person))) return undefined;
       await issuer.addCustomer(person, slug);
       return slug;
     };

@@ -295,6 +295,20 @@ test("a person whose proven address is activated becomes CMOKit's customer at th
   // Dee was activated on CMOKit's own waitlist, not in ACTIVATED_EMAILS: her first call makes her customer too.
   assert.ok((await tools('td')).length > 1);
   assert.deepEqual(theirs.dee, [await activatedSlug('dee')]);
+
+  // Ada adds Zed to her brand, and Zed removes her from it, as the account page does: her brand is gone
+  // from her account, and her next call, still activated, doesn't make her its user again.
+  const hers = (call: string, ...args: unknown[]) =>
+    env.CUSTOMERS.get(slug)
+      .fetch(`https://customer/${call}`, { method: 'POST', body: JSON.stringify(args) })
+      .then(async (response) => ((await response.json()) as { result: unknown }).result);
+  await hers('addUser', 'zed');
+  assert.equal(await hers('userRemove', 'zed', 'ada'), true);
+  theirs.ada = [];
+  assert.deepEqual(await tools('ta'), ['account_status']);
+  assert.equal(await hers('isUser', 'ada'), false);
+  assert.deepEqual(await hers('users'), ['zed']);
+  assert.deepEqual(theirs.ada, []);
 });
 
 test("a person who signs in with Instagram becomes CMOKit's customer once the handle they proved on CMOKit's waitlist is activated", async () => {

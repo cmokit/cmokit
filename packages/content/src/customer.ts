@@ -1533,6 +1533,16 @@ export class Customer {
   }
 
   /**
+   * Makes the person the brand's first user when it has none yet, as activating someone makes their
+   * own brand (ADR-0048): it never adds them to a brand that already has users, so someone removed
+   * from it isn't added back by activating again. True when they are its user. Safe to repeat.
+   */
+  async addFirstUser(person: string): Promise<boolean> {
+    if (this.#sql.all('SELECT 1 FROM users LIMIT 1').length === 0) await this.addUser(person);
+    return this.isUser(person);
+  }
+
+  /**
    * A link value that makes whoever accepts it, signed in to their own account, a user of this brand
    * (HST-21). One use, for a week; only its hash is kept, with the user who made it and the brand's
    * name as they know it.

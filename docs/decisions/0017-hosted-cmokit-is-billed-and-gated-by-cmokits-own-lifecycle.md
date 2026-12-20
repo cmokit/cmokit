@@ -63,7 +63,8 @@ CMOKit's own billing through it is the most direct test of it there is.
 > (ADR-0014), which the content server asks the lifecycle about over its service binding. A
 > signed-in person whose proven address is listed or activated becomes CMOKit's customer at their
 > first call: CMOKit makes their first brand, a customer with them as its first user and no billing
-> (`CUS-03`, ADR-0042).
+> (`CUS-03`, ADR-0042). It makes that brand once: a person another user removes from it is not made
+> its user again by their next call.
 > Its access is active, and the lifecycle never changes it, since no subscription names it.
 
 ### Consequences
