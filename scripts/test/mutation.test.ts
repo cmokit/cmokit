@@ -202,14 +202,18 @@ test('run as the program with neither a base nor a package, it says what it need
   assert.match(run.stderr, /Set PR_BASE to the base to compare with, or run --all <package>\./);
 });
 
-/** The program, run as CI runs it: outside this test runner, whose context would make the test files
- * Stryker runs answer this runner instead of in TAP. */
-const program = (root: string, args: string[], base: string) => {
-  const { NODE_TEST_CONTEXT: _runner, ...env } = process.env;
+/**
+ * The program, run as CI runs it: outside this test runner, whose context would make the test files
+ * Stryker runs answer this runner instead of in TAP. When Stryker runs, the program writes no coverage:
+ * Stryker stops a test file's process as soon as it fails, which can cut short the coverage file that
+ * process is writing as it exits, and an unfinished file fails `npm test`'s coverage report.
+ */
+const program = (root: string, args: string[], base: string, stryker = false) => {
+  const { NODE_TEST_CONTEXT: _runner, NODE_V8_COVERAGE: coverage, ...env } = process.env;
   return spawnSync(process.execPath, [join(import.meta.dirname, '..', 'mutation.ts'), ...args], {
     cwd: root,
     encoding: 'utf8',
-    env: { ...env, PR_BASE: base },
+    env: { ...env, ...(coverage && !stryker ? { NODE_V8_COVERAGE: coverage } : {}), PR_BASE: base },
   });
 };
 
@@ -236,7 +240,7 @@ test('run as the program on a whole package, Stryker mutates its logic and its o
       "test('adds', () => assert.equal(add(2, 3), 5));",
     ].join('\n'),
   );
-  const run = program(root, ['--all', 'edge'], '');
+  const run = program(root, ['--all', 'edge'], '', true);
   assert.equal(run.status, 0, run.stderr);
   // Each file's arrow and its `a + b` are mutated: the test kills add.ts's two, and no test runs sub.ts's.
   assert.match(run.stdout, /The tests killed 50\.0% of the mutants \(2 of 4\)/);
