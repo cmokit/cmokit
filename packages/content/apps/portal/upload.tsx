@@ -1200,7 +1200,7 @@ function Switch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void
  * in the beat, and under the teleprompter, the beats as segments of a bar filling as they are read. It
  * pauses with practice, and ends as the last beat does.
  */
-function BeatPrompter({
+export function BeatPrompter({
   beats,
   running,
   recording,
@@ -1256,9 +1256,14 @@ function BeatPrompter({
           {clock(beat.from)} to {clock(beat.to)}
         </span>
       </div>
+      {/*
+        The line to say now is always shown whole: its band grows to hold every line of it, and the
+        teleprompter grows with it, so a long line is never cut off, however little time its beat has.
+        The lines before and after it are only a guide, dimmed, and keep to the room that is left.
+      */}
       <div
         className={cn(
-          'relative mt-2 h-[min(26rem,55svh)] overflow-hidden rounded-lg font-display text-2xl leading-snug font-semibold',
+          'relative mt-2 flex min-h-[min(26rem,55svh)] flex-col overflow-hidden rounded-lg font-display text-2xl leading-snug font-semibold',
           PROMPTER,
           recording && 'ring-2 ring-problem',
         )}
@@ -1266,7 +1271,7 @@ function BeatPrompter({
         <div
           aria-hidden="true"
           className={cn(
-            'absolute inset-x-0 top-0 flex h-[7.5rem] flex-col justify-end overflow-hidden px-5 pb-3.5',
+            'flex h-[7.5rem] flex-none flex-col justify-end overflow-hidden px-5 pb-3.5',
             dim,
           )}
         >
@@ -1274,25 +1279,23 @@ function BeatPrompter({
         </div>
         <div
           aria-live="polite"
-          className="absolute inset-x-0 top-[7.5rem] flex h-[9.25rem] flex-col justify-center overflow-hidden border-y border-[#f2efe8]/25 px-5"
+          data-band
+          className="relative flex min-h-[9.25rem] flex-none flex-col justify-center border-y border-[#f2efe8]/25 px-5 py-3"
         >
           <p className="m-0 [overflow-wrap:anywhere]">{beat.line}</p>
+          <span
+            aria-hidden="true"
+            className="absolute top-1/2 left-1.5 -translate-y-1/2 border-y-[9px] border-l-[9px] border-y-transparent border-l-[#86c2a9]"
+          />
           <span
             aria-hidden="true"
             className="absolute bottom-[-1px] left-0 h-[3px] bg-[#86c2a9]"
             style={{ width: `${timeLeft(beats, i, at) * 100}%` }}
           />
         </div>
-        <span
-          aria-hidden="true"
-          className="absolute top-[11.6rem] left-1.5 border-y-[9px] border-l-[9px] border-y-transparent border-l-[#86c2a9]"
-        />
         <div
           aria-hidden="true"
-          className={cn(
-            'absolute inset-x-0 top-[16.75rem] bottom-0 overflow-hidden px-5 pt-3.5',
-            dim,
-          )}
+          className={cn('min-h-12 flex-1 basis-0 overflow-hidden px-5 pt-3.5', dim)}
         >
           {i < beats.length - 1 && (
             <p className="m-0 [overflow-wrap:anywhere]">{beats[i + 1]!.line}</p>
