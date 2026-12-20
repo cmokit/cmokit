@@ -65,7 +65,8 @@ with nothing outside CI, before the change merges.
 > each flow's whole run as MP4 and GIF, and every step's clip, still and caption in `steps.zip`.
 >
 > The flows also measure what they cover. The `record` workflow builds the cards, the account page and
-> the stand-in host with inline source maps (`CMOKIT_COVERAGE=1`), and every flow takes the coverage of
+> the stand-in host unminified with inline source maps (`CMOKIT_COVERAGE=1`), since a minified line's
+> coverage maps back to its neighbours' lines, and every flow takes the coverage of
 > each page it runs, the card in its sandboxed frame included, through the flows' own `test`
 > (`e2e/fixtures.ts`). The flows' own Node processes (the stack, the runner and its workers) write
 > their coverage as they exit. `e2e/coverage.ts` maps it all back to each source file and writes it as
@@ -73,7 +74,7 @@ with nothing outside CI, before the change merges.
 > `npm test` holds the unit tests to theirs (ADR-0064): the card components (`.tsx`), and the files
 > only the flows run. Lines, branches and functions only rise, and the list of components no flow shows
 > only shrinks. A pull request fails when it falls below the floor or adds a component no flow shows.
-> The target is 80% of card components' lines. `npm run flows:coverage` runs the same locally, and with
+> Each run's report names every measured file's lines no flow ran, the file missing most first. The target is 80% of card components' lines. `npm run flows:coverage` runs the same locally, and with
 > `-- --update` raises the floor.
 
 ### Consequences
@@ -89,7 +90,7 @@ with nothing outside CI, before the change merges.
 * Bad, because every recorded pull request installs Chromium and ffmpeg and runs the flows paced.
 * Good, because what the flows cover of the card components is measured and can't fall, so "the flows
   cover the cards" is a number, not a claim.
-* Bad, because the covering build differs from the deployed one by its source maps alone, and the
+* Bad, because the covering build differs from the deployed one by its source maps and minifying, and the
   flows run in Chromium with sandboxed frames kept in their page's process, so the page's coverage
   reaches them.
 * Neutral, because the stand-ins answer from fixtures, so the flows show what CMOKit does with an
