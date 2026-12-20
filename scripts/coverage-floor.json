@@ -46,9 +46,9 @@
       "functions": 82
     },
     "scripts": {
-      "lines": 83,
-      "branches": 88,
-      "functions": 84
+      "lines": 86,
+      "branches": 89,
+      "functions": 86
     }
   },
   "untested": [
@@ -68,18 +68,11 @@
     "e2e/recorder/run.ts",
     "e2e/stack.ts",
     "e2e/summary.ts",
-    "packages/cli/src/bin.ts",
     "packages/content/apps/portal/server.ts",
     "packages/content/apps/portal/vite.config.ts",
     "packages/content/apps/ui/brand.ts",
     "packages/content/apps/ui/host.ts",
     "packages/content/apps/ui/open.ts",
-    "packages/content/apps/vite.config.ts",
-    "packages/issuer/scripts/schema.ts",
-    "scripts/architecture.ts",
-    "scripts/check-boundaries.ts",
-    "scripts/check-decisions.ts",
-    "scripts/cloud-session.ts",
-    "scripts/eval-brand-sprint.ts"
+    "packages/content/apps/vite.config.ts"
   ]
 }

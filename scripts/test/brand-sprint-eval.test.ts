@@ -4,7 +4,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type Anthropic from '@anthropic-ai/sdk';
+import { evaluate, pick, report, type Outcome } from '../eval-brand-sprint.ts';
 import {
+  TRIALS,
   check,
   combine,
   leavesOtherSections,
@@ -31,6 +33,8 @@ const usage0 = {
   cache_creation_input_tokens: 0,
   cache_read_input_tokens: 0,
 };
+
+const anyUsage = usage0 as Anthropic.Usage;
 
 const message = (
   content: Anthropic.ContentBlock[],
@@ -227,7 +231,7 @@ test('usage prices cache reads and writes', () => {
     cache_read_input_tokens: 1_000_000,
   } as Anthropic.Usage);
   assert.equal(usage.cost(), 4 + 20 + 5 + 0.2);
-  usage.add('some-other-model', usage0 as Anthropic.Usage);
+  usage.add('some-other-model', anyUsage);
   assert.equal(usage.cost(), null);
 });
 
@@ -324,4 +328,121 @@ test('a run cut off before Claude answers the planted line is reported as out of
     ranOutOfTurns(whole, { ...base, ended: 'max-turns', lineAt: null, turns: [] } as Run),
     null,
   );
+});
+
+test('the scenarios named run, or every one when none is; an unknown name lists the real ones', () => {
+  assert.deepEqual(pick([]), { chosen: SCENARIOS });
+  const [first, second] = SCENARIOS;
+  assert.deepEqual(pick([second!.name, first!.name]), { chosen: [first, second] });
+  assert.deepEqual(pick(['nope', first!.name, 'gone']), {
+    unknown: `No scenario nope, gone. Scenarios: ${SCENARIOS.map((s) => s.name).join(', ')}.`,
+  });
+});
+
+/** A sink for the files a run writes, by name. */
+function files() {
+  const written = new Map<string, string>();
+  return { written, write: (file: string, text: string) => void written.set(file, text) };
+}
+
+test('a scenario whose code check fails runs once, and writes its transcript and results', async () => {
+  const only = { ...scenario('whole-sprint'), checks: ['saves-on-card-approval' as const] };
+  const { client } = fake([say('Shall we start with the roadmap?')], () => ({
+    reply: 'stop',
+    ids: [],
+  }));
+  const { written, write } = files();
+  const outcome = await evaluate(client, models, only, write);
+  assert.equal(outcome.error, null);
+  assert.equal(outcome.runs, 1);
+  assert.deepEqual(
+    outcome.results.map((r) => [r.check, r.pass]),
+    [['saves-on-card-approval', false]],
+  );
+  assert.deepEqual(outcome.tally, { claudeReplies: 1, corrections: 0, skips: 0 });
+  assert.deepEqual([...written.keys()], [`${only.name}.md`, `${only.name}.json`]);
+  assert.ok(written.get(`${only.name}.md`)!.startsWith(`# ${only.summary} (run 1)`));
+  assert.equal(JSON.parse(written.get(`${only.name}.json`)!).results.length, 1);
+});
+
+test('a judged check that fails runs the scenario three times, and fails on two of three', async () => {
+  const judged = { ...scenario('whole-sprint'), checks: ['closes-each-exercise' as const] };
+  const { client } = fake(
+    Array.from({ length: TRIALS }, () => say('Where is Fernway in 5 years?')),
+    (prompt) =>
+      prompt.startsWith('The conversation so far')
+        ? { reply: 'stop', ids: [] }
+        : { exercises: [{ exercise: 'roadmap', closed: false, why: 'No playback.' }] },
+  );
+  const { written, write } = files();
+  const outcome = await evaluate(client, models, judged, write);
+  assert.equal(outcome.runs, TRIALS);
+  assert.equal(outcome.results[0]!.pass, false);
+  assert.equal(written.size, TRIALS * 2);
+  assert.ok(written.has(`${judged.name}.run${TRIALS}.json`));
+});
+
+test('a run that ends in an error is reported as one, never judged', async () => {
+  const { client } = fake([], () => ({ reply: 'stop', ids: [] }));
+  const { written, write } = files();
+  const outcome = await evaluate(client, models, scenario('whole-sprint'), write);
+  assert.deepEqual(
+    { error: outcome.error, runs: outcome.runs, results: outcome.results, tally: outcome.tally },
+    { error: 'The fake skill ran out of replies.', runs: 0, results: [], tally: null },
+  );
+  assert.equal(written.size, 0);
+});
+
+test('a run cut off before the planted line is an error, written but never judged', async () => {
+  const short = { ...scenario('generic-values'), maxTurns: 1 };
+  const { client } = fake([say('What do you value?'), say('Tell me more.')], () => ({
+    reply: 'answer',
+    ids: ['one-liner'],
+  }));
+  const { written, write } = files();
+  const outcome = await evaluate(client, models, short, write);
+  assert.match(outcome.error ?? '', /^ran out of turns/);
+  assert.deepEqual(JSON.parse(written.get(`${short.name}.json`)!).results, []);
+});
+
+test('the report prints each outcome and its cost, and fails on any failed check or error', () => {
+  const usage = new Usage();
+  usage.add('claude-opus-5-5', anyUsage);
+  const cost = usage.cost()!;
+  const [a, b] = SCENARIOS;
+  const passed: Outcome = {
+    scenario: a!,
+    results: [{ check: 'saves-on-card-approval', pass: true, why: 'Saved.' }],
+    runs: 3,
+    usage,
+    tally: { claudeReplies: 4, corrections: 1, skips: 0 },
+    error: null,
+  };
+  const unknown = new Usage();
+  unknown.add('some-other-model', anyUsage);
+  const broke: Outcome = {
+    ...passed,
+    scenario: b!,
+    runs: 0,
+    usage: unknown,
+    tally: null,
+    error: 'boom',
+  };
+  assert.deepEqual(report([passed], 'out'), {
+    lines: [
+      `${a!.name}: ${a!.summary} (3 runs, $${cost.toFixed(2)})`,
+      '  pass saves-on-card-approval: Saved.',
+      '  4 replies from Claude, 1 corrections, 0 skips',
+      `\nAbout $${cost.toFixed(2)} in all. Transcripts: out`,
+    ],
+    failed: false,
+  });
+  const both = report([passed, broke], 'out');
+  assert.equal(both.failed, true);
+  assert.deepEqual(both.lines.slice(3, 5), [
+    `${b!.name}: ${b!.summary} (cost unknown for this model)`,
+    '  ERROR boom',
+  ]);
+  const failing = { ...passed, results: [{ ...passed.results[0]!, pass: false }] };
+  assert.equal(report([failing], 'out').failed, true);
 });
