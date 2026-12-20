@@ -36,6 +36,13 @@ test('a template needs front matter with a subject, and every configured message
   assert.deepEqual(parse('---\ntitle: x\n---\nbody'), {
     problem: 'needs a subject in its front matter',
   });
+  assert.deepEqual(parse(`---\nsubject:${' '.repeat(10_000)}\n---\nbody`), {
+    problem: 'needs a subject in its front matter',
+  });
+  assert.deepEqual(parse('---\nsubject: \t "Hi there" \n---\nbody'), {
+    subject: 'Hi there',
+    body: 'body',
+  });
   assert.deepEqual(templateProblems(resolved, TEMPLATES), []);
   assert.deepEqual(
     templateProblems(resolved, { welcome: TEMPLATES.welcome!, 'follow-up': 'oops' }),

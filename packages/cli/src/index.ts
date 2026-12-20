@@ -373,7 +373,7 @@ export function parseTemplate(
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(template);
   if (!m) return { problem: 'needs front matter between --- lines, with a subject' };
   const [, front = '', body = ''] = m;
-  const [, given = ''] = /^subject:\s*(.+)$/m.exec(front) ?? [];
+  const [, given = ''] = /^subject:[ \t]*(\S.*)$/m.exec(front) ?? [];
   const subject = given.trim().replace(/^(['"])(.*)\1$/, '$2');
   if (!subject) return { problem: 'needs a subject in its front matter' };
   return { subject, body: body.trim() };
