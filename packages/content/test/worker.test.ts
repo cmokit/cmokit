@@ -6,6 +6,7 @@ import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import type { ContentEnv } from '../src/worker.ts';
+import { operatorToken, sameSecret } from '../src/operator.ts';
 import { KEY, objectState, portal } from './fixtures.ts';
 
 // The Worker imports the Workers runtime's entrypoint class; on Node it is a stand-in.
@@ -29,7 +30,6 @@ const {
   issuerTokens,
   lifecycleBilling,
   rendererFor,
-  sameSecret,
 } = await import('../src/worker.ts');
 
 test("the Worker routes each address to its customer's object, and refusals come back as tool errors", async () => {
@@ -605,7 +605,6 @@ test('the restore path answers only the operator token, and rebuilds a brand fro
     ISSUER_URL: 'https://auth.example',
     AUDIENCE: 'aud',
     CREDENTIAL_KEY: KEY,
-    OPERATOR_TOKEN: 'good',
     ISSUER: { backup: async () => ({ tables: { brand: [{ person: 'ada', slug: 'acme' }] } }) },
     BACKUPS: {
       put: async (key: string, value: string) => void kept.set(key, value),
@@ -645,6 +644,8 @@ test('the restore path answers only the operator token, and rebuilds a brand fro
     JSON.stringify({ version: 3, tables: { users: [{ person: 'ada', added_at: 1 }] } }),
   );
   {
+    // The operator token, as the workflows derive it from the credential key the server holds.
+    const good = await operatorToken(KEY);
     const call = (token: string | null) =>
       worker.fetch(
         new Request('https://mcp.example/operator/rebuild', {
@@ -656,7 +657,7 @@ test('the restore path answers only the operator token, and rebuilds a brand fro
       );
     assert.equal((await call(null)).status, 404);
     assert.equal((await call('bad')).status, 404);
-    // Only a POST is answered, and a server with no operator token answers nobody, whatever they bear.
+    // Only a POST is answered, and a server with no credential key answers nobody, whatever they bear.
     const asking = (method: string, token: string, to: ContentEnv) =>
       worker.fetch(
         new Request('https://mcp.example/operator/points', {
@@ -666,18 +667,18 @@ test('the restore path answers only the operator token, and rebuilds a brand fro
         }),
         to,
       );
-    assert.equal((await asking('GET', 'good', env)).status, 404);
-    const unset = { ...env, OPERATOR_TOKEN: undefined } as unknown as ContentEnv;
-    for (const bearer of ['good', 'undefined', ''])
+    assert.equal((await asking('GET', good, env)).status, 404);
+    const unset = { ...env, CREDENTIAL_KEY: undefined } as unknown as ContentEnv;
+    for (const bearer of [good, 'undefined', ''])
       assert.equal((await asking('POST', bearer, unset)).status, 404, bearer);
     // Let in, the same request is read, and refused for naming no brand.
-    assert.equal((await asking('POST', 'good', env)).status, 400);
+    assert.equal((await asking('POST', good, env)).status, 400);
     assert.equal(
       objects.has('acme'),
       false,
       'nothing is restored for a token other than the operator token',
     );
-    const done = await call('good');
+    const done = await call(good);
     assert.equal(done.status, 200);
     assert.deepEqual(await done.json(), {
       copiedAt: '2026-12-04T07:00:00.000Z',
@@ -689,7 +690,7 @@ test('the restore path answers only the operator token, and rebuilds a brand fro
         new Request(`https://mcp.example/operator/${action}`, {
           method: 'POST',
           body: JSON.stringify(body),
-          headers: { authorization: 'Bearer good', 'x-operator': 'owner run 2' },
+          headers: { authorization: `Bearer ${good}`, 'x-operator': 'owner run 2' },
         }),
         env,
       );

@@ -1,7 +1,7 @@
 # Restores one brand's records, lists or marks restore points, or deletes again the accounts deleted
 # since a moment, or runs the restore drill (NFR-07, ADR-0030). A maintainer starts it from the Actions tab; the drill also runs
-# by itself each quarter. It calls the content server's restore path with the operator token, the
-# server's own secret, which nothing else is let in with, and names the run that called it.
+# by itself each quarter. It calls the content server's restore path with the operator token, which
+# it derives from the credential key as the server does, and names the run that called it.
 # The run's summary and its kept result are the record of what was restored, by whom and when.
 # How to choose an action is in docs/how-to/restore-a-brand.md.
 name: restore
@@ -36,9 +36,21 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # The operator token, derived on this runner from the credential key, masked and kept for the
+      # steps after this one; the key itself reaches only this step (NFR-07).
+      - name: Derive the operator token
+        run: node scripts/operator-token.ts
+        env:
+          CREDENTIAL_KEY: ${{ secrets.CREDENTIAL_KEY }}
       - name: Call the restore path
         env:
-          OPERATOR_TOKEN: ${{ secrets.OPERATOR_TOKEN }}
           ACTION: ${{ inputs.action || 'drill' }}
           BRAND: ${{ inputs.brand }}
           AT: ${{ inputs.at }}

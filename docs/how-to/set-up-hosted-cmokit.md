@@ -65,11 +65,6 @@ openssl rand -base64 32 | pbcopy
 The command prints nothing and puts the key on your clipboard. Paste it as the secret
 `CREDENTIAL_KEY`. Never change it afterwards: a new key means every customer has to connect again.
 
-Run the same command again and paste the result as the secret `OPERATOR_TOKEN`. It lets the deploy,
-`restore` and `record-clips` workflows onto the content server's restore path, and nothing else gets
-on (NFR-07). Unlike the credential key, it can be changed at any time: save a new one and run
-`deploy-hosted`.
-
 ## 3. Sign in with Google
 
 1. Go to [console.cloud.google.com](https://console.cloud.google.com) and create a project named

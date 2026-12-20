@@ -47,9 +47,14 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
+      # The operator token, derived on this runner from the credential key, masked and kept for the
+      # steps after this one; the key itself reaches only this step (NFR-07).
+      - name: Derive the operator token
+        run: node scripts/operator-token.ts
+        env:
+          CREDENTIAL_KEY: ${{ secrets.CREDENTIAL_KEY }}
       - name: Record and keep the clips
         env:
-          OPERATOR_TOKEN: ${{ secrets.OPERATOR_TOKEN }}
           RECORDER: ${{ github.actor }} run ${{ github.run_id }}
           E2E_PACE: 1200
           PIECE: ${{ inputs.piece }}
