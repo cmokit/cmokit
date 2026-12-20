@@ -66,6 +66,25 @@ test('a copy made at an older schema version is rebuilt, then brought up to date
   assert.equal(schemaVersion(sql), MIGRATIONS.length);
 });
 
+test('a copy with a row the brand cannot hold leaves the brand as it was', async () => {
+  const { customer, sql } = newCustomer();
+  await customer.addUser('ada');
+  await customer.waitlistJoin('lin@example.com');
+  const copy = await customer.backup();
+  // The second of two users carries a column no version of the users table has.
+  const bad: StoreBackup = {
+    ...copy,
+    tables: { ...copy.tables, users: [...copy.tables.users!, { person: 'bo', nickname: 'b' }] },
+  };
+  await assert.rejects(customer.restore(bad), /nickname/);
+  assert.deepEqual(await customer.users(), ['ada']);
+  assert.deepEqual(
+    (await customer.waitlistList()).map((e) => e.email),
+    ['lin@example.com'],
+  );
+  assert.equal(schemaVersion(sql), MIGRATIONS.length);
+});
+
 test('a copy from code newer than this is refused', async () => {
   const { customer } = newCustomer();
   await assert.rejects(
@@ -260,9 +279,11 @@ test('a copy rebuilt into another store leaves behind what belongs to its brand 
   await b.put('2026-12-04/manifest.json', JSON.stringify({ at: '2026-12-04T07:00:00.000Z' }));
   await b.put('2026-12-04/brands/acme.json', JSON.stringify(copy));
   const stores = { acme: newCustomer(), other: newCustomer() };
+  let marks = 0;
   const store = (slug: string) =>
     ({
       restore: (c: StoreBackup) => stores[slug as keyof typeof stores].customer.restore(c),
+      bookmark: async () => `bookmark-${slug}-${++marks}`,
       forgetAgain: async () => {},
     }) as unknown as BrandStore;
   const deps = { bucket: b, brand: store };
@@ -274,6 +295,15 @@ test('a copy rebuilt into another store leaves behind what belongs to its brand 
 
   const home = await restoreFromCopy(deps, 'acme', '2026-12-04');
   assert.equal(home.rows.connections, copy.tables.connections!.length);
+  // Rebuilding the brand itself first marks where its store was, and returns that bookmark to undo it.
+  assert.equal(home.undo, 'bookmark-acme-1');
+  const [point] = await restorePoints(b, 'acme');
+  assert.deepEqual(
+    [point?.reason, point?.bookmark],
+    ['before rebuild from 2026-12-04', 'bookmark-acme-1'],
+  );
+  assert.equal(elsewhere.undo, undefined, 'another store is marked nowhere');
+  assert.deepEqual(await restorePoints(b, 'other'), []);
   assert.deepEqual(
     stores.acme.sql.all('SELECT vendor FROM connections').length,
     copy.tables.connections!.length,

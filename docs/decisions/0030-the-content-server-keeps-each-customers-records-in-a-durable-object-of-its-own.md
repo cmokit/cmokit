@@ -103,8 +103,9 @@ already relies on, and keeps the least.
 > the credential key as the server derives it, so it is never stored; the server checks it before
 > doing anything. It restores one customer to a restore point with its
 > object's point-in-time recovery and returns the bookmark that undoes it, or rebuilds one customer
-> from a night's copy: every table dropped, made again at the copy's schema version, filled, then
-> migrated to the latest. Each restore then deletes again every account deleted since the restore
+> from a night's copy: a restore point marked, then, in one transaction, every table dropped, made
+> again at the copy's schema version, filled, and migrated to the latest; it returns the restore
+> point's bookmark, which undoes it. Each restore then deletes again every account deleted since the restore
 > point, from the deletion records ADR-0053 writes to the same bucket. A drill, quarterly and on
 > demand, restores a store of its own to a point, undoes it and rebuilds the latest copy of CMOKit's
 > own brand into it, checks each step, then empties it; its result is kept with the workflow run.
@@ -147,7 +148,8 @@ code are refused. Tests assert that a customer's backup holds every table with c
 sealed, that the nightly run copies the issuer and every customer it lists, and that one customer
 failing leaves the others copied and the run failed. Tests assert that a rebuild holds exactly what
 was copied at the latest version, from a copy at an older version too, that a copy newer than the code
-is refused, that a restore deletes again only the accounts deleted after the restore point, that the
+is refused, that a copy the store can't hold leaves it as it was, that a rebuild returns the bookmark
+that undoes it, that a restore deletes again only the accounts deleted after the restore point, that the
 drill checks each way back and empties its store, and that the restore path answers nothing to a
 token other than the operator token, or to anyone when the server has no credential key. The boundary check fails the build if any package depends
 on a database client.

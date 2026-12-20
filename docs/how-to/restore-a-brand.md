@@ -32,7 +32,9 @@ was removed from the brand, or invited to it, after that point is back as they w
 
 `rebuild` reads `<night>/brands/<slug>.json` from the bucket `cmokit-backups`. Each night's
 `manifest.json` lists which brands were copied and how many rows each held. Copies older than 90
-days are gone.
+days are gone. Before it replaces anything, it marks a restore point named `before rebuild from` the
+night, and its result's `undo` is that point's bookmark: run `undo` with it to put the brand back as
+it was. A copy the brand can't hold changes nothing, and the run fails with what was wrong.
 
 ## Put back the sign-in records
 

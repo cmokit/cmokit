@@ -48,16 +48,22 @@ export function migrate(
     );
   }
   for (const migration of migrations.slice(version)) {
-    sql.transaction(() => {
-      migration.up(sql);
-      sql.all(
-        'INSERT INTO migrations (version, name, at) VALUES (?, ?, ?)',
-        migration.version,
-        migration.name,
-        now(),
-      );
-    });
+    sql.transaction(() => applyMigration(sql, migration, now));
     version = migration.version;
   }
   return version;
+}
+
+/**
+ * Runs one migration and records it, inside whatever transaction the caller holds: a rebuild runs
+ * every migration and fills the store in one transaction, so a failure leaves the store as it was.
+ */
+export function applyMigration(sql: Sql, migration: Migration, now: () => number): void {
+  migration.up(sql);
+  sql.all(
+    'INSERT INTO migrations (version, name, at) VALUES (?, ?, ?)',
+    migration.version,
+    migration.name,
+    now(),
+  );
 }

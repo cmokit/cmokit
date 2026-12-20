@@ -69,7 +69,7 @@ import {
   type WinBar,
 } from './experiments.ts';
 import { workStatus, type SetupRead, type WorkStatus } from './status.ts';
-import { migrate, schemaVersion, type Migration } from './migrations.ts';
+import { applyMigration, migrate, schemaVersion, type Migration } from './migrations.ts';
 import type { Row, Sql } from './sql.ts';
 import { recordVisits, sourceKey, type VisitStore } from './visits.ts';
 import { TRACE_ROWS, type TraceRow, type TraceSource } from './trace.ts';
@@ -5680,8 +5680,9 @@ export class Customer {
 
   /**
    * Replaces everything the object holds with a nightly copy (NFR-07): every table is dropped, made
-   * again at the copy's schema version, filled with its rows, then brought to the latest version.
-   * Repeating it after a failure starts over. Credentials come back sealed as they were copied.
+   * again at the copy's schema version, filled with its rows, then brought to the latest version, all
+   * in one transaction, so a copy the store can't hold leaves it as it was. Credentials come back
+   * sealed as they were copied.
    */
   async restore(copy: StoreBackup): Promise<{ rows: Record<string, number> }> {
     if (!Number.isInteger(copy.version) || copy.version < 0 || copy.version > MIGRATIONS.length) {
@@ -5689,18 +5690,18 @@ export class Customer {
         `The copy is at schema version ${copy.version}, which this code doesn't know.`,
       );
     }
+    const rows: Record<string, number> = {};
     this.#sql.transaction(() => {
       for (const { name } of this.#sql.all(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'",
       )) {
         this.#sql.all(`DROP TABLE "${name}"`);
       }
-    });
-    migrate(this.#sql, MIGRATIONS.slice(0, copy.version), this.#now);
-    // The visit counts keep a table of their own, made outside the migrations.
-    if (!this.#deps.visits) recordVisits(this.#sql);
-    const rows: Record<string, number> = {};
-    this.#sql.transaction(() => {
+      schemaVersion(this.#sql);
+      for (const migration of MIGRATIONS.slice(0, copy.version))
+        applyMigration(this.#sql, migration, this.#now);
+      // The visit counts keep a table of their own, made outside the migrations.
+      if (!this.#deps.visits) recordVisits(this.#sql);
       for (const [table, copied] of Object.entries(copy.tables)) {
         if (table === 'migrations') continue;
         for (const row of copied) {
@@ -5712,8 +5713,9 @@ export class Customer {
         }
         rows[table] = copied.length;
       }
+      for (const migration of MIGRATIONS.slice(copy.version))
+        applyMigration(this.#sql, migration, this.#now);
     });
-    migrate(this.#sql, MIGRATIONS, this.#now);
     return { rows };
   }
 

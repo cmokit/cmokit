@@ -207,25 +207,36 @@ function forAnotherStore(copy: StoreBackup): StoreBackup {
 }
 
 /**
- * Rebuilds a brand, or with `into` another store, from the night's copy of it. Another store gets the
- * copy without what belongs to the brand alone.
+ * Rebuilds a brand, or with `into` another store, from the night's copy of it. Rebuilding the brand
+ * itself first marks where its store is, and returns that bookmark, which undoes the rebuild. Another
+ * store gets the copy without what belongs to the brand alone.
  */
 export async function restoreFromCopy(
   deps: RestoreDeps,
   slug: string,
   day: string,
   into = slug,
-): Promise<{ copiedAt: string; rows: Record<string, number>; deletionsRedone: number }> {
+): Promise<{
+  copiedAt: string;
+  rows: Record<string, number>;
+  deletionsRedone: number;
+  undo?: string;
+}> {
   const manifest = await deps.bucket.get(`${day}/manifest.json`);
   const copy = await deps.bucket.get(`${day}/brands/${slug}.json`);
   if (!manifest || !copy) throw new Error(`There is no copy of ${slug} from ${day}.`);
   const { at } = JSON.parse(await manifest.text()) as Manifest;
   const copied = JSON.parse(await copy.text()) as StoreBackup;
+  const before =
+    into === slug
+      ? await markPoint(deps, slug, `before rebuild from ${day}`, new Date())
+      : undefined;
   const { rows } = await deps.brand(into).restore(into === slug ? copied : forAnotherStore(copied));
   return {
     copiedAt: at,
     rows,
     deletionsRedone: await forgetAgain(deps, slug, Date.parse(at), into),
+    ...(before ? { undo: before.bookmark } : {}),
   };
 }
 
