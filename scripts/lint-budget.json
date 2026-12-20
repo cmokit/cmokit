@@ -27,7 +27,7 @@
     "react(set-state-in-effect)": 9,
     "typescript(consistent-return)": 8,
     "typescript(no-misused-spread)": 1,
-    "typescript(no-non-null-assertion)": 52,
+    "typescript(no-non-null-assertion)": 51,
     "typescript(no-unnecessary-template-expression)": 2,
     "typescript(no-unnecessary-type-assertion)": 15,
     "typescript(no-unsafe-type-assertion)": 64,

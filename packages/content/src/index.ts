@@ -19,7 +19,7 @@
 import { connectPath, handleAccount, isAccountPath, type AccountOptions } from './account.ts';
 import { MAX_CLIP, playKey, playLinks, type MediaStore, type Play } from './media.ts';
 import { FRESH_META, freshOf } from './fresh.ts';
-import { TAP, TAP_META, tapOf, tapToken } from './taps.ts';
+import { TAP, TAP_LAPSED, TAP_META, tapOf, tapToken } from './taps.ts';
 import { buildOf, cardReport, logTrace, type TraceRow } from './trace.ts';
 import type { Uploads } from './make.ts';
 import {
@@ -1267,6 +1267,7 @@ async function tapped(
     return refuse(
       secret ? 'token lapsed or not sealed here' : 'no tap secret on this server',
       'This card has been open too long for CMOKit to take its tap. Ask Claude to show it again.',
+      TAP_LAPSED,
     );
   let call: { name?: unknown; arguments?: unknown };
   try {

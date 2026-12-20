@@ -7,6 +7,12 @@
 
 /** How long a card's tap address lasts once its answer is shown. */
 export const TAP_SECONDS = 12 * 3600;
+
+/**
+ * The status CMOKit answers a tap with when its address lapsed or was not sealed here, so the card makes
+ * the call through Claude instead (ADR-0049).
+ */
+export const TAP_LAPSED = 401;
 /** Where a card's tap goes, with its token. */
 export const TAP = /^\/tap\/([A-Za-z0-9_-]{40,600})$/;
 /** The key in an answer's _meta that carries the address, which hosts hand the card and not the model. */
