@@ -107,6 +107,9 @@ const PUBLIC_LEADS = new Set([
 /** The query parameters that name a visit's channel: UTM parameters and ad platforms' click ids. */
 export const CAMPAIGN_PARAMS: ReadonlySet<string> = new Set(CAMPAIGN);
 
+/** Where every one of CMOKit's own routes starts. */
+const OWN_PATHS = '/_cmokit/';
+
 /** The longest first-arrival cookie kept; a longer one is not set. */
 const FIRST_MAX = 1024;
 
@@ -136,6 +139,8 @@ export function createEdge(options: EdgeOptions): (request: Request) => Promise<
       if (!isPage(request)) return await options.origin(request);
       return await page(request, url, options, newVisitor, later);
     } catch {
+      // CMOKit's own routes carry its keys and visitors' details, so they never fall back to the origin.
+      if (url.pathname.startsWith(OWN_PATHS)) return new Response('Bad gateway', { status: 502 });
       return options.origin(request);
     }
   };

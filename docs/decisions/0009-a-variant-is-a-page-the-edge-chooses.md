@@ -55,8 +55,10 @@ is flash-free, a content change, and asks nothing of how the site is built.
 > variant without assigning or recording anything. Every page and redirect the edge serves keeps the
 > query it was requested with, less the preview parameter (`SRV-05`). Visitors the edge takes for agents get the
 > control, with no cookie and no exposure. Whenever the tool or a variant's page fails, the visitor
-> gets the control, unassigned. A site builder's integration, where there is one, also fails the
-> site's build when a configured variant page was not built.
+> gets the control, unassigned. CMOKit's own routes, under `/_cmokit/`, carry its keys and visitors'
+> details, so when the tool behind one fails the edge answers 502 and never passes the request to the
+> site. A site builder's integration, where there is one, also fails the site's build when a
+> configured variant page was not built.
 
 ### Consequences
 
