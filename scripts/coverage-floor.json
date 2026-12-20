@@ -11,7 +11,7 @@
       "functions": 92
     },
     "cli": {
-      "lines": 96,
+      "lines": 97,
       "branches": 88,
       "functions": 96
     },
@@ -41,7 +41,7 @@
       "functions": 92
     },
     "lifecycle": {
-      "lines": 85,
+      "lines": 93,
       "branches": 84,
       "functions": 82
     },
