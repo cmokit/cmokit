@@ -32,7 +32,7 @@
     },
     "edge": {
       "lines": 98,
-      "branches": 93,
+      "branches": 95,
       "functions": 94
     },
     "issuer": {
@@ -46,9 +46,9 @@
       "functions": 82
     },
     "scripts": {
-      "lines": 86,
+      "lines": 87,
       "branches": 89,
-      "functions": 86
+      "functions": 87
     }
   },
   "untested": []
