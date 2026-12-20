@@ -54,7 +54,7 @@ request's size limit.
 > Disturb when any beat is a screen recording. The voiceover's card opens on the whole script to read through,
 > with a file chooser for a recording made elsewhere. Its Teleprompter switch, on a Reel whose every
 > beat has a spoken line and its seconds, is paced to the beats: it shows the line to say now in a
-> reading band with a bar for the time it has left, the line before and the line after it dimmed,
+> reading band with a bar for the time it has left, the whole line always, the band growing to hold it however long it runs past its beat's time, the line before and the line after it dimmed,
 > Beat N of M with the beat's seconds, and a bar of the beats in their lengths filling as they pass, so
 > each line is read in the time its beat has. On any other script it shows the script a few lines at a
 > time, scrolling through a reading band at a steady pace, 150 words a minute at 100%, so its last line
@@ -123,6 +123,7 @@ checks that the teleprompter's pace follows its speed and stops at the script's 
 stays within its range on a step, that paced to the beats it shows each line for its beat's time, in
 order, with each beat's share of the bar, each beat stretched or shrunk by the speed, and that a
 take's starts give each beat its time and share of the take,
+`packages/content/test/prompter-band.test.ts` that the band shows a beat's whole line, never cut to a fixed height, however short its beat,
 `packages/content/test/take-starts.test.ts` that a take's starts are kept with the voiceover only
 as one a beat in order, `packages/content/test/upload.test.ts` that the beats are given only when every one has a
 line and its seconds,

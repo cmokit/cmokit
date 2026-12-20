@@ -1,0 +1,57 @@
+// The teleprompter read to the beats (ADR-0059) shows the line to say now whole, whatever its length and
+// however little time its beat has: a line is never cut off to fit its beat's time.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { BeatPrompter } from '../apps/portal/upload.tsx';
+import { reading, SPEED, type Paced } from '../apps/portal/teleprompter.ts';
+
+/** A line of `count` words. */
+const words = (count: number, word = 'every') =>
+  Array.from({ length: count }, (_, i) => `${word}${i}`).join(' ');
+
+/** The reading band's opening tag and everything in it, up to the next beat's dimmed line. */
+function band(html: string): { tag: string; inside: string } {
+  const at = html.indexOf('data-band');
+  assert.ok(at > 0, 'the band is drawn');
+  const open = html.lastIndexOf('<div', at);
+  const close = html.indexOf('>', at);
+  return { tag: html.slice(open, close + 1), inside: html.slice(close + 1) };
+}
+
+test("a beat's whole line shows in the band, however long it runs past its beat's time", () => {
+  for (const count of [3, 12, 26, 31, 60]) {
+    // Each beat is given a quarter of the time its line takes to read at the normal speed.
+    const seconds = reading(words(count), SPEED.normal) / 4;
+    const beats: Paced[] = [0, 1, 2].map((k) => ({
+      line: words(count, `b${k}w`),
+      from: k * seconds,
+      to: (k + 1) * seconds,
+    }));
+    const html = renderToStaticMarkup(
+      createElement(BeatPrompter, {
+        beats,
+        running: false,
+        recording: true,
+        count: null,
+        onEnd: () => {},
+      }),
+    );
+    const { tag, inside } = band(html);
+    assert.ok(
+      inside.includes(beats[0]!.line),
+      `${count} words: every word of the line is in the band`,
+    );
+    assert.doesNotMatch(
+      tag,
+      /overflow-hidden/,
+      `${count} words: the band never hides what spills over`,
+    );
+    assert.doesNotMatch(
+      tag,
+      /(^|\s)h-\[/,
+      `${count} words: the band has no fixed height to cut the line to`,
+    );
+  }
+});
