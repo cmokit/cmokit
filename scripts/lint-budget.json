@@ -81,7 +81,7 @@
     "eslint(no-unmodified-loop-condition)": 1,
     "typescript(consistent-return)": 1,
     "typescript(no-unnecessary-type-assertion)": 3,
-    "typescript(no-unsafe-type-assertion)": 39,
+    "typescript(no-unsafe-type-assertion)": 38,
     "unicorn(consistent-function-scoping)": 1,
     "unicorn(no-array-sort)": 2,
     "unicorn(prefer-add-event-listener)": 1
