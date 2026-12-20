@@ -62,12 +62,10 @@ jobs:
           [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing="$missing CLOUDFLARE_ACCOUNT_ID (variable)"
           [ -n "$CLOUDFLARE_API_TOKEN" ] || missing="$missing CLOUDFLARE_API_TOKEN (secret)"
           [ -n "$CREDENTIAL_KEY" ] || missing="$missing CREDENTIAL_KEY (secret)"
-          [ -n "$OPERATOR_TOKEN" ] || missing="$missing OPERATOR_TOKEN (secret)"
           if [ -n "$missing" ]; then echo "::error::Not set:$missing"; exit 1; fi
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CREDENTIAL_KEY: ${{ secrets.CREDENTIAL_KEY }}
-          OPERATOR_TOKEN: ${{ secrets.OPERATOR_TOKEN }}
 
       # The issuer first, since the content server's service binding names it.
       - name: Deploy the issuer
@@ -163,7 +161,7 @@ jobs:
         run: |
           secrets="$RUNNER_TEMP/content-secrets.json"
           trap 'rm -f "$secrets"' EXIT
-          node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify(Object.fromEntries(["CREDENTIAL_KEY", "OPERATOR_TOKEN", "INSTAGRAM_APP_SECRET"].filter((n) => process.env[n]).map((n) => [n, process.env[n]]))))' "$secrets"
+          node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify(Object.fromEntries(["CREDENTIAL_KEY", "INSTAGRAM_APP_SECRET"].filter((n) => process.env[n]).map((n) => [n, process.env[n]]))))' "$secrets"
           config=hosted/content/wrangler.jsonc
           if ! npx wrangler deployments list --name cmokit-site-lifecycle > /dev/null 2>&1; then
             config=hosted/content/wrangler.first.json
@@ -192,8 +190,6 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CREDENTIAL_KEY: ${{ secrets.CREDENTIAL_KEY }}
-          # The restore path's own secret: it lets in only a bearer of it (NFR-07).
-          OPERATOR_TOKEN: ${{ secrets.OPERATOR_TOKEN }}
           ACTIVATED_EMAILS: ${{ vars.ACTIVATED_EMAILS }}
           WAITLIST_CUSTOMER: ${{ vars.WAITLIST_CUSTOMER }}
           INSTAGRAM_APP_ID: ${{ vars.INSTAGRAM_APP_ID }}

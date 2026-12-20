@@ -5,7 +5,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { askedMoment, clipFile, clipOf, clipPath, eraseClips, linkedClip } from '../src/media.ts';
-import { mediaStore, readyCustomer } from './fixtures.ts';
+import { operatorToken } from '../src/operator.ts';
+import { KEY, mediaStore, readyCustomer } from './fixtures.ts';
 import { hosted } from './hosted.ts';
 
 const MP4 = new Uint8Array([
@@ -357,6 +358,8 @@ test("the recorder's actions answer only a Cloudflare token that can manage the 
     destination: 'https://supper.example/',
   })) as { id: string };
   {
+    // The operator token, as the workflows derive it from the credential key the server holds.
+    const good = await operatorToken(KEY);
     const operate = (path: string, token: string | null, body?: BodyInit) =>
       worker.fetch(
         new Request(`https://mcp.example/operator/${path}`, {
@@ -374,7 +377,7 @@ test("the recorder's actions answer only a Cloudflare token that can manage the 
     assert.equal((await operate('clip?piece=p1&beat=2&moment=brief%20p1', 'bad', MP4)).status, 404);
     assert.equal(media.kept.size, 0, 'nothing is kept for a token other than the operator token');
 
-    const copy = (await (await operate('snapshot', 'good')).json()) as {
+    const copy = (await (await operate('snapshot', good)).json()) as {
       tables: Record<string, unknown[]>;
       connected: unknown[];
     };
@@ -385,7 +388,7 @@ test("the recorder's actions answer only a Cloudflare token that can manage the 
     assert.ok(!('users' in copy.tables));
 
     const clip = (moment: string, body: BodyInit = MP4) =>
-      operate(`clip?piece=${id}&beat=2&moment=${encodeURIComponent(moment)}`, 'good', body);
+      operate(`clip?piece=${id}&beat=2&moment=${encodeURIComponent(moment)}`, good, body);
     const unasked = await clip(`brief ${id}`);
     assert.equal(unasked.status, 500);
     assert.match(((await unasked.json()) as { error: string }).error, /no screen option/);
@@ -416,17 +419,17 @@ test("the recorder's actions answer only a Cloudflare token that can manage the 
     );
 
     // The clip read back for the stack's cards to play, and only a clip, upload or render of the brand.
-    const read = await operate(`media?path=${id}/2-brief_${id}.mp4`, 'good');
+    const read = await operate(`media?path=${id}/2-brief_${id}.mp4`, good);
     assert.equal(read.status, 200);
     assert.deepEqual(new Uint8Array(await read.arrayBuffer()), MP4);
     assert.equal((await operate(`media?path=${id}/2-brief_${id}.mp4`, 'bad')).status, 404);
     assert.equal(
-      (await operate(`media?path=${id}/9-status.mp4`, 'good')).status,
+      (await operate(`media?path=${id}/9-status.mp4`, good)).status,
       500,
       "a clip the brand doesn't have",
     );
-    assert.equal((await operate('media?path=../acmeco/x/1-status.mp4', 'good')).status, 400);
-    assert.equal((await operate(`media?path=${id}/notes.txt`, 'good')).status, 400);
+    assert.equal((await operate('media?path=../acmeco/x/1-status.mp4', good)).status, 400);
+    assert.equal((await operate(`media?path=${id}/notes.txt`, good)).status, 400);
   }
 });
 

@@ -40,7 +40,6 @@ export async function hosted() {
     CREDENTIAL_KEY: KEY,
     APP_URL: 'https://app.example',
     WAITLIST_CUSTOMER: 'acme',
-    OPERATOR_TOKEN: 'good',
     MEDIA: media.store,
     ISSUER: {
       fetch: async () => new Response(null, { status: 404 }),
