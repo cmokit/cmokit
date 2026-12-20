@@ -240,16 +240,18 @@ export function activatedEmails(env: ContentEnv): Set<string> {
   );
 }
 
+/** A value's SHA-256 digest. */
+const digest = async (value: string) =>
+  new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
+
 /**
  * Whether a value someone sent is the secret, taking as long whatever the value: both are hashed, and
  * every byte of the hashes compared, so the time a check takes tells nothing about the secret.
  */
 export async function sameSecret(given: string, secret: string): Promise<boolean> {
-  const digest = async (value: string) =>
-    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
   const [a, b] = await Promise.all([digest(given), digest(secret)]);
   let differ = 0;
-  for (let i = 0; i < a.length; i++) differ |= (a[i] ?? 0) ^ (b[i] ?? 0);
+  for (const [i, byte] of a.entries()) differ |= byte ^ (b[i] ?? 0);
   return differ === 0;
 }
 
@@ -753,10 +755,9 @@ export function createContentWorker(options: {
    * made it.
    */
   const operator = async (request: Request, env: ContentEnv, action: string): Promise<Response> => {
-    const token = request.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1];
+    const token = request.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1] ?? '';
     if (
       request.method !== 'POST' ||
-      !token ||
       !env.OPERATOR_TOKEN ||
       !(await sameSecret(token, env.OPERATOR_TOKEN))
     )

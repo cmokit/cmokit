@@ -656,21 +656,22 @@ test('the restore path answers only the operator token, and rebuilds a brand fro
       );
     assert.equal((await call(null)).status, 404);
     assert.equal((await call('bad')).status, 404);
-    // A server with no operator token answers nobody, whatever they bear.
+    // Only a POST is answered, and a server with no operator token answers nobody, whatever they bear.
+    const asking = (method: string, token: string, to: ContentEnv) =>
+      worker.fetch(
+        new Request('https://mcp.example/operator/points', {
+          method,
+          ...(method === 'POST' ? { body: '{}' } : {}),
+          headers: { authorization: `Bearer ${token}` },
+        }),
+        to,
+      );
+    assert.equal((await asking('GET', 'good', env)).status, 404);
     const unset = { ...env, OPERATOR_TOKEN: undefined } as unknown as ContentEnv;
-    assert.equal(
-      (
-        await worker.fetch(
-          new Request('https://mcp.example/operator/rebuild', {
-            method: 'POST',
-            body: '{}',
-            headers: { authorization: 'Bearer good' },
-          }),
-          unset,
-        )
-      ).status,
-      404,
-    );
+    for (const token of ['good', 'undefined', ''])
+      assert.equal((await asking('POST', token, unset)).status, 404, token);
+    // Let in, the same request is read, and refused for naming no brand.
+    assert.equal((await asking('POST', 'good', env)).status, 400);
     assert.equal(
       objects.has('acme'),
       false,
