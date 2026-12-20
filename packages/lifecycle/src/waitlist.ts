@@ -124,6 +124,17 @@ export class Waitlist {
     return row.email as string;
   }
 
+  /**
+   * Takes off the list the person a lead's own unsubscribe link named, which their token proved, so
+   * no activation message goes to them. Returns their address, or undefined when they are not on it.
+   */
+  leave(key: string): string | undefined {
+    const email = this.#sql.all('SELECT email FROM waitlist WHERE key = ?', key)[0]?.email;
+    if (typeof email !== 'string') return undefined;
+    this.#sql.all('UPDATE waitlist SET unsubscribed = 1 WHERE key = ?', key);
+    return email;
+  }
+
   #find(email: string) {
     return this.#sql.all('SELECT * FROM waitlist WHERE lower(email) = lower(?)', email.trim())[0];
   }

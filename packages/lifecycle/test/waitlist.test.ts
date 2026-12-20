@@ -17,7 +17,15 @@ const templates = {
   in: '---\nsubject: You are in\n---\nStart here: [your account]({{link}}).',
 };
 
-function setup(options: { sending?: boolean; waitlistKey?: string; config?: typeof config } = {}) {
+function setup(
+  options: {
+    sending?: boolean;
+    waitlistKey?: string;
+    config?: typeof config;
+    /** What a lead's own unsubscribe link finds: its address, null once forgotten, undefined for none. */
+    unsubscribed?: string | null;
+  } = {},
+) {
   const m = messagingStandIn();
   const a = analyticsStandIn();
   const list = new Waitlist(sqlite(), () => 'wtok');
@@ -31,12 +39,13 @@ function setup(options: { sending?: boolean; waitlistKey?: string; config?: type
     },
     isActivated: async (email) => list.isActivated(email),
     unsubscribe: async (key, token) => list.unsubscribe(key, token),
+    leave: async (key) => list.leave(key),
   };
   const started: string[] = [];
   const leads: Leads = {
     start: async (capture) => void started.push(`${capture.sequence}:${capture.key}`),
     stop: async () => undefined,
-    unsubscribe: async () => undefined,
+    unsubscribe: async () => options.unsubscribed,
   };
   // Each address's key is the one the test joins it with.
   const keys = new Map<string, string>();
@@ -236,6 +245,34 @@ test("the activation message's unsubscribe link stops it and suppresses the addr
     true,
     'an unsubscribed person can still be activated, with no message',
   );
+});
+
+test("a sequence's unsubscribe link takes the person off the waitlist, and suppresses the address it kept", async () => {
+  const w = setup({ unsubscribed: null });
+  await w.join('k1', 'ada@example.com');
+  const left = await w.call('/_cmokit/leads/unsubscribe?s=welcome&l=k1&t=tok', { method: 'POST' });
+  assert.equal(left.status, 200);
+  assert.match(await left.text(), /You are unsubscribed/);
+  assert.deepEqual(w.suppressed, ['42:ada@example.com'], 'the address the sequence forgot');
+  const activated = await w.call('/_cmokit/waitlist/activate', {
+    method: 'POST',
+    headers: w.auth,
+    body: JSON.stringify({ email: 'ada@example.com' }),
+  });
+  assert.deepEqual(await activated.json(), {
+    email: 'ada@example.com',
+    activated: true,
+    sent: false,
+  });
+  assert.equal(w.sent.length, 0, 'no activation message follows');
+  assert.equal(w.list.leave('k-nobody'), undefined, 'a key not on the list');
+});
+
+test('a sequence that forgot the address of someone not on the waitlist suppresses nothing', async () => {
+  const w = setup({ unsubscribed: null });
+  const left = await w.call('/_cmokit/leads/unsubscribe?s=welcome&l=k1&t=tok', { method: 'POST' });
+  assert.equal(left.status, 200);
+  assert.deepEqual(w.suppressed, []);
 });
 
 test('without a sending key, joining that would also start a sequence still joins, and answers with the key', async () => {

@@ -74,7 +74,9 @@ the loop can propose a change to it like any other.
 > joins counts toward its owner, and the list is ranked by those counts, then by who joined first. A
 > maintainer reads the list and activates a person through the edge's waitlist address, with a key
 > the site's lifecycle holds; activating sends the activation message once, with an unsubscribe link
-> of its own, and a product the site sells asks the lifecycle whether an address is activated. People
+> of its own, and a product the site sells asks the lifecycle whether an address is activated. A
+> sequence's unsubscribe link also takes the person off the waitlist, so no activation message
+> follows, and suppresses the address the waitlist kept when the sequence has forgotten it. People
 > join, and are activated, even when no sending key is set; the maintainer then tells them.
 
 ### Consequences

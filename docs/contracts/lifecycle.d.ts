@@ -57,6 +57,7 @@ export interface WaitlistCalls {
     }>;
     isActivated(email: string): Promise<boolean>;
     unsubscribe(key: string, token: string): Promise<string | undefined>;
+    leave(key: string): Promise<string | undefined>;
 }
 export declare const WAITLIST = "waitlist";
 export interface LifecycleOptions {
@@ -248,6 +249,7 @@ export declare class Waitlist {
     has(email: string): boolean;
     isActivated(email: string): boolean;
     unsubscribe(key: string, token: string): string | undefined;
+    leave(key: string): string | undefined;
 }
 
 // dist/worker.d.ts
