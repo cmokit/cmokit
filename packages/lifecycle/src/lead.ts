@@ -31,7 +31,11 @@ export interface LeadDeps {
   newToken?(): string;
 }
 
-type State = 'active' | 'done' | 'stopped';
+/**
+ * `sending` is the last message on its way: a stop that arrives then still stops the sequence, so a
+ * failed send is not tried again and a sent one does not end it a second time.
+ */
+type State = 'active' | 'sending' | 'done' | 'stopped';
 
 interface Held {
   key: string;
@@ -112,7 +116,7 @@ export class Lead {
       'UPDATE lead SET step = ?, next_at = ?, attempts = 0, state = ? WHERE key = ?',
       held.step + 1,
       next,
-      following ? 'active' : 'done',
+      following ? 'active' : 'sending',
       held.key,
     );
     const { config, templates } = this.#deps;
@@ -145,7 +149,7 @@ export class Lead {
         `sequence ${held.sequence}, message ${message.template}: ${(error as Error).message}`,
       );
       // The lead is read again after the send, so one stopped or unsubscribed meanwhile stays stopped (ADR-0030).
-      if (this.held()?.state !== (following ? 'active' : 'done')) return null;
+      if (this.held()?.state !== (following ? 'active' : 'sending')) return null;
       const attempts = held.attempts + 1;
       if (attempts >= TRIES) {
         await this.stop('undeliverable', undefined);
@@ -161,7 +165,10 @@ export class Lead {
       return now + RETRY_MS;
     }
     await this.#capture(held, 'message_sent', { message: message.template });
+    // A stop that arrived during the send has ended the sequence already.
+    if (this.held()?.state === 'stopped') return null;
     if (!following) {
+      this.#sql.all("UPDATE lead SET state = 'done' WHERE key = ?", held.key);
       this.#forget();
       await this.#capture(held, 'sequence_ended', { reason: 'finished' });
     }
@@ -175,7 +182,7 @@ export class Lead {
       this.#sql.all('INSERT INTO seen VALUES (?)', eventId);
     }
     const held = this.held();
-    if (!held || held.state !== 'active') return;
+    if (!held || (held.state !== 'active' && held.state !== 'sending')) return;
     this.#sql.all(
       "UPDATE lead SET state = 'stopped', reason = ?, next_at = NULL WHERE key = ?",
       reason,
