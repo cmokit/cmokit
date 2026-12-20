@@ -43,7 +43,7 @@ export interface MakeItem {
  * CMOKit's recorder, screen recorded or filmed on the person's phone, theirs or stock, or a text card
  * made in Edits.
  */
-export type CaptureHow =
+type CaptureHow =
   'recorded' | 'uploaded' | 'waiting' | 'screen' | 'film' | 'own' | 'stock' | 'card';
 
 /** One beat on the clips step: what it shows, how its clip is got, and whether it is ready. */
@@ -250,7 +250,7 @@ const TO_UPLOAD: Record<CaptureHow, string> = {
  * Each beat with media chosen for it, how its clip is got, and whether it is ready. When CMOKit makes
  * the Reel, a clip is ready only once it is on CMOKit: recorded or uploaded, or a text card.
  */
-export function clipBeats(piece: Piece, maker: Maker = 'edits'): MakeBeat[] {
+function clipBeats(piece: Piece, maker: Maker = 'edits'): MakeBeat[] {
   const beats: MakeBeat[] = [];
   for (const b of piece.beats) {
     const pick = chosen(b);
@@ -642,7 +642,7 @@ const titleOf = (piece: Piece) => piece.brief?.title ?? `${KIND_NAMES[piece.kind
  * and the voiceover recorded, each with the upload page's card that changes it. A text card's text is
  * changed there too, on its beat.
  */
-export function changeOf(piece: Piece, upload?: string): MakeChange {
+function changeOf(piece: Piece, upload?: string): MakeChange {
   const clips = new Map(clipBeats(piece, 'cmokit').map((b) => [b.beat, b]));
   // The upload page has a card for each beat that takes a clip, not for a text card.
   const onPage = new Set(uploads(piece).beats.map((b) => b.beat));
@@ -668,7 +668,7 @@ export function changeOf(piece: Piece, upload?: string): MakeChange {
 }
 
 /** The upload page's link opening on one card: a beat's, by its number, or the voiceover's. */
-export const cardLink = (upload: string, step: number | 'voice') =>
+const cardLink = (upload: string, step: number | 'voice') =>
   `${upload}&${step === 'voice' ? 'step=voice' : `beat=${step}`}`;
 
 /** Each beat's spoken line and seconds, in order, or null unless every beat has both. */

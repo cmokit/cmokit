@@ -94,19 +94,6 @@ export const PATTERNS = ['launch', 'series', 'event', 'format', 'product'] as co
 export const FORMATS = ['teaser', 'spotlight', 'recap', 'community_question'] as const;
 export const KINDS = ['reel', 'carousel', 'photo', 'story'] as const;
 export const AUDIENCES = ['primary', 'secondary'] as const;
-export const SIGNALS = [
-  'planned',
-  'drafted',
-  'shown',
-  'edited',
-  'approved',
-  'rejected',
-  'posted',
-  'reported',
-  'media',
-  'linked',
-  'answered',
-] as const;
 /** The signals piece_save records: every one but approved, which only the person's tap on the brief card records (CNT-34). */
 export const SAVES = [
   'planned',
@@ -121,19 +108,19 @@ export const SAVES = [
   'answered',
 ] as const;
 /** A question a user left on the upload page for Claude: the card they were on, what they asked, who and when. */
-export interface Left {
+interface Left {
   step: number | 'voice';
   text: string;
   by: string;
   at: string;
 }
 /** The longest question the upload page keeps. */
-export const MAX_LEFT = 1000;
+const MAX_LEFT = 1000;
 /** The longest on-screen text a beat takes, and the longest voiceover script, edited on the upload page. */
-export const MAX_TEXT = 300;
-export const MAX_SCRIPT = 3000;
+const MAX_TEXT = 300;
+const MAX_SCRIPT = 3000;
 /** Instagram's own limit on a caption. */
-export const MAX_CAPTION = 2200;
+const MAX_CAPTION = 2200;
 /** How a piece's images, video and voice were made, as the content skill's AI content rules define each level. */
 export const AI_LEVELS = ['L0', 'L1', 'L2', 'L3', 'L4', 'L5', 'L6'] as const;
 /**
@@ -185,7 +172,7 @@ export const GOAL_RESULTS = [
 ] as const;
 export type GoalResult = (typeof GOAL_RESULTS)[number];
 /** Where each result is counted: the waitlist's funnel, the event platform, or the numbers the person reports. */
-export const GOAL_SOURCES: Record<GoalResult, 'waitlist' | 'event_platform' | 'reported'> = {
+const GOAL_SOURCES: Record<GoalResult, 'waitlist' | 'event_platform' | 'reported'> = {
   joins: 'waitlist',
   registrations: 'event_platform',
   ticket_revenue: 'event_platform',
@@ -371,7 +358,7 @@ export interface Targeting {
 }
 
 /** A place an audience lives near, for the brand's ads. */
-export interface Place {
+interface Place {
   address: string;
   /** Its two-letter country code. */
   country: string;
@@ -379,7 +366,7 @@ export interface Place {
 }
 
 /** The EU's member states, whose ads Meta runs only once they say who pays and who benefits (the DSA). */
-export const EU = [
+const EU = [
   'AT',
   'BE',
   'BG',
@@ -581,7 +568,7 @@ export interface ExampleBoost {
 }
 
 /** A conversation a beat's chat moment replays: where it was, what was asked, the answer, and the choice tapped. */
-export interface Chat {
+interface Chat {
   /** The conversation's name, shown at the top, such as a channel's. */
   title: string | null;
   asked: string;
@@ -621,6 +608,7 @@ export interface HandoffInput {
   music?: { search?: unknown; title?: unknown; artist?: unknown };
 }
 
+/** @public make.ts's declarations name it, so it stays exported. */
 export interface MediaOption {
   /** What it is: a link, a file name from the person's camera roll, or a line describing it. */
   media: string;
@@ -731,7 +719,7 @@ export interface PostsFound {
   unclear: { link: string; pieces: string[] }[];
 }
 
-export interface Money {
+interface Money {
   amount: number;
   currency: string;
 }
@@ -780,11 +768,11 @@ const META = 'meta';
 const MESSAGES = 'instagram_messages';
 const LABELS: Record<string, string> = { [INSTAGRAM]: 'Instagram', [META]: 'Meta ads' };
 /** How long after a person's last message Instagram lets the brand answer it (ADR-0062). */
-export const REPLY_WINDOW_MS = 24 * 60 * 60_000;
+const REPLY_WINDOW_MS = 24 * 60 * 60_000;
 /** The longest direct message Instagram takes, in characters. */
-export const MESSAGE_MAX = 1000;
+const MESSAGE_MAX = 1000;
 /** The one step left for messages once Instagram is connected: Instagram's own switch, which no API turns on. */
-export const MESSAGE_SWITCH =
+const MESSAGE_SWITCH =
   'In Instagram: Settings, Messages and story replies, Message controls, Connected tools. Turn on Allow access to messages.';
 /** How long a render may run before it is taken to have stopped and is made again. */
 const RENDER_STUCK_MS = 20 * 60_000;
@@ -800,7 +788,7 @@ const MAKER = 'maker';
  * A Reel being posted to the brand's Instagram (ADR-0028): asked for on the person's tap of Post now,
  * which hook's video, its signed link Instagram fetches it from, and, once it fails, Instagram's reason.
  */
-export interface PostingState {
+interface PostingState {
   status: 'queued' | 'posting' | 'failed';
   hook: number;
   by: string;
@@ -1229,7 +1217,7 @@ export interface WaitlistDetails {
 }
 
 /** One row of the funnel: a page and source, and how many people reached each stage from it (ADR-0050). */
-export interface FunnelRow {
+interface FunnelRow {
   page: string;
   /** The tracking tags (utm_*); empty for visits that carried none. */
   source: Record<string, string>;
@@ -1378,7 +1366,7 @@ export interface BoostChangeInput {
 }
 
 /** Who a boost reaches: the brand's audience it was aimed at, if any, and its targeting as sent. */
-export interface BoostAudience {
+interface BoostAudience {
   /** The brand's audience it came from; null when it names its own countries and ages. */
   name: (typeof AUDIENCES)[number] | null;
   countries: string[];
@@ -1390,7 +1378,7 @@ export interface BoostAudience {
 }
 
 /** What the boost card shows of the experiment a boost tests. */
-export interface BoostTest {
+interface BoostTest {
   id: string;
   hypothesis: string;
   metric: string;
@@ -1462,14 +1450,14 @@ export interface Boost {
 }
 
 /** One message in a conversation on the messages card, oldest first. */
-export interface InboxMessage {
+interface InboxMessage {
   from: 'them' | 'brand';
   /** Empty for a photo, a sticker or anything else with no text. */
   text: string;
   at: string;
 }
 /** One of the brand's Instagram conversations as the messages card shows it (ADR-0062). */
-export interface InboxThread {
+interface InboxThread {
   id: string;
   /** The other person's Instagram username. */
   with: string;
@@ -6272,10 +6260,7 @@ function mergeSheet(beats: Beat[], sheet: SheetLine[], replace = false): Beat[] 
  * rest, and the beat sheet read from its table where the table has a beat column. A table read is taken
  * out of the notes; one that can't be read stays.
  */
-export function briefFromMarkdown(
-  id: string,
-  markdown: string,
-): { brief: Brief; sheet: SheetLine[] } {
+function briefFromMarkdown(id: string, markdown: string): { brief: Brief; sheet: SheetLine[] } {
   const lines = markdown.split('\n');
   const heading = lines.findIndex((l) => /^#\s+\S/.test(l));
   const title = heading >= 0 ? lines[heading]!.replace(/^#\s+/, '').trim() : `Piece ${id}`;

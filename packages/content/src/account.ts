@@ -1326,7 +1326,7 @@ function base64url(bytes: Uint8Array): string {
 }
 
 /** How the account page names a way in, from the identity it names (ADR-0018). */
-export function wayLabel(identity: string, instagram: string | null = null): string {
+function wayLabel(identity: string, instagram: string | null = null): string {
   const [provider = ''] = identity.split(':', 1);
   const rest = identity.slice(provider.length + 1);
   if (provider === 'email') return rest;

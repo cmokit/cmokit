@@ -253,8 +253,6 @@ export function createAuth(options: AuthOptions) {
   return auth;
 }
 
-export type Auth = ReturnType<typeof createAuth>;
-
 /** The part of Better Auth's database adapter the issuer uses. */
 export interface Adapter {
   create<T = Record<string, unknown>>(options: {
@@ -286,7 +284,7 @@ export interface Adapter {
   deleteMany(options: { model: string; where: Where[] }): Promise<number>;
 }
 
-export interface Where {
+interface Where {
   field: string;
   value: string | number | boolean | null | string[];
   operator?: 'eq' | 'ne' | 'lt' | 'lte' | 'gt' | 'gte' | 'in';

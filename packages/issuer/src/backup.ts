@@ -10,7 +10,7 @@ interface Database {
 }
 
 /** Tables left out of the backup, as above. */
-export const NOT_BACKED_UP = ['session', 'verification'] as const;
+const NOT_BACKED_UP = ['session', 'verification'] as const;
 
 async function rows(db: Database, query: string): Promise<Row[]> {
   const result = (await db.prepare(query).all()) as Row[] | { results: Row[] };

@@ -169,7 +169,7 @@ export function newPage(options: { query: string; headers?: Headers }): Response
 }
 
 /** What a person sees for a brand they never named, such as the first one made when they were activated. */
-export const UNNAMED_BRAND = 'Unnamed brand';
+const UNNAMED_BRAND = 'Unnamed brand';
 
 export function choosePage(options: {
   brands: { slug: string; name: string | null }[];

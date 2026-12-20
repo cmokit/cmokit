@@ -28,7 +28,7 @@ export interface GuestFacts {
   currency: string | null;
 }
 
-export interface Count {
+interface Count {
   registrations: number;
   checkIns: number;
   /** In minor units of the event's currency. */

@@ -10,8 +10,6 @@ import { HEADER, LOOK } from '@cmokit/issuer/look';
 import type { InstagramAccount, MetaAds, WaitlistEntry } from './customer.ts';
 import type { Uploads } from './make.ts';
 
-export type { WaitlistEntry } from './customer.ts';
-
 export function keyPage(page: {
   label: string;
   help: string;

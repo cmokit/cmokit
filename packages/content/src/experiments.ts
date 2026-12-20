@@ -36,7 +36,7 @@ export interface WinBar {
   times: number;
 }
 
-export type Label = 'finding' | 'lean' | 'too_early';
+type Label = 'finding' | 'lean' | 'too_early';
 
 /** Whether the win bar was met, from each piece's numbers, and the label that follows. */
 export interface Read {
@@ -86,7 +86,7 @@ export function resolveWeek(value: string, today: string): string | null {
 }
 
 /** When an experiment is read, by its vehicle, in words. */
-export const READS: Record<Design['vehicle'], string> = {
+const READS: Record<Design['vehicle'], string> = {
   trial_reels: '3 days after its last piece is posted',
   tracked_link: '7 days after its last piece is posted',
   paid: 'the day after its last boost ends',
@@ -149,10 +149,10 @@ export interface Counted {
 }
 
 /** A piece as people know it: its brief's title, or its id before it has a brief. */
-export const named = (piece: Piece): string => piece.brief?.title ?? piece.id;
+const named = (piece: Piece): string => piece.brief?.title ?? piece.id;
 
 /** A piece's value of a metric, its count, and what is missing when either can't be worked out. */
-export function measure(
+function measure(
   metric: Metric,
   piece: Piece,
   counted: Counted,
@@ -342,12 +342,12 @@ export function countWords(count: Count, goal: Goal | null): string {
 }
 
 /** A metric in words, such as joins per dollar. */
-export function metricWords(metric: Metric, goal: Goal | null): string {
+function metricWords(metric: Metric, goal: Goal | null): string {
   return `${countWords(metric.count, goal)}${metric.per === 'piece' ? '' : ` per ${metric.per}`}`;
 }
 
 /** A win bar in words, such as at least 3 joins and 1.5 times the next piece's joins per dollar. */
-export function winBarWords(bar: WinBar, metric: Metric, goal: Goal | null): string {
+function winBarWords(bar: WinBar, metric: Metric, goal: Goal | null): string {
   const times = `${bar.times} times the next piece's ${metricWords(metric, goal)}`;
   return RATES.includes(metric.count)
     ? times

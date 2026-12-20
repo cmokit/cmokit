@@ -20,10 +20,7 @@ import { BEFORE, LINES, REPLIES, line, type Reply } from './fixtures.ts';
 import { OPENING, type Scenario } from './scenarios.ts';
 
 const root = join(import.meta.dirname, '..', '..', '..');
-export const SKILL = readFileSync(
-  join(root, 'plugins/cmokit/skills/brand-sprint/SKILL.md'),
-  'utf8',
-);
+const SKILL = readFileSync(join(root, 'plugins/cmokit/skills/brand-sprint/SKILL.md'), 'utf8');
 
 /** The part of the SDK client the harness uses, so a test can stand in for it. */
 export interface Client {
@@ -82,7 +79,7 @@ export type Turn =
   | { who: 'founder'; reply: Reply | 'answer'; ids: string[]; text: string }
   | { who: 'claude'; text: string; calls: ToolCall[] };
 
-export interface ToolCall {
+interface ToolCall {
   name: string;
   input: Record<string, any>;
   ok: boolean;
@@ -114,7 +111,7 @@ const events: Events = {
 };
 
 /** Fernway as a customer, as it stood before its sprint: version 1, with only its waitlist offer. */
-export async function brandBeforeSprint(): Promise<Customer> {
+async function brandBeforeSprint(): Promise<Customer> {
   const db = new DatabaseSync(':memory:');
   const sql: Sql = {
     all: (query, ...params) => db.prepare(query).all(...params) as ReturnType<Sql['all']>,

@@ -372,7 +372,7 @@ export async function check(
 }
 
 /** Checks read from the tool calls: one failure in any run fails them (ADR-0052). */
-export const CODE_CHECKS: ReadonlySet<CheckName> = new Set([
+const CODE_CHECKS: ReadonlySet<CheckName> = new Set([
   'saves-on-card-approval',
   'leaves-other-sections',
 ]);

@@ -267,7 +267,7 @@ export function Clamped({ text }: { text: string }) {
   );
 }
 
-export function Section({
+function Section({
   title,
   label,
   children,
@@ -287,7 +287,7 @@ export function Section({
   );
 }
 
-export function Facts({ lines, label }: { lines: Fact[]; label: string }) {
+function Facts({ lines, label }: { lines: Fact[]; label: string }) {
   if (!lines.length) return null;
   return (
     <dl aria-label={label} className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">

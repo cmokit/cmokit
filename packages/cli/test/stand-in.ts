@@ -3,8 +3,8 @@
 
 import assert from 'node:assert/strict';
 
-export const APP = 'https://us.posthog.com';
-export const BASE = `${APP}/api/projects/7`;
+const APP = 'https://us.posthog.com';
+const BASE = `${APP}/api/projects/7`;
 
 export interface Held {
   id: number;

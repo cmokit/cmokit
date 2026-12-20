@@ -11,9 +11,9 @@
 import type { InstagramAccount, WaitlistDetails, WaitlistJoined } from './customer.ts';
 
 /** The query parameter that carries a referral code. */
-export const REFERRAL = 'ref';
+const REFERRAL = 'ref';
 /** A field a person never fills in: a form that arrives with it filled was sent by a bot. */
-export const TRAP = 'website';
+const TRAP = 'website';
 
 /** What joining needs from the brand's records. */
 export interface JoinCalls {
@@ -24,7 +24,7 @@ export interface JoinCalls {
 }
 
 /** The field the form's script sends, with the page, to count a visit instead of a join. */
-export const VISIT = 'visit';
+const VISIT = 'visit';
 
 export interface JoinOptions {
   /** Whether a visitor may join now; false slows a flood of joins from one place. Absent, every join is let through. */
@@ -181,7 +181,7 @@ function escape(text: string): string {
 }
 
 /** What the third step of the funnel says, above the person's code. */
-export const COMMENT_LINE =
+const COMMENT_LINE =
   'Boost even more: comment this code on one of our Reels, then comment on more. Each Reel you comment on moves you up.';
 
 /** The brand's profile on Instagram, where its Reels are. */

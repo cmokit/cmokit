@@ -58,7 +58,7 @@ const accepted = (shown: BriefShown, change: Change) => shown.accepted.includes(
 const words = (beat: Beat | undefined): string | null => beat?.text ?? beat?.line ?? null;
 
 /** A part's words, with what changed since the last approval struck and marked; plain once that change is approved. */
-export function Diffed({ edit, plain }: { edit: Edit; plain?: boolean }) {
+function Diffed({ edit, plain }: { edit: Edit; plain?: boolean }) {
   if (plain) return <span>{edit.after ?? ''}</span>;
   const { pre, del, ins, post } = diff(edit.before, edit.after);
   return (

@@ -48,7 +48,7 @@ export interface MultipartUpload {
   abort(): Promise<void>;
 }
 
-export interface UploadedPart {
+interface UploadedPart {
   partNumber: number;
   etag: string;
 }
@@ -197,7 +197,7 @@ export function uploadKey(brand: string, piece: string, file: string): string {
 }
 
 /** The hook a rendered video's file was made for, or undefined for a file that is not a render's. */
-export function renderOf(file: string): { hook: number } | undefined {
+function renderOf(file: string): { hook: number } | undefined {
   const match = file.match(RENDERED);
   return match ? { hook: Number(match[1]) } : undefined;
 }

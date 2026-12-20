@@ -6,14 +6,14 @@
 import type { Sql } from './sql.ts';
 
 /** One page opened: the day, as YYYY-MM-DD in UTC, the page without its query, and its tracking tags. */
-export interface Visit {
+interface Visit {
   day: string;
   page: string;
   source: Record<string, string>;
 }
 
 /** The visits counted for one page and source over a period. */
-export interface VisitCount {
+interface VisitCount {
   page: string;
   source: Record<string, string>;
   visits: number;

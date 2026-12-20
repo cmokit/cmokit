@@ -39,7 +39,7 @@ const components: Components = {
 };
 
 /** Keeps only links a person can safely follow; anything else is shown as its text. */
-export function safeUrl(url: string): string | null {
+function safeUrl(url: string): string | null {
   return /^(https?:|mailto:)/i.test(url.trim()) ? url : null;
 }
 

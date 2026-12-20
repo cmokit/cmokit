@@ -22,7 +22,7 @@ import {
 } from './list.ts';
 
 /** How many of the most engaged waiting people the inline card shows. */
-export const TOP = 5;
+const TOP = 5;
 
 export type View = 'summary' | 'full';
 export type Change = {

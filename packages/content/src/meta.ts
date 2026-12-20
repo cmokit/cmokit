@@ -4,7 +4,7 @@
 // CMOKit as a system user's. It uses fetch alone.
 
 /** The Graph API version CMOKit calls, as in Meta's Unified Login guide. */
-export const GRAPH_VERSION = 'v27.0';
+const GRAPH_VERSION = 'v27.0';
 
 const LOGIN = 'https://www.facebook.com/dialog/oauth';
 const GRAPH = `https://graph.facebook.com/${GRAPH_VERSION}`;
@@ -178,7 +178,7 @@ export interface MetaAdAccount extends AdAccount {
 }
 
 /** A creator's post that a partnership ad code points to, as Meta's Advertisable Content Discovery API reads it. */
-export interface MetaPartnershipPost {
+interface MetaPartnershipPost {
   id: string;
   link: string;
   caption: string;
