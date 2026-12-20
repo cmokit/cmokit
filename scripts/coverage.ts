@@ -31,7 +31,23 @@ export type Percents = { lines: number; branches: number; functions: number };
 /** What a run measured, or the floor it is held to: percents per area, and the source files no test loads. */
 export type Measure = { areas: Record<string, Percents>; untested: string[] };
 
-const NOT_SOURCE = ['**/*.d.ts', '**/node_modules/**'];
+// A Vite config holds the build's settings, and no logic a test could check: the build is its test.
+const NOT_SOURCE = ['**/*.d.ts', '**/node_modules/**', '**/vite.config.ts'];
+
+/** The files only the recorded browser flows run (ADR-0057): the stack, the stand-in host, the flows'
+ * helpers, and the account page's server entry, which the stack loads built. The flows measure them
+ * (scripts/browser-coverage.ts), so `npm test` leaves them out. */
+export const FLOW_RUN = [
+  'e2e/demo.ts',
+  'e2e/flow.ts',
+  'e2e/host/host.ts',
+  'e2e/recorder/chat.ts',
+  'e2e/recorder/copied.ts',
+  'e2e/recorder/example.ts',
+  'e2e/recorder/moments.ts',
+  'e2e/stack.ts',
+  'packages/content/apps/portal/server.ts',
+];
 
 /** The areas: each package's own code, the cards apart from the rest of content, then the scripts and
  * the browser flows' helpers. Card components (.tsx) and the flows themselves (.spec.ts) are covered by
@@ -48,9 +64,10 @@ export function areas(packages: string[]): Area[] {
     {
       name: 'cards',
       include: ['packages/content/apps/**/*.ts', 'packages/content/apps/portal/render.tsx'],
+      exclude: FLOW_RUN,
     },
     { name: 'scripts', include: ['scripts/**/*.ts'], exclude: ['scripts/test/**'] },
-    { name: 'e2e', include: ['e2e/**/*.ts'], exclude: ['**/*.spec.ts'] },
+    { name: 'e2e', include: ['e2e/**/*.ts'], exclude: ['**/*.spec.ts', ...FLOW_RUN] },
   ];
 }
 

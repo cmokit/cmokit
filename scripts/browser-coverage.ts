@@ -1,6 +1,7 @@
-// Holds the card components' coverage in the recorded browser flows (ADR-0057) to a floor that only
-// rises, as scripts/coverage.ts holds the unit tests' (ADR-0064): the .tsx of the cards and the account
-// page, as the flows ran them in Chromium (e2e/coverage.ts). Run after a covering run of the flows:
+// Holds what the recorded browser flows cover (ADR-0057) to a floor that only rises, as
+// scripts/coverage.ts holds the unit tests' (ADR-0064): the .tsx of the cards and the account page, as
+// the flows ran them in Chromium, and the files only the flows run, as their Node processes ran them
+// (e2e/coverage.ts). Run after a covering run of the flows:
 //
 //   npm run flows:coverage                 runs the flows with coverage, then this
 //   node scripts/browser-coverage.ts       checks the last covering run
@@ -8,8 +9,9 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BROWSER_LCOV } from '../e2e/coverage.ts';
+import { BROWSER_LCOV, writeCoverage } from '../e2e/coverage.ts';
 import {
+  FLOW_RUN,
   measure,
   parseLcov,
   problems,
@@ -21,14 +23,15 @@ import {
   type Measure,
 } from './coverage.ts';
 
-/** The one area the flows measure: every card and account page component, but the account page's
- * server renderer, which never runs in a browser and which `npm test` measures. */
+/** The areas the flows measure: every card and account page component, but the account page's server
+ * renderer, which never runs in a browser and which `npm test` measures; and the files only the flows run. */
 export const BROWSER_AREAS: Area[] = [
   {
     name: 'card components',
     include: ['packages/content/apps/**/*.tsx'],
     exclude: ['packages/content/apps/portal/render.tsx'],
   },
+  { name: 'flow helpers', include: FLOW_RUN },
 ];
 
 export const FLOOR_FILE = 'scripts/browser-coverage-floor.json';
@@ -60,6 +63,8 @@ export function browserVerdict(run: {
 if (import.meta.main) {
   // Run from the repository's root, as npm and CI run it.
   const root = process.cwd();
+  // A covering run's pages and processes have all finished, so what they gathered is written now.
+  await writeCoverage();
   const lcov = join(root, BROWSER_LCOV);
   if (!existsSync(lcov)) {
     console.error(`No coverage at ${BROWSER_LCOV}: run the flows with \`npm run flows:coverage\`.`);

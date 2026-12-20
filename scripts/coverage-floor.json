@@ -51,17 +51,5 @@
       "functions": 86
     }
   },
-  "untested": [
-    "e2e/demo.ts",
-    "e2e/flow.ts",
-    "e2e/host/host.ts",
-    "e2e/recorder/chat.ts",
-    "e2e/recorder/copied.ts",
-    "e2e/recorder/example.ts",
-    "e2e/recorder/moments.ts",
-    "e2e/stack.ts",
-    "packages/content/apps/portal/server.ts",
-    "packages/content/apps/portal/vite.config.ts",
-    "packages/content/apps/vite.config.ts"
-  ]
+  "untested": []
 }

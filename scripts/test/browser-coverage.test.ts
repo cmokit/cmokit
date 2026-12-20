@@ -5,31 +5,50 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   BROWSER_LCOV,
-  cardSource,
+  flowEntry,
+  flowSource,
+  NODE_DIR,
   takeCoverage,
-  default as writeCoverage,
+  writeCoverage,
 } from '../../e2e/coverage.ts';
 import { test as flow } from '../../e2e/fixtures.ts';
 import { browserVerdict, FLOOR_FILE } from '../browser-coverage.ts';
 import { parseLcov } from '../coverage.ts';
 
-test("a bundle's source is a card file only when it is one of the cards' own", () => {
-  assert.equal(cardSource('../../apps/ui/button.tsx'), 'packages/content/apps/ui/button.tsx');
+test("a bundle's or a Node script's source counts when it is a card's or one of the flows' own", () => {
+  assert.equal(flowSource('../../apps/ui/button.tsx'), 'packages/content/apps/ui/button.tsx');
   assert.equal(
-    cardSource('..\\..\\apps\\portal\\client.tsx'),
+    flowSource('..\\..\\apps\\portal\\client.tsx'),
     'packages/content/apps/portal/client.tsx',
   );
-  assert.equal(cardSource('../../apps/ui/brand.ts'), 'packages/content/apps/ui/brand.ts');
-  assert.equal(cardSource('../../../../node_modules/react/cjs/react.production.js'), undefined);
-  assert.equal(cardSource('../../src/tools.ts'), undefined);
-  assert.equal(cardSource('../../apps/waitlist/waitlist.css'), undefined);
+  assert.equal(flowSource('../../apps/ui/brand.ts'), 'packages/content/apps/ui/brand.ts');
+  assert.equal(flowSource('e2e/host/host.ts'), 'e2e/host/host.ts');
+  assert.equal(flowSource('/home/runner/work/cmokit/cmokit/e2e/stack.ts'), 'e2e/stack.ts');
+  assert.equal(flowSource('../../../../node_modules/react/cjs/react.production.js'), undefined);
+  assert.equal(flowSource('../../src/tools.ts'), undefined);
+  assert.equal(flowSource('../../apps/waitlist/waitlist.css'), undefined);
+  // A page's script counts only with a source map; a Node script only when it is the repository's.
+  assert.equal(flowEntry({ url: 'http://localhost:4310/host', source: 'x()' }), false);
+  assert.equal(flowEntry({ url: 'http://localhost:4310/host' }), false);
+  assert.equal(flowEntry({ url: 'file:///repo/e2e/stack.ts' }), true);
+  assert.equal(flowEntry({ url: 'file:///repo/node_modules/react/index.js' }), false);
+  assert.equal(flowEntry({ url: 'node:internal/fs' }), false);
 });
+
+// One of the flows' own scripts, as Node runs it, with a function it never calls.
+const HELPER = [
+  'export const used = (n: number): number => n + 1;',
+  'export function unused(n: number): number {',
+  '  return n - 1;',
+  '}',
+  'used(1);',
+];
 
 // A component of three lines, the second a function the page never called.
 const COMPONENT = [
@@ -108,15 +127,25 @@ test("a covering run's page coverage is written as the component's lines, and ch
     };
     await takeCoverage({ page }, async () => void calls.push('test'));
     assert.deepEqual(calls, ['start', 'test', 'stop']);
-    await writeCoverage();
+    // One of the flows' own Node scripts runs, as the stack does, and writes its coverage as it exits.
+    mkdirSync(join(dir, 'e2e'));
+    writeFileSync(join(dir, 'e2e/helper.ts'), HELPER.join('\n'));
+    const node = spawnSync(process.execPath, ['e2e/helper.ts'], {
+      cwd: dir,
+      env: { ...process.env, NODE_V8_COVERAGE: NODE_DIR },
+    });
+    assert.equal(node.status, 0, String(node.stderr));
+    assert.equal(await writeCoverage(), true);
+    assert.equal(existsSync(join(dir, NODE_DIR)), false, 'what the processes wrote is cleared');
 
     const files = parseLcov(readFileSync(BROWSER_LCOV, 'utf8'), dir);
     const card = `packages/content/${SOURCE}`;
-    assert.deepEqual(
-      files.map((f) => f.path),
-      [card],
-    );
-    const hits = files[0]!.hits;
+    assert.deepEqual(files.map((f) => f.path).toSorted(), ['e2e/helper.ts', card]);
+    const helper = files.find((f) => f.path === 'e2e/helper.ts')!.hits;
+    const unused = HELPER.findIndex((line) => line.includes('n - 1')) + 1;
+    assert.equal(helper.get(unused), 0);
+    assert.ok((helper.get(1) ?? 0) > 0);
+    const hits = files.find((f) => f.path === card)!.hits;
     const hiddenLine = COMPONENT.findIndex((line) => line.includes('Hidden')) + 1;
     assert.equal(hits.get(hiddenLine), 0);
     for (const [line, count] of hits) if (line !== hiddenLine) assert.ok(count > 0, `line ${line}`);
@@ -190,7 +219,7 @@ test('a run that is not covering takes and writes nothing', async () => {
     };
     await takeCoverage({ page }, async () => void (ran = true));
     assert.ok(ran);
-    await writeCoverage();
+    assert.equal(await writeCoverage(join(tmpdir(), 'no-such-coverage')), false);
   } finally {
     if (env !== undefined) process.env.CMOKIT_COVERAGE = env;
   }
