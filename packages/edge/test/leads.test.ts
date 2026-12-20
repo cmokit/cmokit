@@ -207,3 +207,54 @@ test("only the lifecycle's public routes, its unsubscribes, the sender's and pay
   ]);
   assert.equal((await setup(false).get('/_cmokit/leads/unsubscribe')).status, 404);
 });
+
+test("CMOKit's own routes answer 502 when the tool behind them fails, while a site's page falls back to the site", async () => {
+  const reached: string[] = [];
+  const handle = createEdge({
+    config,
+    origin: async (request) => {
+      const path = new URL(request.url).pathname;
+      reached.push(path);
+      if (path === '/b/') throw new Error('down');
+      return new Response('page', { headers: { 'content-type': 'text/html' } });
+    },
+    tools: {
+      experiments: { variantFor: async () => 'b' },
+      analytics: {
+        capture: async () => undefined,
+        relay: async () => {
+          throw new Error('down');
+        },
+      },
+      lifecycle: {
+        capture: async () => undefined,
+        event: async () => undefined,
+        forward: async () => {
+          throw new Error('down');
+        },
+      },
+    },
+    background: () => undefined,
+  });
+  const waitlist = await handle(
+    new Request('https://site.example/_cmokit/waitlist', {
+      headers: { authorization: 'Bearer waitlist-key' },
+    }),
+  );
+  assert.equal(waitlist.status, 502);
+  assert.equal(await waitlist.text(), 'Bad gateway');
+  assert.equal((await handle(new Request('https://site.example/_cmokit/a/e'))).status, 502);
+  assert.deepEqual(reached, []);
+
+  const page = await handle(
+    new Request('https://site.example/', {
+      headers: {
+        'user-agent': BROWSER,
+        accept: 'text/html',
+        cookie: 'cmokit_id=v1; cmokit_x_landing=b',
+      },
+    }),
+  );
+  assert.equal(await page.text(), 'page');
+  assert.deepEqual(reached, ['/b/', '/']);
+});
