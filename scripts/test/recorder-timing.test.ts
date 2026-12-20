@@ -177,3 +177,12 @@ test('a beat too short for its moves is a problem that says what they need', () 
     problem: '3 s is too short for this moment at this pace: its moves need at least 4.4 s',
   });
 });
+
+test('a beat longer than moves that share nothing is a problem; a read with no least can take none', () => {
+  const pace = PACES[1]!;
+  assert.deepEqual(timeline(10, [{ kind: 'settle' }], pace), {
+    problem: "10 s is longer than this moment's moves, which share none of it",
+  });
+  const read = timeline(2, [{ kind: 'read', share: 1 }], pace);
+  assert.deepEqual(read, { moves: [{ kind: 'read', share: 1, ms: 2000 }], ms: 2000 });
+});

@@ -6,9 +6,9 @@
       "functions": 83
     },
     "cards": {
-      "lines": 92,
+      "lines": 94,
       "branches": 77,
-      "functions": 90
+      "functions": 92
     },
     "cli": {
       "lines": 96,
@@ -52,27 +52,17 @@
     }
   },
   "untested": [
-    "e2e/clips-reporter.ts",
-    "e2e/cut-clips.ts",
     "e2e/demo.ts",
     "e2e/flow.ts",
     "e2e/host/host.ts",
-    "e2e/names.ts",
-    "e2e/recorder/catalog.ts",
     "e2e/recorder/chat.ts",
-    "e2e/recorder/check-clips.ts",
     "e2e/recorder/copied.ts",
     "e2e/recorder/example.ts",
-    "e2e/recorder/frames.ts",
     "e2e/recorder/moments.ts",
     "e2e/recorder/run.ts",
     "e2e/stack.ts",
-    "e2e/summary.ts",
     "packages/content/apps/portal/server.ts",
     "packages/content/apps/portal/vite.config.ts",
-    "packages/content/apps/ui/brand.ts",
-    "packages/content/apps/ui/host.ts",
-    "packages/content/apps/ui/open.ts",
     "packages/content/apps/vite.config.ts"
   ]
 }
