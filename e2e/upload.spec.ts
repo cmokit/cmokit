@@ -114,6 +114,10 @@ test("a creator uploads a Reel's clips and voiceover from their phone", async ({
   await test.step('Practice the script on the teleprompter, which records nothing', async () => {
     await card('Voiceover').getByRole('switch', { name: 'Teleprompter' }).click();
     await expect(card('Voiceover').getByText('Practice, not recording')).toBeVisible();
+    // Nothing moves until Play; the controls start over, go back and go on.
+    for (const name of ['Start over', 'Back', 'Play', 'Next']) {
+      await expect(card('Voiceover').getByRole('button', { name, exact: true })).toBeVisible();
+    }
     await card('Voiceover')
       .getByRole('slider', { name: /^Speed/ })
       .fill('125');

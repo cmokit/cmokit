@@ -7,7 +7,15 @@
 // open on a beat and a reload comes back to it. Edit the text changes a beat's on-screen text or the
 // script, and saving it is the person's approval of that change. Ask Claude keeps the person's place and
 // question on the piece for Claude to answer in the chat, and the page shows what changed when they come back to it.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import type { UploadView } from '../../src/pages.ts';
 import { Button, buttonVariants } from '../ui/button.tsx';
 import { Notice } from '../ui/notice.tsx';
@@ -27,6 +35,11 @@ import {
   widths,
   windows,
   type Paced,
+  backFrom,
+  nextFrom,
+  beatStart,
+  moveBy,
+  takeTime,
 } from './teleprompter.ts';
 import { FAILED, outcome, recordingType } from './recording.ts';
 
@@ -724,6 +737,15 @@ function Progress({ sending }: { sending: Sending }) {
  */
 type Phase = 'read' | 'practice' | 'practiced' | 'countdown' | 'recording';
 
+/** What the teleprompter's controls do to it: go back, go on, start over, or go to a beat. */
+interface Steer {
+  back(): void;
+  next(): void;
+  restart(): void;
+  /** Goes to a beat, by its number from 0; only a teleprompter read to the beats has them. */
+  go?(beat: number): void;
+}
+
 /** The teleprompter's ink and paper, the same in light and dark so the band reads as a teleprompter's. */
 const PROMPTER = 'bg-[#1f1c18] text-[#f2efe8]';
 const FADE = 'bg-[#1f1c18]/70';
@@ -771,6 +793,13 @@ function Voice({
   // When the take started, and when each beat's line came to the band since, in seconds.
   const began = useRef(0);
   const marks = useRef<number[]>([]);
+  // A take paused: since when, and how long its earlier pauses held it, in milliseconds.
+  const [held, setHeld] = useState(false);
+  const pausedAt = useRef<number | null>(null);
+  const heldFor = useRef(0);
+  const steer = useRef<Steer>(null);
+  /** How long the take has run, leaving out its pauses, in seconds. */
+  const taken = () => takeTime(performance.now(), began.current, heldFor.current, pausedAt.current);
   useEffect(
     () =>
       setRecords(typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia),
@@ -793,10 +822,11 @@ function Voice({
     mic.current = null;
   };
 
+  // Practice opens with the teleprompter at the start, still until the person presses Play.
   const practice = () => {
     setRound((r) => r + 1);
     setPhase('practice');
-    setPlaying(true);
+    setPlaying(false);
   };
 
   /** Asks for the microphone first, so the countdown starts only once the page can record. */
@@ -840,7 +870,7 @@ function Voice({
       const blob = new Blob(chunks, { type: made.mimeType || type || 'audio/mp4' });
       const { keep, problem } = outcome({ size: blob.size, failed, stopped: stopped.current });
       setProblem(problem);
-      const length = (performance.now() - began.current) / 1000;
+      const length = taken();
       if (keep)
         setTake({
           blob,
@@ -856,6 +886,9 @@ function Voice({
     made.start();
     began.current = performance.now();
     marks.current = [];
+    pausedAt.current = null;
+    heldFor.current = 0;
+    setHeld(false);
     recorder.current = made;
     setSeconds(0);
     setPhase('recording');
@@ -863,14 +896,33 @@ function Voice({
 
   useEffect(() => {
     if (phase !== 'recording') return;
-    const began = Date.now();
-    const timer = setInterval(() => setSeconds((Date.now() - began) / 1000), 250);
+    const timer = setInterval(
+      () =>
+        setSeconds(takeTime(performance.now(), began.current, heldFor.current, pausedAt.current)),
+      250,
+    );
     return () => clearInterval(timer);
   }, [phase]);
 
   const stop = () => {
     stopped.current = true;
     recorder.current?.stop();
+  };
+
+  // Pause holds the take and the teleprompter together; Resume carries both on from there.
+  const hold = (on: boolean) => {
+    const made = recorder.current;
+    if (!made || made.state === 'inactive') return;
+    if (on && made.state === 'recording') {
+      made.pause();
+      pausedAt.current = performance.now();
+    } else if (!on && made.state === 'paused') {
+      made.resume();
+      if (pausedAt.current !== null) heldFor.current += performance.now() - pausedAt.current;
+      pausedAt.current = null;
+    }
+    setSeconds(taken());
+    setHeld(on);
   };
 
   const cancel = () => {
@@ -996,7 +1048,9 @@ function Voice({
                 className="h-2.5 w-2.5 animate-pulse rounded-full bg-problem"
                 aria-hidden="true"
               />
-              {phase === 'countdown' ? 'Get ready' : `Recording ${clock(seconds)}`}
+              {phase === 'countdown'
+                ? 'Get ready'
+                : `${held ? 'Paused' : 'Recording'} ${clock(seconds)}`}
             </span>
           )}
           {taking ? (
@@ -1009,49 +1063,47 @@ function Voice({
           <BeatPrompter
             key={`${taking ? 'take' : 'practice'}-${round}`}
             beats={beats}
-            running={phase === 'recording' || (phase === 'practice' && playing)}
+            running={(phase === 'recording' && !held) || (phase === 'practice' && playing)}
             recording={taking}
             count={phase === 'countdown' ? count : null}
             onEnd={() => {
               if (phase === 'practice') setPhase('practiced');
             }}
             onBeat={(i) => {
-              if (phase === 'recording' && i === marks.current.length)
-                marks.current.push((performance.now() - began.current) / 1000);
+              if (phase === 'recording' && i === marks.current.length) marks.current.push(taken());
             }}
+            steer={steer}
           />
         ) : (
           <Prompter
             key={`${taking ? 'take' : 'practice'}-${round}`}
             script={voice.script}
             speed={speed}
-            running={phase === 'recording' || (phase === 'practice' && playing)}
+            running={(phase === 'recording' && !held) || (phase === 'practice' && playing)}
             recording={taking}
             count={phase === 'countdown' ? count : null}
             onEnd={() => {
               if (phase === 'practice') setPhase('practiced');
             }}
+            steer={steer}
           />
         )}
         {phase === 'practice' && (
-          <div className="mt-3 flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setPlaying(!playing)}
-              aria-label={playing ? 'Pause' : 'Play'}
-              className="flex h-14 w-14 flex-none cursor-pointer items-center justify-center rounded-full bg-accent text-on-accent hover:bg-accent-strong"
-            >
-              {playing ? (
-                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20">
-                  <rect x="4" y="3" width="4" height="14" rx="1" fill="currentColor" />
-                  <rect x="12" y="3" width="4" height="14" rx="1" fill="currentColor" />
-                </svg>
-              ) : (
-                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20">
-                  <path d="M6 3.5v13l11-6.5z" fill="currentColor" />
-                </svg>
-              )}
-            </button>
+          <div className="mt-3 space-y-3">
+            <div className="flex items-start justify-between px-1">
+              <Control label="Start over" onClick={() => steer.current?.restart()}>
+                {RESTART}
+              </Control>
+              <Control label="Back" onClick={() => steer.current?.back()}>
+                {BACK}
+              </Control>
+              <Control label={playing ? 'Pause' : 'Play'} main onClick={() => setPlaying(!playing)}>
+                {playing ? PAUSE : PLAY}
+              </Control>
+              <Control label="Next" onClick={() => steer.current?.next()}>
+                {NEXT}
+              </Control>
+            </div>
             <SpeedSlider speed={speed} onChange={setSpeed} />
           </div>
         )}
@@ -1075,15 +1127,30 @@ function Voice({
             </Button>
           </div>
         )}
-        {taking && (
+        {phase === 'recording' && (
+          <div className="mt-3 flex items-start justify-center gap-10">
+            <Control
+              label={held ? 'Resume' : 'Pause'}
+              main
+              quiet={!held}
+              onClick={() => hold(!held)}
+            >
+              {held ? PLAY : PAUSE}
+            </Control>
+            <Control label="Stop recording" main danger onClick={stop}>
+              <span className="h-[18px] w-[18px] rounded-[3px] bg-problem-bg" aria-hidden="true" />
+            </Control>
+          </div>
+        )}
+        {phase === 'countdown' && (
           <Button
             variant="danger"
             size="md"
             className="mt-3 w-full border-0 bg-problem text-problem-bg hover:bg-problem/90"
-            onClick={() => (phase === 'recording' ? stop() : cancel())}
+            onClick={cancel}
           >
             <span className="h-3 w-3 rounded-sm bg-problem-bg" aria-hidden="true" />
-            {phase === 'recording' ? 'Stop recording' : 'Cancel'}
+            Cancel
           </Button>
         )}
       </>
@@ -1103,6 +1170,88 @@ function Voice({
       )}
       {!taking && <AskClaude view={view} target={{ voice: true }} left={left} landed={landed} />}
     </Card>
+  );
+}
+
+const PLAY = (
+  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 20 20">
+    <path d="M6 3.5v13l11-6.5z" fill="currentColor" />
+  </svg>
+);
+const PAUSE = (
+  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 20 20">
+    <rect x="4" y="3" width="4" height="14" rx="1" fill="currentColor" />
+    <rect x="12" y="3" width="4" height="14" rx="1" fill="currentColor" />
+  </svg>
+);
+const LINE_ICON = {
+  width: 22,
+  height: 22,
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 2,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+} as const;
+const RESTART = (
+  <svg aria-hidden="true" {...LINE_ICON}>
+    <path d="M3 12a9 9 0 1 0 3-6.7" />
+    <path d="M3 4v5h5" />
+  </svg>
+);
+const BACK = (
+  <svg aria-hidden="true" {...LINE_ICON}>
+    <path d="M6 5v14" />
+    <path d="M19 5 9 12l10 7z" />
+  </svg>
+);
+const NEXT = (
+  <svg aria-hidden="true" {...LINE_ICON}>
+    <path d="M18 5v14" />
+    <path d="M5 5l10 7-10 7z" />
+  </svg>
+);
+
+/**
+ * One of the teleprompter's controls: a round button with its icon, and its name under it. The main one,
+ * Play or Pause, is larger and filled; Stop recording is red.
+ */
+function Control({
+  label,
+  main,
+  quiet,
+  danger,
+  onClick,
+  children,
+}: {
+  label: string;
+  main?: boolean;
+  quiet?: boolean;
+  danger?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex min-w-16 cursor-pointer flex-col items-center gap-0.5 text-xs text-muted"
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          'flex items-center justify-center rounded-full',
+          main ? 'h-15 w-15' : 'h-11 w-11 bg-sunk text-ink',
+          main && !quiet && !danger && 'bg-accent text-on-accent hover:bg-accent-strong',
+          main && quiet && 'bg-sunk text-ink',
+          danger && 'bg-problem text-problem-bg hover:bg-problem/90',
+        )}
+      >
+        {children}
+      </span>
+      {label}
+    </button>
   );
 }
 
@@ -1207,6 +1356,7 @@ export function BeatPrompter({
   count,
   onEnd,
   onBeat,
+  steer,
 }: {
   beats: Paced[];
   running: boolean;
@@ -1215,12 +1365,25 @@ export function BeatPrompter({
   onEnd: () => void;
   /** Told each beat's number from 0 as its line comes to the band, the first as it starts. */
   onBeat?: (beat: number) => void;
+  /** Takes the controls that move the teleprompter: back, next, start over and a beat. */
+  steer?: Ref<Steer>;
 }) {
   const [at, setAt] = useState(0);
   const now = useRef(0);
   const ended = useRef(onEnd);
   ended.current = onEnd;
   const total = paced(beats);
+  const seek = (to: number) => {
+    now.current = Math.min(total, Math.max(0, to));
+    setAt(now.current);
+    if (now.current >= total) ended.current();
+  };
+  useImperativeHandle(steer, () => ({
+    back: () => seek(backFrom(beats, now.current)),
+    next: () => seek(nextFrom(beats, now.current)),
+    restart: () => seek(0),
+    go: (beat) => seek(beatStart(beats, beat)),
+  }));
   useEffect(() => {
     if (!running) return;
     let last = performance.now();
@@ -1313,18 +1476,33 @@ export function BeatPrompter({
           </p>
         )}
       </div>
-      <div aria-hidden="true" className="mt-3 flex gap-[3px]">
-        {windows(beats).map((_, k) => (
-          <span
-            key={k}
-            className="h-1.5 overflow-hidden rounded-full bg-sunk"
-            style={{ flex: `${share[k]} 1 0` }}
-          >
-            <span className="block h-full bg-accent" style={{ width: `${fill[k]! * 100}%` }} />
-          </span>
-        ))}
+      <div className="mt-1 flex gap-[3px]">
+        {windows(beats).map((_, k) => {
+          const bar = (
+            <span className="block h-1.5 overflow-hidden rounded-full bg-sunk">
+              <span className="block h-full bg-accent" style={{ width: `${fill[k]! * 100}%` }} />
+            </span>
+          );
+          // While practicing, a tap on a beat in the bar goes to it.
+          return recording ? (
+            <span key={k} aria-hidden="true" className="py-2" style={{ flex: `${share[k]} 1 0` }}>
+              {bar}
+            </span>
+          ) : (
+            <button
+              key={k}
+              type="button"
+              aria-label={`Go to beat ${k + 1}`}
+              onClick={() => seek(beatStart(beats, k))}
+              className="cursor-pointer py-2"
+              style={{ flex: `${share[k]} 1 0` }}
+            >
+              {bar}
+            </button>
+          );
+        })}
       </div>
-      <div className="mt-1 flex justify-between text-[13px] text-muted">
+      <div className="flex justify-between text-[13px] text-muted">
         <span>{clock(at)}</span>
         <span>{clock(total)}</span>
       </div>
@@ -1343,6 +1521,7 @@ function Prompter({
   recording,
   count,
   onEnd,
+  steer,
 }: {
   script: string;
   speed: number;
@@ -1350,17 +1529,36 @@ function Prompter({
   recording: boolean;
   count: number | null;
   onEnd: () => void;
+  /** Takes the controls that move the script: back or on a line, and start over. */
+  steer?: Ref<Steer>;
 }) {
   const text = useRef<HTMLDivElement>(null);
   const band = useRef<HTMLDivElement>(null);
   const at = useRef(0);
   const ended = useRef(onEnd);
   ended.current = onEnd;
+  // The text starts with its first line in the band, so it moves until its last line is there.
+  const reach = () =>
+    text.current && band.current
+      ? Math.max(0, text.current.offsetHeight - band.current.offsetTop - band.current.offsetHeight)
+      : 0;
+  const line = () =>
+    text.current ? parseFloat(getComputedStyle(text.current).lineHeight) || 0 : 0;
+  const place = (to: number) => {
+    const distance = reach();
+    at.current = moveBy(to, 0, distance);
+    if (text.current) text.current.style.transform = `translateY(${-at.current}px)`;
+    if (distance > 0 && at.current >= distance) ended.current();
+  };
+  useImperativeHandle(steer, () => ({
+    back: () => place(at.current - line()),
+    next: () => place(at.current + line()),
+    restart: () => place(0),
+  }));
   useEffect(() => {
     const el = text.current;
     const b = band.current;
     if (!running || !el || !b) return;
-    // The text starts with its first line in the band, so it moves until its last line is there.
     const distance = Math.max(0, el.offsetHeight - b.offsetTop - b.offsetHeight);
     const perSecond = pace(script, speed, distance);
     let last = performance.now();
