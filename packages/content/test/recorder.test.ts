@@ -356,12 +356,7 @@ test("the recorder's actions answer only a Cloudflare token that can manage the 
     kind: 'reel',
     destination: 'https://supper.example/',
   })) as { id: string };
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = (async (_input: string, init?: RequestInit) =>
-    new Response(null, {
-      status: new Headers(init?.headers).get('authorization') === 'Bearer good' ? 200 : 403,
-    })) as typeof fetch;
-  try {
+  {
     const operate = (path: string, token: string | null, body?: BodyInit) =>
       worker.fetch(
         new Request(`https://mcp.example/operator/${path}`, {
@@ -377,7 +372,7 @@ test("the recorder's actions answer only a Cloudflare token that can manage the 
     assert.equal((await operate('snapshot', null)).status, 404);
     assert.equal((await operate('snapshot', 'bad')).status, 404);
     assert.equal((await operate('clip?piece=p1&beat=2&moment=brief%20p1', 'bad', MP4)).status, 404);
-    assert.equal(media.kept.size, 0, 'nothing is kept for a token that cannot manage the account');
+    assert.equal(media.kept.size, 0, 'nothing is kept for a token other than the operator token');
 
     const copy = (await (await operate('snapshot', 'good')).json()) as {
       tables: Record<string, unknown[]>;
@@ -432,8 +427,6 @@ test("the recorder's actions answer only a Cloudflare token that can manage the 
     );
     assert.equal((await operate('media?path=../acmeco/x/1-status.mp4', 'good')).status, 400);
     assert.equal((await operate(`media?path=${id}/notes.txt`, 'good')).status, 400);
-  } finally {
-    globalThis.fetch = realFetch;
   }
 });
 

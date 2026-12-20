@@ -101,8 +101,7 @@ written in production but the clip and its link.
 ### Confirmation
 
 `packages/content/test/recorder.test.ts` checks what the copy leaves out, that a copy restores into
-another store, that both operator actions answer nothing without a token that manages the account's
-Workers, that a clip is kept only for an option that asked for it and only as an MP4, that the
+another store, that both operator actions answer nothing without the operator token, that a clip is kept only for an option that asked for it and only as an MP4, that the
 account page serves a clip only to its brand's users, and that deleting a brand erases its clips. The
 `record` workflow plays every moment against the demo brand and fails when a clip does not fill
 its 1080 by 1920 frame, and the run keeps no clip that does not.

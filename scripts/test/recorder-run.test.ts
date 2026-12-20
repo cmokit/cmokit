@@ -92,7 +92,7 @@ test('the recorder is run with a piece, a brand slug if any, and its token', () 
   assert.equal(askProblem('p1', 'Acme', 't'), "Acme is not a brand's slug.");
   assert.equal(
     askProblem('p1', 'acme', undefined),
-    'CLOUDFLARE_API_TOKEN is needed to read the brand and keep its clips.',
+    'OPERATOR_TOKEN is needed to read the brand and keep its clips.',
   );
   assert.equal(askProblem('p1', '', 't'), undefined);
   assert.equal(askProblem('p1', 'acme', 't'), undefined);
@@ -188,7 +188,7 @@ function outside(copy: unknown, work: string, stand: Stand = {}) {
   const kept: string[] = [];
   const fake: Outside = {
     work,
-    env: { CLOUDFLARE_API_TOKEN: 'secret', PATH: '/bin' },
+    env: { OPERATOR_TOKEN: 'secret', PATH: '/bin' },
     say: (line) => void said.push(line),
     fills: (clip) => !(stand.partial ?? []).some((m) => clip.includes(`-${m}`)),
     fetch: async (input, init) => {
@@ -239,7 +239,7 @@ test('every moment is played or cut, then kept, and the stack never sees the tok
     const { fake, said, ran, kept } = outside(copy, work);
     assert.equal(await recordPiece(ASK, fake), true);
     const browser = ran.find((r) => r.command === 'npx');
-    assert.equal(browser?.env?.CLOUDFLARE_API_TOKEN, undefined);
+    assert.equal(browser?.env?.OPERATOR_TOKEN, undefined);
     const played: { moment: string }[] = JSON.parse(browser?.env?.RECORD_MOMENTS ?? '[]');
     assert.deepEqual(
       played.map((r) => r.moment),
@@ -345,7 +345,7 @@ async function run(command: string, args: string[], env: NodeJS.ProcessEnv) {
 
 test('the arguments and environment name the piece, brand, servers and who runs it', () => {
   assert.equal(askFrom([], {}), 'Name the piece, as its id.');
-  assert.deepEqual(askFrom(['p1'], { CLOUDFLARE_API_TOKEN: 't' }), {
+  assert.deepEqual(askFrom(['p1'], { OPERATOR_TOKEN: 't' }), {
     piece: 'p1',
     brand: undefined,
     token: 't',
@@ -354,7 +354,7 @@ test('the arguments and environment name the piece, brand, servers and who runs 
     app: 'https://app.cmokit.ai',
   });
   const env = {
-    CLOUDFLARE_API_TOKEN: 't',
+    OPERATOR_TOKEN: 't',
     RECORDER: 'run 7',
     RECORD_SERVER: SERVER,
     RECORD_APP: APP,
@@ -431,7 +431,7 @@ test('run as the program against a server, it records the piece and exits by how
     const script = join(import.meta.dirname, '..', '..', 'e2e', 'recorder', 'run.ts');
     const env = {
       PATH: process.env.PATH,
-      CLOUDFLARE_API_TOKEN: 'secret',
+      OPERATOR_TOKEN: 'secret',
       RECORD_SERVER: `http://127.0.0.1:${port}`,
       RUNNER_TEMP: dir,
     };
