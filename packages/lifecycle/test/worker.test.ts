@@ -84,16 +84,17 @@ function setup(env: Partial<LifecycleEnv> = {}) {
   return { worker, env: all, post, capture, stores, objects, alarms, lead };
 }
 
+const SENDGRID = 'api.sendgrid.com';
+const mailed = (url: URL) => url.host === SENDGRID && url.pathname === '/v3/mail/send';
+
 /** Answers SendGrid and PostHog here, and records what was sent to each. */
-async function outside<T>(work: (sent: string[]) => Promise<T>): Promise<T> {
+async function outside<T>(work: (sent: URL[]) => Promise<T>): Promise<T> {
   const before = globalThis.fetch;
-  const sent: string[] = [];
+  const sent: URL[] = [];
   globalThis.fetch = async (input) => {
-    const url = input instanceof Request ? input.url : String(input);
+    const url = new URL(input instanceof Request ? input.url : String(input));
     sent.push(url);
-    return url.startsWith('https://api.sendgrid.com/')
-      ? new Response(null, { status: 202 })
-      : new Response('{}');
+    return url.host === SENDGRID ? new Response(null, { status: 202 }) : new Response('{}');
   };
   try {
     return await work(sent);
@@ -124,7 +125,7 @@ test("a lead's object sends their sequence on its alarm, and a later conversion 
     assert.equal(lc.lead(name)?.state, 'active');
     assert.equal(typeof lc.alarms.get(name), 'number', 'the first message is due');
     await lc.objects.get(name)!.alarm();
-    assert.ok(sent.includes('https://api.sendgrid.com/v3/mail/send'), 'the alarm sends it');
+    assert.equal(sent.filter(mailed).length, 1, 'the alarm sends it');
     assert.equal(lc.lead(name)?.step, 1);
     assert.equal((await lc.post('/internal/event', { key, event: 'trial_started' })).status, 204);
     assert.equal(lc.lead(name)?.reason, 'converted: trial_started');
@@ -173,7 +174,7 @@ test('the waitlist object lists who joined, activates them once, and answers whe
     assert.equal(await activated('ada@example.com'), false);
     assert.equal((await lc.post('/internal/activate', { email: 'ada@example.com' })).status, 200);
     assert.equal(await activated('ada@example.com'), true);
-    assert.equal(sent.filter((url) => url.endsWith('/mail/send')).length, 1, 'one message');
+    assert.equal(sent.filter(mailed).length, 1, 'one message');
     assert.equal(
       (await lc.post('/internal/activate', { email: 'bo@example.com' })).status,
       404,
