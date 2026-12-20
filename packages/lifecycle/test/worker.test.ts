@@ -15,8 +15,11 @@ function value(param: unknown): string | number | null {
   throw new Error(`a ${typeof param} parameter, which the lifecycle never passes`);
 }
 
-/** The lifecycle Worker over a stand-in for its Durable Object namespace, each object on Node's SQLite. */
-function setup() {
+/**
+ * The lifecycle Worker over a stand-in for its Durable Object namespace, each object on Node's SQLite,
+ * with SendGrid and PostHog answered here.
+ */
+function setup(env: Partial<LifecycleEnv> = {}) {
   const { worker, Lead } = createLifecycleWorker(
     {
       ...CONFIG,
@@ -30,7 +33,9 @@ function setup() {
   );
   const stores = new Map<string, Sql>();
   const objects = new Map<string, InstanceType<typeof Lead>>();
-  const env: LifecycleEnv = {
+  const alarms = new Map<string, number | null>();
+  const all: LifecycleEnv = {
+    ...env,
     LEADS: {
       idFromName: (name) => name,
       get: (id) => ({
@@ -46,40 +51,59 @@ function setup() {
                     toArray: () => sql.all(query, ...params.map(value)),
                   }),
                 },
-                setAlarm: async () => undefined,
-                deleteAlarm: async () => undefined,
+                setAlarm: async (at) => void alarms.set(name, at),
+                deleteAlarm: async () => void alarms.set(name, null),
               },
             };
-            objects.set(name, new Lead(ctx, env));
+            objects.set(name, new Lead(ctx, all));
           }
           return objects.get(name)!.fetch(new Request(input, init));
         },
       }),
     },
   };
-  const capture = async (email: string) => {
-    const response = await worker.fetch(
-      new Request('https://lifecycle.internal/internal/lead', {
+  const post = (path: string, body: object) =>
+    worker.fetch(
+      new Request(`https://lifecycle.internal${path}`, {
         method: 'POST',
-        body: JSON.stringify({
-          email,
-          visitor: 'v1',
-          event: 'waitlist_joined',
-          origin: 'https://site.example/join',
-        }),
+        body: JSON.stringify(body),
       }),
-      env,
+      all,
     );
+  const capture = async (email: string, event = 'waitlist_joined') => {
+    const response = await post('/internal/lead', {
+      email,
+      visitor: 'v1',
+      event,
+      origin: 'https://site.example/join',
+    });
     const { key }: { key: string } = await response.json();
     return key;
   };
-  return { capture, stores };
+  const lead = (name: string) => stores.get(name)?.all('SELECT * FROM lead')[0];
+  return { worker, env: all, post, capture, stores, objects, alarms, lead };
+}
+
+/** Answers SendGrid and PostHog here, and records what was sent to each. */
+async function outside<T>(work: (sent: string[]) => Promise<T>): Promise<T> {
+  const before = globalThis.fetch;
+  const sent: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = input instanceof Request ? input.url : String(input);
+    sent.push(url);
+    return url.startsWith('https://api.sendgrid.com/')
+      ? new Response(null, { status: 202 })
+      : new Response('{}');
+  };
+  try {
+    return await work(sent);
+  } finally {
+    globalThis.fetch = before;
+  }
 }
 
 test("a lead's key is made under a secret the lifecycle keeps in its own object, the same for the same address", async () => {
-  const outside = globalThis.fetch;
-  globalThis.fetch = async () => new Response('{}');
-  try {
+  await outside(async () => {
     const lc = setup();
     const ada = await lc.capture('Ada@Example.com');
     assert.equal(await lc.capture('ADA@example.com'), ada);
@@ -89,7 +113,71 @@ test("a lead's key is made under a secret the lifecycle keeps in its own object,
     const secret = row?.value;
     assert.ok(typeof secret === 'string' && secret.length === 64, 'a 32-byte secret, kept');
     assert.equal(ada, createHmac('sha256', secret).update('ada@example.com').digest('hex'));
-  } finally {
-    globalThis.fetch = outside;
-  }
+  });
+});
+
+test("a lead's object sends their sequence on its alarm, and a later conversion stops it", async () => {
+  await outside(async (sent) => {
+    const lc = setup({ SENDGRID_API_KEY: 'SG.test' });
+    const key = await lc.capture('ada@example.com', 'signup');
+    const name = `welcome:${key}`;
+    assert.equal(lc.lead(name)?.state, 'active');
+    assert.equal(typeof lc.alarms.get(name), 'number', 'the first message is due');
+    await lc.objects.get(name)!.alarm();
+    assert.ok(sent.includes('https://api.sendgrid.com/v3/mail/send'), 'the alarm sends it');
+    assert.equal(lc.lead(name)?.step, 1);
+    assert.equal((await lc.post('/internal/event', { key, event: 'trial_started' })).status, 204);
+    assert.equal(lc.lead(name)?.reason, 'converted: trial_started');
+    assert.equal(lc.alarms.get(name), null, 'a stopped lead has no alarm');
+  });
+});
+
+test("an unsubscribe link ends the lead's sequence, and one with another token ends nothing", async () => {
+  await outside(async () => {
+    const lc = setup({ SENDGRID_API_KEY: 'SG.test' });
+    const key = await lc.capture('ada@example.com', 'signup');
+    const name = `welcome:${key}`;
+    const unsubscribe = (token: unknown) =>
+      lc.worker.fetch(
+        new Request(
+          `https://site.example/_cmokit/leads/unsubscribe?s=welcome&l=${key}&t=${String(token)}`,
+          { method: 'POST' },
+        ),
+        lc.env,
+      );
+    assert.equal((await unsubscribe('wrong')).status, 400);
+    assert.equal(lc.lead(name)?.state, 'active');
+    assert.equal((await unsubscribe(lc.lead(name)?.token)).status, 200);
+    assert.equal(lc.lead(name)?.reason, 'unsubscribed');
+    assert.equal(lc.alarms.get(name), null);
+  });
+});
+
+test('the waitlist object lists who joined, activates them once, and answers whether an address is activated', async () => {
+  await outside(async (sent) => {
+    const lc = setup({ SENDGRID_API_KEY: 'SG.test' });
+    await lc.capture('ada@example.com');
+    const { waitlist }: { waitlist: { email: string }[] } = await (
+      await lc.post('/internal/waitlist', {})
+    ).json();
+    assert.deepEqual(
+      waitlist.map((w) => w.email),
+      ['ada@example.com'],
+    );
+    const activated = async (email: string) => {
+      const answer: { activated: boolean } = await (
+        await lc.post('/internal/activated', { email })
+      ).json();
+      return answer.activated;
+    };
+    assert.equal(await activated('ada@example.com'), false);
+    assert.equal((await lc.post('/internal/activate', { email: 'ada@example.com' })).status, 200);
+    assert.equal(await activated('ada@example.com'), true);
+    assert.equal(sent.filter((url) => url.endsWith('/mail/send')).length, 1, 'one message');
+    assert.equal(
+      (await lc.post('/internal/activate', { email: 'bo@example.com' })).status,
+      404,
+      'an address not on the list',
+    );
+  });
 });

@@ -27,7 +27,7 @@ export interface CapturedLead {
     properties: Record<string, unknown>;
 }
 export interface Lifecycle {
-    capture(lead: CapturedLead): Promise<string>;
+    capture(lead: CapturedLead): Promise<string | undefined>;
     event(key: string, name: string): Promise<void>;
     forward(request: Request): Promise<Response>;
 }
