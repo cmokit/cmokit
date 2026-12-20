@@ -65,7 +65,9 @@ gets a test file in `test/workers/`, and outside services get stand-ins. (ADR-00
 `npm run e2e` runs the recorded flows in `e2e/`: each card and the account page in Chromium, against
 a local stack with a fictional demo brand and stand-ins for every outside service. It needs
 `npm run build` first and Chromium (`npx playwright install chromium`). CI records them on every pull
-request that changes code; a change to a card keeps its flow passing. (ADR-0057)
+request that changes code; a change to a card keeps its flow passing. The flows also hold the card
+components' coverage to `scripts/browser-coverage-floor.json`; a new component gets a flow that shows
+it. Never lower that floor without a maintainer's word. (ADR-0057)
 Its `reel` project plays the marketing recorder's moments against the demo brand at 1080 by 1920; a
 change to a card keeps every moment that shows it passing. (ADR-0058)
 

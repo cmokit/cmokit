@@ -1,7 +1,7 @@
 // The status card (ADR-0049): what is left to do, the next thing first, the rest opened in place from
 // Show more, and a step's button, which opens the step's own card in place.
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { seed, seen, settle, showCard } from './flow.ts';
 
 test('a creator sees what is left to do, and starts the next step', async ({ page, request }) => {

@@ -33,8 +33,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # The stack serves the built cards and account page.
+      # The stack serves the built cards and account page, built with source maps so the flows can
+      # measure each card component's coverage (e2e/coverage.ts).
       - run: npm run build
+        env:
+          CMOKIT_COVERAGE: '1'
       - run: npx playwright install --with-deps chromium
       # The recorder films the reel project's moments with ffmpeg as they play.
       - name: Install ffmpeg
@@ -44,6 +47,7 @@ jobs:
       - name: Run the flows, paced
         env:
           E2E_PACE: 1200
+          CMOKIT_COVERAGE: '1'
         run: npx playwright test ${{ github.event_name == 'pull_request' && '--project=mobile --project=reel' || '' }}
       - name: Cut the clips
         run: node e2e/cut-clips.ts recording
@@ -60,6 +64,18 @@ jobs:
         env:
           URL: ${{ steps.upload.outputs.artifact-url }}
         run: node e2e/summary.ts "$URL" >> "$GITHUB_STEP_SUMMARY"
+      # The card components' coverage in the flows holds its floor on a pull request (ADR-0057). Main
+      # also records the laptop, so it measures more than the floor a pull request sets, and only reports.
+      - name: Hold the card components' coverage to its floor
+        shell: bash
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            node scripts/browser-coverage.ts | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            node scripts/browser-coverage.ts | tee -a "$GITHUB_STEP_SUMMARY" || true
+          fi
+        env:
+          EVENT: ${{ github.event_name }}
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

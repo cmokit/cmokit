@@ -44,15 +44,21 @@ export function areas(packages: string[]): Area[] {
       name,
       include: [`packages/${name}/src/**/*.ts`, `packages/${name}/scripts/**/*.ts`],
     })),
-    { name: 'cards', include: ['packages/content/apps/**/*.ts'] },
+    // The account page's server renderer runs on the server, never in a browser, so it is measured here.
+    {
+      name: 'cards',
+      include: ['packages/content/apps/**/*.ts', 'packages/content/apps/portal/render.tsx'],
+    },
     { name: 'scripts', include: ['scripts/**/*.ts'], exclude: ['scripts/test/**'] },
     { name: 'e2e', include: ['e2e/**/*.ts'], exclude: ['**/*.spec.ts'] },
   ];
 }
 
 /** Whether TypeScript source runs anything once its types are gone. A file of types alone is never
- * loaded, so it needs no test. */
-export function hasCode(source: string): boolean {
+ * loaded, so it needs no test. A component (.tsx) always renders something, and Node's type stripping
+ * reads no JSX, so it counts as code. */
+export function hasCode(source: string, path = ''): boolean {
+  if (path.endsWith('.tsx')) return true;
   return (
     stripTypeScriptTypes(source)
       .replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
@@ -68,7 +74,7 @@ export function sources(root: string, list: Area[]): Map<string, string> {
       cwd: root,
       exclude: [...NOT_SOURCE, ...(area.exclude ?? [])],
     })) {
-      if (hasCode(readFileSync(join(root, path), 'utf8')))
+      if (hasCode(readFileSync(join(root, path), 'utf8'), path))
         found.set(path.split(sep).join('/'), area.name);
     }
   }
@@ -157,10 +163,17 @@ export const floorOf = (now: number) => Math.max(0, Math.floor(now) - 1);
  * point of the one that set the floor never asks. */
 export const pastFloor = (now: number, least: number) => Math.floor(now) >= least + 3;
 
+/** What a run's problems tell a contributor to do: how to raise the floor, and what to do for a file no test loads. */
+export type Advice = { update: string; untested: string };
+const UNIT_ADVICE: Advice = {
+  update: 'run `npm run test:update` and commit scripts/coverage-floor.json',
+  untested: 'Move its logic into plain functions and test them.',
+};
+
 /** Every way a run falls short of its floor, or has moved past it, as a sentence that says what to do. */
-export function problems(measured: Measure, floor: Measure): string[] {
+export function problems(measured: Measure, floor: Measure, advice = UNIT_ADVICE): string[] {
   const found: string[] = [];
-  const update = 'run `npm run test:update` and commit scripts/coverage-floor.json';
+  const { update } = advice;
   for (const [area, now] of Object.entries(measured.areas)) {
     const least = floor.areas[area];
     if (!least) {
@@ -183,10 +196,7 @@ export function problems(measured: Measure, floor: Measure): string[] {
   }
   const listed = new Set(floor.untested);
   for (const path of measured.untested) {
-    if (!listed.has(path))
-      found.push(
-        `${path} is loaded by no test. Move its logic into plain functions and test them.`,
-      );
+    if (!listed.has(path)) found.push(`${path} is loaded by no test. ${advice.untested}`);
   }
   const untested = new Set(measured.untested);
   for (const path of floor.untested) {

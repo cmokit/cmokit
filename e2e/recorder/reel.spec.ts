@@ -4,7 +4,7 @@
 // whose clips go in the `recordings` artifact like every other flow's.
 
 import { readFileSync } from 'node:fs';
-import { test as base } from '@playwright/test';
+import { test as base } from '../fixtures.ts';
 import type { BrandCopy } from '../../packages/content/src/index.ts';
 import { seed } from '../flow.ts';
 import {

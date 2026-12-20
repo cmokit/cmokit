@@ -5,7 +5,8 @@
 // which the person can change, and only Post now posts it (ADR-0028). Each clip and video plays right on
 // the card (ADR-0061, CNT-40).
 
-import { expect, test, type Locator } from '@playwright/test';
+import { type Locator } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { call, seed, seen, settle, showCard } from './flow.ts';
 
 /** Taps a video's play button on the card and waits until it is playing there. */

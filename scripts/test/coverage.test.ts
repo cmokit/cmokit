@@ -308,6 +308,8 @@ test('a file of types alone runs nothing, and a file with any statement does', (
       `types ${i} with code`,
     );
   }
+  // A component is code, though Node's type stripping reads no JSX.
+  assert.equal(hasCode('export const Card = () => <div />;', 'apps/ui/card.tsx'), true);
 });
 
 test('every package is an area of its own, with the cards, scripts and flow helpers beside them', () => {

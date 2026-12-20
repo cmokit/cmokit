@@ -25,7 +25,14 @@ export default defineConfig({
     locale: 'en-US',
     timezoneId: 'America/New_York',
     trace: 'retain-on-failure',
+    // A covering run (e2e/coverage.ts) keeps each card's sandboxed frame in its page's process, where
+    // the page's coverage reaches it.
+    ...(process.env.CMOKIT_COVERAGE === '1'
+      ? { launchOptions: { args: ['--disable-features=IsolateSandboxedIframes'] } }
+      : {}),
   },
+  // A covering run writes the card components' coverage once every flow has run.
+  globalTeardown: './e2e/coverage.ts',
   // Mobile first: the person is a creator on a phone. Pull requests record the phone; main records both.
   // The recorder's moments run only in their own project, `reel` (ADR-0058): a phone's screen drawn at
   // three times its size, filmed at the 1080 by 1920 of a Reel by the recorder itself, since

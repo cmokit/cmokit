@@ -1,7 +1,7 @@
 // The boost card (ADR-0049, ADR-0054): a proposed boost with the most it can spend, which only the
 // person's Approve runs, here against the stand-in Meta.
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { POSTED_LINK } from './names.ts';
 import { seed, seen, settle, showCard } from './flow.ts';
 

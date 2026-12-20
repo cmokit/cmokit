@@ -4,7 +4,8 @@
 // video being made and what comes next (ADR-0060). Each beat's clip CMOKit keeps plays beside its words
 // (ADR-0061).
 
-import { expect, test, type FrameLocator } from '@playwright/test';
+import { type FrameLocator } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { call, seed, seen, settle, showCard } from './flow.ts';
 
 test('a creator reads a brief, sees where to ask for a change, approves it and the card goes on to making it', async ({

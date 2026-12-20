@@ -1,0 +1,10 @@
+{
+  "areas": {
+    "card components": {
+      "lines": 77,
+      "branches": 60,
+      "functions": 64
+    }
+  },
+  "untested": []
+}

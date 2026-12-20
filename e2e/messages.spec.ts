@@ -2,7 +2,7 @@
 // person reviews them one at a time, edits one in place, and only their tap on Send sends it. Past
 // Instagram's 24 hours, the conversation opens in Instagram itself.
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { call, seed, seen, settle, showCard } from './flow.ts';
 
 test('a creator reviews the replies Claude drafted to their Instagram messages, edits one, and sends it', async ({

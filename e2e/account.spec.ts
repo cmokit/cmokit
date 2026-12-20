@@ -1,7 +1,7 @@
 // The account page (ADR-0041, ADR-0051): signing in, the brand's home with its connections, the
 // Instagram connection page, the waitlist, the account and an invite link, as a creator sees them on a phone.
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { APP_ORIGIN, seed, settle, signIn } from './flow.ts';
 
 test('a creator signs in to the account page and looks around', async ({ page, request }) => {

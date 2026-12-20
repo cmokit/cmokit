@@ -1,7 +1,7 @@
 // The brand card (ADR-0049): a proposed change to the brand context, before and after, which only the
 // person's Approve saves as a new version.
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { call, seed, seen, settle, showCard } from './flow.ts';
 
 const VOICE =
