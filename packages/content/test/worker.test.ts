@@ -301,7 +301,10 @@ test("a person whose proven address is activated becomes CMOKit's customer at th
   const hers = (call: string, ...args: unknown[]) =>
     env.CUSTOMERS.get(slug)
       .fetch(`https://customer/${call}`, { method: 'POST', body: JSON.stringify(args) })
-      .then(async (response) => ((await response.json()) as { result: unknown }).result);
+      .then(async (response) => {
+        const body: { result: unknown } = await response.json();
+        return body.result;
+      });
   await hers('addUser', 'zed');
   assert.equal(await hers('userRemove', 'zed', 'ada'), true);
   theirs.ada = [];
