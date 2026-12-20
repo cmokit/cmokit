@@ -3,7 +3,12 @@
     "card components": {
       "lines": 77,
       "branches": 60,
-      "functions": 64
+      "functions": 70
+    },
+    "flow helpers": {
+      "lines": 89,
+      "branches": 60,
+      "functions": 75
     }
   },
   "untested": []

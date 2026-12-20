@@ -61,8 +61,11 @@ How it works, as `scripts/coverage.ts` builds it:
   (ADR-0075). Card components (`.tsx`)
   and the flows themselves (`.spec.ts`) are covered by the recorded flows (ADR-0049, ADR-0057). The
   renderer's server only runs FFmpeg, which CI's runner lacks, so CI tests it against its own image
-  (ADR-0060) and it has no floor; the render logic it runs lives in `content`, which does. A file of
-  types alone runs nothing and is left out.
+  (ADR-0060) and it has no floor; the render logic it runs lives in `content`, which does. The files
+  only the recorded flows run (the local stack, the stand-in host, the flows' helpers and the account
+  page's server entry, listed in `scripts/coverage.ts`) are measured as the flows run them, against a
+  floor of their own (ADR-0057). A file of types alone runs nothing and is left out, and so is a Vite
+  config, which holds a build's settings and no logic a test could check.
 * **Floors.** `scripts/coverage-floor.json` holds each area's floor for lines, branches and functions,
   in whole percents of the code the tests load, set at today's numbers rounded down, less one point:
   the same tests cover a few branches more or fewer from one run to the next, by up to a tenth of a
