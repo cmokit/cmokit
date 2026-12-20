@@ -118,7 +118,7 @@ test("a creator uploads a Reel's clips and voiceover from their phone", async ({
     for (const name of ['Start over', 'Back', 'Play', 'Next']) {
       await expect(card('Voiceover').getByRole('button', { name, exact: true })).toBeVisible();
     }
-    for (const name of ['Next', 'Next', 'Back', 'Start over']) {
+    for (const name of ['Back', 'Start over']) {
       await card('Voiceover').getByRole('button', { name, exact: true }).click();
     }
     await card('Voiceover')
@@ -130,6 +130,13 @@ test("a creator uploads a Reel's clips and voiceover from their phone", async ({
     });
     await expect(card('Voiceover').getByRole('button', { name: 'Practice again' })).toBeVisible();
     await settle(page);
+    // Practiced again, Next goes on a line at a time to the end of the script.
+    await card('Voiceover').getByRole('button', { name: 'Practice again' }).click();
+    const done = card('Voiceover').getByRole('heading', { name: 'Practice done' });
+    for (let pressed = 0; pressed < 20 && !(await done.isVisible()); pressed++) {
+      await card('Voiceover').getByRole('button', { name: 'Next', exact: true }).click();
+    }
+    await expect(done).toBeVisible();
   });
 
   await test.step('Record the voiceover on the teleprompter, play it back and save it', async () => {
@@ -138,6 +145,11 @@ test("a creator uploads a Reel's clips and voiceover from their phone", async ({
     await expect(card('Voiceover').getByText(/^Recording 0:0[2-9]$/)).toBeVisible({
       timeout: 10_000,
     });
+    // Pause holds the take, and Resume carries it on.
+    await card('Voiceover').getByRole('button', { name: 'Pause', exact: true }).click();
+    await expect(card('Voiceover').getByText(/^Paused 0:0\d$/)).toBeVisible();
+    await card('Voiceover').getByRole('button', { name: 'Resume', exact: true }).click();
+    await expect(card('Voiceover').getByText(/^Recording 0:\d\d$/)).toBeVisible();
     await card('Voiceover').getByRole('button', { name: 'Stop recording' }).click();
     await expect(
       card('Voiceover').getByRole('heading', { name: 'Play your recording' }),
