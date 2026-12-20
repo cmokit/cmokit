@@ -1,15 +1,17 @@
 // Runs every test with coverage and holds each area of the code to the floor in
 // scripts/coverage-floor.json (ADR-0064). Run with `npm test`; CI runs it on every pull request.
 //
-// It fails when an area's line or branch coverage drops below its floor, when a source file is loaded
-// by no test and is not on the floor's list of files that predate the rule, and when coverage has
-// risen three points or more past a floor, or a listed file is now tested, so that the floor keeps up.
-// A floor sits one point under the whole percent measured, so a run's small swing never fails it. `npm run test:update` raises the floors to today's numbers and drops tested files from the
-// list; it never lowers a floor and never adds a file.
+// It fails when an area's line, branch or function coverage drops below its floor, when a source file
+// is loaded by no test and is not on the floor's list of files that predate the rule, and when coverage
+// has risen three points or more past a floor, or a listed file is now tested, so that the floor keeps
+// up. A floor sits one point under the whole percent measured, so a run's small swing never fails it.
+// `npm run test:update` raises the floors to today's numbers and drops tested files from the list; it
+// never lowers a floor and never adds a file. With PR_BASE set, as CI sets it on a pull request, it
+// also fails when under 90% of the lines the change adds or edits in tested source files run in a test.
 //
 // `npm test -- <files>` runs just those test files, without coverage.
 
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, globSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { isAbsolute, join, relative, sep } from 'node:path';
@@ -17,8 +19,15 @@ import { isAbsolute, join, relative, sep } from 'node:path';
 /** A part of the code with a floor of its own, and the globs, from the repository root, of its source files. */
 export type Area = { name: string; include: string[]; exclude?: string[] };
 export type Counts = { found: number; hit: number };
-export type FileCoverage = { path: string; lines: Counts; branches: Counts };
-export type Percents = { lines: number; branches: number };
+/** A file's coverage: its totals, and how many times each line it counts ran. */
+export type FileCoverage = {
+  path: string;
+  lines: Counts;
+  branches: Counts;
+  functions: Counts;
+  hits: Map<number, number>;
+};
+export type Percents = { lines: number; branches: number; functions: number };
 /** What a run measured, or the floor it is held to: percents per area, and the source files no test loads. */
 export type Measure = { areas: Record<string, Percents>; untested: string[] };
 
@@ -66,6 +75,16 @@ export function sources(root: string, list: Area[]): Map<string, string> {
   return found;
 }
 
+/** The lcov keys of each file's totals, and the count each one sets. */
+const TOTALS: Partial<Record<string, [Kind, keyof Counts]>> = {
+  LF: ['lines', 'found'],
+  LH: ['lines', 'hit'],
+  BRF: ['branches', 'found'],
+  BRH: ['branches', 'hit'],
+  FNF: ['functions', 'found'],
+  FNH: ['functions', 'hit'],
+};
+
 /** The files in an lcov report, with paths from the root. */
 export function parseLcov(text: string, root: string): FileCoverage[] {
   const files: FileCoverage[] = [];
@@ -78,43 +97,57 @@ export function parseLcov(text: string, root: string): FileCoverage[] {
         path: path.split(sep).join('/'),
         lines: { found: 0, hit: 0 },
         branches: { found: 0, hit: 0 },
+        functions: { found: 0, hit: 0 },
+        hits: new Map(),
       };
       files.push(file);
-    } else if (file && key === 'LF') file.lines.found = Number(value);
-    else if (file && key === 'LH') file.lines.hit = Number(value);
-    else if (file && key === 'BRF') file.branches.found = Number(value);
-    else if (file && key === 'BRH') file.branches.hit = Number(value);
+    } else if (file && key === 'DA') {
+      const [at = '', count = ''] = value.split(',');
+      file.hits.set(Number(at), Number(count));
+    } else if (file && key !== undefined) {
+      const total = TOTALS[key];
+      if (total) file[total[0]][total[1]] = Number(value);
+    }
   }
   return files;
 }
+
+const KINDS = ['lines', 'branches', 'functions'] as const;
+type Kind = (typeof KINDS)[number];
 
 const percent = ({ found, hit }: Counts) => (found === 0 ? 100 : (100 * hit) / found);
 
 /** Each area's coverage over the files the tests loaded, and the source files they did not load. */
 export function measure(files: FileCoverage[], source: Map<string, string>): Measure {
-  const totals = new Map<string, { lines: Counts; branches: Counts }>();
+  const totals = new Map<string, Record<Kind, Counts>>();
   for (const area of new Set(source.values()))
-    totals.set(area, { lines: { found: 0, hit: 0 }, branches: { found: 0, hit: 0 } });
+    totals.set(area, {
+      lines: { found: 0, hit: 0 },
+      branches: { found: 0, hit: 0 },
+      functions: { found: 0, hit: 0 },
+    });
   const loaded = new Set<string>();
   for (const file of files) {
     const area = source.get(file.path);
     if (!area) continue;
     loaded.add(file.path);
     const total = totals.get(area)!;
-    total.lines.found += file.lines.found;
-    total.lines.hit += file.lines.hit;
-    total.branches.found += file.branches.found;
-    total.branches.hit += file.branches.hit;
+    for (const kind of KINDS) {
+      total[kind].found += file[kind].found;
+      total[kind].hit += file[kind].hit;
+    }
   }
   const areas: Record<string, Percents> = {};
   for (const [area, total] of [...totals].sort(([a], [b]) => a.localeCompare(b))) {
-    areas[area] = { lines: percent(total.lines), branches: percent(total.branches) };
+    areas[area] = {
+      lines: percent(total.lines),
+      branches: percent(total.branches),
+      functions: percent(total.functions),
+    };
   }
   const untested = [...source.keys()].filter((path) => !loaded.has(path)).sort();
   return { areas, untested };
 }
-
-const KINDS = ['lines', 'branches'] as const;
 
 /** The floor a measured percent earns: whole percents, less one point, because the same tests can
  * cover a few branches more or fewer from one run to the next. */
@@ -136,7 +169,8 @@ export function problems(measured: Measure, floor: Measure): string[] {
     }
     for (const kind of KINDS) {
       const at = now[kind].toFixed(1);
-      if (now[kind] < least[kind])
+      if (least[kind] === undefined) found.push(`${area} has no ${kind} floor yet: ${update}.`);
+      else if (now[kind] < least[kind])
         found.push(
           `${area}: ${kind} are at ${at}%, below the floor of ${least[kind]}%. Add tests.`,
         );
@@ -170,6 +204,7 @@ export function raised(measured: Measure, floor?: Measure): Measure {
     areas[area] = {
       lines: Math.max(least?.lines ?? 0, floorOf(now.lines)),
       branches: Math.max(least?.branches ?? 0, floorOf(now.branches)),
+      functions: Math.max(least?.functions ?? 0, floorOf(now.functions)),
     };
   }
   const untested = floor
@@ -182,14 +217,106 @@ export function raised(measured: Measure, floor?: Measure): Measure {
 export function table(measured: Measure, floor?: Measure): string {
   const rows = Object.entries(measured.areas).map(([area, now]) => {
     const least = floor?.areas[area];
-    const cell = (kind: (typeof KINDS)[number]) =>
-      `${now[kind].toFixed(1).padStart(5)}% (floor ${least ? `${least[kind]}%` : 'none'})`;
-    return `${area.padEnd(14)} lines ${cell('lines')}   branches ${cell('branches')}`;
+    const cell = (kind: Kind) =>
+      `${now[kind].toFixed(1).padStart(5)}% (floor ${least?.[kind] === undefined ? 'none' : `${least[kind]}%`})`;
+    return `${area.padEnd(14)} lines ${cell('lines')}   branches ${cell('branches')}   functions ${cell('functions')}`;
   });
   return [
     `coverage by area (${measured.untested.length} source files loaded by no test):`,
     ...rows,
   ].join('\n');
+}
+
+/** The share of a change's lines that must run in a test. */
+export const CHANGED_FLOOR = 90;
+
+/** Each file a unified diff with no context (`git diff -U0`) adds or edits lines in, with those lines' numbers. */
+export function changedLines(diff: string): Map<string, number[]> {
+  const changed = new Map<string, number[]>();
+  let lines: number[] | undefined;
+  for (const line of diff.split('\n')) {
+    if (line.startsWith('+++ ')) {
+      const path = line.slice(4);
+      lines = path.startsWith('b/') ? [] : undefined;
+      if (lines) changed.set(path.slice(2), lines);
+      continue;
+    }
+    const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (!lines || !hunk) continue;
+    const [, start = '0', count = '1'] = hunk;
+    for (let n = 0; n < Number(count); n++) lines.push(Number(start) + n);
+  }
+  return changed;
+}
+
+/** What a change's lines came to: the ones a test could run, the ones that ran, and, by file, the ones that did not. */
+export type ChangedCoverage = { counted: number; covered: number; missed: Map<string, number[]> };
+
+/** How much of a change ran in a test: of its lines in source files the tests loaded, those coverage counts. */
+export function changedCoverage(
+  files: FileCoverage[],
+  changed: Map<string, number[]>,
+  source: Map<string, string>,
+): ChangedCoverage {
+  const result: ChangedCoverage = { counted: 0, covered: 0, missed: new Map() };
+  for (const file of files) {
+    const lines = changed.get(file.path);
+    if (!lines || !source.has(file.path)) continue;
+    for (const line of lines) {
+      const ran = file.hits.get(line);
+      if (ran === undefined) continue;
+      result.counted++;
+      if (ran > 0) result.covered++;
+      else result.missed.set(file.path, [...(result.missed.get(file.path) ?? []), line]);
+    }
+  }
+  return result;
+}
+
+/** Line numbers as ranges, such as 3-5, 9. */
+const ranges = (lines: number[]) =>
+  lines
+    .reduce<[number, number][]>((runs, line) => {
+      const last = runs.at(-1);
+      if (last && last[1] === line - 1) last[1] = line;
+      else runs.push([line, line]);
+      return runs;
+    }, [])
+    .map(([from, to]) => (from === to ? `${from}` : `${from}-${to}`))
+    .join(', ');
+
+/** The problem with a change's coverage, if under the floor: what share ran, and the lines that did not. */
+export function changedProblems(change: ChangedCoverage): string[] {
+  if (change.counted === 0) return [];
+  const share = (100 * change.covered) / change.counted;
+  if (share >= CHANGED_FLOOR) return [];
+  return [
+    `this change's lines are ${share.toFixed(1)}% covered (${change.covered} of ${change.counted}), under ${CHANGED_FLOOR}%. Add tests that run:`,
+    ...[...change.missed].map(([path, lines]) => `  ${path}: ${ranges(lines)}`),
+  ];
+}
+
+/** What a run comes to: the floor to keep (raised when updating), the table, and every problem,
+ * the change's own lines included when a diff is given. */
+export function verdict(run: {
+  covered: FileCoverage[];
+  source: Map<string, string>;
+  floor: Measure | undefined;
+  diff: string;
+  updating: boolean;
+}): { floor: Measure | undefined; report: string; found: string[] } {
+  const measured = measure(run.covered, run.source);
+  const floor = run.updating ? raised(measured, run.floor) : run.floor;
+  return {
+    floor,
+    report: table(measured, floor),
+    found: [
+      ...(floor
+        ? problems(measured, floor)
+        : ['scripts/coverage-floor.json is missing: run `npm run test:update`.']),
+      ...changedProblems(changedCoverage(run.covered, changedLines(run.diff), run.source)),
+    ],
+  };
 }
 
 if (import.meta.main) {
@@ -219,22 +346,21 @@ if (import.meta.main) {
   const packages = readdirSync(join(root, 'packages'), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
-  const measured = measure(
-    parseLcov(readFileSync(lcov, 'utf8'), root),
-    sources(root, areas(packages)),
-  );
   const floorPath = join(root, 'scripts/coverage-floor.json');
-  let floor: Measure | undefined = existsSync(floorPath)
-    ? JSON.parse(readFileSync(floorPath, 'utf8'))
-    : undefined;
-  if (updating) {
-    floor = raised(measured, floor);
-    writeFileSync(floorPath, `${JSON.stringify(floor, null, 2)}\n`);
-  }
-  console.log(`\n${table(measured, floor)}`);
-  const found = floor
-    ? problems(measured, floor)
-    : ['scripts/coverage-floor.json is missing: run `npm run test:update`.'];
+  const base = process.env.PR_BASE;
+  const { floor, report, found } = verdict({
+    covered: parseLcov(readFileSync(lcov, 'utf8'), root),
+    source: sources(root, areas(packages)),
+    floor: existsSync(floorPath) ? JSON.parse(readFileSync(floorPath, 'utf8')) : undefined,
+    diff: base
+      ? execFileSync('git', ['diff', '-U0', '--no-color', base, '--', '*.ts'], {
+          cwd: root,
+        }).toString()
+      : '',
+    updating,
+  });
+  if (updating && floor) writeFileSync(floorPath, `${JSON.stringify(floor, null, 2)}\n`);
+  console.log(`\n${report}`);
   if (found.length > 0) {
     console.error(`\ncoverage (ADR-0064):\n${found.map((line) => `  ${line}`).join('\n')}`);
     process.exit(1);

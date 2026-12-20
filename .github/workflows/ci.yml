@@ -92,8 +92,10 @@ jobs:
     name: tests and coverage
     runs-on: ubuntu-latest
     steps:
+      # Two commits deep, so a pull request's own lines can be found against its base (ADR-0064).
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
@@ -101,6 +103,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+        env:
+          PR_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
 
   # Known vulnerabilities and the workflows' own security (ADR-0068). npm audit reads the lockfile and
   # fails on any high or critical advisory; zizmor checks every workflow's permissions, credentials,

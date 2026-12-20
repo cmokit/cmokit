@@ -49,8 +49,9 @@ check for any source file no test loads", because it stops new gaps at once, nev
 backlog to be paid first, and needs nothing beyond Node.
 
 > We will keep anything that calculates in plain functions with unit tests whose expectations are
-> worked out from the inputs, and `npm test` will fail when an area's coverage drops below its floor
-> or a new source file is loaded by no test.
+> worked out from the inputs, and `npm test` will fail when an area's coverage drops below its floor,
+> when a new source file is loaded by no test, or when under 90% of a pull request's own lines run in
+> a test. Every area aims at 95% of lines, 90% of branches and 90% of functions.
 
 How it works, as `scripts/coverage.ts` builds it:
 
@@ -60,8 +61,8 @@ How it works, as `scripts/coverage.ts` builds it:
   renderer's server only runs FFmpeg, which CI's runner lacks, so CI tests it against its own image
   (ADR-0060) and it has no floor; the render logic it runs lives in `content`, which does. A file of
   types alone runs nothing and is left out.
-* **Floors.** `scripts/coverage-floor.json` holds each area's floor for lines and for branches, in
-  whole percents of the code the tests load, set at today's numbers rounded down, less one point:
+* **Floors.** `scripts/coverage-floor.json` holds each area's floor for lines, branches and functions,
+  in whole percents of the code the tests load, set at today's numbers rounded down, less one point:
   the same tests cover a few branches more or fewer from one run to the next, by up to a tenth of a
   point in the issuer, and a floor that a rerun can fail is noise.
 * **Untested files.** The same file lists the source files no test loaded on 2026-12-17. Any other
@@ -69,6 +70,13 @@ How it works, as `scripts/coverage.ts` builds it:
 * **Rising.** When an area passes its floor by three points, or a listed file is now tested, the run
   fails and asks for `npm run test:update`, which raises floors and drops tested files. It never
   lowers a floor and never adds a file; only a hand edit, reviewed, can.
+* **Changed lines.** On a pull request, CI sets `PR_BASE`, and the run reads the lines the change adds
+  or edits in TypeScript files (`git diff -U0`). Of those in source files the tests load, the ones
+  coverage counts, at least 90% must run in a test, or the run fails and names the lines that did
+  not. A file on the untested list is held by the list instead. Nothing else is needed: the report
+  the floors read already has each line's count.
+* **Targets.** Every area aims at 95% of lines, 90% of branches and 90% of functions. A floor below
+  its target rises as tests are added; none is lowered to meet it.
 * **Running.** `npm test` runs every test with Node's coverage (`--experimental-test-coverage`), writes
   `coverage/lcov.info`, prints each area against its floor, and checks. `npm test -- <files>` runs
   just those files, without coverage.
@@ -79,6 +87,10 @@ How it works, as `scripts/coverage.ts` builds it:
   that says what to do.
 * Good, because the floor records the standard in the repository, where a change to it is reviewed.
 * Bad, because a pull request that adds tests must also commit the raised floor.
+* Good, because a change is held to 90% of its own lines whatever its area's floor, so a low floor
+  is no excuse for an untested change, and a high one no burden on an unrelated change.
+* Bad, because a line that runs only through a Worker's entry point, which no unit test loads yet,
+  counts against a change until that entry point has a test of its own.
 * Bad, because line and branch coverage show that code ran, not that a test checked what it did; the
   rule on expectations covers that, and only review enforces it.
 * Neutral, because the 33 files on the list stay untested until someone moves their logic out and
@@ -87,7 +99,8 @@ How it works, as `scripts/coverage.ts` builds it:
 ### Confirmation
 
 Enforced by CI: `.github/workflows/ci.yml` runs `npm test` on every pull request, and it fails on
-any floor or untested-file problem. The rule that expectations are worked out from the inputs is
+any floor, untested-file or changed-line problem. `scripts/test/coverage.test.ts` pins how each is
+worked out. The rule that expectations are worked out from the inputs is
 enforced by review. Lowering a floor or adding a file to the list is a reviewed change to
 `scripts/coverage-floor.json`.
 
@@ -136,5 +149,5 @@ ADR-0057 and ADR-0058 (the recorded flows and the marketing recorder).
 ## Revisit when
 
 * Node's test coverage leaves experimental status, or changes its report.
-* The list of untested files is empty, when a floor on functions could be added.
+* The list of untested files is empty, when the changed-line rule can count those files too.
 * A floor blocks a change that is better left untested, often enough to argue for a narrower area.
