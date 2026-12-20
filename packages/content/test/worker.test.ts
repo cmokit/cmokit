@@ -684,6 +684,8 @@ test('the restore path answers only the operator token, and rebuilds a brand fro
       copiedAt: '2026-12-04T07:00:00.000Z',
       rows: { users: 1 },
       deletionsRedone: 0,
+      // Where the brand's store was before the rebuild, which undoes it.
+      undo: 'bookmark-acme',
     });
     const operate = (action: string, body: unknown) =>
       worker.fetch(
@@ -703,9 +705,13 @@ test('the restore path answers only the operator token, and rebuilds a brand fro
       points: { at: string; reason: string; bookmark: string }[];
     };
     assert.deepEqual(
-      listed.points.map((p) => [p.at, p.reason, p.bookmark]),
-      [[marked.at, 'deploy abc123', 'bookmark-acme']],
+      listed.points.map((p) => [p.reason, p.bookmark]),
+      [
+        ['deploy abc123', 'bookmark-acme'],
+        ['before rebuild from 2026-12-04', 'bookmark-acme'],
+      ],
     );
+    assert.equal(listed.points[0]?.at, marked.at);
   }
 });
 
