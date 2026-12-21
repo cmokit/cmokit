@@ -92,6 +92,12 @@ export function subscriptionPage(state: string): Response {
 }
 
 /** What the account page shows. Absent `customer` means the person is no customer's user yet. */
+/**
+ * The form field naming the brand the page that sent a change showed, which the change acts on, never
+ * the brand a cookie last named, which another tab may have changed since.
+ */
+export const SHOWN = 'shown';
+
 export interface AccountView {
   email: string | null;
   /** The Instagram handle they signed in with, for a person who proved no address (ADR-0048). */
@@ -284,6 +290,8 @@ export function invitePage(
 export function connectPage(
   page: {
     vendor: 'events' | 'instagram' | 'meta';
+    /** The brand the page acts on, which each of its forms names (SHOWN). */
+    slug: string;
     name: string | null;
     label: string;
     connected: string | null;
@@ -292,6 +300,7 @@ export function connectPage(
 ): Response {
   const brand = page.name ? ` for ${escape(page.name)}` : '';
   const label = escape(page.label);
+  const shown = `<input type="hidden" name="${SHOWN}" value="${escape(page.slug)}">`;
   const back = page.vendor === 'instagram' ? '/waitlist' : '/';
   let body: string;
   if (page.connected !== null) {
@@ -305,6 +314,7 @@ export function connectPage(
 <p>Connected: ${escape(page.connected)}.</p>
 <p>${what} Connecting again takes a new sign-in.</p>
 <form method="post" action="/${page.vendor}/disconnect">
+  ${shown}
   <button type="submit">Disconnect ${label}</button>
 </form>
 <p><a href="${back}">Keep it connected</a></p>`;
@@ -313,6 +323,7 @@ export function connectPage(
 <p>Meta asks you to pick your business portfolio, its ad accounts, Pages and Instagram accounts. No ad runs without your approval.</p>
 <p><strong>Use a computer.</strong> Meta connects ad accounts only in a computer's web browser, and on a phone it answers that you don't have access. If you are on your phone, open this page on your computer.</p>
 <form method="post" action="/meta/connect">
+  ${shown}
   <button type="submit" class="primary">Connect Meta ads</button>
 </form>
 <p><a href="/">Not now</a></p>`;
@@ -320,6 +331,7 @@ export function connectPage(
     body = `<h1>Connect Instagram${brand}</h1>
 <p>Connect your brand's Instagram business or creator account to post, read results, and answer messages. People on your waitlist then comment their code on your Reels, and each Reel they comment on moves them up. CMOKit sends a reply to a message only when you tap Send on it.</p>
 <form method="post" action="/instagram/connect">
+  ${shown}
   <button type="submit" class="primary">Connect Instagram</button>
 </form>
 <p><a href="/waitlist">Not now</a></p>`;
@@ -327,6 +339,7 @@ export function connectPage(
     body = `<h1>Connect ${label}${brand}</h1>
 <p>CMOKit reads your events and their registrations with a key from ${label}. The next page asks for it, and the key is kept sealed, never shown to Claude.</p>
 <form method="post" action="/events/connect">
+  ${shown}
   <button type="submit" class="primary">Connect ${label}</button>
 </form>
 <p><a href="/">Not now</a></p>`;

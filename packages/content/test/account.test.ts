@@ -128,14 +128,18 @@ async function server(
   });
   const get = (path: string, cookie?: string) =>
     handle(new Request(`${APP}${path}`, cookie ? { headers: { cookie } } : {}));
-  const post = (path: string, form: Record<string, string>, cookie: string, origin = APP) =>
-    handle(
+  // A form names the brand its page showed, as the page's forms do: the brand the cookie named when
+  // the page was drawn, else the one the sign-in serves; a test passes shown to name another, or none.
+  const post = (path: string, form: Record<string, string>, cookie: string, origin = APP) => {
+    const showing = cookie.match(/__Host-cmokit-brand=([^;]+)/)?.[1] ?? 'acme';
+    return handle(
       new Request(`${APP}${path}`, {
         method: 'POST',
-        body: new URLSearchParams(form),
+        body: new URLSearchParams({ shown: showing, ...form }),
         headers: { cookie, origin, 'content-type': 'application/x-www-form-urlencoded' },
       }),
     );
+  };
   return {
     handle,
     get,
@@ -302,7 +306,7 @@ test('Home leads a new brand through setup, marking each step done from what the
   assert.match(words(html), /Setup: step 2 of 7/);
   assert.match(
     html,
-    /<form[^>]* action="\/brands\/name" method="post"><input type="hidden" name="from" value="home"\/>/,
+    /<form[^>]* action="\/brands\/name" method="post"><input type="hidden" name="shown" value="acme"\/><input type="hidden" name="from" value="home"\/>/,
   );
   assert.match(
     words(html),
@@ -498,7 +502,7 @@ test("a brand's users list its sites, get the form to paste, and activate people
   );
   assert.match(
     row,
-    /<form action="\/waitlist\/activate" method="post"><input type="hidden" name="email" value="cy@example\.com"\/>/,
+    /<form action="\/waitlist\/activate" method="post"><input type="hidden" name="shown" value="acme"\/><input type="hidden" name="email" value="cy@example\.com"\/>/,
   );
 
   const done = await post('/waitlist/activate', { email: 'cy@example.com' }, session('ada-token'));
@@ -816,6 +820,52 @@ test('a brand the issuer lists for a person is not switched to while its own rec
     '/account?brand=unknown',
     "ada is not yet among the new brand's users",
   );
+});
+
+test('a change acts on the brand its page showed, though another tab switched brands since', async () => {
+  const { handle, post, other, renamed } = await server({
+    brands: true,
+    brandsOf: { ada: ['acme', 'cfo-kit-0a1b2c'] },
+  });
+  await other.addUser('ada');
+  // The first tab showed acme; a second tab has switched the cookie to CFO Kit since.
+  const tabs = `${session('ada-token')}; __Host-cmokit-brand=cfo-kit-0a1b2c`;
+  const named = await post('/brands/name', { shown: 'acme', name: 'Acme Two' }, tabs);
+  assert.equal(named.headers.get('location'), '/account?brand=renamed');
+  assert.deepEqual(renamed, [['ada', 'acme', 'Acme Two']], 'acme, the brand the page showed');
+  const refused = await post('/brands/name', { shown: 'someone-else', name: 'Nope' }, tabs);
+  assert.equal(refused.headers.get('location'), '/account?brand=unknown');
+  const unnamed = await handle(
+    new Request(`${APP}/brands/name`, {
+      method: 'POST',
+      body: new URLSearchParams({ name: 'Nope' }),
+      headers: { cookie: tabs, origin: APP, 'content-type': 'application/x-www-form-urlencoded' },
+    }),
+  );
+  assert.equal(unnamed.headers.get('location'), '/account?brand=unknown');
+  assert.equal(renamed.length, 1, 'a form naming no brand of theirs changes nothing');
+});
+
+test("every change made on a brand's page is refused when its form names a brand not the person's", async () => {
+  const { post } = await server({ brands: true });
+  for (const path of [
+    '/brands/invite',
+    '/brands/invite/cancel',
+    '/brands/remove',
+    '/brands/name',
+    '/waitlist/activate',
+    '/waitlist/sites',
+    '/events/connect',
+    '/events/disconnect',
+    '/instagram/connect',
+    '/instagram/count',
+    '/instagram/disconnect',
+    '/meta/connect',
+    '/meta/disconnect',
+  ]) {
+    const refused = await post(path, { shown: 'someone-else' }, session('ada-token'));
+    assert.equal(refused.headers.get('location'), '/account?brand=unknown', path);
+  }
 });
 
 test("the brand switched to is shown from then on, while it stays the person's", async () => {

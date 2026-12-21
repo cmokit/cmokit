@@ -130,7 +130,7 @@ function setup(withApp = true) {
     handle(
       new Request(`${APP}${path}`, {
         method: 'POST',
-        body: new URLSearchParams(),
+        body: new URLSearchParams({ shown: 'acme' }),
         headers: {
           cookie: '__Host-cmokit-session=ada-token',
           origin: APP,
@@ -419,7 +419,8 @@ test("each connection's page connects it, and once it is there shows what it is 
   // The event platform: Connect makes a one-time link to its key page, on the account page's origin.
   assert.match(
     await page('/events/connect?b=acme'),
-    /<form method="post" action="\/events\/connect">[\s\S]*Connect Stand-in Events/,
+    /<form method="post" action="\/events\/connect">\s*<input type="hidden" name="shown" value="acme">[\s\S]*Connect Stand-in Events/,
+    'the form names the brand the page shows',
   );
   const started = await post('/events/connect');
   assert.equal(started.status, 303);
@@ -530,7 +531,7 @@ test('without the ads configuration, Meta ads are not offered', async () => {
   const started = await handle(
     new Request(`${APP}/meta/connect`, {
       method: 'POST',
-      body: new URLSearchParams(),
+      body: new URLSearchParams({ shown: 'acme' }),
       headers: {
         cookie: '__Host-cmokit-session=ada-token',
         origin: APP,
