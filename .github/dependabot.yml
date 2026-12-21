@@ -23,6 +23,11 @@ updates:
       default-days: 7
       semver-major-days: 30
     open-pull-requests-limit: 5
+    # The Node types follow the Node CMOKit runs on, 24 (package.json's engines, CI and the Workers'
+    # compatibility), so a new major of them waits until CMOKit moves to that Node.
+    ignore:
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
     groups:
       npm:
         update-types: [minor, patch]
