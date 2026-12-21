@@ -45,6 +45,8 @@ test('text that holds JSON reads as JSON, and any other text stays as it is', ()
         plain: 'Warm, plain, short.',
         broken: '{ not json',
         bracketed: '[draft] notes',
+        number: '42',
+        quoted: '"{quoted}"',
       },
     ],
   }).t!;
@@ -54,5 +56,7 @@ test('text that holds JSON reads as JSON, and any other text stays as it is', ()
     plain: 'Warm, plain, short.',
     broken: '{ not json',
     bracketed: '[draft] notes',
+    number: '42',
+    quoted: '"{quoted}"',
   });
 });

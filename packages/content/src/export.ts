@@ -26,9 +26,9 @@ function readText(value: string): unknown {
 }
 
 function readCell(column: string, value: Row[string]): unknown {
-  if (value === null) return null;
+  if (typeof value === 'string') return readText(value);
   if (typeof value === 'number' && isTime(column)) return new Date(value).toISOString();
-  return typeof value === 'string' ? readText(value) : value;
+  return value;
 }
 
 /**
