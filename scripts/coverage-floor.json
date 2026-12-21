@@ -7,7 +7,7 @@
     },
     "cards": {
       "lines": 95,
-      "branches": 79,
+      "branches": 80,
       "functions": 93
     },
     "cli": {
@@ -18,7 +18,7 @@
     "content": {
       "lines": 97,
       "branches": 86,
-      "functions": 89
+      "functions": 90
     },
     "create-cmokit": {
       "lines": 78,

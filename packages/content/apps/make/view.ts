@@ -21,6 +21,24 @@ export const makingOf = (data: unknown): Making | undefined => {
   return value?.piece?.id && Array.isArray(value.steps) ? (value as Making) : undefined;
 };
 
+/**
+ * The steps while the brief waits for approval again: the brief first, with how many changes wait, then
+ * each step not optional; null when the make card is not paused.
+ */
+export function pausedSteps(making: Making): { title: string; done: boolean; paused: boolean }[] {
+  const left = making.paused?.waiting ?? 0;
+  return [
+    {
+      title: `Brief: ${left} ${left === 1 ? 'change' : 'changes'} to approve`,
+      done: false,
+      paused: true,
+    },
+    ...making.steps
+      .filter((s) => !s.optional)
+      .map((s) => ({ title: s.title, done: !!s.done, paused: false })),
+  ];
+}
+
 /** The step to show: the first not done, or the last once all are. */
 export function firstShown(making: Making): number {
   const next = making.steps.findIndex((s) => !s.done);

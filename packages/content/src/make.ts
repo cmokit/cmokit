@@ -6,6 +6,7 @@
 // A Reel is put together by CMOKit or by the person in Edits (CNT-39, ADR-0060): CMOKit's way, the
 // clips are uploaded and CMOKit renders the video; the person's way, they put it together in Edits.
 
+import { beatsNamed } from './changes.ts';
 import type { Piece } from './customer.ts';
 import { isUploadLink } from './media.ts';
 import type { RenderState } from './render.ts';
@@ -101,6 +102,8 @@ export interface MakeStep {
   beats?: MakeBeat[];
   /** On the render step, where the render stands; the step is done once it is ready. */
   render?: MakeRender;
+  /** On the voiceover step, the beats whose spoken lines changed since it was recorded, to record again. */
+  reread?: number[];
   /** A step the person may skip, which Skip finishes as Done does. */
   optional?: true;
   /** When the person marked it done, or null; on the clips step, when its last beat was ready. */
@@ -136,6 +139,11 @@ export interface Making {
    * they asked and when, and the page's link back to that card when there is a page.
    */
   left?: { step: number | 'voice'; text: string; at: string; back?: string };
+  /**
+   * While the brief waits for approval again after a change, how many changes wait: nothing is made or
+   * posted until they are approved, and the card says so and opens the brief.
+   */
+  paused?: { waiting: number };
   steps: MakeStep[];
   next: MakeStepId | null;
 }
@@ -397,15 +405,19 @@ export function makeSteps(
   }
 
   if (cmokit && handoff?.script) {
+    const again = reread(piece);
     steps.push({
       step: 'voice',
       title: 'Record the voiceover',
-      does: piece.voice
-        ? 'Your recording is in. CMOKit puts it under the clips.'
-        : `Record it${upload ? ' on the upload page' : ''} while you read the script. Or tap Done to make it without a voiceover.`,
+      does: again.length
+        ? `${beatsNamed(again)} ${again.length === 1 ? 'says' : 'say'} something new, so record the voiceover again with the teleprompter.`
+        : piece.voice
+          ? 'Your recording is in. CMOKit puts it under the clips.'
+          : `Record it${upload ? ' on the upload page' : ''} while you read the script. Or tap Done to make it without a voiceover.`,
+      ...(again.length ? { reread: again } : {}),
       items: [
         { label: 'Script', copy: handoff.script },
-        ...(piece.voice
+        ...(piece.voice && !again.length
           ? [
               {
                 label: 'Your recording',
@@ -570,10 +582,26 @@ export function makeSteps(
   }));
 }
 
-/** When a step was marked done; CMOKit's way, the voiceover is done once it is recorded. */
+/**
+ * When a step was marked done; CMOKit's way, the voiceover is done once it is recorded for the spoken
+ * lines as they stand.
+ */
 function stepDone(piece: Piece, step: MakeStepId, cmokit: boolean): string | null {
-  if (cmokit && step === 'voice') return piece.made.voice ?? piece.voice?.at ?? null;
+  if (cmokit && step === 'voice')
+    return piece.made.voice ?? (piece.voice && !reread(piece).length ? piece.voice.at : null);
   return piece.made[step] ?? null;
+}
+
+/**
+ * The beats whose spoken line is not in the voiceover as it was recorded, so it is to be recorded again;
+ * none before it is recorded, or for a recording that kept no script.
+ */
+export function reread(piece: Pick<Piece, 'voice' | 'beats'>): number[] {
+  const heard = piece.voice?.script;
+  if (heard === undefined) return [];
+  return piece.beats
+    .filter((b) => b.line?.trim() && !heard.includes(b.line.trim()))
+    .map((b) => b.beat);
 }
 
 /** The render step is done once its videos are made from the clips, text and voice as they are. */

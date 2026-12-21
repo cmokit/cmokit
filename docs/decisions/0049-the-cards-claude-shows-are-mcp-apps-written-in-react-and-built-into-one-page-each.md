@@ -67,7 +67,9 @@ difference, and the host can load a card before the tool is called.
 > the account page (ADR-0019), where the person connects or disconnects it.
 > A card opens the next step's own card in its own frame, by a tap on the tool that shows that card
 > (`OPENS` in `packages/content/src/index.ts`): Approve on the brief card, once nothing is left waiting
-> for approval, opens the make card by `piece_make`, so the person sees what happens next there, and the status card's Open brief, Make it, Open boost and Open plan open the brief,
+> for approval, turns the card to the next step, Record the voiceover where a spoken line changed or
+> else Make the video, which opens the make card by `piece_make`; the make card, while changes to the
+> brief wait, pauses and opens the brief card by `piece_show`; and the status card's Open brief, Make it, Open boost and Open plan open the brief,
 > make, boost and plan cards by `piece_show`, `piece_make`, `boost_results` and `experiment_show`. The make card's Propose a boost, on a posted piece, opens a form for the budget, the end, the audience, a special ad category and, when the ad account has none, a spend limit, filled from what `boost_options` reads can be proposed; its Propose opens the boost card by `boost_propose`, where only Approve spends. When something comes first, such as the brand's audience or the Meta setup, the make card says what to ask Claude in the chat instead. The status card's Boost line opens the make card, where the form is. The
 > answer to such a tap carries the opened card's own tap address, so its buttons work in place; a
 > refused one keeps the tapping card's, as that card stays. The status card's Look opens the boost card
@@ -80,7 +82,7 @@ difference, and the host can load a card before the tool is called.
 > A decision is recorded only by the person's tap on a card, through a tool only that card calls
 > (`CNT-34`): Approve on the boost card runs a boost (`boost_approve`), Approve on the brief card
 > approves a piece's brief as the card showed it (`piece_approve`, refused if the brief was saved again
-> since; once a brief has been approved, only the changes since are asked about, by Approve all or one
+> since; once a brief has been approved, only the changes since are asked about, by Approve, which names how many, or one
 > at a time, against the brief, beats and hand-off values kept with each approval), Approve on the brand card saves a proposed brand context change (`brand_approve`,
 > ADR-0023), Start on an experiment's plan card starts the experiment it showed
 > (`experiments_start`, ADR-0056), and Approve the week on the week's plan card, which shows each
@@ -149,13 +151,13 @@ brand card's word-by-word changes, offers and targeting. `packages/content/test/
 the plan card's week, experiments, design lines, briefs, what Approve the week approves and what it
 and Start send. `packages/content/test/fresh.test.ts`: every card that acts carries a read that only reads and that
 its own tap may make, of the same thing it showed, and a brief card drawn again from its first answer
-after Approve all shows the brief approved with nothing waiting. `packages/content/test/taps.test.ts`: the tap address is in the answer's `_meta` and
+after Approve shows the brief approved with nothing waiting. `packages/content/test/taps.test.ts`: the tap address is in the answer's `_meta` and
 nowhere the model reads, a tap approves a brief as that person, and a tap is refused for a tool another
 card calls, a forged or lapsed address, or someone who is not a user; a refused tap still carries the
-address, and a tap on a brief never approved approves it whole; the brief card opens the make card by
+address, and a tap on a brief never approved approves it whole; the brief card opens the make card, and the paused make card the brief card, by
 a tap, whose answer carries the make card's address, and the status card opens the brief card. `e2e/brief.spec.ts`: Approve saves
 in a host that answers the card's calls without making them, and Change saves an edit that waits as a
-change until Approve all. `brief-changes.test.ts`: an edit on the card waits for Approve, an edit back to
+change until it is approved, after a warning that it sends the brief back for approval. `brief-changes.test.ts`: an edit on the card waits for Approve, an edit back to
 the approved words keeps the approval, and a stale or posted brief refuses it. `server.test.ts` also asserts that `piece_approve`, `piece_edit`, `boost_options`, `brand_approve`, `experiments_start`
 and `plan_approve` are marked for the app alone. `packages/content/test/status.test.ts`: the status card's sections,
 what each piece, boost and experiment has done and left, the card, message or page each button opens or starts,

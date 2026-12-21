@@ -51,6 +51,11 @@ a line in `knip.json`. (ADR-0074)
 The one exception is the cards Claude shows beside tools' results: React in TSX under
 `packages/content/apps/`, built by Vite into one page each, with any logic a test needs in plain
 `.ts` beside it. (ADR-0049)
+Every card follows nine rules: one step and one main button that says what happens next; it shows
+what is saved now, and an older copy says it was replaced and has no buttons; it says what a tap
+changes before and after; finishing a step leads to the next and says who does it; approved work is
+never lost without a warning; it is short in the chat, with reading and editing full screen; no false
+errors or dead ends; plain words, only names users see. (ADR-0078)
 Anything that calculates (a time, an amount, a choice, a layout) lives in a plain function with unit
 tests whose expectations are worked out from the inputs, never copied from one run. Browser, card and
 Worker code only wires those functions up. `npm test` measures coverage and fails when an area falls

@@ -7,6 +7,8 @@ import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
+import { replaced } from '../ui/fresh.ts';
+import { Replaced } from '../ui/replaced.tsx';
 import { keepBrand, withBrand } from '../ui/brand.ts';
 import { callTool, keepTap } from '../ui/call.ts';
 import {
@@ -24,6 +26,7 @@ import { inboxOf, type Inbox, type Thread } from './view.ts';
 
 function Root() {
   const [unreadable, setUnreadable] = useState<string | null>(null);
+  const [gone, setGone] = useState(false);
   const [inbox, setInbox] = useState<Inbox | null>(null);
   const { app, error } = useApp({
     appInfo: { name: 'cmokit-messages', version: '0.1.0' },
@@ -33,10 +36,12 @@ function Root() {
         keepBrand(result);
         keepTap(result);
         // What the card shows as it stands now, not as it was when the host first handed it (ADR-0049).
+        const handed = result;
         void shownNow(created, result).then((result) => {
           const failed = unread(result);
           setUnreadable(failed);
           if (failed) return;
+          setGone(replaced(handed, result));
           const read = inboxOf((result as Result).structuredContent);
           if (read) setInbox(read);
         });
@@ -53,6 +58,7 @@ function Root() {
   if (error)
     return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
   if (unreadable) return <p className="p-4 text-problem">{unreadable}</p>;
+  if (gone) return <Replaced />;
 
   /** Calls one of the card's tools and answers the inbox it gives back, or what failed. */
   const ask = async (

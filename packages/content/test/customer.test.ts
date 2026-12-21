@@ -7,6 +7,7 @@ import {
   brief,
   guest,
   newCustomer,
+  T0,
   readyCustomer,
 } from './fixtures.ts';
 import { INVITE_MS } from '../src/customer.ts';
@@ -596,7 +597,11 @@ test('a brief is saved as fields, and approved only as the card showed it', asyn
     null,
     'a brief whose words changed after approval needs approving again',
   );
-  await assert.rejects(customer.pieceMake('p1'), /only an approved piece/);
+  assert.deepEqual(
+    (await customer.pieceMake('p1')).paused,
+    { waiting: 1 },
+    'the make card pauses until the change is approved',
+  );
 });
 
 test('offers come with upcoming events, and past ones when asked', async () => {
@@ -785,4 +790,23 @@ test('any user cancels an invite or removes another user, but not themselves, an
   assert.equal(await customer.userRemove('ada', 'bob'), false, 'no longer a user');
   assert.equal(await customer.inviteFor(kept), undefined, 'their invites go with them');
   assert.equal((await customer.brandRead()).version, before, 'the brand keeps its context');
+});
+
+test('each copy of a card Claude shows is later than the last, and a tap reads which is newest', async () => {
+  const { customer, later } = newCustomer();
+  const subject = 'brief piece_show {"id":"p1"}';
+  assert.equal(await customer.cardLatest(subject), null, 'never shown');
+  const first = await customer.cardShown(subject);
+  assert.equal(first, T0, 'shown now');
+  const second = await customer.cardShown(subject);
+  assert.equal(second, first + 1, 'shown again in the same millisecond, still later');
+  later(5_000);
+  const third = await customer.cardShown(subject);
+  assert.equal(third, T0 + 5_000, 'shown later, at that time');
+  assert.equal(await customer.cardLatest(subject), third);
+  assert.equal(
+    await customer.cardLatest('brief piece_show {"id":"p2"}'),
+    null,
+    'each subject its own',
+  );
 });

@@ -8,6 +8,7 @@ import { afterEach, test } from 'node:test';
 import { App } from '@modelcontextprotocol/ext-apps';
 import { callTool, keepTap, lapsed } from '../apps/ui/call.ts';
 import { current } from '../apps/ui/fresh.ts';
+import { CARD_CALL_META } from '../src/fresh.ts';
 import { TAP_LAPSED } from '../src/taps.ts';
 
 type Call = { name: string; arguments?: Record<string, unknown> | undefined };
@@ -43,6 +44,9 @@ function host(answer: (call: Call) => Answer) {
 
 const refusal = (text: string) => ({ content: [{ type: 'text', text }], isError: true });
 
+/** Where a call carries what the model is not handed. */
+const META = '_meta';
+
 test('only the status CMOKit gives a lapsed address sends a call through Claude', () => {
   assert.equal(lapsed(TAP_LAPSED), true);
   for (const status of [200, 400, 403, 500]) assert.equal(lapsed(status), false, String(status));
@@ -67,7 +71,11 @@ test("a lapsed address sends the call through Claude, and the answer's new addre
 
   const first = await callTool(app, read);
   assert.deepEqual(first.structuredContent, now, "Claude's answer, not the refusal");
-  assert.deepEqual(calls, [read]);
+  assert.deepEqual(
+    calls,
+    [{ ...read, [META]: { [CARD_CALL_META]: true } }],
+    "marked as the card's own, never Claude showing a new copy",
+  );
   assert.deepEqual(taps, [old]);
 
   const second = await callTool(app, read);
@@ -98,4 +106,34 @@ test('a card drawn again after its address lapsed shows the brief as it stands, 
   };
   const shown = await current(handed, (call) => callTool(app, call));
   assert.deepEqual(shown.structuredContent, after);
+});
+
+test("a read of another card's tool that opens no card leaves this card's taps at its own address", async () => {
+  const own = 'https://cmokit.example/tap/brief';
+  const other = 'https://cmokit.example/tap/make';
+  keepTap({ _meta: { 'cmokit/tap': own } });
+  // CMOKit answers a call to the make card's tool with the make card's address, any other with the brief's.
+  const taps: string[] = [];
+  globalThis.fetch = async (to: string | URL | Request, init?: RequestInit) => {
+    taps.push(typeof to === 'string' ? to : to instanceof URL ? to.href : to.url);
+    const body = typeof init?.body === 'string' ? init.body : '';
+    const tap = body.includes('"piece_make"') ? other : own;
+    return Response.json({
+      structuredContent: { piece: { id: 'p1' } },
+      content: [],
+      [META]: { 'cmokit/tap': tap },
+    });
+  };
+  const { app } = host(() => ({ content: [] }));
+  const next = { name: 'piece_make', arguments: { id: 'p1' } };
+  await callTool(app, next, { ownTap: false });
+  await callTool(app, { name: 'piece_edit', arguments: { id: 'p1' } });
+  assert.deepEqual(taps, [own, own], "the edit still goes to the brief card's own address");
+  await callTool(app, next);
+  await callTool(app, next);
+  assert.deepEqual(
+    taps.slice(2),
+    [own, other],
+    'a call that opens the other card takes its address',
+  );
 });

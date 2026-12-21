@@ -20,7 +20,10 @@ import { trace } from '../ui/trace.ts';
 import { BoostLive } from '../boost/live.tsx';
 import { shownOf, type Shown } from '../boost/view.ts';
 import { PlaysContext, keepPlays, usePlays } from '../ui/player.tsx';
+import { BriefLive } from '../brief/live.tsx';
+import { briefOf, type BriefShown } from '../brief/view.ts';
 import { MakeCard, type Outcome } from './card.tsx';
+import { Paused } from './paused.tsx';
 import {
   boostOptionsOf,
   contextOf,
@@ -172,7 +175,22 @@ export function MakeLive({
     },
   };
 
+  // While the brief waits for approval again, the card opens it in place.
+  const [brief, setBrief] = useState<BriefShown | null>(null);
+  const openBrief = async (): Promise<Outcome | null> => {
+    if (!making) return NOT_YET;
+    trace('click', { button: 'open-brief', connected: Boolean(app) });
+    const answer = await openCard(app, { name: 'piece_show', arguments: { id: making.piece.id } });
+    if ('failed' in answer) return answer.failed;
+    const read = briefOf(answer.opened.structuredContent);
+    if (!read) return { tone: 'error', text: textOf(answer.opened) };
+    setBrief(read);
+    return null;
+  };
+
+  if (brief) return <BriefLive app={app} initial={brief} />;
   if (boosted) return <BoostLive app={app} initial={boosted} />;
+  if (making?.paused) return <Paused making={making} openBrief={openBrief} />;
   return (
     <PlaysContext.Provider value={plays}>
       <MakeCard making={making} done={done} act={act} open={open} boost={boost} />

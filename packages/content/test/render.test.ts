@@ -8,6 +8,7 @@ import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { nextOf, stepsOf } from '../apps/brief/summary.ts';
 import { putStream, UPLOAD_PART } from '../src/media.ts';
 import {
   beatLengths,
@@ -39,6 +40,7 @@ import {
   type Renderer,
 } from '../src/render.ts';
 import { onward } from '../apps/make/view.ts';
+import { reread } from '../src/make.ts';
 import { startRenderer } from '../renderer/server.ts';
 import { TOOLS } from '../src/tools.ts';
 import { approvePiece, mediaStore, readyCustomer } from './fixtures.ts';
@@ -1219,4 +1221,121 @@ test('the renderer refuses to measure what it is not given as files', async () =
     server.close();
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('a changed spoken line pauses the make card until approved, then asks for the voiceover again for that beat', async () => {
+  const made = await reel();
+  const { customer } = made;
+  const lines = ['Your notes are a mess.', 'Here is one place.', 'Every plan in it.'];
+  const save = (said: string[]) =>
+    customer.pieceSave('ada', {
+      id: 'p1',
+      signal: 'edited',
+      brief: {
+        title: 'Show the mess',
+        seconds: 9,
+        beats: said.map((line, i) => ({ beat: i + 1, text: `Beat ${i + 1}`, line })),
+      },
+      handoff: {
+        hooks: [{ text: 'Your notes are lying to you' }],
+        caption: 'A caption',
+        script: said.join(' '),
+      },
+    });
+  await save(lines);
+  await approvePiece(customer, 'ada', 'p1');
+  await upload(made, 1, 'aaaaaaaa');
+  await upload(made, 3, 'cccccccc');
+  await customer.pieceVoice('ada', 'p1', `${ORIGIN}/media/acme/p1/voice-aaaaaaaa.m4a`);
+  const voiceOf = async () =>
+    (await customer.pieceMake('p1')).steps.find((s) => s.step === 'voice')!;
+  const recorded = await voiceOf();
+  assert.ok(recorded.done, 'recorded for the lines as they stand');
+  assert.equal(recorded.reread, undefined);
+  assert.equal(recorded.does, 'Your recording is in. CMOKit puts it under the clips.');
+  assert.ok(recorded.items.some((i) => i.label === 'Your recording'));
+
+  const now = ['Your notes are a mess.', 'Here is the one place.', 'Every plan in all of it.'];
+  await save(now);
+  const paused = await customer.pieceMake('p1');
+  const changed = now.filter((line, i) => line !== lines[i]).length;
+  assert.deepEqual(paused.paused, { waiting: changed }, 'each changed line waits for approval');
+  assert.equal(paused.piece.status, 'drafted');
+  const shown = await customer.pieceShow('p1');
+  await customer.pieceApprove('ada', 'p1', shown.piece.updated_at, [shown.changes![0]!.id]);
+  assert.deepEqual(
+    (await customer.pieceMake('p1')).paused,
+    { waiting: changed - 1 },
+    'one approved on its own, the rest still wait',
+  );
+
+  await approvePiece(customer, 'ada', 'p1');
+  const voice = await voiceOf();
+  assert.equal(voice.done, null, 'the recording no longer says the brief');
+  assert.deepEqual(voice.reread, [2, 3]);
+  assert.equal(
+    voice.does,
+    'Beats 2 and 3 say something new, so record the voiceover again with the teleprompter.',
+  );
+  assert.ok(
+    !voice.items.some((i) => i.label === 'Your recording'),
+    'the old recording is not offered as the voiceover',
+  );
+  const approved = await customer.pieceMake('p1');
+  assert.equal(approved.paused, undefined, 'approved, nothing waits');
+  const next = nextOf(approved);
+  assert.equal(next.act, 'voice', 'the approved card leads to the voiceover first');
+  assert.equal(next.label, 'Record the voiceover');
+  assert.match(next.note, /^Next: beats 2 and 3 say something new, so record the voiceover again/);
+  assert.equal(
+    next.act === 'voice' ? next.open : undefined,
+    approved.upload ?? null,
+    "and opens the piece's upload page, where the teleprompter is",
+  );
+  const steps = stepsOf(approved);
+  assert.deepEqual(steps[0], { title: 'Brief approved', done: true });
+  assert.deepEqual(
+    steps.find((s) => s.title === voice.title),
+    { title: voice.title, done: false },
+    'the voiceover shows as still to do',
+  );
+  await assert.rejects(customer.pieceRender('ada', 'p1', WHERE), /Record the voiceover/);
+
+  await customer.pieceVoice('ada', 'p1', `${ORIGIN}/media/acme/p1/voice-bbbbbbbb.m4a`);
+  assert.ok((await voiceOf()).done, 'recorded again for the new line');
+  assert.deepEqual(
+    nextOf(await customer.pieceMake('p1')),
+    {
+      act: 'make',
+      label: 'Make the video',
+      note: "Next: CMOKit puts your clips and voiceover together. The video shows here when it's ready.",
+    },
+    'with the voiceover recorded, the video comes next',
+  );
+  assert.deepEqual(
+    reread({ voice: null, beats: [] }),
+    [],
+    'nothing to record again before a first recording',
+  );
+  const take = { link: 'https://media.example/v.m4a', by: 'ada', at: '2026-11-09T12:00:00Z' };
+  const beats = (await customer.pieceShow('p1')).beats;
+  const lineOf = (n: number) => beats[n - 1]!.line!;
+  assert.deepEqual(
+    reread({
+      voice: { ...take, script: `${lineOf(1)} ${lineOf(3)}` },
+      beats: [
+        { ...beats[0]!, line: `  ${lineOf(1)}  ` },
+        beats[1]!,
+        beats[2]!,
+        { ...beats[2]!, beat: 4, line: '   ' },
+      ],
+    }),
+    [2],
+    'only a line the recording does not say, however it is spaced, and never a blank one',
+  );
+  assert.deepEqual(
+    reread({ voice: take, beats }),
+    [],
+    'a recording that kept no script asks for nothing again',
+  );
 });

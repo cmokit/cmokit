@@ -87,6 +87,8 @@ export type CustomerCalls = {
       | 'messagesShow'
       | 'messageSend'
       | 'traceAdd'
+      | 'cardShown'
+      | 'cardLatest'
       | 'traceRead'
       | 'isUser'
       | 'access'

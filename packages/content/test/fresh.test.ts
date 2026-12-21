@@ -5,7 +5,7 @@ import { FRESH_META, freshOf } from '../src/fresh.ts';
 import { TOOLS } from '../src/tools.ts';
 import { App } from '@modelcontextprotocol/ext-apps';
 import { callTool, keepTap, type Result } from '../apps/ui/call.ts';
-import { current, freshCall, FRESH_META as CARD_FRESH_META } from '../apps/ui/fresh.ts';
+import { current, freshCall, FRESH_META as CARD_FRESH_META, replaced } from '../apps/ui/fresh.ts';
 import { unread } from '../apps/ui/host.ts';
 import { TAP_META, tapToken, TAP_SECONDS } from '../src/taps.ts';
 import { briefOf, state, waiting } from '../apps/brief/view.ts';
@@ -306,7 +306,11 @@ test('every copy of the brief card in the chat shows the lines saved now, howeve
     tapSecret: KEY,
     customer: () => customer,
   });
-  const mcp = async (name: string, args: Record<string, unknown>): Promise<Answer> => {
+  const mcp = async (
+    name: string,
+    args: Record<string, unknown>,
+    meta?: Record<string, unknown>,
+  ): Promise<Answer> => {
     const response = await handle(
       new Request(`${ORIGIN}/customers/acme/mcp`, {
         method: 'POST',
@@ -315,7 +319,7 @@ test('every copy of the brief card in the chat shows the lines saved now, howeve
           jsonrpc: '2.0',
           id: 1,
           method: 'tools/call',
-          params: { name, arguments: args },
+          params: { name, arguments: args, ...(meta ? { [META]: meta } : {}) },
         }),
       }),
     );
@@ -330,7 +334,7 @@ test('every copy of the brief card in the chat shows the lines saved now, howeve
   let viaClaude = 0;
   host.callServerTool = async (call) => {
     viaClaude++;
-    return mcp(call.name, call.arguments ?? {});
+    return mcp(call.name, call.arguments ?? {}, call[META]);
   };
 
   try {
@@ -352,12 +356,17 @@ test('every copy of the brief card in the chat shows the lines saved now, howeve
     await save(saved);
     const newest = await mcp('piece_show', { id: 'p1' });
 
-    for (const [copy, handed] of Object.entries({ oldest, recent, newest })) {
+    const copies = { oldest, recent, newest };
+    for (const [copy, handed] of Object.entries(copies)) {
       keepTap(handed);
-      const shown = briefOf(
-        (await current(handed, (call) => callTool(host, call))).structuredContent,
-      );
+      const now = await current(handed, (call) => callTool(host, call));
+      const shown = briefOf(now.structuredContent);
       assert.ok(shown, copy);
+      assert.equal(
+        replaced(handed, now),
+        handed !== newest,
+        `the ${copy} copy says it was replaced only if Claude showed a newer one`,
+      );
       assert.deepEqual(
         shown.beats.map((b) => b.line),
         saved,
@@ -365,6 +374,12 @@ test('every copy of the brief card in the chat shows the lines saved now, howeve
       );
     }
     assert.equal(viaClaude, 1, 'only the copy whose address lapsed read through Claude');
+    keepTap(newest);
+    assert.equal(
+      replaced(newest, await current(newest, (call) => callTool(host, call))),
+      false,
+      "an older copy's read, through Claude or by tap, never makes the newest one look replaced",
+    );
 
     // When neither CMOKit nor Claude can be reached, the copy says so and shows no brief at all.
     keepTap(oldest);

@@ -18,7 +18,14 @@
 
 import { connectPath, handleAccount, isAccountPath, type AccountOptions } from './account.ts';
 import { MAX_CLIP, playKey, playLinks, type MediaStore, type Play } from './media.ts';
-import { FRESH_META, freshOf } from './fresh.ts';
+import {
+  CARD_CALL_META,
+  FRESH_META,
+  freshOf,
+  LATEST_META,
+  SHOWN_META,
+  subjectOf,
+} from './fresh.ts';
 import { TAP, TAP_LAPSED, TAP_META, tapOf, tapToken } from './taps.ts';
 import { buildOf, cardReport, logTrace, type TraceRow } from './trace.ts';
 import type { Uploads } from './make.ts';
@@ -348,6 +355,8 @@ const MCP = new RegExp(`^/customers/${SLUG}/mcp$`);
 const METADATA = new RegExp(`^/\\.well-known/oauth-protected-resource/customers/${SLUG}/mcp$`);
 const ONE_SLUG = new RegExp(`^${SLUG}$`);
 const HOSTED = '/mcp';
+/** Where a call carries what the model is not handed. */
+const CALL_META = '_meta';
 const HOSTED_METADATA = '/.well-known/oauth-protected-resource/mcp';
 const CONNECT = new RegExp(`^/customers/${SLUG}/connect$`);
 const TERMS_PAGE = new RegExp(`^/customers/${SLUG}/terms$`);
@@ -580,6 +589,14 @@ export function createContentServer(options: ContentServerOptions) {
           unaccepted,
           options.apps,
           tap,
+          async (subject) => {
+            // A tap, or a call a card asked Claude to make, reads which copy is newest; only Claude
+            // showing the card makes a new one.
+            if (tapping !== undefined || message.params?.[CALL_META]?.[CARD_CALL_META] === true)
+              return { latest: await customer.cardLatest(subject) };
+            const at = await customer.cardShown(subject);
+            return { shown: at, latest: at };
+          },
         );
       } catch (error) {
         // A call that breaks is answered and traced like any other, so a card says what happened
@@ -1019,6 +1036,7 @@ async function respond(
   unaccepted?: () => Promise<Record<string, unknown>>,
   apps?: Apps,
   tap?: (card: string, refused?: boolean) => Promise<string>,
+  copy?: (subject: string) => Promise<{ shown?: number; latest: number | null }>,
 ) {
   const { id = null, method, params = {} } = message;
   if (method === 'initialize') return initialized(id, params, apps);
@@ -1074,9 +1092,13 @@ async function respond(
       const shown = tool.card && apps?.[tool.card] ? tool.card : undefined;
       // Where the card's taps go, and the read that shows the card as it stands whenever it is seen again.
       const fresh = shown ? freshOf(shown, args, data) : undefined;
+      // Which copy this is: Claude showing the card makes it the newest; a tap's answer says which is.
+      const seen = shown && fresh && copy ? await copy(subjectOf(shown, fresh)) : undefined;
       const kept = {
         ...(shown && tap ? { [TAP_META]: await tap(shown) } : {}),
         ...(fresh ? { [FRESH_META]: fresh } : {}),
+        ...(seen?.shown !== undefined ? { [SHOWN_META]: seen.shown } : {}),
+        ...(seen?.latest != null ? { [LATEST_META]: seen.latest } : {}),
       };
       const meta = Object.keys(kept).length ? kept : undefined;
       return result(
@@ -1205,7 +1227,10 @@ async function acceptPage(
  */
 export const OPENS: Record<string, { card: string; tool: string }[]> = {
   brief: [{ card: 'make', tool: 'piece_make' }],
-  make: [{ card: 'boost', tool: 'boost_propose' }],
+  make: [
+    { card: 'boost', tool: 'boost_propose' },
+    { card: 'brief', tool: 'piece_show' },
+  ],
   status: [
     { card: 'brief', tool: 'piece_show' },
     { card: 'make', tool: 'piece_make' },

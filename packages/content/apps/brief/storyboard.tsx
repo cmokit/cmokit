@@ -1,33 +1,26 @@
-// The brief card's storyboard (CNT-34): the piece beat by beat, each beat's clip beside its words, so the
-// person sees what they are approving as the audience will. Once a brief has been approved, a save that
-// changes what the audience sees or hears waits again, and only those changes are asked about: each one
-// shows in place with its old words struck and its new words marked, and Approve all approves them at
-// once. Flip through shows one change at a time between the beats around it; a beat opens on its own.
+// The brief card's storyboard (CNT-34), opened full screen: the piece beat by beat, each beat's clip beside
+// what it says and what is on screen, labeled, so the person sees what they are approving as the audience
+// will. Once a brief has been approved, a save that changes what the audience sees or hears waits again,
+// and only those changes are asked about: each changed beat shows open, its old words struck and its new
+// words marked, with Approve just this, and each run of beats that did not change is folded into one row
+// that opens on a tap.
 import { useContext, type ReactNode } from 'react';
-import { Button } from '../ui/button.tsx';
 import { Player, PlaysContext } from '../ui/player.tsx';
 import { Clamped } from './body.tsx';
+import { rowsOf } from './summary.ts';
 import {
   beatHeading,
   beatMedia,
   beatParts,
   changeNumber,
-  changesHeading,
-  changeTitle,
   diff,
   mediaLink,
   partEdit,
-  status,
-  waiting,
   type Beat,
   type BriefShown,
   type Change,
   type Edit,
 } from './view.ts';
-
-/** What the card shows: the storyboard, one change to flip through, or one beat. */
-export type View =
-  { kind: 'board' } | { kind: 'flip'; at: number } | { kind: 'beat'; beat: number };
 
 /** What the card does for the storyboard's taps. */
 export interface Acts {
@@ -39,8 +32,6 @@ export interface Acts {
   accept(ids: string[] | undefined, at: string): void;
   /** What came of the last tap, shown beside the button it came from: nothing when it came from elsewhere. */
   said(at: string): ReactNode;
-  /** Shows another part of the card. */
-  go(view: View): void;
   /** Opens a link, as a beat's clip kept elsewhere. */
   open(url: string): void;
 }
@@ -54,9 +45,6 @@ const changeWith = (shown: BriefShown, label: string): Change | null =>
   shown.changes?.find((c) => c.label === label || c.with.some((w) => w.label === label)) ?? null;
 
 const accepted = (shown: BriefShown, change: Change) => shown.accepted.includes(change.id);
-
-/** What a beat says, on screen or else out loud. */
-const words = (beat: Beat | undefined): string | null => beat?.text ?? beat?.line ?? null;
 
 /** A part's words, with what changed since the last approval struck and marked; plain once that change is approved. */
 function Diffed({ edit, plain }: { edit: Edit; plain?: boolean }) {
@@ -185,88 +173,6 @@ function Chevron() {
   );
 }
 
-/** What comes with a change, in a line, as "Comes with it: the caption." */
-const comesWith = (change: Change): string | null =>
-  change.with.length
-    ? `Comes with it: the ${change.with.map((w) => w.label.toLowerCase()).join(' and the ')}.`
-    : null;
-
-/** The brief's state in a few short lines: a tick where it is done, a ring where it waits. */
-export function StatusGrid({ shown }: { shown: BriefShown }) {
-  return (
-    <section
-      aria-label="Where it stands"
-      className="grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-md bg-sunk px-3 py-2.5 text-[13px]"
-    >
-      {status(shown).map((s) => (
-        <p key={s.name} className="m-0 flex min-w-0 items-center gap-1.5">
-          {s.ok ? (
-            <span className="text-accent-strong">
-              <Tick />
-            </span>
-          ) : (
-            <span
-              aria-hidden="true"
-              className="mx-[3px] h-2 w-2 flex-none rounded-full border border-muted"
-            />
-          )}
-          <span className="font-semibold">{s.name}</span>
-          <span className="truncate text-muted">{s.value}</span>
-        </p>
-      ))}
-    </section>
-  );
-}
-
-/** The changes waiting, numbered, with Flip through and Approve all. */
-export function ChangesPanel({ shown, acts }: { shown: BriefShown; acts: Acts }) {
-  const left = waiting(shown);
-  return (
-    <section
-      aria-label="Changes"
-      className="flex flex-col gap-2.5 rounded-md border border-accent p-3"
-    >
-      <h2 className="m-0 font-display text-base font-semibold">{changesHeading(left.length)}</h2>
-      <ol className="m-0 flex list-none flex-col gap-1.5 p-0">
-        {left.map((c, i) => (
-          <li key={c.id}>
-            <button
-              type="button"
-              onClick={() => acts.go({ kind: 'flip', at: i })}
-              className="flex min-h-9 w-full cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-sm text-ink"
-            >
-              <span className="flex h-[22px] w-[22px] flex-none items-center justify-center rounded-full bg-accent/15 text-xs font-semibold text-accent-strong">
-                {changeNumber(shown, c)}
-              </span>
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{changeTitle(c)}</span>
-              <Chevron />
-            </button>
-          </li>
-        ))}
-      </ol>
-      <p className="m-0 text-xs text-muted">
-        Not asking you about timing or checks: timing follows the lines, and{' '}
-        {shown.brief.flags.length ? 'the checks are in the summary above' : 'the checks passed'}.
-      </p>
-      <div className="flex gap-2">
-        <Button variant="outline" size="md" onClick={() => acts.go({ kind: 'flip', at: 0 })}>
-          Flip through
-        </Button>
-        <Button
-          variant="primary"
-          size="md"
-          className="flex-1"
-          disabled={acts.busy}
-          onClick={() => acts.accept(undefined, 'changes')}
-        >
-          {acts.busy ? 'Approving…' : 'Approve all'}
-        </Button>
-      </div>
-      {acts.said('changes')}
-    </section>
-  );
-}
-
 /** A beat's clip as a tile: playing here, a link to open, or none yet. */
 function Clip({ beat, acts }: { beat: Beat; acts: Acts }) {
   const plays = useContext(PlaysContext);
@@ -300,15 +206,23 @@ function Clip({ beat, acts }: { beat: Beat; acts: Acts }) {
   );
 }
 
-/** The storyboard: the hook, each beat with its clip and words, and the caption, changes in place. */
-export function Storyboard({ shown, acts }: { shown: BriefShown; acts: Acts }) {
+/** The full storyboard (ADR-0049): the hook, each changed beat open, each run of unchanged beats folded. */
+export function Storyboard({
+  shown,
+  acts,
+  unfolded,
+  unfold,
+}: {
+  shown: BriefShown;
+  acts: Acts;
+  /** The first beat of each folded run the person opened. */
+  unfolded: number[];
+  unfold(first: number): void;
+}) {
   const hookChange = shown.changes?.find((c) => c.id === 'hook-1') ?? null;
   const hook = shown.handoff?.hooks[0]?.text ?? null;
   return (
     <section aria-label="Storyboard" className="flex flex-col gap-2.5">
-      <h2 className="m-0 text-xs font-semibold text-muted">
-        Storyboard · tap a clip to watch, a beat to open
-      </h2>
       {hook && (
         <Changed shown={shown} change={hookChange} acts={acts}>
           <p className="m-0 flex items-center gap-1.5 text-xs font-medium text-muted">
@@ -322,43 +236,65 @@ export function Storyboard({ shown, acts }: { shown: BriefShown; acts: Acts }) {
           </p>
         </Changed>
       )}
-      {shown.beats.map((beat) => {
-        const change = changeOn(shown, beat.beat);
-        return (
-          <Changed key={beat.beat} shown={shown} change={change} acts={acts}>
-            <div className="flex items-start gap-3">
-              <Clip beat={beat} acts={acts} />
-              <button
-                type="button"
-                aria-label={`Open beat ${beat.beat}`}
-                onClick={() => acts.go({ kind: 'beat', beat: beat.beat })}
-                className="flex min-h-[100px] min-w-0 flex-1 cursor-pointer items-start gap-2 border-0 bg-transparent p-0 text-left text-sm text-ink"
-              >
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-muted">
-                    {beatHeading(beat)}
-                    {change && !accepted(shown, change) && (
-                      <Chip>Change {changeNumber(shown, change)}</Chip>
-                    )}
-                  </span>
-                  <span>
-                    {change ? (
-                      <Diffed edit={change} plain={accepted(shown, change)} />
-                    ) : (
-                      words(beat)
-                    )}
-                  </span>
-                  {change && !accepted(shown, change) && comesWith(change) && (
-                    <span className="text-xs text-muted">{comesWith(change)}</span>
-                  )}
-                </span>
-                <Chevron />
-              </button>
-            </div>
-          </Changed>
-        );
+      {rowsOf(shown).flatMap((row) => {
+        if (row.kind === 'beat')
+          return [<BeatRow key={row.beat.beat} shown={shown} beat={row.beat} acts={acts} />];
+        const first = row.beats[0]?.beat ?? 0;
+        if (unfolded.includes(first))
+          return row.beats.map((beat) => (
+            <BeatRow key={beat.beat} shown={shown} beat={beat} acts={acts} />
+          ));
+        return [
+          <button
+            key={`kept-${first}`}
+            type="button"
+            onClick={() => unfold(first)}
+            className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-md border border-line bg-transparent px-2.5 text-left text-xs font-medium text-muted"
+          >
+            <span className="flex-1">{row.heading}</span>
+            <Chevron />
+          </button>,
+        ];
       })}
     </section>
+  );
+}
+
+/** One beat in the full storyboard: its clip, then what it says and what is on screen, each labeled. */
+function BeatRow({ shown, beat, acts }: { shown: BriefShown; beat: Beat; acts: Acts }) {
+  const change = changeOn(shown, beat.beat);
+  return (
+    <Changed shown={shown} change={change} acts={acts}>
+      <div className="flex items-start gap-3">
+        <Clip beat={beat} acts={acts} />
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm">
+          <p className="m-0 flex flex-wrap items-center gap-1.5 text-xs font-medium text-muted">
+            {beatHeading(beat)}
+            {change && !accepted(shown, change) && (
+              <Chip>Change {changeNumber(shown, change)}</Chip>
+            )}
+          </p>
+          {beatParts(beat, change).map((part) => (
+            <p key={part.heading} className="m-0 grid grid-cols-[4.25rem_1fr] gap-1.5">
+              <span className="pt-px text-xs text-muted">{part.heading}</span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                {change && part.edit ? (
+                  <Diffed edit={part.edit} plain={accepted(shown, change)} />
+                ) : (
+                  part.words
+                )}
+              </span>
+            </p>
+          ))}
+          {beat.need && (
+            <p className="m-0 text-xs text-muted">
+              <span>Shot: </span>
+              {beat.need}
+            </p>
+          )}
+        </div>
+      </div>
+    </Changed>
   );
 }
 
@@ -420,175 +356,6 @@ export function Caption({ shown }: { shown: BriefShown }) {
       ) : (
         <Clamped text={caption} />
       )}
-    </section>
-  );
-}
-
-/** One change at a time, between the beats around it, with what comes with it and Approve all. */
-export function Flip({ shown, at, acts }: { shown: BriefShown; at: number; acts: Acts }) {
-  const left = waiting(shown);
-  const change = left[Math.min(at, left.length - 1)];
-  if (!change) return null;
-  const index = left.indexOf(change);
-  const beat =
-    change.beat === null ? null : (shown.beats.find((b) => b.beat === change.beat) ?? null);
-  const near = (n: number) => shown.beats.find((b) => b.beat === n);
-  const before = beat ? near(beat.beat - 1) : undefined;
-  const after = beat ? near(beat.beat + 1) : undefined;
-  const neighbour = (b: Beat | undefined) =>
-    b && (
-      <p className="m-0 pl-[102px] text-[13px] text-muted">
-        <span className="block text-[11px]">Beat {b.beat}</span>
-        {words(b)}
-      </p>
-    );
-  return (
-    <section aria-label={`Change ${changeNumber(shown, change)}`} className="flex flex-col gap-3">
-      <nav className="flex items-center justify-between text-[13px]">
-        <Quiet onClick={() => acts.go({ kind: 'board' })}>Storyboard</Quiet>
-        <span className="text-muted">
-          Change {changeNumber(shown, change)} · {index + 1} of {left.length}
-        </span>
-        <span className="flex gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Previous change"
-            disabled={index === 0}
-            onClick={() => acts.go({ kind: 'flip', at: index - 1 })}
-          >
-            ‹
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Next change"
-            disabled={index === left.length - 1}
-            onClick={() => acts.go({ kind: 'flip', at: index + 1 })}
-          >
-            ›
-          </Button>
-        </span>
-      </nav>
-      {neighbour(before)}
-      <div className="flex items-start gap-3 rounded-md border border-accent p-2.5 text-sm">
-        {beat && <Clip beat={beat} acts={acts} />}
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-xs font-medium text-muted">
-            {beat ? beatHeading(beat) : change.label}
-          </span>
-          <Diffed edit={change} />
-        </span>
-      </div>
-      {neighbour(after)}
-      {change.with.length > 0 && (
-        <section
-          aria-label="Comes with it"
-          className="flex flex-col gap-1.5 rounded-md bg-sunk px-3 py-2.5 text-[13px]"
-        >
-          <h3 className="m-0 text-xs font-semibold text-muted">Comes with it, one approval</h3>
-          {change.with.map((w) => (
-            <p key={w.label} className="m-0">
-              <span className="font-semibold">{w.label}: </span>
-              <Diffed edit={w} />
-            </p>
-          ))}
-        </section>
-      )}
-      <div className="flex flex-col gap-1.5 border-t border-line pt-3">
-        <Button
-          variant="primary"
-          size="md"
-          disabled={acts.busy}
-          onClick={() => acts.accept(undefined, 'flip')}
-        >
-          {acts.busy ? 'Approving…' : 'Approve all'}
-        </Button>
-        <div className="flex justify-end">
-          <Quiet
-            disabled={acts.busy}
-            onClick={() => acts.accept([...shown.accepted, change.id], 'flip')}
-          >
-            Approve just this
-          </Quiet>
-        </div>
-        {acts.said('flip')}
-      </div>
-    </section>
-  );
-}
-
-/** One beat on its own: its clip, its words with any change, what it needs, and the beats either side. */
-export function BeatView({
-  shown,
-  beat: number,
-  acts,
-}: {
-  shown: BriefShown;
-  beat: number;
-  acts: Acts;
-}) {
-  const plays = useContext(PlaysContext);
-  const index = shown.beats.findIndex((b) => b.beat === number);
-  const beat = shown.beats[index];
-  if (!beat) return null;
-  const change = changeOn(shown, beat.beat);
-  const media = beatMedia(beat);
-  const prev = shown.beats[index - 1];
-  const next = shown.beats[index + 1];
-  return (
-    <section aria-label={`Beat ${beat.beat}`} className="flex flex-col gap-3 text-sm">
-      <nav className="flex items-center justify-between text-[13px]">
-        <Quiet onClick={() => acts.go({ kind: 'board' })}>Storyboard</Quiet>
-        <span className="text-muted">
-          {beatHeading(beat)} · {index + 1} of {shown.beats.length}
-        </span>
-      </nav>
-      {media && plays[media] ? (
-        <Player link={media} label={`Beat ${beat.beat}`} big open={acts.open} />
-      ) : (
-        <Clip beat={beat} acts={acts} />
-      )}
-      {beatParts(beat, change).map((part) => (
-        <div key={part.heading} className="flex flex-col gap-0.5">
-          <h3 className="m-0 text-xs font-medium text-muted">{part.heading}</h3>
-          <p className="m-0">
-            {change && part.edit ? (
-              <Diffed edit={part.edit} plain={accepted(shown, change)} />
-            ) : (
-              part.words
-            )}
-          </p>
-        </div>
-      ))}
-      {beat.need && (
-        <p className="m-0">
-          <span className="text-muted">Shot: </span>
-          {beat.need}
-        </p>
-      )}
-      {change && !accepted(shown, change) && comesWith(change) && (
-        <p className="m-0 text-xs text-muted">{comesWith(change)}</p>
-      )}
-      {change && (
-        <div className="flex items-center justify-between gap-2">
-          <span className="flex-1">
-            <OneApproval shown={shown} change={change} acts={acts} />
-          </span>
-        </div>
-      )}
-      <nav className="flex justify-between border-t border-line pt-2 text-[13px]">
-        {prev ? (
-          <Quiet onClick={() => acts.go({ kind: 'beat', beat: prev.beat })}>Beat {prev.beat}</Quiet>
-        ) : (
-          <span />
-        )}
-        {next ? (
-          <Quiet onClick={() => acts.go({ kind: 'beat', beat: next.beat })}>Beat {next.beat}</Quiet>
-        ) : (
-          <span />
-        )}
-      </nav>
     </section>
   );
 }

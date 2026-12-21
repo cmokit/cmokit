@@ -448,7 +448,14 @@ export interface Piece {
    * Its voiceover, who saved it and when; a take read to the beats on the teleprompter also keeps when each
    * beat's line came to the band, in seconds from the take's start, which is where the video cuts to it.
    */
-  voice: { link: string; by: string; at: string; starts?: number[] } | null;
+  voice: {
+    link: string;
+    by: string;
+    at: string;
+    starts?: number[];
+    /** The script as it stood when it was recorded, so a later change to the spoken lines asks for it again. */
+    script?: string;
+  } | null;
   /** Who makes a Reel (CNT-39): CMOKit, or the person in Edits; null for the brand's default. */
   maker: Maker | null;
   /**
@@ -1151,6 +1158,15 @@ export const MIGRATIONS: readonly Migration[] = [
     up(sql) {
       sql.all(`CREATE TABLE IF NOT EXISTS message_drafts (conversation TEXT PRIMARY KEY, answers TEXT NOT NULL,
         text TEXT NOT NULL, saved_by TEXT NOT NULL, saved_at INTEGER NOT NULL)`);
+    },
+  },
+  {
+    version: 15,
+    name: 'a brand keeps when Claude last showed each card, so an older copy knows it was replaced',
+    up(sql) {
+      sql.all(
+        'CREATE TABLE IF NOT EXISTS cards_shown (subject TEXT PRIMARY KEY, at INTEGER NOT NULL)',
+      );
     },
   },
 ];
@@ -2627,6 +2643,13 @@ export class Customer {
   /** The steps to make and post an approved piece, for the make card (CNT-17), with its upload page when there is one. */
   async pieceMake(id: string, upload?: string): Promise<Making> {
     const piece = this.#piece(id);
+    // A brief changed since it was approved pauses the make card until the changes are approved.
+    const changed = piece.status === 'drafted' ? this.#changes(piece) : null;
+    if (changed) {
+      const accepted = piece.accepted ?? [];
+      const waiting = changed.filter((c) => !accepted.includes(c.id)).length;
+      return { ...this.#making(piece, upload), paused: { waiting } };
+    }
     if (piece.status !== 'approved' && piece.status !== 'posted')
       throw new Refusal(
         `Piece ${piece.id} is ${piece.status}; only an approved piece is made and posted.`,
@@ -3279,7 +3302,14 @@ export class Customer {
     const marked = beatStarts(starts);
     const replaced = piece.voice && piece.voice.link !== link ? piece.voice.link : null;
     const now = this.#now();
-    piece.voice = { link, by: person, at: iso(now), ...(marked ? { starts: marked } : {}) };
+    const script = piece.handoff?.script;
+    piece.voice = {
+      link,
+      by: person,
+      at: iso(now),
+      ...(marked ? { starts: marked } : {}),
+      ...(script ? { script } : {}),
+    };
     piece.updated_at = iso(now);
     this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
     this.#sql.all(
@@ -5797,6 +5827,25 @@ export class Customer {
       o === option ? { ...o, media: link, watched: false } : o,
     );
     return this.pieceSave(by, { id, signal: 'media', beats: [{ beat, options }] });
+  }
+
+  // Which copy of a card is the newest (ADR-0049): an older copy in the chat says it was replaced.
+
+  /**
+   * Records that Claude showed a card of this subject, such as one piece's brief, and answers when, later
+   * than any copy shown before it.
+   */
+  async cardShown(subject: string): Promise<number> {
+    const before = await this.cardLatest(subject);
+    const at = Math.max(this.#now(), (before ?? 0) + 1);
+    this.#sql.all('INSERT OR REPLACE INTO cards_shown (subject, at) VALUES (?, ?)', subject, at);
+    return at;
+  }
+
+  /** When Claude last showed a card of this subject, or null if it never has. */
+  async cardLatest(subject: string): Promise<number | null> {
+    const row = this.#sql.all('SELECT at FROM cards_shown WHERE subject = ?', subject)[0];
+    return row ? Number(row.at) : null;
   }
 
   // The card trace (ADR-0049): what CMOKit saw of the brand's cards, hop by hop, to find where a tap stops.

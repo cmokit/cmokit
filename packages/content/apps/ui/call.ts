@@ -3,6 +3,7 @@
 // card's taps go on CMOKit itself; a tap goes there first, and through the host only when the card has
 // no such address or cannot reach it. Either way an answer with nothing in it is not taken for a save.
 import { type App } from '@modelcontextprotocol/ext-apps';
+import { CARD_CALL_META } from '../../src/fresh.ts';
 import { TAP_LAPSED } from '../../src/taps.ts';
 import { trace, traceHost } from './trace.ts';
 
@@ -14,6 +15,8 @@ export type Result = {
   _meta?: Record<string, unknown> | undefined;
 };
 type Call = { name: string; arguments?: Record<string, unknown> };
+/** Where a call or an answer carries what the model is not handed. */
+const META = '_meta';
 
 /** Where this card's taps go, as CMOKit's latest answer to it gave it. */
 let tap: string | undefined;
@@ -47,7 +50,13 @@ const failed = (text: string): Result => ({ content: [{ type: 'text', text }], i
  * the host only where the card has none or cannot reach CMOKit. A result with no record in it and no
  * error, as a host that made no call gives, comes back as an error that says so.
  */
-export async function callTool(app: App, call: Call): Promise<Result> {
+export async function callTool(
+  app: App,
+  call: Call,
+  // A read of another card's tool that opens no card, as the brief card's read of what comes next:
+  // its answer carries that other card's address, so this card keeps its own.
+  options: { ownTap?: boolean } = {},
+): Promise<Result> {
   traceHost(app);
   const done = (result: Result): Result => {
     const said = result.isError ? result.content?.find((c) => c.type === 'text')?.text : undefined;
@@ -83,7 +92,8 @@ export async function callTool(app: App, call: Call): Promise<Result> {
   if (!result) {
     trace('call', { tool: call.name, path: 'host' });
     try {
-      result = await app.callServerTool(call);
+      // Marked as the card's own, so CMOKit never takes it for Claude showing a new copy.
+      result = await app.callServerTool({ ...call, [META]: { [CARD_CALL_META]: true } });
       trace('answer', {
         tool: call.name,
         path: 'host',
@@ -93,7 +103,7 @@ export async function callTool(app: App, call: Call): Promise<Result> {
       return done(failed(`${unreached}Claude did not make the call: ${(error as Error).message}`));
     }
   }
-  keep(result);
+  if (options.ownTap !== false) keep(result);
   if (
     !result.isError &&
     (result.structuredContent === undefined || result.structuredContent === null)

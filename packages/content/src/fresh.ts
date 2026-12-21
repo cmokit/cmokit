@@ -7,6 +7,19 @@
 /** The key in an answer's _meta that carries the call, which hosts hand the card and not the model. */
 export const FRESH_META = 'cmokit/fresh';
 
+/**
+ * The keys in an answer's _meta for which copy of a card is the newest: when Claude showed this copy, and
+ * when it last showed any copy of the same thing. A copy shown before the latest was replaced.
+ */
+export const SHOWN_META = 'cmokit/shown';
+export const LATEST_META = 'cmokit/latest';
+/** What a card puts in _meta on a call it asks Claude to make, so that call never counts as Claude showing a new copy. */
+export const CARD_CALL_META = 'cmokit/card';
+
+/** What a card shows, as one subject for every copy of it: the card and its read. */
+export const subjectOf = (card: string, read: Call): string =>
+  `${card} ${read.name} ${JSON.stringify(read.arguments)}`;
+
 /** A call to one of CMOKit's tools. */
 export interface Call {
   name: string;
