@@ -70,6 +70,19 @@ test('a database made before migrations were recorded keeps its people and is re
   assert.deepEqual(people(db), ['ada']);
 });
 
+test('the sends kept by their address or network, unhashed, are forgotten', async () => {
+  const db = new DatabaseSync(':memory:');
+  await migrateIssuer(db, MIGRATIONS.slice(0, 1), () => T0);
+  db.prepare('INSERT INTO "codeSend" (id, key, at) VALUES (?, ?, ?)').run(
+    'sent',
+    'email:ada@example.com',
+    T0,
+  );
+  await migrateIssuer(db, MIGRATIONS, () => T0 + 1);
+  assert.deepEqual(db.prepare('SELECT key FROM "codeSend"').all(), []);
+  assert.deepEqual(recorded(db)[1], { version: 2, name: 'code sends hashed', at: T0 + 1 });
+});
+
 test('a later migration reaches a database at an earlier one, keeps its records, and runs once', async () => {
   const db = new DatabaseSync(':memory:');
   await migrateIssuer(db, MIGRATIONS, () => T0);
