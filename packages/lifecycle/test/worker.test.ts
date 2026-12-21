@@ -133,9 +133,10 @@ test("a lead's object sends their sequence on its alarm, and a later conversion 
   });
 });
 
-test("an unsubscribe link ends the lead's sequence, and one with another token ends nothing", async () => {
-  await outside(async () => {
+test("an unsubscribe link ends the lead's sequence and takes them off the waitlist, and one with another token ends nothing", async () => {
+  await outside(async (sent) => {
     const lc = setup({ SENDGRID_API_KEY: 'SG.test' });
+    await lc.capture('ada@example.com');
     const key = await lc.capture('ada@example.com', 'signup');
     const name = `welcome:${key}`;
     const unsubscribe = (token: unknown) =>
@@ -151,6 +152,13 @@ test("an unsubscribe link ends the lead's sequence, and one with another token e
     assert.equal((await unsubscribe(lc.lead(name)?.token)).status, 200);
     assert.equal(lc.lead(name)?.reason, 'unsubscribed');
     assert.equal(lc.alarms.get(name), null);
+    assert.equal((await lc.post('/internal/activate', { email: 'ada@example.com' })).status, 200);
+    assert.equal(sent.filter(mailed).length, 0, 'no activation message follows');
+    const unknown = await lc.env.LEADS.get('waitlist').fetch('https://lead/waitlist/anything', {
+      method: 'POST',
+      body: '{}',
+    });
+    assert.equal(unknown.status, 404, 'the waitlist object answers no other action');
   });
 });
 

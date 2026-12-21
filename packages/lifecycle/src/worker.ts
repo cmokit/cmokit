@@ -198,6 +198,7 @@ export function createLifecycleWorker(
       if (action === '/activated') return Response.json(list.isActivated(body.email));
       if (action === '/unsubscribe')
         return Response.json({ email: list.unsubscribe(body.key, body.token) ?? null });
+      if (action === '/leave') return Response.json({ email: list.leave(body.key) ?? null });
       return new Response(null, { status: 404 });
     }
   }
@@ -250,6 +251,8 @@ export function createLifecycleWorker(
       isActivated: (email) => call('/activated', { email }),
       unsubscribe: async (key, token) =>
         (await call<{ email: string | null }>('/unsubscribe', { key, token })).email ?? undefined,
+      leave: async (key) =>
+        (await call<{ email: string | null }>('/leave', { key })).email ?? undefined,
     };
   };
 

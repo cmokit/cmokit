@@ -111,6 +111,8 @@ export interface WaitlistCalls {
   activate(email: string): Promise<{ found: boolean; activated?: Activated }>;
   isActivated(email: string): Promise<boolean>;
   unsubscribe(key: string, token: string): Promise<string | undefined>;
+  /** As `Waitlist.leave`. */
+  leave(key: string): Promise<string | undefined>;
 }
 
 /** The name a waitlist's messages carry where a sequence's name would be; no sequence may take it. */
@@ -338,10 +340,14 @@ export function createLifecycle(
     for (const other of config.sequences.filter((s) => s.name !== sequence)) {
       await leads.stop(other.name, key, 'unsubscribed');
     }
+    // A sequence's link takes the person off the waitlist too, so no activation message follows, and
+    // gives the address to suppress when the sequence has already forgotten it.
+    const kept = fromWaitlist ? undefined : await options.waitlist?.leave(key);
+    const address = email ?? kept;
     // The sequences have ended whatever the sending service answers, so the person is told so.
-    if (email && config.messaging) {
+    if (address && config.messaging) {
       await options.messaging
-        .suppress(email, config.messaging.unsubscribeGroup)
+        .suppress(address, config.messaging.unsubscribeGroup)
         .catch((error: Error) =>
           console.error(`suppressing an unsubscribed address: ${error.message}`),
         );
