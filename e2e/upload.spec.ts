@@ -124,9 +124,28 @@ test("a creator uploads a Reel's clips and voiceover from their phone", async ({
     await card('Voiceover')
       .getByRole('slider', { name: /^Speed/ })
       .fill('125');
-    await card('Voiceover').getByRole('button', { name: 'Play' }).click();
+    await card('Voiceover')
+      .getByRole('slider', { name: /^Text size/ })
+      .fill('130');
+    // Play counts down 3, 2, 1 first; Cancel stops the count.
+    await card('Voiceover').getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(card('Voiceover').getByText(/^Starting in [1-3]$/)).toBeVisible();
+    await card('Voiceover').getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(
+      card('Voiceover').getByRole('button', { name: 'Play', exact: true }),
+    ).toBeVisible();
+    // Counted down, it plays; a tap on the text pauses it, and another plays it on.
+    await card('Voiceover').getByRole('button', { name: 'Play', exact: true }).click();
+    await expect(card('Voiceover').getByText('Tap the text to pause', { exact: true })).toBeVisible(
+      {
+        timeout: 5_000,
+      },
+    );
+    await card('Voiceover').getByRole('button', { name: 'Tap the text to pause' }).click();
+    await expect(card('Voiceover').getByText('Paused. Tap to play.')).toBeVisible();
+    await card('Voiceover').getByRole('button', { name: 'Tap the text to play' }).click();
     await expect(card('Voiceover').getByRole('heading', { name: 'Practice done' })).toBeVisible({
-      timeout: 15_000,
+      timeout: 20_000,
     });
     await expect(card('Voiceover').getByRole('button', { name: 'Practice again' })).toBeVisible();
     await settle(page);
@@ -145,10 +164,14 @@ test("a creator uploads a Reel's clips and voiceover from their phone", async ({
     await expect(card('Voiceover').getByText(/^Recording 0:0[2-9]$/)).toBeVisible({
       timeout: 10_000,
     });
-    // Pause holds the take, and Resume carries it on.
+    // Pause holds the take, and Resume carries it on; a tap on the text does the same.
     await card('Voiceover').getByRole('button', { name: 'Pause', exact: true }).click();
     await expect(card('Voiceover').getByText(/^Paused 0:0\d$/)).toBeVisible();
     await card('Voiceover').getByRole('button', { name: 'Resume', exact: true }).click();
+    await expect(card('Voiceover').getByText(/^Recording 0:\d\d$/)).toBeVisible();
+    await card('Voiceover').getByRole('button', { name: 'Tap the text to pause' }).click();
+    await expect(card('Voiceover').getByText(/^Paused 0:\d\d$/)).toBeVisible();
+    await card('Voiceover').getByRole('button', { name: 'Tap the text to play' }).click();
     await expect(card('Voiceover').getByText(/^Recording 0:\d\d$/)).toBeVisible();
     await card('Voiceover').getByRole('button', { name: 'Stop recording' }).click();
     await expect(

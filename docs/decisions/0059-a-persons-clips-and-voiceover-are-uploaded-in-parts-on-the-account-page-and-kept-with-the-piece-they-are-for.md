@@ -58,16 +58,22 @@ request's size limit.
 > Beat N of M with the beat's seconds, and a bar of the beats in their lengths filling as they pass, so
 > each line is read in the time its beat has. On any other script it shows the script a few lines at a
 > time, scrolling through a reading band at a steady pace, 150 words a minute at 100%, so its last line
-> reaches the band as its last word is read. Either way it stands still at the start until the person presses Play, and under it Start over,
+> reaches the band as its last word is read. Either way it stands still at the start until the person presses Play,
+> which counts down 3, 2, 1 over the text, saying Starting in N, with Cancel in Play's place, and under it Start over,
 > Back (to the start of the beat, or within a second and a half of its start to the beat before; a
 > line back on a scrolling script), Play or Pause, and Next (the next beat, or a line on) move it, and
-> a tap on a beat in the bar goes to that beat. Under those a Speed slider, from Slower to Faster,
+> a tap on a beat in the bar goes to that beat. A tap anywhere on the text pauses it while it runs,
+> said under it as Tap the text to pause, and paused under way the text dims with Paused. Tap to play.,
+> which a tap carries on from, as Play does. Under the controls a Speed slider, from Slower to Faster,
 > 75% to 125% of that pace in steps of 5%, sets how fast it goes while the person practices (with
-> pause), so they find their own cadence.
+> pause), so they find their own cadence, and a Text size slider, from Smaller to Larger, 75% to 150%
+> of the text's usual size in steps of 5%, sets how large it reads; the band grows with the text, so
+> the line to say now still shows whole, and the size holds for the take.
 > Practice records nothing; when it ends, Record the voiceover asks for the microphone, counts down
 > 3, 2, 1, and records (`MediaRecorder`, a phone's own `audio/mp4` first) while the teleprompter
 > follows the beats or scrolls at the speed practiced; Pause holds the take and the teleprompter
-> together, showing Paused and the take's time, Resume carries both on, and Stop recording ends it; the
+> together, showing Paused and the take's time, Resume carries both on, a tap on the text does the
+> same as Pause and Resume, and Stop recording ends it; the
 > take is listened back before it is saved.
 > A take read to the beats keeps when each beat's line came to the band, which shows under its player
 > as Where each beat starts, a bar of the beats with each one's number and time, and is sent with the
@@ -125,10 +131,12 @@ brand's users from the page's origin, that a clip goes up in parts and comes bac
 that an unfinished upload is dropped. `packages/content/test/migrations.test.ts` checks that pieces
 kept before have no voiceover and no question waiting. `packages/content/test/teleprompter.test.ts`
 checks that the teleprompter's pace follows its speed and stops at the script's end, that the speed
-stays within its range on a step, that paced to the beats it shows each line for its beat's time, in
+stays within its range on a step, that the text size stays within its range on a step and scales
+the text from its usual size, that a tap on the text pauses what runs and plays what is paused, but
+not while counting down, that paced to the beats it shows each line for its beat's time, in
 order, with each beat's share of the bar, each beat stretched or shrunk by the speed, that Back, Next and a tap on a beat go where they say and a take's time leaves out its pauses, and that a
 take's starts give each beat its time and share of the take,
-`packages/content/test/prompter-band.test.ts` that the band shows a beat's whole line, never cut to a fixed height, however short its beat, and that only practice makes the bar's beats buttons,
+`packages/content/test/prompter-band.test.ts` that the band shows a beat's whole line, never cut to a fixed height, however short its beat, at any text size, that only practice makes the bar's beats buttons, that counting down shows the number left with Starting in N, and that the text is a button that pauses or plays, with Tap the text to pause under it while it runs and Paused. Tap to play. once paused under way,
 `packages/content/test/take-starts.test.ts` that a take's starts are kept with the voiceover only
 as one a beat in order, `packages/content/test/upload.test.ts` that the beats are given only when every one has a
 line and its seconds,

@@ -40,6 +40,11 @@ import {
   beatStart,
   moveBy,
   takeTime,
+  COUNTDOWN,
+  SIZE,
+  scaled,
+  sizeOf,
+  tapped,
 } from './teleprompter.ts';
 import { FAILED, outcome, recordingType } from './recording.ts';
 
@@ -774,6 +779,11 @@ function Voice({
   const [phase, setPhase] = useState<Phase>('read');
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<number>(SPEED.normal);
+  // The text's size, kept from practice to the take.
+  const [textSize, setTextSize] = useState<number>(SIZE.normal);
+  // Practice counting down to play, 3, 2, 1, and whether it has played since it opened.
+  const [starting, setStarting] = useState<number | null>(null);
+  const [started, setStarted] = useState(false);
   // Each practice and each take starts the teleprompter from the top.
   const [round, setRound] = useState(0);
   const [count, setCount] = useState(3);
@@ -814,7 +824,9 @@ function Voice({
   useEffect(() => () => mic.current?.getTracks().forEach((t) => t.stop()), []);
   // Swiping to another card pauses a practice.
   useEffect(() => {
-    if (hidden) setPlaying(false);
+    if (!hidden) return;
+    setPlaying(false);
+    setStarting(null);
   }, [hidden]);
 
   const release = () => {
@@ -827,7 +839,25 @@ function Voice({
     setRound((r) => r + 1);
     setPhase('practice');
     setPlaying(false);
+    setStarting(null);
+    setStarted(false);
   };
+
+  // Play counts down 3, 2, 1 first, so the person is ready when the teleprompter moves.
+  const play = () => setStarting(COUNTDOWN);
+  useEffect(() => {
+    if (starting === null) return undefined;
+    const timer = setTimeout(() => {
+      if (starting > 1) {
+        setStarting(starting - 1);
+      } else {
+        setStarting(null);
+        setStarted(true);
+        setPlaying(true);
+      }
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [starting]);
 
   /** Asks for the microphone first, so the countdown starts only once the page can record. */
   const record = async () => {
@@ -841,7 +871,7 @@ function Voice({
     }
     setTake(null);
     setRound((r) => r + 1);
-    setCount(3);
+    setCount(COUNTDOWN);
     setPhase('countdown');
   };
 
@@ -945,11 +975,36 @@ function Voice({
   const beats = voice.beats ? atSpeed(voice.beats, speed) : null;
   const turn = (on: boolean) => {
     setPlaying(false);
+    setStarting(null);
+    setStarted(false);
     if (on) {
       setRound((r) => r + 1);
       setPhase('practice');
     } else setPhase('read');
   };
+
+  // What runs the teleprompter now, practice or a take, and what a tap on its text does to it.
+  const running = (phase === 'recording' && !held) || (phase === 'practice' && playing);
+  const tap = () => {
+    const does = tapped({
+      practicing: phase === 'practice',
+      recording: phase === 'recording',
+      counting: phase === 'countdown' || starting !== null,
+      running,
+    });
+    if (does === 'pause') {
+      if (phase === 'recording') hold(true);
+      else setPlaying(false);
+    } else if (does === 'play') {
+      if (phase === 'recording') hold(false);
+      else play();
+    }
+  };
+  // Paused under way, rather than not yet started: the teleprompter says how to carry on.
+  const stilled =
+    (phase === 'practice' && started && !playing && starting === null) ||
+    (phase === 'recording' && held);
+  const counting = phase === 'countdown' ? count : starting;
 
   // A take the browser can't play back is not kept.
   const broken = () => {
@@ -1063,9 +1118,12 @@ function Voice({
           <BeatPrompter
             key={`${taking ? 'take' : 'practice'}-${round}`}
             beats={beats}
-            running={(phase === 'recording' && !held) || (phase === 'practice' && playing)}
+            running={running}
             recording={taking}
-            count={phase === 'countdown' ? count : null}
+            count={counting}
+            textSize={textSize}
+            stilled={stilled}
+            onTap={tap}
             onEnd={() => {
               if (phase === 'practice') setPhase('practiced');
             }}
@@ -1079,9 +1137,12 @@ function Voice({
             key={`${taking ? 'take' : 'practice'}-${round}`}
             script={voice.script}
             speed={speed}
-            running={(phase === 'recording' && !held) || (phase === 'practice' && playing)}
+            running={running}
             recording={taking}
-            count={phase === 'countdown' ? count : null}
+            count={counting}
+            textSize={textSize}
+            stilled={stilled}
+            onTap={tap}
             onEnd={() => {
               if (phase === 'practice') setPhase('practiced');
             }}
@@ -1091,20 +1152,59 @@ function Voice({
         {phase === 'practice' && (
           <div className="mt-3 space-y-3">
             <div className="flex items-start justify-between px-1">
-              <Control label="Start over" onClick={() => steer.current?.restart()}>
+              <Control
+                label="Start over"
+                disabled={starting !== null}
+                onClick={() => steer.current?.restart()}
+              >
                 {RESTART}
               </Control>
-              <Control label="Back" onClick={() => steer.current?.back()}>
+              <Control
+                label="Back"
+                disabled={starting !== null}
+                onClick={() => steer.current?.back()}
+              >
                 {BACK}
               </Control>
-              <Control label={playing ? 'Pause' : 'Play'} main onClick={() => setPlaying(!playing)}>
-                {playing ? PAUSE : PLAY}
-              </Control>
-              <Control label="Next" onClick={() => steer.current?.next()}>
+              {starting !== null ? (
+                <Control label="Cancel" main onClick={() => setStarting(null)}>
+                  {CANCEL}
+                </Control>
+              ) : (
+                <Control
+                  label={playing ? 'Pause' : 'Play'}
+                  main
+                  onClick={() => (playing ? setPlaying(false) : play())}
+                >
+                  {playing ? PAUSE : PLAY}
+                </Control>
+              )}
+              <Control
+                label="Next"
+                disabled={starting !== null}
+                onClick={() => steer.current?.next()}
+              >
                 {NEXT}
               </Control>
             </div>
-            <SpeedSlider speed={speed} onChange={setSpeed} />
+            <Slider
+              name="Speed"
+              value={speed}
+              range={SPEED}
+              fit={speedOf}
+              low="Slower"
+              high="Faster"
+              onChange={setSpeed}
+            />
+            <Slider
+              name="Text size"
+              value={textSize}
+              range={SIZE}
+              fit={sizeOf}
+              low="Smaller"
+              high="Larger"
+              onChange={setTextSize}
+            />
           </div>
         )}
         {phase === 'practiced' && (
@@ -1212,6 +1312,11 @@ const NEXT = (
     <path d="M5 5l10 7-10 7z" />
   </svg>
 );
+const CANCEL = (
+  <svg aria-hidden="true" {...LINE_ICON}>
+    <path d="M6 6l12 12M18 6 6 18" />
+  </svg>
+);
 
 /**
  * One of the teleprompter's controls: a round button with its icon, and its name under it. The main one,
@@ -1222,6 +1327,7 @@ function Control({
   main,
   quiet,
   danger,
+  disabled,
   onClick,
   children,
 }: {
@@ -1229,6 +1335,8 @@ function Control({
   main?: boolean;
   quiet?: boolean;
   danger?: boolean;
+  /** Shown but not working, as the other controls are while practice counts down. */
+  disabled?: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -1236,7 +1344,8 @@ function Control({
     <button
       type="button"
       onClick={onClick}
-      className="flex min-w-16 cursor-pointer flex-col items-center gap-0.5 text-xs text-muted"
+      disabled={disabled}
+      className="flex min-w-16 cursor-pointer flex-col items-center gap-0.5 text-xs text-muted disabled:cursor-default disabled:opacity-40"
     >
       <span
         aria-hidden="true"
@@ -1255,31 +1364,105 @@ function Control({
   );
 }
 
-/** The teleprompter's speed, as a share of the planned pace, from slower to faster. */
-function SpeedSlider({ speed, onChange }: { speed: number; onChange: (speed: number) => void }) {
+/**
+ * One of the teleprompter's sliders, in percent: its speed, as a share of the planned pace, from slower
+ * to faster, or its text's size, from smaller to larger.
+ */
+function Slider({
+  name,
+  value,
+  range,
+  fit,
+  low,
+  high,
+  onChange,
+}: {
+  name: string;
+  value: number;
+  range: { least: number; most: number; step: number };
+  /** Where the slider stands for what was asked. */
+  fit: (asked: number) => number;
+  low: string;
+  high: string;
+  onChange: (value: number) => void;
+}) {
   return (
     <label className="flex flex-1 flex-col gap-0.5">
       <span className="flex justify-between text-sm">
-        <span className="font-medium">Speed</span>
-        <span className="text-muted">{speed}%</span>
+        <span className="font-medium">{name}</span>
+        <span className="text-muted">{value}%</span>
       </span>
       <input
         type="range"
-        min={SPEED.least}
-        max={SPEED.most}
-        step={SPEED.step}
-        value={speed}
-        aria-valuetext={`${speed}%`}
-        onChange={(event) => onChange(speedOf(Number(event.currentTarget.value)))}
+        min={range.least}
+        max={range.most}
+        step={range.step}
+        value={value}
+        aria-valuetext={`${value}%`}
+        onChange={(event) => onChange(fit(Number(event.currentTarget.value)))}
         className="h-8 w-full cursor-pointer accent-accent"
       />
       <span aria-hidden="true" className="flex justify-between text-xs text-muted">
-        <span>Slower</span>
-        <span>Faster</span>
+        <span>{low}</span>
+        <span>{high}</span>
       </span>
     </label>
   );
 }
+
+/**
+ * What lies over the teleprompter's text: a tap anywhere on it to pause or play; and, over it, the
+ * count down to playing or recording, or, paused under way, how to carry on.
+ */
+function Face({
+  count,
+  stilled,
+  running,
+  onTap,
+}: {
+  count: number | null;
+  stilled: boolean;
+  running: boolean;
+  onTap: (() => void) | undefined;
+}) {
+  return (
+    <>
+      {onTap && (
+        <button
+          type="button"
+          aria-label={running ? 'Tap the text to pause' : 'Tap the text to play'}
+          onClick={onTap}
+          className="absolute inset-0 cursor-pointer"
+        />
+      )}
+      {count !== null && count > 0 ? (
+        <div
+          aria-live="assertive"
+          className={cn(
+            'pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1',
+            FADE,
+          )}
+        >
+          <span className="font-display text-7xl leading-none font-semibold">{count}</span>
+          <span className="font-sans text-[15px] font-medium">Starting in {count}</span>
+        </div>
+      ) : (
+        stilled && (
+          <span className="pointer-events-none absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full bg-[#f2efe8] px-4 py-2 font-sans text-[15px] font-semibold whitespace-nowrap text-[#1f1c18]">
+            {PLAY}
+            Paused. Tap to play.
+          </span>
+        )
+      )}
+    </>
+  );
+}
+
+/** Under the teleprompter while it runs: that a tap on the text pauses it. */
+const Hint = ({ running }: { running: boolean }) =>
+  running ? (
+    <p className="m-0 mt-1 text-center text-[13px] text-muted">Tap the text to pause</p>
+  ) : null;
 
 /** Where each beat starts in a take read to the beats, under its player: a bar of the beats, each with its number and time. */
 function Starts({ at, length }: { at: number[]; length: number }) {
@@ -1354,6 +1537,9 @@ export function BeatPrompter({
   running,
   recording,
   count,
+  textSize = SIZE.normal,
+  stilled = false,
+  onTap,
   onEnd,
   onBeat,
   steer,
@@ -1362,6 +1548,12 @@ export function BeatPrompter({
   running: boolean;
   recording: boolean;
   count: number | null;
+  /** The text's size, in percent of its usual size. */
+  textSize?: number;
+  /** Paused under way, so it says how to carry on. */
+  stilled?: boolean;
+  /** A tap on the text: pauses or plays. */
+  onTap?: () => void;
   onEnd: () => void;
   /** Told each beat's number from 0 as its line comes to the band, the first as it starts. */
   onBeat?: (beat: number) => void;
@@ -1426,10 +1618,12 @@ export function BeatPrompter({
       */}
       <div
         className={cn(
-          'relative mt-2 flex min-h-[min(26rem,55svh)] flex-col overflow-hidden rounded-lg font-display text-2xl leading-snug font-semibold',
+          'relative mt-2 flex min-h-[min(26rem,55svh)] flex-col overflow-hidden rounded-lg font-display leading-snug font-semibold',
           PROMPTER,
           recording && 'ring-2 ring-problem',
+          stilled && 'text-[#f2efe8]/45',
         )}
+        style={{ fontSize: `${scaled(1.5, textSize)}rem` }}
       >
         <div
           aria-hidden="true"
@@ -1464,18 +1658,9 @@ export function BeatPrompter({
             <p className="m-0 [overflow-wrap:anywhere]">{beats[i + 1]!.line}</p>
           )}
         </div>
-        {count !== null && count > 0 && (
-          <p
-            aria-live="assertive"
-            className={cn(
-              'absolute inset-0 m-0 flex items-center justify-center font-display text-7xl font-semibold',
-              FADE,
-            )}
-          >
-            {count}
-          </p>
-        )}
+        <Face count={count} stilled={stilled} running={running} onTap={onTap} />
       </div>
+      <Hint running={running && !!onTap} />
       <div className="mt-1 flex gap-[3px]">
         {windows(beats).map((_, k) => {
           const bar = (
@@ -1520,6 +1705,9 @@ function Prompter({
   running,
   recording,
   count,
+  textSize = SIZE.normal,
+  stilled = false,
+  onTap,
   onEnd,
   steer,
 }: {
@@ -1528,6 +1716,12 @@ function Prompter({
   running: boolean;
   recording: boolean;
   count: number | null;
+  /** The text's size, in percent of its usual size. */
+  textSize?: number;
+  /** Paused under way, so it says how to carry on. */
+  stilled?: boolean;
+  /** A tap on the text: pauses or plays. */
+  onTap?: () => void;
   onEnd: () => void;
   /** Takes the controls that move the script: back or on a line, and start over. */
   steer?: Ref<Steer>;
@@ -1559,11 +1753,12 @@ function Prompter({
     const el = text.current;
     const b = band.current;
     if (!running || !el || !b) return;
-    const distance = Math.max(0, el.offsetHeight - b.offsetTop - b.offsetHeight);
-    const perSecond = pace(script, speed, distance);
     let last = performance.now();
     let frame = 0;
     const step = (now: number) => {
+      // Measured each frame, as the text's size can change while it runs.
+      const distance = Math.max(0, el.offsetHeight - b.offsetTop - b.offsetHeight);
+      const perSecond = pace(script, speed, distance);
       at.current = advance(at.current, perSecond, (now - last) / 1000, distance);
       last = now;
       el.style.transform = `translateY(${-at.current}px)`;
@@ -1574,41 +1769,36 @@ function Prompter({
     return () => cancelAnimationFrame(frame);
   }, [running, speed, script]);
   return (
-    <div
-      className={cn(
-        'relative mt-2 h-[min(26rem,55svh)] overflow-hidden rounded-lg',
-        PROMPTER,
-        recording && 'ring-2 ring-problem',
-      )}
-    >
+    <>
       <div
-        ref={text}
-        className="px-5 pt-[6.5rem] font-display text-[1.625rem] leading-normal font-semibold whitespace-pre-wrap [overflow-wrap:anywhere]"
+        className={cn(
+          'relative mt-2 h-[min(26rem,55svh)] overflow-hidden rounded-lg',
+          PROMPTER,
+          recording && 'ring-2 ring-problem',
+          stilled && 'text-[#f2efe8]/45',
+        )}
       >
-        {script}
-      </div>
-      <div aria-hidden="true" className={cn('absolute inset-x-0 top-0 h-24', FADE)} />
-      <div
-        ref={band}
-        aria-hidden="true"
-        className="absolute inset-x-0 top-24 h-24 border-y border-[#f2efe8]/25"
-      />
-      <div aria-hidden="true" className={cn('absolute inset-x-0 top-48 bottom-0', FADE)} />
-      <span
-        aria-hidden="true"
-        className="absolute top-[8.4rem] left-1.5 border-y-[9px] border-l-[9px] border-y-transparent border-l-[#86c2a9]"
-      />
-      {count !== null && count > 0 && (
-        <p
-          aria-live="assertive"
-          className={cn(
-            'absolute inset-0 m-0 flex items-center justify-center font-display text-7xl font-semibold',
-            FADE,
-          )}
+        <div
+          ref={text}
+          className="px-5 pt-[6.5rem] font-display leading-normal font-semibold whitespace-pre-wrap [overflow-wrap:anywhere]"
+          style={{ fontSize: `${scaled(1.625, textSize)}rem` }}
         >
-          {count}
-        </p>
-      )}
-    </div>
+          {script}
+        </div>
+        <div aria-hidden="true" className={cn('absolute inset-x-0 top-0 h-24', FADE)} />
+        <div
+          ref={band}
+          aria-hidden="true"
+          className="absolute inset-x-0 top-24 h-24 border-y border-[#f2efe8]/25"
+        />
+        <div aria-hidden="true" className={cn('absolute inset-x-0 top-48 bottom-0', FADE)} />
+        <span
+          aria-hidden="true"
+          className="absolute top-[8.4rem] left-1.5 border-y-[9px] border-l-[9px] border-y-transparent border-l-[#86c2a9]"
+        />
+        <Face count={count} stilled={stilled} running={running} onTap={onTap} />
+      </div>
+      <Hint running={running && !!onTap} />
+    </>
   );
 }
