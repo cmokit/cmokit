@@ -22,6 +22,8 @@ export interface IssuerMigration {
  */
 export const MIGRATIONS: readonly IssuerMigration[] = [
   { version: 1, name: 'tables', statements: SCHEMA },
+  // Sends were kept by their address or network, unhashed; the hourly counts start again.
+  { version: 2, name: 'code sends hashed', statements: ['DELETE FROM "codeSend"'] },
 ];
 
 /** D1 in the Worker: a migration runs as one batch, which is one transaction. */
