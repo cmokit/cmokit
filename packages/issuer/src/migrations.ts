@@ -30,7 +30,8 @@ export const MIGRATIONS: readonly IssuerMigration[] = [
 interface D1Like {
   batch(statements: unknown[]): Promise<unknown>;
   prepare(query: string): { first(): Promise<unknown>; bind(...values: unknown[]): unknown };
-  exec(query: string): unknown;
+  /** Answers once the statement has run, which in the Worker is later than the call. */
+  exec(query: string): Promise<unknown>;
 }
 /** Node's SQLite, in tests and on a person's own computer. */
 interface NodeLike {
@@ -86,7 +87,7 @@ export async function migrateIssuer(
         `Migration ${migration.name} is numbered ${migration.version}; migrations are numbered 1, 2, 3 and on, in order.`,
       );
   });
-  database.exec(
+  await database.exec(
     'CREATE TABLE IF NOT EXISTS migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, at INTEGER NOT NULL)',
   );
   let version = await versionOf(database);

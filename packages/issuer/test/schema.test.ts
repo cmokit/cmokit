@@ -166,6 +166,37 @@ test('records newer than the code, and migrations out of order, are refused', as
   });
 });
 
+test('on D1, the migrations table is made before it is read', async () => {
+  // D1 runs a statement after the call that sends it returns, as the Worker sees it.
+  let made = false;
+  const batches: number[] = [];
+  const db = {
+    exec: (query: string) =>
+      new Promise((done) =>
+        setTimeout(() => {
+          if (query.includes('migrations')) made = true;
+          done(undefined);
+        }, 5),
+      ),
+    prepare: (query: string) => ({
+      first: async () => {
+        if (!made) throw new Error('D1_ERROR: no such table: migrations');
+        return { version: null };
+      },
+      bind: () => query,
+    }),
+    batch: async (statements: unknown[]) => {
+      batches.push(statements.length);
+      return [];
+    },
+  };
+  assert.equal(await migrateIssuer(db), MIGRATIONS.length);
+  assert.deepEqual(
+    batches,
+    MIGRATIONS.map(({ statements }) => statements.length + 1),
+  );
+});
+
 test('a request migrates D1 itself when another request is still migrating it, and once it is migrated no one does again', async () => {
   const batches: number[] = [];
   let migrated = false;
@@ -179,7 +210,7 @@ test('a request migrates D1 itself when another request is still migrating it, a
     bind: (...values: unknown[]) => ({ query, values }),
   });
   const db = {
-    exec: () => undefined,
+    exec: async () => undefined,
     prepare: statement,
     batch: (statements: unknown[]) => {
       batches.push(statements.length);
