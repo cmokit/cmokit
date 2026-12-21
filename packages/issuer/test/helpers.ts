@@ -1,17 +1,24 @@
-// What the issuer's tests share: the schema Better Auth's own migrations make for the issuer's
-// configuration, which scripts/schema.ts writes to src/schema.ts and a test holds the two to.
+// What the issuer's tests share: what Better Auth's own migrations still want for the issuer's
+// configuration once every migration in migrations.ts has run, which scripts/schema.ts prints and a
+// test holds to nothing.
 
 import { DatabaseSync } from 'node:sqlite';
 import { getMigrations } from 'better-auth/db/migration';
 import { createAuth } from '../src/auth.ts';
+import { migrateIssuer } from '../src/migrations.ts';
 
-/** Better Auth's migrations for an empty database, with every plugin the issuer can turn on. */
-export async function schemaFor(): Promise<string[]> {
+/**
+ * The statements Better Auth would still run, with every plugin the issuer can turn on, on a database
+ * brought to the latest migration: what the next migration needs, or none.
+ */
+export async function stillNeeded(): Promise<string[]> {
+  const database = new DatabaseSync(':memory:');
+  await migrateIssuer(database);
   const auth = createAuth({
     issuer: 'https://auth.example',
     audience: 'https://content.example/mcp',
     secret: 'a'.repeat(32),
-    database: new DatabaseSync(':memory:'),
+    database,
     providers: {
       google: { id: 'g', secret: 'g' },
       github: { id: 'h', secret: 'h' },
@@ -24,13 +31,5 @@ export async function schemaFor(): Promise<string[]> {
   return sql
     .split(/;\s*(?:\n|$)/)
     .map((statement) => statement.trim().replace(/\s+/g, ' '))
-    .filter(Boolean)
-    .map((statement) =>
-      statement
-        .replace(/^create table /i, 'CREATE TABLE IF NOT EXISTS ')
-        .replace(
-          /^create (unique )?index /i,
-          (_, unique) => `CREATE ${unique ? 'UNIQUE ' : ''}INDEX IF NOT EXISTS `,
-        ),
-    );
+    .filter(Boolean);
 }

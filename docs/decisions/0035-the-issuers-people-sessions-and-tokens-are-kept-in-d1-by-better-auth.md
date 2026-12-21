@@ -22,16 +22,16 @@ at once.
 
 ## Decision Drivers
 
-* Scales to zero, on Cloudflare (`NFR-06`).
-* No OAuth or account storage of CMOKit's own to write and secure.
-* Everything about a person's sign-in in one place, so one person can have many ways in and many
+- Scales to zero, on Cloudflare (`NFR-06`).
+- No OAuth or account storage of CMOKit's own to write and secure.
+- Everything about a person's sign-in in one place, so one person can have many ways in and many
   brands, and erasing a person erases all of it.
 
 ## Considered Options
 
-* One D1 database for Better Auth's tables and CMOKit's brand index, through Better Auth's adapter
-* Better Auth on a Durable Object's SQLite, through an adapter of CMOKit's own
-* Durable Objects of CMOKit's own for people and ways in, beside an OAuth library's KV namespace
+- One D1 database for Better Auth's tables and CMOKit's brand index, through Better Auth's adapter
+- Better Auth on a Durable Object's SQLite, through an adapter of CMOKit's own
+- Durable Objects of CMOKit's own for people and ways in, beside an OAuth library's KV namespace
 
 ## Decision Outcome
 
@@ -45,7 +45,12 @@ it scales to zero.
 > CMOKit's own: each person's brands, the Instagram account each Meta login last shared, the times
 > sign-in codes were sent, and the hashed links that add a way in. Every customer's own records stay
 > in its Durable Object (ADR-0030). The schema is the one Better Auth migrates to for this
-> configuration, and the issuer makes it on first use. Each night, before the backup, the content
+> configuration, kept as numbered migrations as a brand's records are (ADR-0030): each runs once, its
+> statements and its record in one batch, and is recorded in the database's `migrations` table, and
+> the issuer runs any it has not on first use, so a change to the tables reaches the database that
+> already holds its people. A shipped migration is never edited; a change to auth.ts or an upgrade
+> of Better Auth is a new migration at the end, which `packages/issuer/scripts/schema.ts` prints.
+> Each night, before the backup, the content
 > server has the issuer delete every sign-in session that ended more than 90 days ago, with the IP
 > address and browser it was made from, as the privacy policy says.
 
@@ -64,38 +69,40 @@ database, which is.
 
 ### Consequences
 
-* Good, because accounts, ways in and the protocol's storage are written and maintained by Better
+- Good, because accounts, ways in and the protocol's storage are written and maintained by Better
   Auth's authors.
-* Good, because D1 scales to zero, as Durable Objects do, on the same account.
-* Good, because a revoked token is refused everywhere at once.
-* Good, because a person with many ways in and many brands is a few rows joined by their id.
-* Neutral, because the rule that Durable Objects are the only store becomes "Durable Objects for every
+- Good, because D1 scales to zero, as Durable Objects do, on the same account.
+- Good, because a revoked token is refused everywhere at once.
+- Good, because a person with many ways in and many brands is a few rows joined by their id.
+- Neutral, because the rule that Durable Objects are the only store becomes "Durable Objects for every
   customer's records, D1 for the issuer's".
-* Bad, because the old records stay bound to the issuer until they are deleted.
+- Bad, because the old records stay bound to the issuer until they are deleted.
 
 ### Confirmation
 
-A test fails if the schema the issuer makes differs from the one Better Auth migrates to for its
-configuration. The boundary check fails the build if any package other than the issuer names a KV
+A test fails if, after every migration, Better Auth still has anything to add for the issuer's
+configuration. Tests assert that a database made before migrations were recorded keeps its people,
+that a later migration reaches a database at an earlier one and runs once, that a failed migration
+leaves nothing of itself, and that records newer than the code are refused. The boundary check fails the build if any package other than the issuer names a KV
 namespace, or if anything but the issuer's Worker reads the old one.
 
 ## Pros and Cons of the Options
 
 ### One D1 database for Better Auth's tables and CMOKit's brand index, through Better Auth's adapter
 
-* Good, because it meets every driver.
-* Bad, because the issuer's state is in one location rather than beside each person.
+- Good, because it meets every driver.
+- Bad, because the issuer's state is in one location rather than beside each person.
 
 ### Better Auth on a Durable Object's SQLite, through an adapter of CMOKit's own
 
-* Good, because Durable Objects would stay the only store.
-* Bad, because the adapter would be CMOKit's own code under the most security-critical library it
+- Good, because Durable Objects would stay the only store.
+- Bad, because the adapter would be CMOKit's own code under the most security-critical library it
   uses, and every query would go through one object.
 
 ### Durable Objects of CMOKit's own for people and ways in, beside an OAuth library's KV namespace
 
-* Good, because it was already built.
-* Bad, because accounts, linking ways in and sessions were CMOKit's own code, which a maintained
+- Good, because it was already built.
+- Bad, because accounts, linking ways in and sessions were CMOKit's own code, which a maintained
   library already does, and a revoked token could be accepted briefly in another location.
 
 ## More Information
@@ -113,6 +120,6 @@ and a copy of the rows.
 
 ## Revisit when
 
-* The old records have been copied and checked, so their bindings can be deleted.
-* The issuer's D1 writes approach the free plan's daily limit.
-* Better Auth supports a Durable Object store of its own.
+- The old records have been copied and checked, so their bindings can be deleted.
+- The issuer's D1 writes approach the free plan's daily limit.
+- Better Auth supports a Durable Object store of its own.

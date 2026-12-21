@@ -33,7 +33,7 @@ import {
   type ClientFacts,
 } from './pages.ts';
 import { NO_EMAIL, WAYS, type InstagramAccount, type Way } from './providers.ts';
-import { SCHEMA } from './schema.ts';
+import { migrateIssuer } from './migrations.ts';
 
 export {
   CODE_ATTEMPTS,
@@ -51,7 +51,7 @@ export {
   type ProviderSettings,
 } from './providers.ts';
 export { publishedTerms, termsVersion, TERMS_REFRESH } from './terms.ts';
-export { SCHEMA } from './schema.ts';
+export { MIGRATIONS, migrateIssuer, type IssuerMigration } from './migrations.ts';
 
 /** What the content server's token check returns. */
 export interface Grant {
@@ -170,23 +170,17 @@ function keep(from: Response, into: Headers): Headers {
 }
 
 /**
- * Makes Better Auth's tables and CMOKit's, once per database: D1 in a batch, Node's SQLite one by one.
- * Only a database already made is remembered. Work still under way is never shared with another
- * request, because a Worker drops a promise that settles after the request that made it has ended,
- * and every request waiting on it would then fail. Two requests that both find it unmade both make
- * it, which is safe: every statement creates only what is missing.
+ * Brings the database to the issuer's latest migration, once per database: D1 in a batch per
+ * migration, Node's SQLite in a transaction. Only a database already migrated is remembered. Work still
+ * under way is never shared with another request, because a Worker drops a promise that settles after
+ * the request that made it has ended, and every request waiting on it would then fail. Two requests
+ * that both find a migration missing both try it, which is safe: the one that loses finds it recorded.
  */
 const made = new WeakSet<object>();
 export async function ensureSchema(database: unknown): Promise<void> {
-  const db = database as {
-    batch?(s: unknown[]): Promise<unknown>;
-    prepare(q: string): unknown;
-    exec(q: string): unknown;
-  };
+  const db = database as Parameters<typeof migrateIssuer>[0];
   if (made.has(db)) return;
-  if (typeof db.batch === 'function')
-    await db.batch(SCHEMA.map((statement) => db.prepare(statement)));
-  else for (const statement of SCHEMA) db.exec(statement);
+  await migrateIssuer(db);
   made.add(db);
 }
 
