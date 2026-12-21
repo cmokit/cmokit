@@ -63,8 +63,24 @@ test('a database made before migrations were recorded keeps its people and is re
   for (const statement of SCHEMA) db.exec(statement);
   addPerson(db, 'ada');
   assert.equal(await migrateIssuer(db, MIGRATIONS, () => T0), MIGRATIONS.length);
-  assert.deepEqual(recorded(db), [{ version: 1, name: 'tables', at: T0 }]);
+  assert.deepEqual(
+    recorded(db),
+    MIGRATIONS.map(({ version, name }) => ({ version, name, at: T0 })),
+  );
   assert.deepEqual(people(db), ['ada']);
+});
+
+test('the sends kept by their address or network, unhashed, are forgotten', async () => {
+  const db = new DatabaseSync(':memory:');
+  await migrateIssuer(db, MIGRATIONS.slice(0, 1), () => T0);
+  db.prepare('INSERT INTO "codeSend" (id, key, at) VALUES (?, ?, ?)').run(
+    'sent',
+    'email:ada@example.com',
+    T0,
+  );
+  await migrateIssuer(db, MIGRATIONS, () => T0 + 1);
+  assert.deepEqual(db.prepare('SELECT key FROM "codeSend"').all(), []);
+  assert.deepEqual(recorded(db)[1], { version: 2, name: 'code sends hashed', at: T0 + 1 });
 });
 
 test('a later migration reaches a database at an earlier one, keeps its records, and runs once', async () => {
@@ -92,10 +108,7 @@ test('a later migration reaches a database at an earlier one, keeps its records,
   );
   assert.deepEqual(
     recorded(db).map((row) => [row.version, row.at]),
-    [
-      [1, T0],
-      [extra.version, T0 + 1],
-    ],
+    [...MIGRATIONS.map(({ version }) => [version, T0]), [extra.version, T0 + 1]],
   );
 });
 
@@ -114,7 +127,7 @@ test('a migration that fails leaves nothing of itself, and the database stays at
   assert.ok(!columns(db, 'user').includes('half'), 'the first statement was rolled back');
   assert.deepEqual(
     recorded(db).map((row) => row.version),
-    [1],
+    MIGRATIONS.map(({ version }) => version),
   );
 });
 
@@ -137,10 +150,7 @@ test('a request that loses the race to run a migration finds it recorded and goe
   assert.equal(await migrateIssuer(racing, later, () => T0 + 1), extra.version);
   assert.deepEqual(
     recorded(db).map((row) => [row.version, row.at]),
-    [
-      [1, T0],
-      [extra.version, T0],
-    ],
+    [...MIGRATIONS.map(({ version }) => [version, T0]), [extra.version, T0]],
     'recorded once, by the request that won',
   );
 });
@@ -156,6 +166,37 @@ test('records newer than the code, and migrations out of order, are refused', as
   });
 });
 
+test('on D1, the migrations table is made before it is read', async () => {
+  // D1 runs a statement after the call that sends it returns, as the Worker sees it.
+  let made = false;
+  const batches: number[] = [];
+  const db = {
+    exec: (query: string) =>
+      new Promise((done) =>
+        setTimeout(() => {
+          if (query.includes('migrations')) made = true;
+          done(undefined);
+        }, 5),
+      ),
+    prepare: (query: string) => ({
+      first: async () => {
+        if (!made) throw new Error('D1_ERROR: no such table: migrations');
+        return { version: null };
+      },
+      bind: () => query,
+    }),
+    batch: async (statements: unknown[]) => {
+      batches.push(statements.length);
+      return [];
+    },
+  };
+  assert.equal(await migrateIssuer(db), MIGRATIONS.length);
+  assert.deepEqual(
+    batches,
+    MIGRATIONS.map(({ statements }) => statements.length + 1),
+  );
+});
+
 test('a request migrates D1 itself when another request is still migrating it, and once it is migrated no one does again', async () => {
   const batches: number[] = [];
   let migrated = false;
@@ -163,11 +204,13 @@ test('a request migrates D1 itself when another request is still migrating it, a
   const sent: unknown[][] = [];
   const statement = (query: string) => ({
     query,
-    first: async () => ({ version: migrated && query.startsWith('SELECT MAX') ? 1 : null }),
+    first: async () => ({
+      version: migrated && query.startsWith('SELECT MAX') ? MIGRATIONS.length : null,
+    }),
     bind: (...values: unknown[]) => ({ query, values }),
   });
   const db = {
-    exec: () => undefined,
+    exec: async () => undefined,
     prepare: statement,
     batch: (statements: unknown[]) => {
       batches.push(statements.length);
@@ -176,7 +219,7 @@ test('a request migrates D1 itself when another request is still migrating it, a
         first = false;
         return new Promise(() => {}); // the request that started it ended, so it never settles
       }
-      migrated = true;
+      if (batches.length > MIGRATIONS.length) migrated = true;
       return Promise.resolve([]);
     },
   };
@@ -189,7 +232,7 @@ test('a request migrates D1 itself when another request is still migrating it, a
   await ensureSchema(db);
   assert.deepEqual(
     batches,
-    [SCHEMA.length + 1, SCHEMA.length + 1],
+    [SCHEMA.length + 1, ...MIGRATIONS.map(({ statements }) => statements.length + 1)],
     'each migration and its record in one batch, made twice while unmade, then never again',
   );
   const [batch = []] = sent;

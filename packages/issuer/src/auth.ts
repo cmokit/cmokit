@@ -8,7 +8,8 @@
 //   the same step (ADR-0030).
 // - `instagramSignIn`: the Instagram account each Meta login last shared, by its ID and handle, for
 //   activation by a proven handle (ADR-0048).
-// - `codeSend`: when sign-in codes were sent, to an address or from a network, for their hourly limits.
+// - `codeSend`: when sign-in codes were sent in the last hour, to an address or from a network, each
+//   kept only as a hash, for their hourly limits.
 // - `wayLink`: the hashed one-time values that let a person add a way in to their own account.
 
 import { betterAuth, type BetterAuthPlugin } from 'better-auth';
@@ -109,14 +110,15 @@ const cmokit = {
   },
 } satisfies BetterAuthPlugin;
 
-/** Counts a send against a limit per hour. False, and nothing counted, when the limit is reached. */
-async function allow(adapter: Adapter, key: string, limit: number, now: number): Promise<boolean> {
+/**
+ * Counts a send against a limit per hour. False, and nothing counted, when the limit is reached. The
+ * address or network is kept only as a hash, and every send older than the hour is forgotten.
+ */
+async function allow(adapter: Adapter, sent: string, limit: number, now: number): Promise<boolean> {
+  const key = await sha256(sent);
   await adapter.deleteMany({
     model: 'codeSend',
-    where: [
-      { field: 'key', value: key },
-      { field: 'at', operator: 'lte', value: now - HOUR },
-    ],
+    where: [{ field: 'at', operator: 'lte', value: now - HOUR }],
   });
   if ((await adapter.count({ model: 'codeSend', where: [{ field: 'key', value: key }] })) >= limit)
     return false;

@@ -1,6 +1,7 @@
 // The issuer's part of the nightly backup (NFR-07): every table Better Auth keeps in D1 (ADR-0035), as
 // stored, but sign-in sessions and one-time verification values, which last minutes or days, sign a
-// person in to whoever holds them, and are made again by signing in. A restore signs everyone out.
+// person in to whoever holds them, and are made again by signing in, and the last hour's code sends,
+// which only count toward the hourly limits. A restore signs everyone out.
 
 type Row = Record<string, string | number | null>;
 
@@ -10,7 +11,7 @@ interface Database {
 }
 
 /** Tables left out of the backup, as above. */
-const NOT_BACKED_UP = ['session', 'verification'] as const;
+const NOT_BACKED_UP = ['session', 'verification', 'codeSend'] as const;
 
 async function rows(db: Database, query: string): Promise<Row[]> {
   const result = (await db.prepare(query).all()) as Row[] | { results: Row[] };

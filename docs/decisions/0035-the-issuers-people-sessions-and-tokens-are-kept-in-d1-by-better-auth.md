@@ -42,8 +42,9 @@ it scales to zero.
 > The issuer keeps people, their ways in, sign-in sessions, OAuth clients, consents, authorization
 > codes and tokens in one D1 database, through Better Auth. Tokens and one-time values are kept only
 > as SHA-256 hashes, and no provider's token is kept. Beside Better Auth's tables the database holds
-> CMOKit's own: each person's brands, the Instagram account each Meta login last shared, the times
-> sign-in codes were sent, and the hashed links that add a way in. Every customer's own records stay
+> CMOKit's own: each person's brands, the Instagram account each Meta login last shared, the sign-in
+> codes sent in the last hour, each by a hash of its address or network and kept only for the hourly
+> limits, and the hashed links that add a way in. Every customer's own records stay
 > in its Durable Object (ADR-0030). The schema is the one Better Auth migrates to for this
 > configuration, kept as numbered migrations as a brand's records are (ADR-0030): each runs once, its
 > statements and its record in one batch, and is recorded in the database's `migrations` table, and
@@ -62,7 +63,8 @@ their old records too. Nothing writes to the old records.
 
 **Backups.** The issuer gives the content server's nightly backup every table in the database but
 `session` and `verification`, whose values last minutes or days, sign in whoever holds them, and are
-made again by signing in; a restore signs everyone out. The backup is written beside every brand's to
+made again by signing in, and `codeSend`, which only counts the last hour's sends; a restore signs
+everyone out. The backup is written beside every brand's to
 the locked bucket (ADR-0030). D1's Time Travel, 30 days, stays the first way back from a mistake. The
 records from before Better Auth are not backed up: every deploy copies what they hold into the
 database, which is.
@@ -83,7 +85,8 @@ database, which is.
 A test fails if, after every migration, Better Auth still has anything to add for the issuer's
 configuration. Tests assert that a database made before migrations were recorded keeps its people,
 that a later migration reaches a database at an earlier one and runs once, that a failed migration
-leaves nothing of itself, and that records newer than the code are refused. The boundary check fails the build if any package other than the issuer names a KV
+leaves nothing of itself, and that records newer than the code are refused. A test of the Worker
+asserts that a code send is kept only as a hash, and that sends older than the hour are forgotten. The boundary check fails the build if any package other than the issuer names a KV
 namespace, or if anything but the issuer's Worker reads the old one.
 
 ## Pros and Cons of the Options

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { sha256 } from '../src/index.ts';
 
 // The Worker imports the Workers runtime's entrypoint class; on Node it is a stand-in.
 registerHooks({
@@ -586,6 +587,40 @@ test('codes sent from one network, and to one address, are limited', async () =>
       sent.push(/Too many codes/.test(html) ? 'limited' : 'sent');
     }
     assert.deepEqual(sent, ['sent', 'sent', 'sent', 'sent', 'sent', 'limited']);
+  } finally {
+    net.restore();
+  }
+});
+
+test('a code send is kept only as a hash, and only for the hour it counts in', async () => {
+  const { worker, db } = setup();
+  const net = outside();
+  try {
+    // A send from before the last hour, for another address, once the tables are made.
+    await open(worker);
+    db.prepare('INSERT INTO "codeSend" (id, key, at) VALUES (?, ?, ?)').run(
+      'old',
+      'an-old-send',
+      Date.now() - 2 * 3_600_000,
+    );
+    const { html: signIn, go } = await open(worker);
+    await go('/sign-in', {
+      form: {
+        oauth_query: hidden(signIn, 'oauth_query'),
+        way: 'email',
+        address: 'Ada@Example.com',
+      },
+    });
+    assert.equal(net.mail.length, 1);
+    const keys = db
+      .prepare('SELECT key FROM "codeSend" ORDER BY key')
+      .all()
+      .map((row) => row.key);
+    assert.deepEqual(
+      keys,
+      [await sha256('email:ada@example.com'), await sha256('network:203.0.113.7')].toSorted(),
+      'the address and the network only as hashes, and the old send forgotten',
+    );
   } finally {
     net.restore();
   }
