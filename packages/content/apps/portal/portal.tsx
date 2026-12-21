@@ -4,8 +4,8 @@
 // change posts a form to the server, which answers with the tab the change was made on and a notice.
 // Until a new creator's setup is done, Home leads them through it, each step marked done from what the
 // server holds.
-import { useEffect, useState, type ReactNode } from 'react';
-import type { AccountTab, AccountView } from '../../src/pages.ts';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { SHOWN, type AccountTab, type AccountView } from '../../src/pages.ts';
 import type { WaitlistEntry } from '../../src/customer.ts';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
@@ -110,16 +110,18 @@ export function Portal({ view, tab }: { view: AccountView; tab: AccountTab }) {
   const shown = tabs.some((t) => t.tab === tab) ? tab : 'home';
   const name = brandName(c.brands.find((b) => b.slug === c.slug)?.name ?? null);
   return (
-    <Shell tabs={<TabBar tabs={tabs} shown={shown} />}>
-      {shownNotice}
-      {shown === 'waitlist' ? (
-        <WaitlistTab w={c.waitlist!} />
-      ) : shown === 'account' ? (
-        <AccountTabView c={c} name={name} view={view} />
-      ) : (
-        <HomeTab c={c} name={name} email={view.email} />
-      )}
-    </Shell>
+    <Shown.Provider value={c.slug}>
+      <Shell tabs={<TabBar tabs={tabs} shown={shown} />}>
+        {shownNotice}
+        {shown === 'waitlist' ? (
+          <WaitlistTab w={c.waitlist!} />
+        ) : shown === 'account' ? (
+          <AccountTabView c={c} name={name} view={view} />
+        ) : (
+          <HomeTab c={c} name={name} email={view.email} />
+        )}
+      </Shell>
+    </Shown.Provider>
   );
 }
 
@@ -243,6 +245,15 @@ function Row({ children, end }: { children: ReactNode; end?: ReactNode }) {
   );
 }
 
+/** The brand the page shows, which every change made on it names, so it acts on that brand alone. */
+const Shown = createContext<string | undefined>(undefined);
+
+/** The hidden field naming the brand the page shows. */
+function ShownField() {
+  const slug = useContext(Shown);
+  return slug ? <input type="hidden" name={SHOWN} value={slug} /> : null;
+}
+
 /** A form that posts to the server, which answers with the tab it was made on. */
 function Post({
   action,
@@ -255,6 +266,7 @@ function Post({
 }) {
   return (
     <form method="post" action={action} className={cn('space-y-3', className)}>
+      <ShownField />
       {children}
     </form>
   );
@@ -646,6 +658,7 @@ function Person({ p }: { p: WaitlistEntry }) {
     <Badge>Declined {day(p.declined)}</Badge>
   ) : (
     <form method="post" action="/waitlist/activate">
+      <ShownField />
       <input type="hidden" name="email" value={p.email} />
       <Button type="submit" variant="primary">
         Activate

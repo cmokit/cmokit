@@ -51,7 +51,9 @@ its own billing, so pricing by brand needs no new billing model, and a one-brand
 >
 > On the account page a person switches the brand shown in one step, without signing in again: a
 > cookie of the page's keeps the brand they switched to, checked against their brands on every
-> request, and a brand just added is shown at once. A Claude connection keeps the brand chosen when
+> request, and a brand just added is shown at once. Each change made on the page names, in its form,
+> the brand the page showed, and acts on that brand, never the one the cookie names by then, which
+> another tab may have switched; a form naming no brand of theirs changes nothing. A Claude connection keeps the brand chosen when
 > it signed in. Any user of a brand invites another person to it with a link the page makes, which
 > they send themselves while CMOKit sends no email. The link works once, for a week, and the brand
 > keeps only its hash; whoever opens it signs in with their own account, sees which brand it is,

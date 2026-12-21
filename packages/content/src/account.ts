@@ -46,6 +46,7 @@ import {
   invitePage,
   portalPage,
   portalScript,
+  SHOWN,
   signedOutPage,
   watchPage,
   wayProblemPage,
@@ -152,6 +153,22 @@ const SIGNIN_SECONDS = 600;
 const WAY = '__Host-cmokit-addway';
 /** The brand the page shows, as the person last switched to it; checked against their brands each time. */
 const BRAND = '__Host-cmokit-brand';
+/** The changes made on a brand's page, each of whose forms names the brand the page showed (SHOWN). */
+const SHOWN_FORMS: ReadonlySet<string> = new Set([
+  'POST /brands/invite',
+  'POST /brands/invite/cancel',
+  'POST /brands/remove',
+  'POST /brands/name',
+  'POST /waitlist/activate',
+  'POST /waitlist/sites',
+  'POST /events/connect',
+  'POST /events/disconnect',
+  'POST /instagram/connect',
+  'POST /instagram/count',
+  'POST /instagram/disconnect',
+  'POST /meta/connect',
+  'POST /meta/disconnect',
+]);
 const BRAND_SECONDS = 365 * 86_400;
 /** An invite the person opened, kept while they sign in to accept it. */
 const INVITE = '__Host-cmokit-invite';
@@ -599,13 +616,21 @@ async function serveAccount(
     const connection = await context.customer(to).connection(connecting);
     const name = mine?.find((b) => b.slug === to)?.name ?? null;
     return connectPage(
-      { vendor: connecting, name, label: connection.label, connected: connection.name },
+      { vendor: connecting, slug: to, name, label: connection.label, connected: connection.name },
       cookie(BRAND, to, BRAND_SECONDS),
     );
   }
-  const picked = readCookie(request, BRAND);
+  // A change acts on the brand the page it came from showed, which its form names, never on the one
+  // the cookie names now: another tab may have switched it since.
+  const named = SHOWN_FORMS.has(route) ? (await request.clone().formData()).get(SHOWN) : null;
+  const picked = SHOWN_FORMS.has(route)
+    ? typeof named === 'string'
+      ? named
+      : ''
+    : readCookie(request, BRAND);
   const slug =
     picked && mine?.some((b) => b.slug === picked) ? picked : await context.served(checked);
+  if (SHOWN_FORMS.has(route) && slug !== picked) return seeOther('/account?brand=unknown');
   const customer = slug === undefined ? undefined : context.customer(slug);
   if (customer && !(await customer.isUser(checked.person)))
     return new Response('This account is not a user of this customer.', { status: 403 });
