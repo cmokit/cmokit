@@ -9,7 +9,8 @@
 // key. Also ADR-0022's: the cmokit plugin declares no local MCP server, so everything in it works in
 // chat, and pins no version, so every install follows the commits. And ADR-0066's: every workflow that
 // runs in the production environment waits its turn in the one production-data queue, so no two change
-// live data at once. Run with `npm run check:boundaries`.
+// live data at once. And ADR-0030's: what the shipped migrations call, in the content server's
+// frozen.ts, imports nothing. Run with `npm run check:boundaries`.
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -159,6 +160,11 @@ export function boundaryProblems(tree: Tree): string[] {
         problems.push(`packages/edge/src/${file} imports ${specifier}`);
     }
   }
+  // What the shipped migrations call is frozen, so it reaches nothing that can still change (ADR-0030).
+  if (/^\s*import\b/m.test(tree.read('packages/content/src/frozen.ts') ?? ''))
+    problems.push(
+      'packages/content/src/frozen.ts imports a module, which shipped migrations would then change with',
+    );
   if (/from '\.\//.test(tree.read('packages/cli/src/index.ts') ?? ''))
     problems.push(
       'packages/cli/src/index.ts imports a module of its own, which the edge would bundle',

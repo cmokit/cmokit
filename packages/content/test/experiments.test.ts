@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Boost, Design, Experiment, Piece } from '../src/customer.ts';
-import { fromWritten, isoWeek, judge, readOn, resolveWeek, weekDays } from '../src/experiments.ts';
+import { isoWeek, judge, readOn, resolveWeek, weekDays } from '../src/experiments.ts';
+import { fromWritten7 as fromWritten } from '../src/frozen.ts';
 
 const design = (change: Partial<Design> = {}): Design => ({
   variable: 'v',
