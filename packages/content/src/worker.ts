@@ -64,7 +64,7 @@ import type { Row, Sql } from './sql.ts';
 import type { CustomerCalls } from './tools.ts';
 import { aesGcmVault } from './vault.ts';
 import { decodeCall, encodeCall, encodeResult } from './wire.ts';
-import { operatorToken, sameSecret } from './operator.ts';
+import { operatorToken, publicResult, sameSecret } from './operator.ts';
 import { httpRenderer, rendererOf, type Renderer } from './render.ts';
 
 export interface ContentEnv {
@@ -815,10 +815,21 @@ export function createContentWorker(options: {
     } catch (error) {
       result = { error: error instanceof Error ? error.message : String(error) };
     }
-    console.log(
-      JSON.stringify({ operator: action, by: request.headers.get('x-operator'), input, result }),
-    );
-    return Response.json(result, {
+    const record = JSON.stringify({
+      operator: action,
+      by: request.headers.get('x-operator'),
+      input,
+      result,
+    });
+    console.log(record);
+    // The whole record, brands named, is kept privately in the locked bucket; the caller's run, whose
+    // log is public, gets the result without them.
+    await bucket
+      .put(`operator/${new Date().toISOString()}-${action}.json`, record, {
+        httpMetadata: { contentType: 'application/json' },
+      })
+      .catch((error: unknown) => console.error('Keeping the operator record failed:', error));
+    return Response.json(publicResult(result), {
       status: result && typeof result === 'object' && 'error' in result ? 500 : 200,
     });
   };

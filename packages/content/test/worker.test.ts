@@ -6,7 +6,7 @@ import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import type { ContentEnv } from '../src/worker.ts';
-import { operatorToken, sameSecret } from '../src/operator.ts';
+import { operatorToken, publicResult, sameSecret } from '../src/operator.ts';
 import { KEY, objectState, portal } from './fixtures.ts';
 
 // The Worker imports the Workers runtime's entrypoint class; on Node it is a stand-in.
@@ -750,7 +750,52 @@ test('the restore path answers only the operator token, and rebuilds a brand fro
       ],
     );
     assert.equal(listed.points[0]?.at, marked.at);
+    assert.ok(
+      listed.points.every((point) => !('brand' in point)),
+      'the answer names no brand, since the run that asked prints it where anyone can read it',
+    );
+    // The whole record, brand named, is kept privately in the bucket.
+    const records = [...kept.keys()].filter((key) => key.startsWith('operator/'));
+    assert.deepEqual(
+      records.map((key) => key.replace(/^operator\/[^-]+-[^-]+-[^-]+-/, '')),
+      ['rebuild.json', 'mark.json', 'points.json'],
+    );
+    const pointsRecord: unknown = JSON.parse(kept.get(records[2]!)!);
+    assert.deepEqual(
+      [
+        Object(pointsRecord).by,
+        Object(pointsRecord).input,
+        Object(pointsRecord).result.points.length,
+      ],
+      ['owner run 2', { brand: 'acme' }, 2],
+    );
+    assert.ok(
+      JSON.stringify(Object(pointsRecord).result).includes('"brand":"acme"'),
+      'the kept record names the brand',
+    );
   }
+});
+
+test("an operator path's answer leaves out every brand it names, and counts its failures", () => {
+  assert.deepEqual(
+    publicResult({
+      marked: 2,
+      error: 'Marked 2 brands and failed 1.',
+      failed: [{ slug: 'acme', error: 'gone' }],
+      points: [{ brand: 'acme', at: '2026-12-04T07:00:00.000Z', reason: 'nightly', bookmark: 'b' }],
+      nested: { deep: [{ slug: 'globex', rows: 3 }] },
+    }),
+    {
+      marked: 2,
+      error: 'Marked 2 brands and failed 1.',
+      failed: 1,
+      points: [{ at: '2026-12-04T07:00:00.000Z', reason: 'nightly', bookmark: 'b' }],
+      nested: { deep: [{ rows: 3 }] },
+    },
+  );
+  assert.equal(publicResult(null), null);
+  assert.equal(publicResult('text'), 'text');
+  assert.deepEqual(publicResult({ failed: 'not a list' }), { failed: 'not a list' });
 });
 
 test('every request of one render job reaches the one renderer its files were put in, and jobs spread across them', async () => {

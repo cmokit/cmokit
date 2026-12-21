@@ -362,7 +362,7 @@ test('the arguments and environment name the piece, brand, servers and who runs 
   assert.deepEqual(askFrom(['p1', 'acme'], env), { ...ASK, token: 't', by: 'run 7' });
 });
 
-test("a brand's own title heads the summary, and a kept clip with no size or a refusal with no reason still says what happened", async () => {
+test('the summary names the piece by its id, never by its title, and a kept clip with no size or a refusal with no reason still says what happened', async () => {
   const { copy } = await brand([{ beat: 1, need: 'brief', options: [option('moment: brief p1')] }]);
   const [row] = copy.tables.pieces ?? [];
   const titled = {
@@ -387,10 +387,7 @@ test("a brand's own title heads the summary, and a kept clip with no size or a r
     sizeless.fake.fetch = async (input, init) =>
       urlOf(input).includes('/operator/clip') ? Response.json({ link: 'x' }) : fetched(input, init);
     assert.equal(await recordPiece({ ...ASK, brand: '' }, sizeless.fake), true);
-    assert.deepEqual(sizeless.said, [
-      '### Clips for Wheel night',
-      '- Beat 1, brief p1: kept, 0 KB.',
-    ]);
+    assert.deepEqual(sizeless.said, ['### Clips for piece p1', '- Beat 1, brief p1: kept, 0 KB.']);
     const silent = outside(copy, work);
     const before = silent.fake.fetch;
     silent.fake.fetch = async (input, init) =>
