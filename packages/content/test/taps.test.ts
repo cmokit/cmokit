@@ -86,11 +86,16 @@ async function drafted() {
 
 test('a tap token names its brand, person and card, lapses on its own, and is refused altered or under another key', async () => {
   const now = Date.parse('2026-12-08T12:00:00Z');
-  const token = await tapToken({ brand: 'acme', person: 'ada', card: 'brief' }, KEY, now);
+  const token = await tapToken(
+    { brand: 'acme', person: 'ada', card: 'brief', use: 'tap' },
+    KEY,
+    now,
+  );
   assert.deepEqual(await tapOf(token, KEY, now), {
     brand: 'acme',
     person: 'ada',
     card: 'brief',
+    use: 'tap',
     expires: now / 1000 + TAP_SECONDS,
   });
   assert.equal(
@@ -98,6 +103,14 @@ test('a tap token names its brand, person and card, lapses on its own, and is re
     undefined,
     'a lapsed token',
   );
+  const trace = await tapToken(
+    { brand: 'acme', person: 'ada', card: 'brief', use: 'trace' },
+    KEY,
+    now,
+  );
+  assert.equal(await tapOf(trace, KEY, now), undefined, "a trace's token is no tap's");
+  assert.equal((await tapOf(trace, KEY, now, { use: 'trace' }))?.use, 'trace');
+  assert.equal(await tapOf(token, KEY, now, { use: 'trace' }), undefined, "nor a tap's a trace's");
   assert.equal(await tapOf(token, OTHER_KEY, now), undefined, 'another key');
   const altered = token.slice(0, 20) + (token[20] === 'A' ? 'B' : 'A') + token.slice(21);
   assert.equal(await tapOf(altered, KEY, now), undefined, 'an altered token');
@@ -174,7 +187,7 @@ test("a tap reaches only its own card's tools, and a forged or lapsed tap, or on
   assert.match(forged.content[0].text, /Ask Claude to show it again/);
 
   const lapsed = await tapToken(
-    { brand: 'acme', person: 'ada', card: 'brief' },
+    { brand: 'acme', person: 'ada', card: 'brief', use: 'tap' },
     KEY,
     Date.now() - TAP_SECONDS * 1000 - 5000,
   );
@@ -182,7 +195,7 @@ test("a tap reaches only its own card's tools, and a forged or lapsed tap, or on
   assert.equal(late.status, TAP_LAPSED, 'so the card makes the call through Claude instead');
   assert.equal(((await late.json()) as any).isError, true);
 
-  const stranger = await tapToken({ brand: 'acme', person: 'bob', card: 'brief' }, KEY);
+  const stranger = await tapToken({ brand: 'acme', person: 'bob', card: 'brief', use: 'tap' }, KEY);
   const refused = (await (await tap(`${ORIGIN}/tap/${stranger}`, approve)).json()) as any;
   assert.equal(refused.isError, true, "someone who is not the brand's user");
 

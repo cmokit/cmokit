@@ -211,7 +211,8 @@ followed to where it stopped rather than guessed at. CMOKit records each card pa
 with a short id of the build it served; each tool call, made by the host or by a tap, with the card it
 came from, whether it saved and whether its answer carried the card's tap address; and each tap it
 refuses, with why. Each card page is served with that build id and an address, `/trace/<token>`, sealed
-like a tap's for the brand and person whose host fetched it, where the card reports that it loaded,
+like a tap's for the brand and person whose host fetched it but for the trace alone, so it never works
+as a tap's address, nor a tap's as a trace's, where the card reports that it loaded,
 the host it runs in and whether that host offers to make tool calls for cards, which button was tapped, each answer it got and
 whether that carried its tap address, each tap and the way it went, each message it sent Claude, and
 what came of each. A report goes by fetch, and by an image's address when the fetch fails, so a card

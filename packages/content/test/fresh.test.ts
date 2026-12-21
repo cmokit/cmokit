@@ -343,7 +343,7 @@ test('every copy of the brief card in the chat shows the lines saved now, howeve
     const first = await mcp('piece_show', { id: 'p1' });
     // A copy shown more than its address lasts ago: its address has lapsed.
     const lapsed = await tapToken(
-      { brand: 'acme', person: 'ada', card: 'brief' },
+      { brand: 'acme', person: 'ada', card: 'brief', use: 'tap' },
       KEY,
       Date.now() - TAP_SECONDS * 1000 - 60_000,
     );
