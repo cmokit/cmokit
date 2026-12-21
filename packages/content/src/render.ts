@@ -567,6 +567,17 @@ export interface RenderState {
   where: { brand: string; origin: string };
 }
 
+/**
+ * Why a brand can't render these jobs: a clip or voiceover they name is kept under another brand,
+ * which a brand's render never reads. Undefined when every file is the brand's own.
+ */
+export function othersFile(jobs: RenderJob[], brand: string): string | undefined {
+  const theirs = jobs.flatMap((j) => j.inputs).find((i) => !i.key.startsWith(`${brand}/`));
+  return theirs
+    ? `${theirs.name} is a file of another brand's, which CMOKit won't use here. Upload your own.`
+    : undefined;
+}
+
 /** A short fingerprint of what a Reel would be rendered from now, or null when it cannot be rendered yet. */
 export function renderPrint(piece: Piece): string | null {
   const jobs = renderJobs(piece);
