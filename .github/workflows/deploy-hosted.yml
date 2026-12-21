@@ -22,9 +22,11 @@ permissions:
   contents: read
   packages: read
 
+# Every workflow that changes live data waits its turn in one queue, first in first out, so a deploy
+# never runs during a restore or a recording (ADR-0066).
 concurrency:
-  group: deploy-hosted
-  cancel-in-progress: false
+  group: production-data
+  queue: max
 
 jobs:
   deploy:

@@ -26,6 +26,18 @@ function treeOf(files: Files): Tree {
 const manifest = (name: string, dependencies: string[] = []) =>
   JSON.stringify({ name, dependencies: Object.fromEntries(dependencies.map((d) => [d, '*'])) });
 
+/** A workflow in the production environment, in the production-data queue. */
+const PRODUCTION = [
+  'name: deploy',
+  'concurrency:',
+  '  group: production-data',
+  '  queue: max',
+  'jobs:',
+  '  deploy:',
+  '    environment: production',
+  '',
+].join('\n');
+
 /** A repository whose boundaries hold, with `changes` laid over it. */
 function repository(changes: Files = {}): Tree {
   return treeOf({
@@ -44,6 +56,8 @@ function repository(changes: Files = {}): Tree {
       name: 'cmokit',
       mcpServers: { cmokit: { url: 'https://mcp.example/mcp' } },
     }),
+    '.github/workflows/deploy.yml': PRODUCTION,
+    '.github/workflows/ci.yml': 'name: ci\njobs:\n  test:\n    runs-on: ubuntu-latest\n',
     ...changes,
   });
 }
@@ -140,6 +154,25 @@ test('the plugin declares no local MCP server and pins no version', () => {
       'plugins/cmokit/.claude-plugin/plugin.json declares tool, a local MCP server',
       'plugins/cmokit/.claude-plugin/plugin.json pins a version, so a Claude Code install would stay on its first copy',
     ],
+  );
+});
+
+test('every workflow in the production environment waits in the one production-data queue', () => {
+  const own = PRODUCTION.replace('group: production-data', 'group: restore');
+  const single = PRODUCTION.replace('  queue: max\n', '');
+  const none = PRODUCTION.replace(/concurrency:\n(?: {2}.*\n)+/, '');
+  assert.deepEqual(
+    boundaryProblems(
+      repository({
+        '.github/workflows/restore.yml': own,
+        '.github/workflows/record.yml': single,
+        '.github/workflows/clips.yml': none,
+      }),
+    ),
+    ['restore.yml', 'record.yml', 'clips.yml'].map(
+      (file) =>
+        `.github/workflows/${file} runs in production outside the production-data queue (group: production-data, queue: max)`,
+    ),
   );
 });
 
