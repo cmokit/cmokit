@@ -7,7 +7,9 @@
 // reaches nothing of
 // the command line's but its configuration, so it never holds the experiments tool's administrative
 // key. Also ADR-0022's: the cmokit plugin declares no local MCP server, so everything in it works in
-// chat, and pins no version, so every install follows the commits. Run with `npm run check:boundaries`.
+// chat, and pins no version, so every install follows the commits. And ADR-0066's: every workflow that
+// runs in the production environment waits its turn in the one production-data queue, so no two change
+// live data at once. Run with `npm run check:boundaries`.
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -116,6 +118,24 @@ function pluginProblems(tree: Tree): string[] {
 }
 
 /** Every broken boundary, in the words the check prints. */
+/** The production-data queue every workflow in the production environment waits in (ADR-0066). */
+const QUEUE = ['group: production-data', 'queue: max'];
+
+function workflowProblems(tree: Tree): string[] {
+  const problems: string[] = [];
+  for (const file of tree.list('.github/workflows').filter((name) => name.endsWith('.yml'))) {
+    const text = tree.read(`.github/workflows/${file}`) ?? '';
+    if (!/^\s+environment: production\s*$/m.test(text)) continue;
+    const block = /^concurrency:\n((?:[ \t]+\S.*\n)+)/m.exec(text)?.[1] ?? '';
+    const lines = block.split('\n').map((line) => line.trim());
+    if (!QUEUE.every((line) => lines.includes(line)))
+      problems.push(
+        `.github/workflows/${file} runs in production outside the production-data queue (group: production-data, queue: max)`,
+      );
+  }
+  return problems;
+}
+
 export function boundaryProblems(tree: Tree): string[] {
   const problems = edgeProblems(tree);
   const packages = tree.list('packages');
@@ -143,7 +163,7 @@ export function boundaryProblems(tree: Tree): string[] {
     problems.push(
       'packages/cli/src/index.ts imports a module of its own, which the edge would bundle',
     );
-  return [...problems, ...pluginProblems(tree)];
+  return [...problems, ...pluginProblems(tree), ...workflowProblems(tree)];
 }
 
 if (import.meta.main) {

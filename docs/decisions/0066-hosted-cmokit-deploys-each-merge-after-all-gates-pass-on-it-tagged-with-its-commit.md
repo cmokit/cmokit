@@ -20,17 +20,17 @@ stopped is one more chance to need them.
 
 ## Decision Drivers
 
-* Nothing is deployed that hasn't passed every gate (ADR-0065).
-* A merge still deploys without a further step, so the maintainer's merge is the release.
-* The running build is known by its commit, so a rollback names its target.
-* A maintainer can still deploy by hand, for a change of settings with no new commit.
+- Nothing is deployed that hasn't passed every gate (ADR-0065).
+- A merge still deploys without a further step, so the maintainer's merge is the release.
+- The running build is known by its commit, so a rollback names its target.
+- A maintainer can still deploy by hand, for a change of settings with no new commit.
 
 ## Considered Options
 
-* Deploy when CI completes successfully on a push to `main`, the commit CI passed on, tagged with it
-* Deploy on every push to `main`, alongside CI
-* Deploy as the last job of CI itself
-* Deploy only from a release a maintainer makes
+- Deploy when CI completes successfully on a push to `main`, the commit CI passed on, tagged with it
+- Deploy on every push to `main`, alongside CI
+- Deploy as the last job of CI itself
+- Deploy only from a release a maintainer makes
 
 ## Decision Outcome
 
@@ -43,15 +43,18 @@ as the release while making every gate a precondition of the deploy.
 `deploy-hosted` runs on CI's completion for a push to `main`, and goes ahead only when CI succeeded. It
 checks out the exact commit CI passed on, deploys each Worker with that commit as the version's tag and
 in its message, and names the commit in the run's summary. A maintainer can still run it from `main`
-by hand, which deploys `main` as it is.
+by hand, which deploys `main` as it is. The deploy, a restore and a recording of clips each change
+live data, so all three wait in one queue, `production-data`, and run one at a time in the order they
+were started; none waiting is dropped. The boundary check fails the build if a workflow that runs in
+the production environment is outside that queue.
 
 ### Consequences
 
-* Good, because a merge with a failing gate is never deployed.
-* Good, because the running version of each Worker names its commit, in Cloudflare's own list of
+- Good, because a merge with a failing gate is never deployed.
+- Good, because the running version of each Worker names its commit, in Cloudflare's own list of
   versions, so rolling back to a known build is choosing a tag.
-* Bad, because a merge takes as long as CI to go live, the browser flows included.
-* Neutral, because a run by hand skips the wait on CI, which is what it is for.
+- Bad, because a merge takes as long as CI to go live, the browser flows included.
+- Neutral, because a run by hand skips the wait on CI, which is what it is for.
 
 ### Confirmation
 
@@ -63,26 +66,26 @@ characters of the commit it was built from.
 
 ### Deploy when CI completes successfully on a push to `main`
 
-* Good, because it needs no change to CI, and the deploy keeps its own environment, secrets and
+- Good, because it needs no change to CI, and the deploy keeps its own environment, secrets and
   concurrency.
-* Bad, because GitHub runs a `workflow_run` trigger from the default branch's copy of the workflow, so a
+- Bad, because GitHub runs a `workflow_run` trigger from the default branch's copy of the workflow, so a
   change to the deploy workflow takes effect only once merged.
 
 ### Deploy on every push to `main`, alongside CI
 
-* Good, because a merge goes live as soon as possible.
-* Bad, because a merge whose checks fail is deployed anyway, before anyone sees the failure.
+- Good, because a merge goes live as soon as possible.
+- Bad, because a merge whose checks fail is deployed anyway, before anyone sees the failure.
 
 ### Deploy as the last job of CI itself
 
-* Good, because one workflow shows the whole path from change to live.
-* Bad, because CI runs on every pull request and from forks, and the deploy's secrets and environment
+- Good, because one workflow shows the whole path from change to live.
+- Bad, because CI runs on every pull request and from forks, and the deploy's secrets and environment
   would then sit in a workflow that runs untrusted code; keeping them apart keeps the secrets out.
 
 ### Deploy only from a release a maintainer makes
 
-* Good, because nothing goes live without a deliberate step.
-* Bad, because it adds a step to every change, and the maintainer's merge already is that deliberate
+- Good, because nothing goes live without a deliberate step.
+- Bad, because it adds a step to every change, and the maintainer's merge already is that deliberate
   step.
 
 ## More Information
@@ -97,5 +100,5 @@ same way, on CI's success for a merge to `main`.
 
 ## Revisit when
 
-* Hosted CMOKit has users for whom a staging step, or a deploy window, is worth the delay.
-* A fix must go live before CI can finish, often enough that running the deploy by hand isn't enough.
+- Hosted CMOKit has users for whom a staging step, or a deploy window, is worth the delay.
+- A fix must go live before CI can finish, often enough that running the deploy by hand isn't enough.
