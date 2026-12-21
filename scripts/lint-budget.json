@@ -69,7 +69,7 @@
     "typescript(require-array-sort-compare)": 3,
     "typescript(restrict-template-expressions)": 2,
     "typescript(unbound-method)": 10,
-    "unicorn(consistent-function-scoping)": 30,
+    "unicorn(consistent-function-scoping)": 28,
     "unicorn(no-array-reverse)": 4,
     "unicorn(no-array-sort)": 30,
     "unicorn(no-useless-spread)": 2,

@@ -28,6 +28,22 @@ interface Brief6 {
   notes: string | null;
 }
 
+/** The cells of one table row, without its outer pipes. */
+function cells6(row: string): string[] {
+  return row
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split('|')
+    .map((c) => c.trim());
+}
+
+/** One cell, or null where it is missing, empty or a placeholder in parentheses. */
+function cell6(row: string[], i: number): string | null {
+  const value = i >= 0 ? (row[i]?.trim() ?? '') : '';
+  return value && !/^\(.*\)$/.test(value) ? value : null;
+}
+
 /**
  * Migration 6: a brief kept as Markdown before briefs were fields: its title from its first heading,
  * its notes the rest, and the beat sheet read from its table where the table has a beat column. A
@@ -48,14 +64,7 @@ export function briefFromMarkdown6(
   if (start >= 0) {
     let end = start;
     while (end < lines.length && /^\s*\|/.test(lines[end]!)) end++;
-    const cells = (row: string) =>
-      row
-        .trim()
-        .replace(/^\|/, '')
-        .replace(/\|$/, '')
-        .split('|')
-        .map((c) => c.trim());
-    const header = cells(lines[start]!).map((c) => c.toLowerCase());
+    const header = cells6(lines[start]!).map((c) => c.toLowerCase());
     const column = (...names: string[]) =>
       header.findIndex((h) => names.some((n) => h.includes(n)));
     const at = {
@@ -65,23 +74,21 @@ export function briefFromMarkdown6(
       text: column('on-screen', 'text'),
       line: column('spoken', 'voice', 'line'),
     };
-    const cell = (row: string[], i: number) => {
-      const value = i >= 0 ? (row[i]?.trim() ?? '') : '';
-      return value && !/^\(.*\)$/.test(value) ? value : null;
-    };
     if (at.beat >= 0) {
-      for (const row of lines.slice(start + 2, end).map(cells)) {
+      for (const row of lines.slice(start + 2, end).map(cells6)) {
         const beat = Number(row[at.beat]?.match(/\d+/)?.[0]);
         if (!Number.isInteger(beat) || beat < 1 || sheet.some((s) => s.beat === beat)) continue;
-        const span = cell(row, at.seconds)?.match(/(\d+(?:\.\d+)?)\s*(?:to|-|–)\s*(\d+(?:\.\d+)?)/);
+        const span = cell6(row, at.seconds)?.match(
+          /(\d+(?:\.\d+)?)\s*(?:to|-|–)\s*(\d+(?:\.\d+)?)/,
+        );
         const from = span ? Number(span[1]) : NaN;
         const to = span ? Number(span[2]) : NaN;
         sheet.push({
           beat,
           seconds: to > from ? { from, to } : null,
-          text: cell(row, at.text),
-          line: cell(row, at.line),
-          need: cell(row, at.need),
+          text: cell6(row, at.text),
+          line: cell6(row, at.line),
+          need: cell6(row, at.need),
         });
       }
       if (sheet.length) lines.splice(start, end - start);

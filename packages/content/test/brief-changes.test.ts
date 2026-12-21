@@ -597,3 +597,34 @@ test('beats are named in a phrase: one, two, a run of three or more as a range, 
   assert.equal(beatsNamed([1, 3, 5]), 'Beats 1, 3, and 5');
   assert.equal(beatsNamed([1, 2, 3, 5, 7, 8, 9, 9]), 'Beats 1 to 3, 5, and 7 to 9');
 });
+
+test("a saved brief's beat sheet is the whole of it: a beat it names that the piece lacks is added, and a beat keeps its recording steps when the sheet gives none", async () => {
+  const { customer } = await readyCustomer();
+  await customer.pieceSave('ada', {
+    signal: 'planned',
+    week: '2026-W46',
+    offer: 'supper',
+    format: 'teaser',
+    kind: 'reel',
+    destination: 'https://supper.example/',
+  });
+  const save = (beats: { beat: number; text: string; shot?: string }[]) =>
+    customer.pieceSave('ada', {
+      id: 'p1',
+      signal: 'edited',
+      brief: { title: 'The quiet table', beats },
+    });
+  await save([{ beat: 1, text: 'Plans change', shot: 'Record the chat' }]);
+  await save([
+    { beat: 2, text: 'Then dinner' },
+    { beat: 1, text: 'Plans changed' },
+  ]);
+  const shown = await customer.pieceShow('p1');
+  assert.deepEqual(
+    shown.beats.map((b) => [b.beat, b.text, b.shot ?? null, b.options]),
+    [
+      [1, 'Plans changed', 'Record the chat', []],
+      [2, 'Then dinner', null, []],
+    ],
+  );
+});
