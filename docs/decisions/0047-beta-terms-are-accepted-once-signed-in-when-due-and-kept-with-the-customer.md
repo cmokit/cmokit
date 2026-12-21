@@ -22,22 +22,22 @@ carries, which is why ADR-0039 turned that option down.
 
 ## Decision Drivers
 
-* Acceptance is the person's own act, not something a model says on their behalf.
-* No extra stop in the onboarding flow (`HST-03`).
-* It is kept per customer, apart from every other's (`HST-10`), and leaves with its export
+- Acceptance is the person's own act, not something a model says on their behalf.
+- No extra stop in the onboarding flow (`HST-03`).
+- It is kept per customer, apart from every other's (`HST-10`), and leaves with its export
   (`HST-13`).
-* A self-hosted server asks for no terms unless its operator sets some (`HST-11`).
-* The issuer keeps no record of its own about acceptance.
+- A self-hosted server asks for no terms unless its operator sets some (`HST-11`).
+- The issuer keeps no record of its own about acceptance.
 
 ## Considered Options
 
-* A box on a page of the sign-in's, once the person is signed in and only when their account has
+- A box on a page of the sign-in's, once the person is signed in and only when their account has
   not accepted the current version, with the version carried in the grant and recorded by the
   content server
-* A box on the sign-in screen, with the version carried in the grant and recorded by the content
+- A box on the sign-in screen, with the version carried in the grant and recorded by the content
   server
-* Keep the one-time page of ADR-0039 alone
-* A box on the sign-in screen, with acceptance kept by the issuer
+- Keep the one-time page of ADR-0039 alone
+- A box on the sign-in screen, with acceptance kept by the issuer
 
 ## Decision Outcome
 
@@ -49,7 +49,9 @@ still lives with the customer.
 > The issuer takes the same variable as the content server, `TERMS_URL`, and asks for nothing when
 > it is unset. Both read the terms' version from the published page's line "Version …", again every
 > five minutes, keeping the last version read when the page cannot be read and refusing to go on
-> when it has never been read, so publishing new terms is all it takes to ask everyone again. With
+> when it has never been read, so publishing new terms is all it takes to ask everyone again. Each
+> reads the page only for a request that needs the terms, so a page that cannot be read holds up
+> nothing else. With
 > it set, once Instagram, GitHub or another way in has sent the person back and before they choose
 > a brand, a person whose account has not accepted the current version sees a page linking to the
 > terms and naming their version, with a box that must be ticked to go on. The sign-in screen
@@ -66,15 +68,15 @@ still lives with the customer.
 
 ### Consequences
 
-* Good, because acceptance takes no stop of its own outside the sign-in, and a person who has
+- Good, because acceptance takes no stop of its own outside the sign-in, and a person who has
   accepted the current version is never asked again.
-* Good, because the record is where ADR-0039 put it, so exports and the one-time page need no
+- Good, because the record is where ADR-0039 put it, so exports and the one-time page need no
   change.
-* Bad, because a new person's sign-in has one more page than a returning person's.
-* Good, because new terms take effect within five minutes of being published, with no variable to
+- Bad, because a new person's sign-in has one more page than a returning person's.
+- Good, because new terms take effect within five minutes of being published, with no variable to
   change or deploy to run.
-* Bad, because the published page must keep its line "Version …", and both Workers read it.
-* Neutral, because a person who is a user of two customers is still recorded once for each.
+- Bad, because the published page must keep its line "Version …", and both Workers read it.
+- Neutral, because a person who is a user of two customers is still recorded once for each.
 
 ### Confirmation
 
@@ -84,31 +86,32 @@ the tick, that accepting puts the version in the token, that the next sign-in go
 through, that an account that accepted an older version is asked again, and that without the
 variables nothing asks. A test of the content server asserts that a token carrying
 the current version is recorded at the first call and appears in the export, and that a token
-carrying an older version is still asked to accept.
+carrying an older version is still asked to accept, and a test of the content Worker that a request
+needing no terms is served while the terms page cannot be read.
 
 ## Pros and Cons of the Options
 
 ### A box on a page of the sign-in's, once signed in and only when due
 
-* Good, because it meets every driver.
-* Good, because a person who has accepted is not asked again.
-* Bad, because a new person sees one more page in their sign-in.
+- Good, because it meets every driver.
+- Good, because a person who has accepted is not asked again.
+- Bad, because a new person sees one more page in their sign-in.
 
 ### A box on the sign-in screen, with the version carried in the grant and recorded by the content server
 
-* Good, because it meets every driver.
-* Bad, because the box shows at every sign-in, even to a person who has accepted.
+- Good, because it meets every driver.
+- Bad, because the box shows at every sign-in, even to a person who has accepted.
 
 ### Keep the one-time page of ADR-0039 alone
 
-* Good, because nothing changes.
-* Bad, because acceptance stays a stop of its own, after setup in Claude, where a new user meets it
+- Good, because nothing changes.
+- Bad, because acceptance stays a stop of its own, after setup in Claude, where a new user meets it
   last.
 
 ### A box on the sign-in screen, with acceptance kept by the issuer
 
-* Good, because a person who has accepted would not see the box again.
-* Bad, because the issuer serves every product on the server, and it would keep a record about a
+- Good, because a person who has accepted would not see the box again.
+- Bad, because the issuer serves every product on the server, and it would keep a record about a
   person that no customer's export carries.
 
 ## More Information
@@ -122,4 +125,4 @@ hosted deploy passes them to both.
 
 ## Revisit when
 
-* The closed beta ends, and the terms become the service's ordinary terms of use.
+- The closed beta ends, and the terms become the service's ordinary terms of use.

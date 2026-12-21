@@ -427,6 +427,44 @@ test("the Worker serves the look's fonts from its own origin, ahead of every oth
   );
 });
 
+test('only what needs the beta terms waits on the page they are published on', async (t) => {
+  const published = 'https://terms.example/unreachable';
+  const real = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = real;
+  });
+  globalThis.fetch = async (input) => {
+    if (new URL(input instanceof Request ? input.url : String(input)).host === 'terms.example')
+      throw new TypeError('fetch failed');
+    return real(input);
+  };
+  const { worker } = createContentWorker({ tokens: () => ({ check: async () => undefined }) });
+  const env = {
+    ISSUER_URL: 'https://auth.example',
+    AUDIENCE: 'https://app.example/mcp',
+    CREDENTIAL_KEY: KEY,
+    TERMS_URL: published,
+    CUSTOMERS: {
+      idFromName: (name: string) => name,
+      get: () => ({
+        fetch: async () => {
+          throw new Error('No brand is reached here.');
+        },
+      }),
+    },
+  } satisfies ContentEnv;
+  const answered = await worker.fetch(
+    new Request('https://app.example/.well-known/oauth-protected-resource/mcp'),
+    env,
+  );
+  assert.equal(answered.status, 200, 'a request that needs no terms is served');
+  await assert.rejects(
+    worker.fetch(new Request('https://app.example/customers/acme/terms?t=x'), env),
+    { message: 'fetch failed' },
+    'the page that shows the terms still needs them',
+  );
+});
+
 test("deleting an account on the account page erases the brands only its person uses, forgets them on CMOKit's waitlist, and deletes their sign-in", async () => {
   const { worker, Customer } = createContentWorker({
     tokens: () => ({

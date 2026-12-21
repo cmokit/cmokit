@@ -307,8 +307,12 @@ export interface ContentServerOptions {
    * and returns its slug; undefined for anyone else. Safe to repeat for the same person.
    */
   activate?: ((person: string) => Promise<string | undefined>) | undefined;
-  /** Absent when users accept no terms on this server, as when it is self-hosted. */
-  terms?: Terms;
+  /**
+   * Reads the terms users accept, only when a call or page needs them, so nothing else waits on where
+   * they are published. Absent, or answering undefined, when users accept no terms on this server, as
+   * when it is self-hosted.
+   */
+  terms?: (() => Promise<Terms | undefined>) | undefined;
   /** The account page, at an origin of its own; absent when this server serves none (ADR-0041). */
   account?: AccountOptions | undefined;
   /** How joins to a brand's waitlist are slowed; absent, none are (ADR-0043). */
@@ -522,7 +526,7 @@ export function createContentServer(options: ContentServerOptions) {
         }
       }
       const base = `${url.origin}/customers/${chosen}`;
-      const { terms } = options;
+      const terms = await options.terms?.();
       const unaccepted =
         terms && !(await accepted(customer, checked, terms))
           ? async () => {
@@ -682,8 +686,9 @@ export function createContentServer(options: ContentServerOptions) {
     if ((match = url.pathname.match(CONNECT)))
       return connectPage(request, url, options.customer(match[1] ?? ''));
     if ((match = url.pathname.match(TERMS_PAGE))) {
-      return options.terms
-        ? acceptPage(request, url, options.customer(match[1] ?? ''), options.terms)
+      const terms = await options.terms?.();
+      return terms
+        ? acceptPage(request, url, options.customer(match[1] ?? ''), terms)
         : new Response('Not found', { status: 404 });
     }
     if (url.pathname === SUBSCRIPTION && request.method === 'GET')
