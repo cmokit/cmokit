@@ -99,7 +99,9 @@ test('a request that ends while the issuer is being set up leaves nothing for la
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const later = await Promise.race([
-    request().validateToken(AUDIENCE, 'a-token').then((valid) => ({ answered: valid })),
+    request()
+      .validateToken(AUDIENCE, 'a-token')
+      .then((valid) => ({ answered: valid })),
     new Promise((done) => {
       timer = setTimeout(() => done('waited on the request that ended'), 2000);
     }),
