@@ -128,7 +128,8 @@ export interface AccountContext {
     slug: string,
   ): CustomerCalls & CustomerPages & { exportAll(): Promise<{ json: string; markdown: string }> };
   billing?: Billing | undefined;
-  terms?: Terms | undefined;
+  /** Reads the terms users accept, only when the account page shows them. */
+  terms?: (() => Promise<Terms | undefined>) | undefined;
   /** The Instagram app and the slug-carrying value Meta hands back, when one is set up (ADR-0045). */
   instagram?: { app: InstagramApp; state(slug: string, token: string): string };
   /** The Meta app's ads configuration, which uses the Instagram app's callback and state (ADR-0054). */
@@ -885,7 +886,8 @@ async function serveAccount(
       home: account.origin,
       connector: context.audience,
     };
-    const { terms, billing } = context;
+    const { billing } = context;
+    const terms = await context.terms?.();
     if (terms) {
       customerView.terms = (await accepted(customer, checked, terms))
         ? { accepted: true, version: terms.version, url: terms.url }

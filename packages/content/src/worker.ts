@@ -955,7 +955,6 @@ export function createContentWorker(options: {
         return operator(request, env, path.slice('/operator/'.length));
       const font = fontResponse(request, options.fonts);
       if (font) return font;
-      const terms = await publishedTerms(env.TERMS_URL);
       const handle = createContentServer({
         issuer: env.ISSUER_URL,
         audience: env.AUDIENCE,
@@ -965,7 +964,8 @@ export function createContentWorker(options: {
         brandsOf: env.ISSUER ? (person) => env.ISSUER!.brands(person) : undefined,
         billing: lifecycleBilling(env),
         activate: activation(env),
-        ...(terms ? { terms } : {}),
+        // Read only where a call or page needs them, so no other request waits on that page.
+        terms: () => publishedTerms(env.TERMS_URL),
         account: accountWith(env),
         join: {
           allow: env.JOINS ? async (key) => (await env.JOINS!.limit({ key })).success : undefined,

@@ -819,7 +819,7 @@ test('a user who has not accepted the terms is offered account_status alone, who
     audience: ORIGIN,
     tokens,
     customer: () => acme.customer,
-    terms,
+    terms: async () => terms,
   });
   const rpc = async (method: string, params: object = {}) => {
     const response = await handle(
@@ -892,7 +892,7 @@ test('a user who has not accepted the terms is offered account_status alone, who
     audience: ORIGIN,
     tokens,
     customer: () => acme.customer,
-    terms: { ...terms, version: '2026-12-01' },
+    terms: async () => ({ ...terms, version: '2026-12-01' }),
   });
   const listed = await renewed(
     new Request(`${ORIGIN}/customers/acme/mcp`, {
@@ -908,6 +908,19 @@ test('a user who has not accepted the terms is offered account_status alone, who
 test('without terms, the terms page does not exist', async () => {
   const { handle } = await server();
   assert.equal((await handle(new Request(`${ORIGIN}/customers/acme/terms?t=x`))).status, 404);
+  const acme = await readyCustomer();
+  const unset = createContentServer({
+    issuer: 'https://auth.example',
+    audience: ORIGIN,
+    tokens,
+    customer: () => acme.customer,
+    terms: async () => undefined,
+  });
+  assert.equal(
+    (await unset(new Request(`${ORIGIN}/customers/acme/terms?t=x`))).status,
+    404,
+    'nor when no terms are published',
+  );
 });
 
 test('terms ticked at sign-in are kept with the customer at the first call, and an older version still asks', async () => {
@@ -926,7 +939,7 @@ test('terms ticked at sign-in are kept with the customer at the first call, and 
     audience: ORIGIN,
     tokens: signedIn,
     customer: () => acme.customer,
-    terms,
+    terms: async () => terms,
   });
   const list = async (token: string) => {
     const response = await handle(

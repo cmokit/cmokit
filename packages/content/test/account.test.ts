@@ -49,7 +49,7 @@ async function server(
       slug === 'acme' ? acme.customer : slug === 'cfo-kit-0a1b2c' ? other : newCustomer().customer,
     customersOf: async (person) => options.brandsOf?.[person] ?? [],
     ...(options.terms
-      ? { terms: { url: 'https://example.com/terms', version: '2026-11-08' } }
+      ? { terms: async () => ({ url: 'https://example.com/terms', version: '2026-11-08' }) }
       : {}),
     account: {
       origin: APP,
