@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { test } from 'node:test';
 
 // The Worker imports the Workers runtime's entrypoint class; on Node it is a stand-in.
@@ -25,16 +25,20 @@ type Env = import('../src/worker.ts').IssuerEnv;
 
 const AUDIENCE = 'https://content.example/mcp';
 
-type Value = string | number | bigint | null | Uint8Array;
 /** A value as D1 binds it: true and false as 1 and 0, a date as its ISO text, nothing as null. */
-const bound = (value: unknown): Value =>
-  typeof value === 'boolean'
-    ? Number(value)
-    : value instanceof Date
-      ? value.toISOString()
-      : value === undefined
-        ? null
-        : (value as Value);
+function bound(value: unknown): SQLInputValue {
+  if (typeof value === 'boolean') return Number(value);
+  if (value instanceof Date) return value.toISOString();
+  if (value === undefined || value === null) return null;
+  if (
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'bigint' ||
+    value instanceof Uint8Array
+  )
+    return value;
+  throw new Error(`D1 binds no ${typeof value}`);
+}
 
 /**
  * D1 over Node's SQLite: each call answers after the call that sent it returns, as D1 does. While
@@ -83,12 +87,22 @@ function d1() {
 test('a request that ends while the issuer is being set up leaves nothing for later requests to wait on', async () => {
   const { Issuer } = createIssuerWorker();
   const { database, state } = d1();
-  const env = {
+  const unused = {
+    idFromName: (name: string) => name,
+    get: () => ({ fetch: () => Promise.resolve(new Response(null, { status: 404 })) }),
+  };
+  const env: Env = {
     DB: database,
     CREDENTIAL_KEY: 'test-credential-key-of-the-content-server',
+    OAUTH_KV: {
+      list: () => Promise.resolve({ keys: [], list_complete: true }),
+      delete: () => Promise.resolve(),
+    },
+    IDENTITIES: unused,
+    PEOPLE: unused,
     ISSUER_URL: 'https://auth.example',
     AUDIENCE,
-  } as unknown as Env;
+  };
   const request = () => new Issuer({ waitUntil() {}, passThroughOnException() {} }, env);
 
   // The first request makes the issuer, and ends before Better Auth has read the database.
