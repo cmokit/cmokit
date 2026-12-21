@@ -167,7 +167,17 @@ jobs:
           trap 'rm -f "$secrets"' EXIT
           node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify(Object.fromEntries(["CREDENTIAL_KEY", "INSTAGRAM_APP_SECRET"].filter((n) => process.env[n]).map((n) => [n, process.env[n]]))))' "$secrets"
           config=hosted/content/wrangler.jsonc
-          if ! npx wrangler deployments list --name cmokit-site-lifecycle > /dev/null 2>&1; then
+          # Only Cloudflare's answer that the lifecycle Worker does not exist leaves its binding out; any
+          # other failure to ask stops the deploy, so a passing error never turns subscriptions off.
+          lifecycle=$(curl -sS -o lifecycle.json -w '%{http_code}' \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/cmokit-site-lifecycle/script-settings" \
+            -H "authorization: Bearer $CLOUDFLARE_API_TOKEN") || lifecycle=unreachable
+          if [ "$lifecycle" != 200 ] && [ "$lifecycle" != 404 ]; then
+            cat lifecycle.json 2> /dev/null
+            echo "::error::Asking Cloudflare whether the billing lifecycle is deployed answered $lifecycle, so the deploy stops."
+            exit 1
+          fi
+          if [ "$lifecycle" = 404 ]; then
             config=hosted/content/wrangler.first.json
             node -e '
               const fs = require("fs");
