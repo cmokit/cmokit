@@ -107,3 +107,33 @@ test('a card drawn again after its address lapsed shows the brief as it stands, 
   const shown = await current(handed, (call) => callTool(app, call));
   assert.deepEqual(shown.structuredContent, after);
 });
+
+test("a read of another card's tool that opens no card leaves this card's taps at its own address", async () => {
+  const own = 'https://cmokit.example/tap/brief';
+  const other = 'https://cmokit.example/tap/make';
+  keepTap({ _meta: { 'cmokit/tap': own } });
+  // CMOKit answers a call to the make card's tool with the make card's address, any other with the brief's.
+  const taps: string[] = [];
+  globalThis.fetch = async (to: string | URL | Request, init?: RequestInit) => {
+    taps.push(typeof to === 'string' ? to : to instanceof URL ? to.href : to.url);
+    const body = typeof init?.body === 'string' ? init.body : '';
+    const tap = body.includes('"piece_make"') ? other : own;
+    return Response.json({
+      structuredContent: { piece: { id: 'p1' } },
+      content: [],
+      [META]: { 'cmokit/tap': tap },
+    });
+  };
+  const { app } = host(() => ({ content: [] }));
+  const next = { name: 'piece_make', arguments: { id: 'p1' } };
+  await callTool(app, next, { ownTap: false });
+  await callTool(app, { name: 'piece_edit', arguments: { id: 'p1' } });
+  assert.deepEqual(taps, [own, own], "the edit still goes to the brief card's own address");
+  await callTool(app, next);
+  await callTool(app, next);
+  assert.deepEqual(
+    taps.slice(2),
+    [own, other],
+    'a call that opens the other card takes its address',
+  );
+});

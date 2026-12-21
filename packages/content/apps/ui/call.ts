@@ -50,7 +50,13 @@ const failed = (text: string): Result => ({ content: [{ type: 'text', text }], i
  * the host only where the card has none or cannot reach CMOKit. A result with no record in it and no
  * error, as a host that made no call gives, comes back as an error that says so.
  */
-export async function callTool(app: App, call: Call): Promise<Result> {
+export async function callTool(
+  app: App,
+  call: Call,
+  // A read of another card's tool that opens no card, as the brief card's read of what comes next:
+  // its answer carries that other card's address, so this card keeps its own.
+  options: { ownTap?: boolean } = {},
+): Promise<Result> {
   traceHost(app);
   const done = (result: Result): Result => {
     const said = result.isError ? result.content?.find((c) => c.type === 'text')?.text : undefined;
@@ -97,7 +103,7 @@ export async function callTool(app: App, call: Call): Promise<Result> {
       return done(failed(`${unreached}Claude did not make the call: ${(error as Error).message}`));
     }
   }
-  keep(result);
+  if (options.ownTap !== false) keep(result);
   if (
     !result.isError &&
     (result.structuredContent === undefined || result.structuredContent === null)
