@@ -83,6 +83,32 @@ test('the sends kept by their address or network, unhashed, are forgotten', asyn
   assert.deepEqual(recorded(db)[1], { version: 2, name: 'code sends hashed', at: T0 + 1 });
 });
 
+test('sign-in codes kept as sent are forgotten, and nothing else that is verified', async () => {
+  const db = new DatabaseSync(':memory:');
+  await migrateIssuer(db, MIGRATIONS.slice(0, 2), () => T0);
+  const add = db.prepare(
+    'INSERT INTO "verification" (id, identifier, value, expiresAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)',
+  );
+  add.run(
+    'code',
+    'sign-in-otp-ada@example.com',
+    '123456:0',
+    '2026-12-21',
+    '2026-12-21',
+    '2026-12-21',
+  );
+  add.run('other', 'some-state', 'kept', '2026-12-21', '2026-12-21', '2026-12-21');
+  await migrateIssuer(db, MIGRATIONS, () => T0 + 1);
+  assert.deepEqual(
+    db
+      .prepare('SELECT id FROM "verification"')
+      .all()
+      .map((row) => row.id),
+    ['other'],
+  );
+  assert.deepEqual(recorded(db)[2], { version: 3, name: 'sign-in codes keyed', at: T0 + 1 });
+});
+
 test('a later migration reaches a database at an earlier one, keeps its records, and runs once', async () => {
   const db = new DatabaseSync(':memory:');
   await migrateIssuer(db, MIGRATIONS, () => T0);
