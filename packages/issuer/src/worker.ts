@@ -243,9 +243,10 @@ export function appRedirects(env: IssuerEnv): string[] {
 }
 
 /**
- * One issuer per deployment's settings and database, made on first use. Only an issuer already made
- * is remembered, never one still being made, because a Worker drops a promise that settles after the
- * request that made it has ended, and every request waiting on it would then fail.
+ * One issuer per deployment's settings and database, made on first use. Only an issuer whose setup
+ * has finished is remembered, never one still being set up: Better Auth sets itself up when it is
+ * made, reading the database, and a Worker drops a promise that settles after the request that made it
+ * has ended, so every later request waiting on that setup would wait forever.
  */
 const issuers = new WeakMap<object, IssuerLogic>();
 async function issuerFor(env: IssuerEnv): Promise<IssuerLogic> {
@@ -264,6 +265,7 @@ async function issuerFor(env: IssuerEnv): Promise<IssuerLogic> {
     terms: () => publishedTerms(env.TERMS_URL),
     ...(env.APP_URL ? { appUrl: env.APP_URL } : {}),
   });
+  await made.auth.$context;
   const first = issuers.get(env.DB as object);
   if (first) return first;
   issuers.set(env.DB as object, made);
