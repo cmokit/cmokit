@@ -423,10 +423,9 @@ test('a new brand claims a slug no brand holds, tries another where one does, an
   assert.equal(await newBrand('Acme', claim, slugOf), 'acme-3');
   assert.deepEqual(tried, ['acme-1', 'acme-2', 'acme-3'], 'each taken slug is passed over');
 
-  const taken = async () => false;
   next = 0;
   await assert.rejects(
-    newBrand('Acme', taken, slugOf),
+    newBrand('Acme', async () => false, slugOf),
     /Every slug tried for the new brand "Acme" was taken/,
   );
   assert.equal(next, 3, 'it tries three slugs');

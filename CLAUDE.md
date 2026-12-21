@@ -88,7 +88,8 @@ weekly on Dependabot's updates. `REVIEW.md` is its procedure; `scripts/review-po
 without reading any prose, whether a pull request may merge on its approval. It stays in shadow mode,
 commenting only, until the maintainer sets `REVIEW_MODE` to `enforce`. (ADR-0038)
 A change reaches `main` only through a pull request on which the one required check, All gates,
-passed. A new gate is a job in `.github/workflows/ci.yml` listed in All gates' `needs`. (ADR-0065)
+passed. A new gate is a job in `.github/workflows/ci.yml` listed in All gates' `needs`. A merged
+pull request's branch is deleted; the repository deletes it on merge. (ADR-0065)
 
 ## Packages
 
