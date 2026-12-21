@@ -686,9 +686,8 @@ export function createContentServer(options: ContentServerOptions) {
     if ((match = url.pathname.match(CONNECT)))
       return connectPage(request, url, options.customer(match[1] ?? ''));
     if ((match = url.pathname.match(TERMS_PAGE))) {
-      const terms = await options.terms?.();
-      return terms
-        ? acceptPage(request, url, options.customer(match[1] ?? ''), terms)
+      return options.terms
+        ? acceptPage(request, url, options.customer(match[1] ?? ''), options.terms)
         : new Response('Not found', { status: 404 });
     }
     if (url.pathname === SUBSCRIPTION && request.method === 'GET')
@@ -1212,8 +1211,10 @@ async function acceptPage(
   request: Request,
   url: URL,
   customer: CustomerPages,
-  terms: Terms,
+  read: () => Promise<Terms | undefined>,
 ): Promise<Response> {
+  const terms = await read();
+  if (!terms) return new Response('Not found', { status: 404 });
   if (request.method === 'GET') {
     const token = url.searchParams.get('t') ?? '';
     if (!token || !(await customer.termsFor(token))) return gonePage();

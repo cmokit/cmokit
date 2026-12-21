@@ -908,6 +908,19 @@ test('a user who has not accepted the terms is offered account_status alone, who
 test('without terms, the terms page does not exist', async () => {
   const { handle } = await server();
   assert.equal((await handle(new Request(`${ORIGIN}/customers/acme/terms?t=x`))).status, 404);
+  const acme = await readyCustomer();
+  const unset = createContentServer({
+    issuer: 'https://auth.example',
+    audience: ORIGIN,
+    tokens,
+    customer: () => acme.customer,
+    terms: async () => undefined,
+  });
+  assert.equal(
+    (await unset(new Request(`${ORIGIN}/customers/acme/terms?t=x`))).status,
+    404,
+    'nor when no terms are published',
+  );
 });
 
 test('terms ticked at sign-in are kept with the customer at the first call, and an older version still asks', async () => {
