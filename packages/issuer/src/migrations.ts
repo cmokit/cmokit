@@ -24,44 +24,43 @@ export const MIGRATIONS: readonly IssuerMigration[] = [
   { version: 1, name: 'tables', statements: SCHEMA },
 ];
 
-/** A D1 database in the Worker, or Node's SQLite in tests. */
-interface Statement {
-  bind?(...values: unknown[]): Statement;
-  first?(): Promise<unknown>;
-  get?(...values: unknown[]): unknown;
-  run?(...values: unknown[]): unknown;
-}
-interface Database {
-  batch?(statements: Statement[]): Promise<unknown>;
-  prepare(query: string): Statement;
+/** D1 in the Worker: a migration runs as one batch, which is one transaction. */
+interface D1Like {
+  batch(statements: unknown[]): Promise<unknown>;
+  prepare(query: string): { first(): Promise<unknown>; bind(...values: unknown[]): unknown };
   exec(query: string): unknown;
 }
+/** Node's SQLite, in tests and on a person's own computer. */
+interface NodeLike {
+  prepare(query: string): { get(): unknown; run(...values: (string | number)[]): unknown };
+  exec(query: string): unknown;
+}
+type Database = D1Like | NodeLike;
 
+const VERSION = 'SELECT MAX(version) AS version FROM migrations';
 const RECORD = 'INSERT INTO migrations (version, name, at) VALUES (?, ?, ?)';
 
 async function versionOf(db: Database): Promise<number> {
-  const query = db.prepare('SELECT MAX(version) AS version FROM migrations');
-  const row: unknown = query.first ? await query.first() : query.get?.();
-  const version = row && typeof row === 'object' && 'version' in row ? row.version : null;
+  const row: unknown =
+    'batch' in db ? await db.prepare(VERSION).first() : db.prepare(VERSION).get();
+  const version: unknown = Object(row).version;
   return typeof version === 'number' ? version : 0;
 }
 
 /** Runs one migration's statements and records it, all or nothing. */
 async function apply(db: Database, migration: IssuerMigration, at: number): Promise<void> {
   const { version, name, statements } = migration;
-  const record = db.prepare(RECORD);
-  if (db.batch && record.bind) {
-    // A D1 batch is one transaction.
+  if ('batch' in db) {
     await db.batch([
       ...statements.map((statement) => db.prepare(statement)),
-      record.bind(version, name, at),
+      db.prepare(RECORD).bind(version, name, at),
     ]);
     return;
   }
   db.exec('BEGIN');
   try {
     for (const statement of statements) db.exec(statement);
-    record.run?.(version, name, at);
+    db.prepare(RECORD).run(version, name, at);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

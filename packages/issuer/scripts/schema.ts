@@ -6,11 +6,11 @@
 
 import { stillNeeded } from '../test/helpers.ts';
 
-if (import.meta.main) {
-  const statements = await stillNeeded();
-  console.log(
-    statements.length
-      ? `The next migration needs:\n${statements.join(';\n')};`
-      : 'The migrations are current.',
-  );
+/** What to tell the person who ran it, for the statements Better Auth would still run. */
+export function report(statements: readonly string[]): string {
+  return statements.length
+    ? `The next migration needs:\n${statements.join(';\n')};`
+    : 'The migrations are current.';
 }
+
+if (import.meta.main) console.log(report(await stillNeeded()));
