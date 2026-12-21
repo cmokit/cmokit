@@ -16,7 +16,14 @@
 // waitlist at /join/<slug>, with no Worker of the site's own (ADR-0043). Handlers use the web-standard Request and Response only (ADR-0003); the Worker that
 // wires the customer's Durable Object, the vault and the event platform's adapter is worker.ts.
 
-import { connectPath, handleAccount, isAccountPath, type AccountOptions } from './account.ts';
+import {
+  connectPath,
+  handleAccount,
+  isAccountPath,
+  STARTED_DONE,
+  startedIn,
+  type AccountOptions,
+} from './account.ts';
 import { MAX_CLIP, playKey, playLinks, type MediaStore, type Play } from './media.ts';
 import {
   CARD_CALL_META,
@@ -636,7 +643,7 @@ export function createContentServer(options: ContentServerOptions) {
       url.pathname === INSTAGRAM_CALLBACK &&
       request.method === 'GET'
     ) {
-      return instagramCallback(url, instagram, meta, options.customer, account!.origin);
+      return instagramCallback(request, url, instagram, meta, options.customer, account!.origin);
     }
     if (account && url.origin === account.origin && isAccountPath(url.pathname)) {
       try {
@@ -1126,9 +1133,11 @@ async function respond(
 
 /**
  * Where Meta sends a brand's user back after they connected the brand's Instagram. Either way they go
- * back to the account page, which says whether it worked.
+ * back to the account page, which says whether it worked. Only the browser that started the
+ * connection can finish it.
  */
 async function instagramCallback(
+  request: Request,
   url: URL,
   instagram: InstagramApp,
   meta: MetaAdsApp | undefined,
@@ -1138,6 +1147,7 @@ async function instagramCallback(
   const state = url.searchParams.get('state')?.match(INSTAGRAM_STATE);
   if (!state) return gonePage();
   const [, slug = '', nonce = ''] = state;
+  if (startedIn(request) !== nonce) return gonePage();
   const customer = customerOf(slug);
   const start = await customer.instagramTake(nonce);
   if (!start) return gonePage();
@@ -1145,7 +1155,10 @@ async function instagramCallback(
   const ads = start.kind === 'ads' ? meta : undefined;
   const page = ads ? '/?meta' : '/waitlist?instagram';
   const back = (outcome: string) =>
-    new Response(null, { status: 303, headers: { location: `${origin}${page}=${outcome}` } });
+    new Response(null, {
+      status: 303,
+      headers: { location: `${origin}${page}=${outcome}`, 'set-cookie': STARTED_DONE },
+    });
   const code = url.searchParams.get('code');
   if (!code || (start.kind === 'ads' && !ads)) return back('failed');
   try {

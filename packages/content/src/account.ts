@@ -737,7 +737,7 @@ async function serveAccount(
     if (!customer || slug === undefined || !instagram)
       return new Response('Not found', { status: 404 });
     const token = await customer.instagramStart(checked.person);
-    return seeOther(instagram.app.loginUrl(instagram.state(slug, token)));
+    return seeOther(instagram.app.loginUrl(instagram.state(slug, token)), startedCookie(token));
   }
 
   if (route === 'POST /instagram/count') {
@@ -768,7 +768,7 @@ async function serveAccount(
     if (!customer || slug === undefined || !instagram || !meta)
       return new Response('Not found', { status: 404 });
     const token = await customer.instagramStart(checked.person, 'ads');
-    return seeOther(meta.loginUrl(instagram.state(slug, token)));
+    return seeOther(meta.loginUrl(instagram.state(slug, token)), startedCookie(token));
   }
 
   if (route === 'POST /meta/disconnect') {
@@ -1375,9 +1375,32 @@ function readCookie(request: Request, name: string): string | undefined {
   return undefined;
 }
 
+/**
+ * The cookie that ties an Instagram or Meta connection to the browser that started it, so a link to
+ * Meta's consent screen that someone else started can't save another person's account into their brand.
+ */
+const STARTED = '__Host-cmokit-started';
+
+/** As long as the start it marks lasts (INSTAGRAM_START_MS). */
+const STARTED_SECONDS = 60 * 60;
+
+function startedCookie(token: string): string {
+  return cookie(STARTED, token, STARTED_SECONDS);
+}
+
+/** The connection this browser started, if any. */
+export function startedIn(request: Request): string | undefined {
+  return readCookie(request, STARTED);
+}
+
+/** Forgets the connection this browser started, once Meta has sent the person back. */
+export const STARTED_DONE = cookie(STARTED, '', 0);
+
 /** Back to the page after a form's change, as a GET, so reloading it changes nothing again. */
-function seeOther(location: string): Response {
-  return new Response(null, { status: 303, headers: { location } });
+function seeOther(location: string, ...setCookies: string[]): Response {
+  const headers = new Headers({ location });
+  for (const value of setCookies) headers.append('set-cookie', value);
+  return new Response(null, { status: 303, headers });
 }
 
 function redirect(location: string, ...setCookies: string[]): Response {
