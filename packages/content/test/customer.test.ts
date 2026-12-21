@@ -704,9 +704,20 @@ test('export holds every record and no credential, and erasing leaves nothing', 
   assert.equal(record.users[0].person, 'ada');
   assert.equal(record.connections[0].name, 'Supper calendar');
   assert.equal(record.brand.length, 1);
-  assert.equal(record.pieces[0].signals.length, 1);
+  assert.deepEqual(
+    record.signals.map((s: { piece: string }) => s.piece),
+    [record.pieces[0].id],
+    "the piece's signals are exported with it",
+  );
   assert.doesNotMatch(exported.json + exported.markdown, new RegExp(CALENDAR_KEY));
   assert.match(exported.markdown, /## voice\n\nWarm, plain, short\./);
+  const [first] = await customer.brandHistory();
+  assert.ok(
+    exported.markdown.includes(
+      `# History\n\n- Version ${first!.version}, ${first!.at}, by ${first!.approved_by}: ${first!.reason}\n`,
+    ),
+    'the history names each version, when, by whom and why',
+  );
   assert.match(exported.markdown, /\*\*Supper\*\* \(`supper`, series\)/);
 
   await customer.erase();
@@ -714,6 +725,46 @@ test('export holds every record and no credential, and erasing leaves nothing', 
     assert.deepEqual(sql.all(`SELECT * FROM ${table}`), [], `${table} is empty`);
   }
   assert.equal(await customer.isUser('ada'), false);
+});
+
+test('export holds every table the brand keeps, each row whole, with no credential or hash', async () => {
+  const { customer } = await readyCustomer();
+  await customer.setAccess('trial');
+  await customer.inviteCreate('ada', 'Bo');
+  await customer.brandChange('ada', {
+    base_version: 1,
+    reason: 'A shorter voice',
+    sections: { voice: 'Short.' },
+  });
+  await customer.traceAdd({ source: 'server', event: 'call', fields: { tool: 'piece_show' } });
+  await customer.waitlistJoin('ada@example.com', { source: { utm_source: 'ig' } });
+  const { tables } = await customer.backup();
+  const record = JSON.parse((await customer.exportAll()).json);
+  for (const [table, rows] of Object.entries(tables)) {
+    if (table === 'migrations') continue;
+    assert.equal(record[table]?.length, rows.length, `${table} is exported row for row`);
+  }
+  assert.deepEqual(
+    Object.keys(record).filter((t) => !(t in tables)),
+    [],
+    'the export holds nothing the store lacks',
+  );
+  assert.equal(record.settings.find((s: { name: string }) => s.name === 'access').value, 'trial');
+  assert.equal(record.invites[0].name, 'Bo');
+  assert.ok(
+    record.brand_proposals.some(
+      (p: { record: { reason: string } }) => p.record.reason === 'A shorter voice',
+    ),
+    'a change waiting on the brand card is exported',
+  );
+  assert.equal(record.card_trace[0].fields.tool, 'piece_show');
+  assert.equal(record.waitlist[0].email, 'ada@example.com');
+  const added = Number(tables.users?.[0]?.added_at);
+  assert.equal(record.users[0].added_at, new Date(added).toISOString(), 'times read as dates');
+  const columns = Object.values(record).flatMap((rows) =>
+    (rows as Record<string, unknown>[]).flatMap((row) => Object.keys(row)),
+  );
+  assert.ok(!columns.includes('sealed') && !columns.includes('hash'), 'no credential or hash');
 });
 
 test('leaving a brand as its only user erases it, and leaving one with another user keeps theirs', async () => {

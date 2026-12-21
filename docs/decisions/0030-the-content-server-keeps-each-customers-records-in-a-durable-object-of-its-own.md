@@ -126,8 +126,9 @@ already relies on, and keeps the least.
 > nightly backup's own read, leaving its people's records out, and `clip` keeps a recorded clip in the
 > media bucket and links it from the beat that asked for it.
 >
-> Export writes the customer's object as Markdown and JSON. Closing an account deletes the customer's
-> object, after its users are told. The server's logic is written against the same small SQL
+> Export writes the customer's object as Markdown and JSON. The JSON is every table as the nightly
+> backup reads it, less credentials and their hashes, so a table added later is exported without
+> anyone listing it. Closing an account deletes the customer's object, after its users are told. The server's logic is written against the same small SQL
 > interface as the ledger, tested on Node's SQLite.
 
 ### Consequences
@@ -146,7 +147,7 @@ already relies on, and keeps the least.
 ### Confirmation
 
 Tests on Node's SQLite assert that no credential is returned by any read, that export contains every
-record, and that deletion leaves nothing. Tests assert that a new object reaches the latest version
+table the backup reads, row for row, and that deletion leaves nothing. Tests assert that a new object reaches the latest version
 and records each migration once, that an object made before migrations were recorded upgrades and
 keeps every record, that a failed migration leaves nothing of itself, and that records newer than the
 code are refused. The boundary check fails the build if `frozen.ts` imports anything. Tests assert that a customer's backup holds every table with credentials still
