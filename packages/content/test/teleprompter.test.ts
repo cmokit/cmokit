@@ -24,6 +24,10 @@ import {
   beatStart,
   moveBy,
   takeTime,
+  SIZE,
+  scaled,
+  sizeOf,
+  tapped,
 } from '../apps/portal/teleprompter.ts';
 
 test('the teleprompter reads at a steady pace, set as a share of the planned pace', () => {
@@ -317,4 +321,43 @@ test("a take's time leaves out its pauses, ended or under way", () => {
   );
   assert.equal(takeTime(1_000, 1_000, 0, null), 0, 'just begun');
   assert.equal(takeTime(500, 1_000, 0, null), 0, 'never below nothing');
+});
+
+test('the text size stands within its range, on a step, and at the usual size for anything not a number', () => {
+  for (let asked = SIZE.least - 40; asked <= SIZE.most + 40; asked += 1.5) {
+    const size = sizeOf(asked);
+    assert.ok(size >= SIZE.least && size <= SIZE.most, `${asked} stays in range`);
+    assert.equal(size % SIZE.step, 0, `${asked} lands on a step`);
+    if (asked >= SIZE.least && asked <= SIZE.most)
+      assert.ok(Math.abs(size - asked) <= SIZE.step / 2, `${asked} lands on its nearest step`);
+  }
+  assert.equal(sizeOf(SIZE.least - 1), SIZE.least);
+  assert.equal(sizeOf(SIZE.most + 1), SIZE.most);
+  for (const asked of [Number.NaN, Infinity, -Infinity]) assert.equal(sizeOf(asked), SIZE.normal);
+});
+
+test("the teleprompter's text grows and shrinks with its size, from its usual size at normal", () => {
+  for (const usual of [1.5, 1.625]) {
+    assert.equal(scaled(usual, SIZE.normal), usual);
+    for (let size = SIZE.least; size <= SIZE.most; size += SIZE.step)
+      assert.equal(scaled(usual, size), (usual * size) / 100);
+    // A size past its range is held at the range's end.
+    assert.equal(scaled(usual, SIZE.most * 2), (usual * SIZE.most) / 100);
+  }
+});
+
+test('a tap on the text pauses what runs and plays what is paused, practice or a take, but not while counting down', () => {
+  for (const practicing of [true, false])
+    for (const recording of [true, false])
+      for (const counting of [true, false])
+        for (const running of [true, false]) {
+          const does = tapped({ practicing, recording, counting, running });
+          const shown = practicing || recording;
+          const expected = !shown || counting ? null : running ? 'pause' : 'play';
+          assert.equal(
+            does,
+            expected,
+            JSON.stringify({ practicing, recording, counting, running }),
+          );
+        }
 });

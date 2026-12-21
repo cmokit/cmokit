@@ -10,11 +10,48 @@ export const SPEED = { least: 75, most: 125, step: 5, normal: 100 } as const;
 /** The pace at 100%, in words a minute: a calm voiceover reads at about 150. */
 export const WORDS_A_MINUTE = 150;
 
+/** The text's size the person sets, in percent of the teleprompter's usual size: from smaller to larger, in steps. */
+export const SIZE = { least: 75, most: 150, step: 5, normal: 100 } as const;
+
+/** A slider's range: its least and most, the step between, and where it stands for anything not a number. */
+interface Range {
+  least: number;
+  most: number;
+  step: number;
+  normal: number;
+}
+
+/** Where a slider can stand for what was asked: within its range, on a step, and at normal for anything not a number. */
+function stepped(asked: number, range: Range): number {
+  if (!Number.isFinite(asked)) return range.normal;
+  const on = Math.round(asked / range.step) * range.step;
+  return Math.min(range.most, Math.max(range.least, on));
+}
+
 /** A speed the slider can stand at: within its range, on a step, and the normal speed for anything not a number. */
-export function speedOf(asked: number): number {
-  if (!Number.isFinite(asked)) return SPEED.normal;
-  const stepped = Math.round(asked / SPEED.step) * SPEED.step;
-  return Math.min(SPEED.most, Math.max(SPEED.least, stepped));
+export const speedOf = (asked: number): number => stepped(asked, SPEED);
+
+/** A text size the slider can stand at: within its range, on a step, and the usual size for anything not a number. */
+export const sizeOf = (asked: number): number => stepped(asked, SIZE);
+
+/** The teleprompter's text at a size, in rem, from its usual size in rem. */
+export const scaled = (usual: number, size: number): number => (usual * sizeOf(size)) / 100;
+
+/** How many seconds the teleprompter counts down, 3, 2, 1, before practice plays or a take records. */
+export const COUNTDOWN = 3;
+
+/**
+ * What a tap on the teleprompter's text does: pause what is running, practice or a take, or start it
+ * again once it is paused. Nothing while counting down, or before the teleprompter shows.
+ */
+export function tapped(state: {
+  practicing: boolean;
+  recording: boolean;
+  counting: boolean;
+  running: boolean;
+}): 'pause' | 'play' | null {
+  if (state.counting || (!state.practicing && !state.recording)) return null;
+  return state.running ? 'pause' : 'play';
 }
 
 /** How many words the script has. */
