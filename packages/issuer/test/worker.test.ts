@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { keptCode } from '../src/auth.ts';
 import { sha256 } from '../src/index.ts';
 
 // The Worker imports the Workers runtime's entrypoint class; on Node it is a stand-in.
@@ -587,6 +588,44 @@ test('codes sent from one network, and to one address, are limited', async () =>
       sent.push(/Too many codes/.test(html) ? 'limited' : 'sent');
     }
     assert.deepEqual(sent, ['sent', 'sent', 'sent', 'sent', 'sent', 'limited']);
+  } finally {
+    net.restore();
+  }
+});
+
+test('a sign-in code is kept only keyed with the secret, and still signs the person in', async () => {
+  const { worker, db, env } = setup();
+  const net = outside();
+  try {
+    const opened = await open(worker);
+    const codePage = await (
+      await opened.go('/sign-in', {
+        form: {
+          oauth_query: hidden(opened.html, 'oauth_query'),
+          way: 'email',
+          address: 'ada@example.com',
+        },
+      })
+    ).text();
+    const code = net.mail.at(-1).subject.slice(0, 6);
+    const kept = db
+      .prepare('SELECT value FROM "verification" WHERE "identifier" = ?')
+      .get('sign-in-otp-ada@example.com');
+    const [stored] = String(Object(kept).value).split(':');
+    assert.notEqual(stored, code, 'the code is not kept as sent');
+    assert.notEqual(stored, await sha256(code), 'nor as a plain hash, which a million tries undo');
+    assert.equal(
+      stored,
+      await keptCode(await derivedKey(env.CREDENTIAL_KEY, 'cmokit better auth'), code),
+    );
+    const done = await opened.go('/code', {
+      form: {
+        oauth_query: hidden(codePage, 'oauth_query'),
+        address: hidden(codePage, 'address'),
+        code,
+      },
+    });
+    assert.equal(done.status, 302);
   } finally {
     net.restore();
   }

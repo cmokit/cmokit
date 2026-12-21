@@ -41,7 +41,8 @@ it scales to zero.
 
 > The issuer keeps people, their ways in, sign-in sessions, OAuth clients, consents, authorization
 > codes and tokens in one D1 database, through Better Auth. Tokens and one-time values are kept only
-> as SHA-256 hashes, and no provider's token is kept. Beside Better Auth's tables the database holds
+> as SHA-256 hashes, a sign-in code as an HMAC keyed with the issuer's secret, since its million
+> values make a plain hash no cover, and no provider's token is kept. Beside Better Auth's tables the database holds
 > CMOKit's own: each person's brands, the Instagram account each Meta login last shared, the sign-in
 > codes sent in the last hour, each by a hash of its address or network and kept only for the hourly
 > limits, and the hashed links that add a way in. Every customer's own records stay
@@ -86,7 +87,8 @@ A test fails if, after every migration, Better Auth still has anything to add fo
 configuration. Tests assert that a database made before migrations were recorded keeps its people,
 that a later migration reaches a database at an earlier one and runs once, that a failed migration
 leaves nothing of itself, and that records newer than the code are refused. A test of the Worker
-asserts that a code send is kept only as a hash, and that sends older than the hour are forgotten. The boundary check fails the build if any package other than the issuer names a KV
+asserts that a code send is kept only as a hash, that sends older than the hour are forgotten, and
+that a sign-in code is kept only keyed with the secret. The boundary check fails the build if any package other than the issuer names a KV
 namespace, or if anything but the issuer's Worker reads the old one.
 
 ## Pros and Cons of the Options

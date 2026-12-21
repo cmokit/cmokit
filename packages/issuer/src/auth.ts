@@ -67,6 +67,27 @@ export async function sha256(value: string): Promise<string> {
     .replace(/=+$/, '');
 }
 
+/**
+ * A sign-in code as it is kept: an HMAC-SHA-256 keyed with the issuer's secret, in base64url. A code
+ * has only a million values, so a plain hash of one would be as good as the code to whoever read it.
+ */
+export async function keptCode(secret: string, code: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const mac = new Uint8Array(
+    await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`sign-in code:${code}`)),
+  );
+  return btoa(String.fromCharCode(...mac))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
 const person = {
   type: 'string',
   required: true,
@@ -208,6 +229,7 @@ export function createAuth(options: AuthOptions) {
               otpLength: 6,
               expiresIn: CODE_LIFETIME / 1000,
               allowedAttempts: CODE_ATTEMPTS,
+              storeOTP: { hash: (code) => keptCode(options.secret, code) },
               sendVerificationOTP: async ({ email, otp }) => options.mail!.sendCode(email, otp),
             }),
           ]
