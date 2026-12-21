@@ -14,6 +14,8 @@ import {
 } from '../src/index.ts';
 import { CALENDAR_KEY, KEY, NO_POSTING, T0, eventsStandIn, sqlite, portal } from './fixtures.ts';
 
+const STARTED = '__Host-cmokit-started';
+
 const APP = 'https://app.example';
 const SITE = 'https://brand.example';
 const tokens: Tokens = {
@@ -120,23 +122,36 @@ function setup(withApp = true) {
       place: number;
       instagram?: { account: string; code: string };
     }>;
-  const back = (login: string, code: string | null) => {
+  // The cookie this browser holds that marks the connection it started, as a browser keeps it.
+  let started: string | undefined;
+  const keep = (response: Response) => {
+    for (const value of response.headers.getSetCookie()) {
+      const [pair = ''] = value.split(';');
+      if (!pair.startsWith(`${STARTED}=`)) continue;
+      started = /Max-Age=0(;|$)/.test(value) ? undefined : pair;
+    }
+    return response;
+  };
+  /** Meta sends the browser back; `from` is the cookie header of another browser, if not this one. */
+  const back = async (login: string, code: string | null, from = started) => {
     const callback = new URL(`${APP}/instagram/callback`);
     callback.searchParams.set('state', new URL(login).searchParams.get('state')!);
     if (code) callback.searchParams.set('code', code);
-    return handle(new Request(callback));
+    return keep(await handle(new Request(callback, from ? { headers: { cookie: from } } : {})));
   };
-  const post = (path: string) =>
-    handle(
-      new Request(`${APP}${path}`, {
-        method: 'POST',
-        body: new URLSearchParams({ shown: 'acme' }),
-        headers: {
-          cookie: '__Host-cmokit-session=ada-token',
-          origin: APP,
-          'content-type': 'application/x-www-form-urlencoded',
-        },
-      }),
+  const post = async (path: string) =>
+    keep(
+      await handle(
+        new Request(`${APP}${path}`, {
+          method: 'POST',
+          body: new URLSearchParams({ shown: 'acme' }),
+          headers: {
+            cookie: '__Host-cmokit-session=ada-token',
+            origin: APP,
+            'content-type': 'application/x-www-form-urlencoded',
+          },
+        }),
+      ),
     );
   const connectBrand = async () =>
     back((await post('/instagram/connect')).headers.get('location')!, 'brand-code');
@@ -172,7 +187,12 @@ test("the brand connects its Instagram through Meta's login, and its account and
     (await back(login.toString(), 'brand-code')).headers.get('location'),
     `${APP}/waitlist?instagram=connected`,
   );
-  assert.equal((await back(login.toString(), 'brand-code')).status, 410, 'a start is used once');
+  const nonce = `${STARTED}=${login.searchParams.get('state')!.split('.')[1]}`;
+  assert.equal(
+    (await back(login.toString(), 'brand-code', nonce)).status,
+    410,
+    'a start is used once',
+  );
   assert.equal((await customer.instagramAccount())!.username, 'acmebrand');
   assert.equal(
     (await post('/instagram/count')).headers.get('location'),
@@ -235,6 +255,39 @@ test('Meta saying no sends the brand back to its account page, and an unknown st
     410,
   );
   assert.equal(await customer.instagramAccount(), null);
+});
+
+test('only the browser that started a connection can finish it', async () => {
+  const { post, back, customer } = setup();
+  await customer.addUser('ada');
+  for (const [path, code, done] of [
+    ['/instagram/connect', 'brand-code', `${APP}/waitlist?instagram=connected`],
+    ['/meta/connect', 'ads-code', `${APP}/?meta=connected`],
+  ] as const) {
+    const started = await post(path);
+    const login = started.headers.get('location')!;
+    const nonce = new URL(login).searchParams.get('state')!.split('.')[1];
+    const kept = started.headers.getSetCookie().find((value) => value.startsWith(`${STARTED}=`));
+    assert.match(kept!, new RegExp(`^${STARTED}=${nonce}; Max-Age=\\d+; Path=/; Secure; HttpOnly`));
+    // Someone who sends the consent link they started to another person's browser gets nothing.
+    assert.equal((await back(login, code, '')).status, 410, 'a browser with no start');
+    assert.equal(
+      (await back(login, code, `${STARTED}=${'y'.repeat(32)}`)).status,
+      410,
+      'a browser that started another connection',
+    );
+    assert.equal(await customer.instagramAccount(), null);
+    assert.equal(await customer.metaAds(), null);
+    // The start isn't used up, so the browser that started it still finishes.
+    const finished = await back(login, code);
+    assert.equal(finished.headers.get('location'), done);
+    assert.ok(
+      finished.headers.getSetCookie().some((value) => value.startsWith(`${STARTED}=;`)),
+      'the browser forgets the start',
+    );
+    if (path === '/instagram/connect') await customer.instagramDisconnect();
+    else await customer.metaDisconnect();
+  }
 });
 
 test("once the brand connected, joining answers with its account and the person's code to comment", async () => {
@@ -340,7 +393,17 @@ test("the brand connects its Meta ad accounts through Meta's login with the ads 
     null,
     'connecting ads connects no Instagram account',
   );
-  assert.equal((await back(login.toString(), 'ads-code')).status, 410, 'the start is used up');
+  assert.equal(
+    (
+      await back(
+        login.toString(),
+        'ads-code',
+        `${STARTED}=${login.searchParams.get('state')!.split('.')[1]}`,
+      )
+    ).status,
+    410,
+    'the start is used up',
+  );
 
   assert.equal(
     (await back((await post('/meta/connect')).headers.get('location')!, 'wrong')).headers.get(

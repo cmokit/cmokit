@@ -27,21 +27,21 @@ commenter's username and the comment's text.
 
 ## Decision Drivers
 
-* A person's place moves only for a handle proven to be theirs.
-* A person on the waitlist takes part with what they already have: an Instagram account of any kind,
+- A person's place moves only for a handle proven to be theirs.
+- A person on the waitlist takes part with what they already have: an Instagram account of any kind,
   and no login to CMOKit's Meta app.
-* The brand sets it up with no terminal or developer step (`HST-01`), and one brand's Instagram is
+- The brand sets it up with no terminal or developer step (`HST-01`), and one brand's Instagram is
   never read for another (`HST-10`).
-* Each brand has its own connection, and connecting it never makes that Instagram account anyone's
+- Each brand has its own connection, and connecting it never makes that Instagram account anyone's
   way in (`HST-19`, `HST-20`).
 
 ## Considered Options
 
-* The brand connects through Unified Login, and a person proves their handle by commenting their
+- The brand connects through Unified Login, and a person proves their handle by commenting their
   referral code on one of the brand's Reels
-* Everyone connects through Unified Login
-* Everyone connects through Instagram Login
-* A typed handle, matched against the commenters on the brand's Reels
+- Everyone connects through Unified Login
+- Everyone connects through Instagram Login
+- A typed handle, matched against the commenters on the brand's Reels
 
 ## Decision Outcome
 
@@ -51,7 +51,9 @@ without asking each person for a business portfolio.
 
 > The content server has one Meta app, with a Facebook Login for Business configuration made under
 > API setup with Unified login, whose redirect address is the account page's `/instagram/callback`.
-> A user of the brand connects the brand's account from the account page; CMOKit keeps the first
+> A user of the brand connects the brand's account from the account page. Starting the connection
+> leaves a cookie in that browser, and only a browser holding it finishes the connection, so a consent
+> link someone else started can't put another person's account in their brand. CMOKit keeps the first
 > Instagram account the portfolio shares, by its ID and username, with the portfolio's token sealed
 > with the brand's other credentials. Where the portfolio also shares the Facebook Page that account is
 > linked to, CMOKit keeps that Page, by its ID and name, with the Page's token sealed, for the account's
@@ -74,19 +76,20 @@ without asking each person for a business portfolio.
 
 ### Consequences
 
-* Good, because only a proven handle moves a person up, and a person with a personal account can
+- Good, because only a proven handle moves a person up, and a person with a personal account can
   take part.
-* Good, because CMOKit holds no token of anyone but the brand.
-* Good, because CMOKit's own brand needs no App Review: its users have a role on the Meta app.
-* Bad, because a code commented on a Reel is public, and the first commenter of a code wins it; a
+- Good, because CMOKit holds no token of anyone but the brand.
+- Good, because CMOKit's own brand needs no App Review: its users have a role on the Meta app.
+- Bad, because a code commented on a Reel is public, and the first commenter of a code wins it; a
   person whose code was taken by someone else asks the brand.
-* Bad, because another brand can connect only after Meta's App Review grants Advanced Access and
+- Bad, because another brand can connect only after Meta's App Review grants Advanced Access and
   Meta verifies CMOKit's business portfolio.
-* Bad, because counting is a button, so a ranking is only as fresh as the last count.
+- Bad, because counting is a button, so a ranking is only as fresh as the last count.
 
 ### Confirmation
 
-`packages/content/test/instagram.test.ts`: the brand's connection is kept and used once per start;
+`packages/content/test/instagram.test.ts`: the brand's connection is kept and used once per start,
+and only the browser that started it finishes it;
 joining answers with the brand's account and the person's code only once the brand is connected and
 an app is set up; a commented code proves a handle, and the first proof stands; comments on the
 brand's Reels move a proven person up. `packages/content/test/messages.test.ts`: the connection keeps
@@ -96,24 +99,24 @@ the Page linked to the account, and forgets it when a sign-in shares none or Ins
 
 ### The brand connects through Unified Login, and a person proves their handle by commenting their referral code on one of the brand's Reels
 
-* Good, because it meets every driver.
-* Bad, because the code is public once commented.
+- Good, because it meets every driver.
+- Bad, because the code is public once commented.
 
 ### Everyone connects through Unified Login
 
-* Good, because a login proves an account directly.
-* Bad, because each person would need a business portfolio and a professional account, which the
+- Good, because a login proves an account directly.
+- Bad, because each person would need a business portfolio and a professional account, which the
   second driver rules out.
 
 ### Everyone connects through Instagram Login
 
-* Good, because a creator logs in with Instagram alone.
-* Bad, because Meta does not offer it to new apps.
+- Good, because a creator logs in with Instagram alone.
+- Bad, because Meta does not offer it to new apps.
 
 ### A typed handle, matched against the commenters on the brand's Reels
 
-* Good, because it is the fewest steps for a person.
-* Bad, because anyone can type another person's handle and take their comments, which the first
+- Good, because it is the fewest steps for a person.
+- Bad, because anyone can type another person's handle and take their comments, which the first
   driver rules out.
 
 ## More Information
@@ -127,5 +130,5 @@ is one connection.
 
 ## Revisit when
 
-* Meta offers Instagram Login to new apps again, or changes what it reports about commenters.
-* A brand's Reels get more comments than one page holds.
+- Meta offers Instagram Login to new apps again, or changes what it reports about commenters.
+- A brand's Reels get more comments than one page holds.
