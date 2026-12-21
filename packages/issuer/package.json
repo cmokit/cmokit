@@ -41,8 +41,8 @@
     "access": "public"
   },
   "dependencies": {
-    "@better-auth/cimd": "^1.7.28",
-    "@better-auth/oauth-provider": "^1.7.28",
-    "better-auth": "^1.7.28"
+    "@better-auth/cimd": "^1.7.30",
+    "@better-auth/oauth-provider": "^1.7.30",
+    "better-auth": "^1.7.30"
   }
 }
