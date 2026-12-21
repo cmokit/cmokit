@@ -70,6 +70,28 @@ function paragraphs(label: string, before: string | null, after: string | null):
   return { label, before, after };
 }
 
+/**
+ * Beats by number in a phrase, as "Beat 4", "Beats 4 and 5" or "Beats 1 to 3 and 6": a run of three or
+ * more reads as a range, and three or more parts take a comma before the last "and".
+ */
+export function beatsNamed(numbers: number[]): string {
+  const sorted = [...new Set(numbers)].toSorted((a, b) => a - b);
+  const runs: number[][] = [];
+  for (const n of sorted) {
+    const run = runs.at(-1);
+    if (run && run.at(-1) === n - 1) run.push(n);
+    else runs.push([n]);
+  }
+  const parts = runs.flatMap((run) =>
+    run.length >= 3 ? [`${run[0]} to ${run.at(-1)}`] : run.map(String),
+  );
+  const listed =
+    parts.length <= 2
+      ? parts.join(' and ')
+      : `${parts.slice(0, -1).join(', ')}, and ${parts.at(-1)}`;
+  return `${sorted.length === 1 ? 'Beat' : 'Beats'} ${listed}`;
+}
+
 /** A beat change's edit to its spoken line, whether that is its own words or came with them. */
 const lineOf = (change: Change): Edit | null =>
   change.part === 'Said over it'

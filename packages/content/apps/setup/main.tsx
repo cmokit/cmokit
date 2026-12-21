@@ -9,6 +9,8 @@ import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
+import { replaced } from '../ui/fresh.ts';
+import { Replaced } from '../ui/replaced.tsx';
 import { openLink } from '../ui/open.ts';
 import { keepBrand, withBrand } from '../ui/brand.ts';
 import { shownNow, unread } from '../ui/host.ts';
@@ -29,6 +31,7 @@ const textOf = (result: Result): string =>
 
 function Root() {
   const [unreadable, setUnreadable] = useState<string | null>(null);
+  const [gone, setGone] = useState(false);
   const [status, setStatus] = useState<Status | null>(null);
   const opened = useRef(false);
   const { app, error } = useApp({
@@ -39,10 +42,12 @@ function Root() {
         keepBrand(result);
         keepTap(result);
         // What the card shows as it stands now, not as it was when the host first handed it (ADR-0049).
+        const handed = result;
         void shownNow(created, result).then((result) => {
           const failed = unread(result);
           setUnreadable(failed);
           if (failed) return;
+          setGone(replaced(handed, result));
           const read = statusOf(result as Result);
           if (read) setStatus(read);
         });
@@ -78,6 +83,7 @@ function Root() {
   if (error)
     return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
   if (unreadable) return <p className="p-4 text-problem">{unreadable}</p>;
+  if (gone) return <Replaced />;
 
   const connect = async (row: Row): Promise<Outcome | null> => {
     if (!app)

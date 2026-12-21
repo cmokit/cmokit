@@ -18,7 +18,7 @@ import {
   status,
   waiting,
 } from '../apps/brief/view.ts';
-import { changes, followsLines } from '../src/changes.ts';
+import { beatsNamed, changes, followsLines } from '../src/changes.ts';
 import type { Beat, Handoff } from '../src/customer.ts';
 import { readyCustomer } from './fixtures.ts';
 
@@ -148,12 +148,12 @@ test("a beat's own view shows each part under its heading with that part's own c
   );
   assert.ok(said);
   assert.deepEqual(beatParts(shown, said), [
+    { heading: 'Says', edit: said, words: is },
     { heading: 'On screen', edit: null, words: 'Measure it' },
-    { heading: 'Said over it', edit: said, words: is },
   ]);
   assert.deepEqual(beatParts(shown, null), [
+    { heading: 'Says', edit: null, words: is },
     { heading: 'On screen', edit: null, words: 'Measure it' },
-    { heading: 'Said over it', edit: null, words: is },
   ]);
 
   const spoken = beat(2, null, { line: is });
@@ -162,7 +162,7 @@ test("a beat's own view shows each part under its heading with that part's own c
     { beats: [spoken], handoff: handoff() },
   );
   assert.ok(only);
-  assert.deepEqual(beatParts(spoken, only), [{ heading: 'Said', edit: only, words: is }]);
+  assert.deepEqual(beatParts(spoken, only), [{ heading: 'Says', edit: only, words: is }]);
 
   const cleared = beat(3, null);
   const [gone] = changes(
@@ -588,4 +588,12 @@ test('an edit back to the approved words keeps the approval, and an edit is refu
     customer.pieceEdit('ada', 'p1', posted.piece.updated_at, { caption: 'Late' }),
     /before it is posted/,
   );
+});
+
+test('beats are named in a phrase: one, two, a run of three or more as a range, and a comma before the last and', () => {
+  assert.equal(beatsNamed([4]), 'Beat 4');
+  assert.equal(beatsNamed([5, 4]), 'Beats 4 and 5');
+  assert.equal(beatsNamed([1, 2, 3, 6]), 'Beats 1 to 3 and 6');
+  assert.equal(beatsNamed([1, 3, 5]), 'Beats 1, 3, and 5');
+  assert.equal(beatsNamed([1, 2, 3, 5, 7, 8, 9, 9]), 'Beats 1 to 3, 5, and 7 to 9');
 });

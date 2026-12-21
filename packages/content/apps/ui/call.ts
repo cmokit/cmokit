@@ -3,6 +3,7 @@
 // card's taps go on CMOKit itself; a tap goes there first, and through the host only when the card has
 // no such address or cannot reach it. Either way an answer with nothing in it is not taken for a save.
 import { type App } from '@modelcontextprotocol/ext-apps';
+import { CARD_CALL_META } from '../../src/fresh.ts';
 import { TAP_LAPSED } from '../../src/taps.ts';
 import { trace, traceHost } from './trace.ts';
 
@@ -14,6 +15,8 @@ export type Result = {
   _meta?: Record<string, unknown> | undefined;
 };
 type Call = { name: string; arguments?: Record<string, unknown> };
+/** Where a call or an answer carries what the model is not handed. */
+const META = '_meta';
 
 /** Where this card's taps go, as CMOKit's latest answer to it gave it. */
 let tap: string | undefined;
@@ -83,7 +86,8 @@ export async function callTool(app: App, call: Call): Promise<Result> {
   if (!result) {
     trace('call', { tool: call.name, path: 'host' });
     try {
-      result = await app.callServerTool(call);
+      // Marked as the card's own, so CMOKit never takes it for Claude showing a new copy.
+      result = await app.callServerTool({ ...call, [META]: { [CARD_CALL_META]: true } });
       trace('answer', {
         tool: call.name,
         path: 'host',

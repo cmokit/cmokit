@@ -8,6 +8,7 @@ import { afterEach, test } from 'node:test';
 import { App } from '@modelcontextprotocol/ext-apps';
 import { callTool, keepTap, lapsed } from '../apps/ui/call.ts';
 import { current } from '../apps/ui/fresh.ts';
+import { CARD_CALL_META } from '../src/fresh.ts';
 import { TAP_LAPSED } from '../src/taps.ts';
 
 type Call = { name: string; arguments?: Record<string, unknown> | undefined };
@@ -43,6 +44,9 @@ function host(answer: (call: Call) => Answer) {
 
 const refusal = (text: string) => ({ content: [{ type: 'text', text }], isError: true });
 
+/** Where a call carries what the model is not handed. */
+const META = '_meta';
+
 test('only the status CMOKit gives a lapsed address sends a call through Claude', () => {
   assert.equal(lapsed(TAP_LAPSED), true);
   for (const status of [200, 400, 403, 500]) assert.equal(lapsed(status), false, String(status));
@@ -67,7 +71,11 @@ test("a lapsed address sends the call through Claude, and the answer's new addre
 
   const first = await callTool(app, read);
   assert.deepEqual(first.structuredContent, now, "Claude's answer, not the refusal");
-  assert.deepEqual(calls, [read]);
+  assert.deepEqual(
+    calls,
+    [{ ...read, [META]: { [CARD_CALL_META]: true } }],
+    "marked as the card's own, never Claude showing a new copy",
+  );
   assert.deepEqual(taps, [old]);
 
   const second = await callTool(app, read);

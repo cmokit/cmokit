@@ -219,18 +219,20 @@ export interface BeatPart {
 }
 
 /**
- * A beat's parts under their own headings, what is on screen and then what is said, each with its own
+ * A beat's parts under their own headings, what it says and then what is on screen, each with its own
  * change, so a new spoken line never shows as words on screen.
  */
 export function beatParts(beat: Beat, change: Change | null): BeatPart[] {
   const onScreen = change ? partEdit(change, 'On screen') : null;
   const said = change ? partEdit(change, 'Said over it') : null;
-  const parts: BeatPart[] = [];
-  const shows = Boolean(beat.text) || onScreen !== null;
-  if (shows) parts.push({ heading: 'On screen', edit: onScreen, words: beat.text });
-  if (Boolean(beat.line) || said !== null)
-    parts.push({ heading: shows ? 'Said over it' : 'Said', edit: said, words: beat.line });
-  return parts;
+  return [
+    ...(Boolean(beat.line) || said !== null
+      ? [{ heading: 'Says', edit: said, words: beat.line }]
+      : []),
+    ...(Boolean(beat.text) || onScreen !== null
+      ? [{ heading: 'On screen', edit: onScreen, words: beat.text }]
+      : []),
+  ];
 }
 
 const short = (text: string, most = 48): string =>

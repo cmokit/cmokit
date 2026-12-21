@@ -7,6 +7,8 @@ import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
+import { replaced } from '../ui/fresh.ts';
+import { Replaced } from '../ui/replaced.tsx';
 import { keepBrand, withBrand } from '../ui/brand.ts';
 import { shownNow, unread } from '../ui/host.ts';
 import { callTool, keepTap, type Result } from '../ui/call.ts';
@@ -22,6 +24,7 @@ const NOT_YET: Outcome = {
 
 function Root() {
   const [unreadable, setUnreadable] = useState<string | null>(null);
+  const [gone, setGone] = useState(false);
   const [proposed, setProposed] = useState<BrandProposed | null>(null);
   const { app, error } = useApp({
     appInfo: { name: 'cmokit-brand', version: '0.1.0' },
@@ -31,10 +34,12 @@ function Root() {
         keepBrand(result);
         keepTap(result);
         // What the card shows as it stands now, not as it was when the host first handed it (ADR-0049).
+        const handed = result;
         void shownNow(created, result).then((result) => {
           const failed = unread(result);
           setUnreadable(failed);
           if (failed) return;
+          setGone(replaced(handed, result));
           const read = proposedOf(result.structuredContent);
           if (read) setProposed(read);
         });
@@ -46,6 +51,7 @@ function Root() {
   if (error)
     return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
   if (unreadable) return <p className="p-4 text-problem">{unreadable}</p>;
+  if (gone) return <Replaced />;
 
   const approve = async (change: BrandProposed): Promise<Outcome | null> => {
     if (!app) return NOT_YET;

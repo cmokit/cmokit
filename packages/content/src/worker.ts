@@ -378,6 +378,8 @@ const CALLS = [
   'messagesShow',
   'messageSend',
   'traceAdd',
+  'cardShown',
+  'cardLatest',
   'traceRead',
   'instagramStart',
   'instagramTake',
