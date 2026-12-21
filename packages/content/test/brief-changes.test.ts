@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   beatChange,
+  beatParts,
   changeTitle,
   changesHeading,
   diff,
@@ -17,7 +18,7 @@ import {
   status,
   waiting,
 } from '../apps/brief/view.ts';
-import { changes } from '../src/changes.ts';
+import { changes, followsLines } from '../src/changes.ts';
 import type { Beat, Handoff } from '../src/customer.ts';
 import { readyCustomer } from './fixtures.ts';
 
@@ -76,6 +77,7 @@ test("a beat's new line and the caption line that repeats it are one change", ()
         id: 'beat-2',
         beat: 2,
         label: 'Beat 2',
+        part: 'On screen',
         before: 'Recorded off my screen.',
         after: 'The actual chat where the plan changed.',
         with: [
@@ -90,13 +92,216 @@ test("a beat's new line and the caption line that repeats it are one change", ()
         id: 'beat-3',
         beat: 3,
         label: 'Beat 3',
+        part: 'On screen',
         before: 'Join us.',
         after: 'Join us. You approve every piece.',
         with: [],
       },
-      { id: 'music', beat: null, label: 'Music', before: null, after: 'Search for calm', with: [] },
+      {
+        id: 'music',
+        beat: null,
+        label: 'Music',
+        part: 'Music',
+        before: null,
+        after: 'Search for calm',
+        with: [],
+      },
     ],
     'timing alone is no change, and the caption shows only its changed paragraph',
+  );
+});
+
+test('a beat whose spoken line alone changed shows the change as what is said, not what is on screen', () => {
+  const shown = 'Measure it';
+  const was = 'It measures what brings people in.';
+  const is = 'It measures what converts.';
+  const before = { brief, beats: [beat(4, shown, { line: was })], handoff: handoff() };
+  const [change] = changes(before, { beats: [beat(4, shown, { line: is })], handoff: handoff() });
+  assert.ok(change);
+  assert.equal(change.label, 'Beat 4');
+  assert.equal(change.part, 'Said over it');
+  assert.deepEqual([change.before, change.after], [was, is]);
+  assert.equal(partEdit(change, 'Said over it'), change);
+  assert.equal(partEdit(change, 'On screen'), null, 'the words on screen did not change');
+
+  const [both] = changes(before, {
+    beats: [beat(4, 'Measure what converts', { line: is })],
+    handoff: handoff(),
+  });
+  assert.ok(both);
+  assert.equal(both.part, 'On screen');
+  assert.deepEqual(partEdit(both, 'On screen'), both);
+  assert.deepEqual(partEdit(both, 'Said over it'), {
+    label: 'Said over it',
+    before: was,
+    after: is,
+  });
+});
+
+test("a beat's own view shows each part under its heading with that part's own change", () => {
+  const was = 'It measures what brings people in.';
+  const is = 'It measures what converts.';
+  const shown = beat(4, 'Measure it', { line: is });
+  const [said] = changes(
+    { brief, beats: [beat(4, 'Measure it', { line: was })], handoff: handoff() },
+    { beats: [shown], handoff: handoff() },
+  );
+  assert.ok(said);
+  assert.deepEqual(beatParts(shown, said), [
+    { heading: 'On screen', edit: null, words: 'Measure it' },
+    { heading: 'Said over it', edit: said, words: is },
+  ]);
+  assert.deepEqual(beatParts(shown, null), [
+    { heading: 'On screen', edit: null, words: 'Measure it' },
+    { heading: 'Said over it', edit: null, words: is },
+  ]);
+
+  const spoken = beat(2, null, { line: is });
+  const [only] = changes(
+    { brief, beats: [beat(2, null, { line: was })], handoff: handoff() },
+    { beats: [spoken], handoff: handoff() },
+  );
+  assert.ok(only);
+  assert.deepEqual(beatParts(spoken, only), [{ heading: 'Said', edit: only, words: is }]);
+
+  const cleared = beat(3, null);
+  const [gone] = changes(
+    { brief, beats: [beat(3, 'Join us.')], handoff: handoff() },
+    { beats: [cleared], handoff: handoff() },
+  );
+  assert.ok(gone);
+  assert.deepEqual(
+    beatParts(cleared, gone),
+    [{ heading: 'On screen', edit: gone, words: null }],
+    'words taken off the screen still show, struck',
+  );
+  assert.deepEqual(beatParts(beat(5, ''), null), [], 'a beat with no words has no parts');
+});
+
+test('a voiceover follows the lines only when each new line in place of its old one gives it', () => {
+  const lines = ['Plans change.', 'Sit with us.', 'Join us Thursday.'];
+  const read3 = lines.join(' ');
+  const edit = (i: number, after: string) => ({ label: 'Said over it', before: lines[i]!, after });
+  const now = [...lines];
+  now[0] = 'Plans always change.';
+  now[2] = 'Join us on Thursday.';
+  const voiceover = { label: 'Voiceover', before: lines.join(' '), after: now.join(' ') };
+  const both = [edit(0, now[0]), edit(2, now[2])];
+  assert.equal(followsLines(voiceover, both), true);
+  assert.equal(
+    followsLines(voiceover, [both[0]!]),
+    false,
+    'a line changed with no beat to show it',
+  );
+  assert.equal(
+    followsLines({ ...voiceover, after: `${now.join(' ')} Bring a friend.` }, both),
+    false,
+    'words added beyond the lines',
+  );
+  assert.equal(followsLines(voiceover, []), false, 'no lines changed');
+  assert.equal(
+    followsLines({ label: 'Voiceover', before: read3, after: 'Plans change. Join us Thursday.' }, [
+      { label: 'Said over it', before: 'Sit with us.', after: null },
+    ]),
+    true,
+    'a line taken out, and out of the voiceover',
+  );
+  assert.equal(
+    followsLines(voiceover, [{ label: 'Said over it', before: null, after: 'Plans change.' }]),
+    false,
+    'a line added where there was none is not in the approved voiceover to change',
+  );
+  assert.equal(followsLines({ ...voiceover, before: null }, both), false, 'no voiceover before');
+  assert.equal(
+    followsLines(voiceover, [{ label: 'Said over it', before: 'Not in it.', after: 'x' }]),
+    false,
+  );
+  assert.equal(
+    followsLines({ label: 'Voiceover', before: 'Pay $5.', after: 'Pay $$5.' }, [
+      { label: 'Said over it', before: 'Pay $5.', after: 'Pay $$5.' },
+    ]),
+    true,
+    'new words are put in as written',
+  );
+});
+
+test("a voiceover that changed as two beats' lines did is no change of its own, and approving each beat approves the brief", async () => {
+  const { customer } = await readyCustomer();
+  await customer.pieceSave('ada', {
+    signal: 'planned',
+    week: '2026-W46',
+    offer: 'supper',
+    format: 'teaser',
+    kind: 'reel',
+    destination: 'https://supper.example/',
+  });
+  const lines = ['Plans change.', 'Sit with us.', 'Join us Thursday.'];
+  const save = (said: string[], signal: 'drafted' | 'edited', script = said.join(' ')) =>
+    customer.pieceSave('ada', {
+      id: 'p1',
+      signal,
+      brief: {
+        title: 'The quiet table',
+        beats: said.map((line, i) => ({ beat: i + 1, text: `Beat ${i + 1}`, line })),
+      },
+      handoff: { hooks: [{ text: 'Beat 1' }], caption: 'Join us.', script },
+    });
+  await save(lines, 'drafted');
+  const first = await customer.pieceShow('p1');
+  await customer.pieceApprove('ada', 'p1', first.piece.updated_at);
+
+  const now = [lines[0]!, 'Sit with us a while.', 'Join us on Thursday.'];
+  await save(now, 'edited');
+  let shown = await customer.pieceShow('p1');
+  assert.deepEqual(
+    shown.changes!.map((c) => [c.id, c.part, c.after]),
+    [
+      ['beat-2', 'Said over it', now[1]],
+      ['beat-3', 'Said over it', now[2]],
+    ],
+  );
+  shown = await customer.pieceApprove('ada', 'p1', shown.piece.updated_at, ['beat-2']);
+  assert.equal(shown.piece.status, 'drafted');
+  shown = await customer.pieceApprove('ada', 'p1', shown.piece.updated_at, ['beat-2', 'beat-3']);
+  assert.equal(shown.piece.status, 'approved', 'the last one approves the brief');
+
+  const later = [...now.slice(0, 2), 'Join us on Thursday night.'];
+  await save(later, 'edited', `${later.join(' ')} Bring a friend.`);
+  shown = await customer.pieceShow('p1');
+  assert.deepEqual(
+    shown.changes!.map((c) => [c.id, c.label]),
+    [
+      ['beat-3', 'Beat 3'],
+      ['voiceover', 'Voiceover'],
+    ],
+    'a voiceover that says more than the lines is a change of its own',
+  );
+
+  // A beat whose words on screen and spoken line both changed: the voiceover still follows its line.
+  const approved = await customer.pieceApprove('ada', 'p1', shown.piece.updated_at);
+  assert.equal(approved.piece.status, 'approved');
+  const final = [...later.slice(0, 2), 'Come Thursday.'];
+  await customer.pieceSave('ada', {
+    id: 'p1',
+    signal: 'edited',
+    brief: {
+      title: 'The quiet table',
+      beats: final.map((line, i) => ({
+        beat: i + 1,
+        text: i === 2 ? 'Thursday' : `Beat ${i + 1}`,
+        line,
+      })),
+    },
+    handoff: {
+      hooks: [{ text: 'Beat 1' }],
+      caption: 'Join us.',
+      script: `${final.join(' ')} Bring a friend.`,
+    },
+  });
+  shown = await customer.pieceShow('p1');
+  assert.deepEqual(
+    shown.changes!.map((c) => [c.id, c.part, c.with.map((w) => w.label)]),
+    [['beat-3', 'On screen', ['Said over it']]],
   );
 });
 

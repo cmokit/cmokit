@@ -10,6 +10,7 @@ import { Clamped } from './body.tsx';
 import {
   beatHeading,
   beatMedia,
+  beatParts,
   changeNumber,
   changesHeading,
   changeTitle,
@@ -548,26 +549,18 @@ export function BeatView({
       ) : (
         <Clip beat={beat} acts={acts} />
       )}
-      {(beat.text || change?.label === `Beat ${beat.beat}`) && (
-        <div className="flex flex-col gap-0.5">
-          <h3 className="m-0 text-xs font-medium text-muted">{beat.text ? 'On screen' : 'Said'}</h3>
+      {beatParts(beat, change).map((part) => (
+        <div key={part.heading} className="flex flex-col gap-0.5">
+          <h3 className="m-0 text-xs font-medium text-muted">{part.heading}</h3>
           <p className="m-0">
-            {change ? <Diffed edit={change} plain={accepted(shown, change)} /> : words(beat)}
-          </p>
-        </div>
-      )}
-      {beat.text && beat.line && (
-        <div className="flex flex-col gap-0.5">
-          <h3 className="m-0 text-xs font-medium text-muted">Said over it</h3>
-          <p className="m-0">
-            {change && partEdit(change, 'Said over it') ? (
-              <Diffed edit={partEdit(change, 'Said over it')!} plain={accepted(shown, change)} />
+            {change && part.edit ? (
+              <Diffed edit={part.edit} plain={accepted(shown, change)} />
             ) : (
-              beat.line
+              part.words
             )}
           </p>
         </div>
-      )}
+      ))}
       {beat.need && (
         <p className="m-0">
           <span className="text-muted">Shot: </span>

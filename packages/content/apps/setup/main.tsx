@@ -11,7 +11,7 @@ import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { openLink } from '../ui/open.ts';
 import { keepBrand, withBrand } from '../ui/brand.ts';
-import { shownNow } from '../ui/host.ts';
+import { shownNow, unread } from '../ui/host.ts';
 import { callTool, keepTap } from '../ui/call.ts';
 import { SetupCard, type Outcome } from './card.tsx';
 import { linkFor, type Row, type Status } from './rows.ts';
@@ -28,6 +28,7 @@ const textOf = (result: Result): string =>
   result.content?.find((c) => c.type === 'text')?.text ?? 'That did not work.';
 
 function Root() {
+  const [unreadable, setUnreadable] = useState<string | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
   const opened = useRef(false);
   const { app, error } = useApp({
@@ -39,6 +40,9 @@ function Root() {
         keepTap(result);
         // What the card shows as it stands now, not as it was when the host first handed it (ADR-0049).
         void shownNow(created, result).then((result) => {
+          const failed = unread(result);
+          setUnreadable(failed);
+          if (failed) return;
           const read = statusOf(result as Result);
           if (read) setStatus(read);
         });
@@ -73,6 +77,7 @@ function Root() {
 
   if (error)
     return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
+  if (unreadable) return <p className="p-4 text-problem">{unreadable}</p>;
 
   const connect = async (row: Row): Promise<Outcome | null> => {
     if (!app)

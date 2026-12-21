@@ -209,7 +209,29 @@ export const partChange = (shown: BriefShown, label: string): Change | null =>
 
 /** The edit to a part a change makes, as the caption's, whether the change is to it or comes with it. */
 export const partEdit = (change: Change, label: string): Edit | null =>
-  change.label === label ? change : (change.with.find((w) => w.label === label) ?? null);
+  change.part === label ? change : (change.with.find((w) => w.label === label) ?? null);
+
+/** One part of a beat as its own view shows it: its heading, its words, and its change since the approval, if any. */
+export interface BeatPart {
+  heading: string;
+  edit: Edit | null;
+  words: string | null;
+}
+
+/**
+ * A beat's parts under their own headings, what is on screen and then what is said, each with its own
+ * change, so a new spoken line never shows as words on screen.
+ */
+export function beatParts(beat: Beat, change: Change | null): BeatPart[] {
+  const onScreen = change ? partEdit(change, 'On screen') : null;
+  const said = change ? partEdit(change, 'Said over it') : null;
+  const parts: BeatPart[] = [];
+  const shows = Boolean(beat.text) || onScreen !== null;
+  if (shows) parts.push({ heading: 'On screen', edit: onScreen, words: beat.text });
+  if (Boolean(beat.line) || said !== null)
+    parts.push({ heading: shows ? 'Said over it' : 'Said', edit: said, words: beat.line });
+  return parts;
+}
 
 const short = (text: string, most = 48): string =>
   text.length > most ? `${text.slice(0, most).replace(/\s+\S*$/, '')}…` : text;

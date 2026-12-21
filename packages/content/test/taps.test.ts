@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createContentServer, type Tokens } from '../src/index.ts';
-import { TAP_SECONDS, tapOf, tapToken } from '../src/taps.ts';
+import { TAP_LAPSED, TAP_SECONDS, tapOf, tapToken } from '../src/taps.ts';
 import { KEY, newCustomer, readyCustomer } from './fixtures.ts';
 
 const ORIGIN = 'https://content.example';
@@ -167,7 +167,9 @@ test("a tap reaches only its own card's tools, and a forged or lapsed tap, or on
   ).json()) as any;
   assert.equal(model.isError, true, 'nor call a tool no card shows');
 
-  const forged = (await (await tap(`${ORIGIN}/tap/${'A'.repeat(80)}`, approve)).json()) as any;
+  const forgery = await tap(`${ORIGIN}/tap/${'A'.repeat(80)}`, approve);
+  assert.equal(forgery.status, TAP_LAPSED);
+  const forged = (await forgery.json()) as any;
   assert.equal(forged.isError, true);
   assert.match(forged.content[0].text, /Ask Claude to show it again/);
 
@@ -176,10 +178,9 @@ test("a tap reaches only its own card's tools, and a forged or lapsed tap, or on
     KEY,
     Date.now() - TAP_SECONDS * 1000 - 5000,
   );
-  assert.equal(
-    ((await (await tap(`${ORIGIN}/tap/${lapsed}`, approve)).json()) as any).isError,
-    true,
-  );
+  const late = await tap(`${ORIGIN}/tap/${lapsed}`, approve);
+  assert.equal(late.status, TAP_LAPSED, 'so the card makes the call through Claude instead');
+  assert.equal(((await late.json()) as any).isError, true);
 
   const stranger = await tapToken({ brand: 'acme', person: 'bob', card: 'brief' }, KEY);
   const refused = (await (await tap(`${ORIGIN}/tap/${stranger}`, approve)).json()) as any;

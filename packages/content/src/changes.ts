@@ -4,7 +4,8 @@
 // text, the Story sticker, the comment word, the music and how a Reel is cut. A beat's timing, shot need and recording steps,
 // the brief's notes and its checks follow from those, so a save that changes only them keeps the approval.
 // An edit that carries the same new words into another part, such as a beat's new line and the caption
-// line that repeats it, is one change, approved once.
+// line that repeats it, is one change, approved once, and a voiceover that changed only as the beats'
+// spoken lines did is no change of its own.
 import type { Beat, Brief, Handoff } from './customer.ts';
 import { CUT, type Cut } from './pace.ts';
 
@@ -29,6 +30,11 @@ export interface Change extends Edit {
   id: string;
   /** The beat it is on, if any. */
   beat: number | null;
+  /**
+   * The part its own words are: On screen or Said over it on a beat, whose label names the beat;
+   * the label itself on any other change.
+   */
+  part: string;
   /** The other parts the same edit changed. */
   with: Edit[];
 }
@@ -64,6 +70,29 @@ function paragraphs(label: string, before: string | null, after: string | null):
   return { label, before, after };
 }
 
+/** A beat change's edit to its spoken line, whether that is its own words or came with them. */
+const lineOf = (change: Change): Edit | null =>
+  change.part === 'Said over it'
+    ? change
+    : (change.with.find((w) => w.label === 'Said over it') ?? null);
+
+/**
+ * Whether a voiceover changed only as the beats' spoken lines did: each line's new words, put in place
+ * of its old words in the approved voiceover, give the voiceover as it is now.
+ */
+export function followsLines(voiceover: Edit, lines: Edit[]): boolean {
+  let heard = voiceover.before;
+  if (heard === null) return false;
+  for (const { before, after } of lines) {
+    if (before === null || !heard.includes(before)) return false;
+    heard = heard.replace(before, () => after ?? '');
+  }
+  return squash(heard) === squash(voiceover.after ?? '');
+}
+
+/** Text with its runs of spaces made one, so a line taken out leaves no gap behind. */
+const squash = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
 /** Each change to the brief since it was approved, in the order the piece runs, linked edits counted once. */
 export function changes(
   approved: Approved,
@@ -83,14 +112,22 @@ export function changes(
     if (line.before !== line.after) edits.push(line);
     if (!edits.length) continue;
     const [main, ...rest] = edits as [Edit, ...Edit[]];
-    beatChanges.push({ id: `beat-${n}`, beat: n, ...main, label: `Beat ${n}`, with: rest });
+    beatChanges.push({
+      id: `beat-${n}`,
+      beat: n,
+      ...main,
+      label: `Beat ${n}`,
+      part: main.label,
+      with: rest,
+    });
   }
 
   const was = approved.handoff;
   const is = now.handoff;
   const others: Change[] = [];
   const other = (id: string, edit: Edit) => {
-    if (edit.before !== edit.after) others.push({ id, beat: null, ...edit, with: [] });
+    if (edit.before !== edit.after)
+      others.push({ id, beat: null, ...edit, part: edit.label, with: [] });
   };
   const hooks = Math.max(was?.hooks.length ?? 0, is?.hooks.length ?? 0);
   for (let i = 0; i < hooks; i++) {
@@ -103,7 +140,11 @@ export function changes(
   const caption = { before: blank(was?.caption), after: blank(is?.caption) };
   if (caption.before !== caption.after)
     other('caption', paragraphs('Caption', caption.before, caption.after));
-  other('voiceover', { label: 'Voiceover', before: blank(was?.script), after: blank(is?.script) });
+  // The voiceover is the beats' spoken lines read in order, so one that changed only as they did is
+  // those changes, approved with them, and never asked about twice.
+  const voiceover = { label: 'Voiceover', before: blank(was?.script), after: blank(is?.script) };
+  const lines = beatChanges.map(lineOf).filter((line): line is Edit => line !== null);
+  if (!followsLines(voiceover, lines)) other('voiceover', voiceover);
   other('cover', { label: 'Cover text', before: blank(was?.cover), after: blank(is?.cover) });
   const alts = Math.max(was?.alt_text.length ?? 0, is?.alt_text.length ?? 0);
   for (let i = 0; i < alts; i++)

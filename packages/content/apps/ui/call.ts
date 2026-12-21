@@ -3,6 +3,7 @@
 // card's taps go on CMOKit itself; a tap goes there first, and through the host only when the card has
 // no such address or cannot reach it. Either way an answer with nothing in it is not taken for a save.
 import { type App } from '@modelcontextprotocol/ext-apps';
+import { TAP_LAPSED } from '../../src/taps.ts';
 import { trace, traceHost } from './trace.ts';
 
 /** A tool's result as a card reads it. */
@@ -35,6 +36,9 @@ export function keepTap(result: unknown): void {
   });
 }
 
+/** Whether CMOKit refused a tap because its address lapsed or was never sealed there (ADR-0049). */
+export const lapsed = (status: number): boolean => status === TAP_LAPSED;
+
 /** An answer that says what failed, in a result's shape. */
 const failed = (text: string): Result => ({ content: [{ type: 'text', text }], isError: true });
 
@@ -64,8 +68,13 @@ export async function callTool(app: App, call: Call): Promise<Result> {
         headers: { 'content-type': 'text/plain' },
         body: JSON.stringify(call),
       });
-      result = (await response.json()) as Result;
       trace('answer', { tool: call.name, path: 'tap', status: response.status });
+      if (lapsed(response.status)) {
+        // The address lapsed, as on a card drawn again long after it was shown: the call goes
+        // through Claude instead, and its answer carries a new address.
+        tap = undefined;
+        trace('lapsed', { tool: call.name });
+      } else result = (await response.json()) as Result;
     } catch (error) {
       unreached = `CMOKit could not be reached from the card (${(error as Error).message}), and `;
       trace('unreached', { tool: call.name, path: 'tap', detail: (error as Error).message });

@@ -8,7 +8,7 @@ import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { keepBrand, withBrand } from '../ui/brand.ts';
-import { shownNow } from '../ui/host.ts';
+import { shownNow, unread } from '../ui/host.ts';
 import { callTool, keepTap, type Result } from '../ui/call.ts';
 import { BrandCard, type Outcome } from './card.tsx';
 import { proposedOf, type BrandProposed } from './view.ts';
@@ -21,6 +21,7 @@ const NOT_YET: Outcome = {
 };
 
 function Root() {
+  const [unreadable, setUnreadable] = useState<string | null>(null);
   const [proposed, setProposed] = useState<BrandProposed | null>(null);
   const { app, error } = useApp({
     appInfo: { name: 'cmokit-brand', version: '0.1.0' },
@@ -31,6 +32,9 @@ function Root() {
         keepTap(result);
         // What the card shows as it stands now, not as it was when the host first handed it (ADR-0049).
         void shownNow(created, result).then((result) => {
+          const failed = unread(result);
+          setUnreadable(failed);
+          if (failed) return;
           const read = proposedOf(result.structuredContent);
           if (read) setProposed(read);
         });
@@ -41,6 +45,7 @@ function Root() {
 
   if (error)
     return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
+  if (unreadable) return <p className="p-4 text-problem">{unreadable}</p>;
 
   const approve = async (change: BrandProposed): Promise<Outcome | null> => {
     if (!app) return NOT_YET;

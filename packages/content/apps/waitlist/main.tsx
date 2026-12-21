@@ -9,7 +9,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { keepBrand, withBrand } from '../ui/brand.ts';
-import { shownNow } from '../ui/host.ts';
+import { shownNow, unread } from '../ui/host.ts';
 import { callTool, keepTap } from '../ui/call.ts';
 import { WaitlistCard, type Change, type Outcome } from './card.tsx';
 import type { Person } from './list.ts';
@@ -25,6 +25,7 @@ const textOf = (result: Result): string =>
   result.content?.find((c) => c.type === 'text')?.text ?? 'That did not work.';
 
 function Root() {
+  const [unreadable, setUnreadable] = useState<string | null>(null);
   const [people, setPeople] = useState<Person[] | null>(null);
   const [context, setContext] = useState<McpUiHostContext | undefined>();
   const [inPlace, setInPlace] = useState(false);
@@ -37,6 +38,9 @@ function Root() {
         keepTap(result);
         // What the card shows as it stands now, not as it was when the host first handed it (ADR-0049).
         void shownNow(created, result).then((result) => {
+          const failed = unread(result);
+          setUnreadable(failed);
+          if (failed) return;
           const listed = peopleOf(result as Result);
           if (listed) setPeople(listed);
         });
@@ -61,6 +65,7 @@ function Root() {
 
   if (error)
     return <p className="p-4 text-problem">The card could not reach Claude: {error.message}</p>;
+  if (unreadable) return <p className="p-4 text-problem">{unreadable}</p>;
 
   const change = async (c: Change): Promise<Outcome> => {
     if (!app)

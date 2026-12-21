@@ -141,6 +141,7 @@ test('the person picks the cut on the card, and it waits for their Approve as a 
       id: 'cut',
       beat: null,
       label: 'How this Reel is cut',
+      part: 'How this Reel is cut',
       before: CUT_TEXT.tight.name,
       after: CUT_TEXT.natural.name,
       with: [],

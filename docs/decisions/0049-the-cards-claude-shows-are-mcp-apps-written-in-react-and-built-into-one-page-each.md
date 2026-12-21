@@ -110,8 +110,10 @@ difference, and the host can load a card before the tool is called.
 > `brand_proposal_show` for the brand card, `messages_inbox` for the messages card, which keeps the
 > drafts as they are, and `work_status`, `waitlist_list` and `account_status` for the status, waitlist
 > and setup cards. Each is a read, and the card's own, so its tap reaches it. The card makes that read
-> by its tap before it shows anything it can act on, and shows the answer it was handed only when the
-> read fails. `boost_show`, `brand_proposal_show` and `messages_inbox` are card-only reads.
+> by its tap before it shows anything it can act on. A tap address lasts twelve hours, so a card drawn
+> again later is answered `401`, and makes the read through Claude, whose answer carries a new address.
+> A card never shows the answer it was handed in place of a read that fails: it says it could not reach
+> CMOKit. `boost_show`, `brand_proposal_show` and `messages_inbox` are card-only reads.
 > A card follows Claude's design guidelines for MCP Apps: inline it fits its content with no scrolling
 > of its own, at most a handful of items, at most two buttons and visible controls in place of menus,
 > and a list longer than that opens full screen from the card's own button, by `requestDisplayMode`,
