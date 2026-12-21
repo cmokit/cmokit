@@ -18,11 +18,18 @@ export const TAP = /^\/tap\/([A-Za-z0-9_-]{40,600})$/;
 /** The key in an answer's _meta that carries the address, which hosts hand the card and not the model. */
 export const TAP_META = 'cmokit/tap';
 
-/** Who a tap acts as, on which brand, from which card, until when (seconds since 1970). */
+/**
+ * What a token is for: a card's taps, or its reports to the trace, which act on nothing. Each is sealed
+ * with its use, so a trace address, which a card's page carries, never works as a tap's (ADR-0049).
+ */
+export type TokenUse = 'tap' | 'trace';
+
+/** Who a tap acts as, on which brand, from which card, for which use, until when (seconds since 1970). */
 export interface Tap {
   brand: string;
   person: string;
   card: string;
+  use: TokenUse;
   expires: number;
 }
 
@@ -65,7 +72,7 @@ const base64url = (bytes: Uint8Array) =>
 const unbase64url = (text: string) =>
   Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
-/** The token for a card's taps as a person on a brand, lasting TAP_SECONDS from now. */
+/** The token for a card's taps, or its trace, as a person on a brand, lasting TAP_SECONDS from now. */
 export async function tapToken(
   tap: Omit<Tap, 'expires'>,
   secret: string,
@@ -84,14 +91,15 @@ export async function tapToken(
 }
 
 /**
- * Who a token's taps act as, when it was sealed here and has not lapsed; undefined otherwise. With
- * lapsed, a sealed token that has lapsed is still read, for the card trace alone, which acts on nothing.
+ * Who a token's taps act as, when it was sealed here for this use and has not lapsed; undefined
+ * otherwise. With lapsed, a sealed token that has lapsed is still read, for the card trace alone, which
+ * acts on nothing.
  */
 export async function tapOf(
   token: string,
   secret: string,
   now = Date.now(),
-  { lapsed = false } = {},
+  { lapsed = false, use = 'tap' }: { lapsed?: boolean; use?: TokenUse } = {},
 ): Promise<Tap | undefined> {
   try {
     const bytes = unbase64url(token);
@@ -104,7 +112,8 @@ export async function tapOf(
     if (
       typeof tap.brand !== 'string' ||
       typeof tap.person !== 'string' ||
-      typeof tap.card !== 'string'
+      typeof tap.card !== 'string' ||
+      tap.use !== use
     )
       return undefined;
     return Number.isSafeInteger(tap.expires) && (lapsed || tap.expires * 1000 >= now)

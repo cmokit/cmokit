@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createContentServer, type Tokens } from '../src/index.ts';
-import { TAP_SECONDS, tapToken } from '../src/taps.ts';
+import { TAP_LAPSED, TAP_SECONDS, tapToken } from '../src/taps.ts';
 import { TRACE_ROWS } from '../src/trace.ts';
 import { KEY, readyCustomer } from './fixtures.ts';
 
+/** Where an answer carries what a host hands a card and not the model. */
+const META = '_meta';
 const ORIGIN = 'https://content.example';
 const tokens: Tokens = {
   async check(token) {
@@ -160,15 +162,21 @@ test("the trace shows each hop of a tap: the card fetched and its build, the car
 
 test('a tap CMOKit refuses is traced with why, a lapsed card still reports, marked so, and a forged address adds nothing', async () => {
   const { customer, handle, mcp } = await traced();
-  const lapsed = await tapToken(
-    { brand: 'acme', person: 'ada', card: 'brief' },
+  const ago = Date.now() - TAP_SECONDS * 1000 - 5000;
+  const lapsedTap = await tapToken(
+    { brand: 'acme', person: 'ada', card: 'brief', use: 'tap' },
     KEY,
-    Date.now() - TAP_SECONDS * 1000 - 5000,
+    ago,
+  );
+  const lapsed = await tapToken(
+    { brand: 'acme', person: 'ada', card: 'brief', use: 'trace' },
+    KEY,
+    ago,
   );
   await handle(
-    new Request(`${ORIGIN}/tap/${lapsed}`, { method: 'POST', body: '{"name":"piece_approve"}' }),
+    new Request(`${ORIGIN}/tap/${lapsedTap}`, { method: 'POST', body: '{"name":"piece_approve"}' }),
   );
-  const fresh = await tapToken({ brand: 'acme', person: 'ada', card: 'brief' }, KEY);
+  const fresh = await tapToken({ brand: 'acme', person: 'ada', card: 'brief', use: 'tap' }, KEY);
   await handle(
     new Request(`${ORIGIN}/tap/${fresh}`, { method: 'POST', body: '{"name":"brand_approve"}' }),
   );
@@ -194,7 +202,10 @@ test('a tap CMOKit refuses is traced with why, a lapsed card still reports, mark
   assert.equal(
     (
       await handle(
-        new Request(`${ORIGIN}/trace/${fresh}`, { method: 'POST', body: '{"event":"<script>"}' }),
+        new Request(
+          `${ORIGIN}/trace/${await tapToken({ brand: 'acme', person: 'ada', card: 'brief', use: 'trace' }, KEY)}`,
+          { method: 'POST', body: '{"event":"<script>"}' },
+        ),
       )
     ).status,
     400,
@@ -213,6 +224,32 @@ test('a tap CMOKit refuses is traced with why, a lapsed card still reports, mark
     (await mcp('tools/call', { name: 'card_trace', arguments: { since: 'yesterday' } })).isError,
     true,
   );
+});
+
+test("a card page's trace address never works as a tap, and a tap address never reports to the trace", async () => {
+  const { customer, handle, mcp } = await traced();
+  const read = await mcp('resources/read', { uri: 'ui://cmokit/brief.html' });
+  const cardHtml: string = read.contents[0].text;
+  const report = cardHtml.match(/<meta name="cmokit-trace" content="[^"]+\/trace\/([^"]+)">/)?.[1];
+  assert.ok(report, 'the page carries its trace address');
+  const shown = await mcp('tools/call', { name: 'piece_show', arguments: { id: 'p1' } });
+  const asTap = await handle(
+    new Request(`${ORIGIN}/tap/${report}`, {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'piece_approve',
+        arguments: { id: 'p1', seen: shown.structuredContent.piece.updated_at },
+      }),
+    }),
+  );
+  assert.equal(asTap.status, TAP_LAPSED);
+  assert.equal((await customer.pieceShow('p1')).piece.status, 'drafted', 'nothing saved');
+  const meta: Record<string, string> = shown[META];
+  const tapping = meta['cmokit/tap']!.split('/tap/')[1];
+  const asTrace = await handle(
+    new Request(`${ORIGIN}/trace/${tapping}`, { method: 'POST', body: '{"event":"click"}' }),
+  );
+  assert.equal(asTrace.status, 404);
 });
 
 test('the trace keeps only its latest rows', async () => {

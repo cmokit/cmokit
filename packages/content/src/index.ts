@@ -26,7 +26,7 @@ import {
   SHOWN_META,
   subjectOf,
 } from './fresh.ts';
-import { TAP, TAP_LAPSED, TAP_META, tapOf, tapToken } from './taps.ts';
+import { TAP, TAP_LAPSED, TAP_META, tapOf, tapToken, type TokenUse } from './taps.ts';
 import { buildOf, cardReport, logTrace, type TraceRow } from './trace.ts';
 import type { Uploads } from './make.ts';
 import {
@@ -568,8 +568,8 @@ export function createContentServer(options: ContentServerOptions) {
         tapping !== undefined &&
         (OPENS[tapping] ?? []).some((o) => o.tool === message.params?.name);
       const tap = tapSecret
-        ? async (card: string, refused = false) =>
-            `${url.origin}/tap/${await tapToken({ brand: chosen, person: checked.person, card: opens && !refused ? card : (tapping ?? card) }, tapSecret)}`
+        ? async (card: string, refused = false, use: TokenUse = 'tap') =>
+            `${url.origin}${use === 'trace' ? TRACE_PATH : '/tap'}/${await tapToken({ brand: chosen, person: checked.person, card: opens && !refused ? card : (tapping ?? card), use }, tapSecret)}`
         : undefined;
       let answer: unknown;
       try {
@@ -1035,7 +1035,7 @@ async function respond(
   manage?: () => Promise<string | undefined>,
   unaccepted?: () => Promise<Record<string, unknown>>,
   apps?: Apps,
-  tap?: (card: string, refused?: boolean) => Promise<string>,
+  tap?: (card: string, refused?: boolean, use?: TokenUse) => Promise<string>,
   copy?: (subject: string) => Promise<{ shown?: number; latest: number | null }>,
 ) {
   const { id = null, method, params = {} } = message;
@@ -1048,10 +1048,8 @@ async function respond(
         : listTools(apps),
     });
   if (method === 'resources/list' || method === 'resources/read') {
-    // A card reports to the trace at its tap address's twin, sealed the same way (ADR-0049).
-    const trace = tap
-      ? async (card: string) => (await tap(card)).replace(/\/tap\/([^/]+)$/, `${TRACE_PATH}/$1`)
-      : undefined;
+    // A card reports to the trace at an address sealed for the trace alone (ADR-0049).
+    const trace = tap ? (card: string) => tap(card, false, 'trace') : undefined;
     return cards(
       id,
       method,
@@ -1425,7 +1423,9 @@ async function cardTraced(
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (request.method !== 'POST' && request.method !== 'GET')
     return new Response(null, { status: 405, headers: { ...cors, allow: 'GET, POST, OPTIONS' } });
-  const sealed = secret ? await tapOf(token, secret, Date.now(), { lapsed: true }) : undefined;
+  const sealed = secret
+    ? await tapOf(token, secret, Date.now(), { lapsed: true, use: 'trace' })
+    : undefined;
   if (!sealed) return new Response(null, { status: 404, headers: cors });
   let body: unknown;
   try {
