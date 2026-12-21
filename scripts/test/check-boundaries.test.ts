@@ -56,6 +56,7 @@ function repository(changes: Files = {}): Tree {
       name: 'cmokit',
       mcpServers: { cmokit: { url: 'https://mcp.example/mcp' } },
     }),
+    'packages/content/src/frozen.ts': 'export const frozen = 1;\n',
     '.github/workflows/deploy.yml': PRODUCTION,
     '.github/workflows/ci.yml': 'name: ci\njobs:\n  test:\n    runs-on: ubuntu-latest\n',
     ...changes,
@@ -153,6 +154,19 @@ test('the plugin declares no local MCP server and pins no version', () => {
     [
       'plugins/cmokit/.claude-plugin/plugin.json declares tool, a local MCP server',
       'plugins/cmokit/.claude-plugin/plugin.json pins a version, so a Claude Code install would stay on its first copy',
+    ],
+  );
+});
+
+test("what the shipped migrations call imports nothing, so it can't change with the live code", () => {
+  assert.deepEqual(
+    boundaryProblems(
+      repository({
+        'packages/content/src/frozen.ts': "import { RATES } from './experiments.ts';\n",
+      }),
+    ),
+    [
+      'packages/content/src/frozen.ts imports a module, which shipped migrations would then change with',
     ],
   );
 });

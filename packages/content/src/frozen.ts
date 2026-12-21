@@ -109,10 +109,15 @@ export function briefFromMarkdown6(
 
 /**
  * Migration 6: the beats with a beat sheet read from an old brief laid over them, filling only what a
- * beat lacks and keeping each beat's media; a line for a beat the piece lacks becomes a beat.
+ * beat lacks and keeping each beat's media; a line for a beat the piece lacks becomes a beat, made by
+ * fresh with no media.
  */
-export function fillSheet6<B extends Beat6>(beats: B[], sheet: SheetLine6[]): (B | Beat6)[] {
-  const merged: (B | Beat6)[] = beats.map((b) => {
+export function fillSheet6<B extends Beat6>(
+  beats: B[],
+  sheet: SheetLine6[],
+  fresh: (line: SheetLine6) => B,
+): B[] {
+  const merged: B[] = beats.map((b) => {
     const s = sheet.find((l) => l.beat === b.beat);
     const shot = b.shot ?? s?.shot;
     return s
@@ -126,9 +131,8 @@ export function fillSheet6<B extends Beat6>(beats: B[], sheet: SheetLine6[]): (B
         }
       : b;
   });
-  for (const s of sheet)
-    if (!merged.some((b) => b.beat === s.beat)) merged.push({ ...s, options: [] });
-  return merged.sort((a, b) => a.beat - b.beat);
+  for (const s of sheet) if (!merged.some((b) => b.beat === s.beat)) merged.push(fresh(s));
+  return merged.toSorted((a, b) => a.beat - b.beat);
 }
 
 type Count7 =
@@ -175,7 +179,9 @@ export function fromWritten7(
   };
   const metricOf = (words: string): Metric7 | null => {
     const found = count(words);
-    return found ? { count: found, per: RATES7.includes(found) ? 'piece' : per(words, base) } : null;
+    return found
+      ? { count: found, per: RATES7.includes(found) ? 'piece' : per(words, base) }
+      : null;
   };
   const metric: Metric7 = metricOf(written.metric) ?? {
     count: goal ? 'goal' : 'shares',

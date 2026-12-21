@@ -21,7 +21,7 @@ export const COUNTS = [
 export type Count = (typeof COUNTS)[number];
 /** What a count is divided by: the reach, the dollars spent, or nothing (per piece). */
 export const PERS = ['reach', 'dollar', 'piece'] as const;
-export type Per = (typeof PERS)[number];
+type Per = (typeof PERS)[number];
 /** The counts that are already rates, so they are compared per piece and need no least number. */
 export const RATES: readonly Count[] = ['hook_rate', 'completion_rate'];
 
@@ -361,43 +361,6 @@ export function designWords(design: Design, goal: Goal | null) {
     win_bar: winBarWords(design.win_bar, design.metric, goal),
     tiebreakers: design.tiebreakers.map((t) => metricWords(t, goal)),
     reads: READS[design.vehicle],
-  };
-}
-
-/**
- * A design's metric, win bar and tiebreakers from their earlier written form, for records kept before
- * CMOKit checked them: per dollar or per reach and the count named, at least N and M times; what can't
- * be read keeps the content skill's defaults.
- */
-export function fromWritten(
-  written: { metric: string; win_bar: string; tiebreakers: string[] },
-  vehicle: Design['vehicle'],
-  goal: Goal | null,
-) {
-  const per = (words: string, fallback: Per): Per =>
-    /per dollar|per \$/i.test(words) ? 'dollar' : /per reach/i.test(words) ? 'reach' : fallback;
-  const base: Per = vehicle === 'paid' ? 'dollar' : 'reach';
-  const count = (words: string): Count | null => {
-    if (/hook rate|skip/i.test(words)) return 'hook_rate';
-    if (/completion/i.test(words)) return 'completion_rate';
-    if (/link (taps|clicks)/i.test(words)) return 'link_clicks';
-    if (goal && new RegExp(goal.result.replace('_', '.'), 'i').test(words)) return 'goal';
-    if (/sends|shares/i.test(words)) return 'shares';
-    for (const name of ['saves', 'likes', 'comments', 'follows'] as const)
-      if (new RegExp(name, 'i').test(words)) return name;
-    return null;
-  };
-  const metricOf = (words: string): Metric | null => {
-    const found = count(words);
-    return found ? { count: found, per: RATES.includes(found) ? 'piece' : per(words, base) } : null;
-  };
-  const metric = metricOf(written.metric) ?? { count: goal ? 'goal' : 'shares', per: base };
-  const least = /at least (\d+)/i.exec(written.win_bar);
-  const times = /(\d+(?:\.\d+)?)\s*(?:times|x\b)/i.exec(written.win_bar);
-  return {
-    metric,
-    win_bar: { at_least: least ? Number(least[1]) : 3, times: times ? Number(times[1]) : 1.5 },
-    tiebreakers: written.tiebreakers.map(metricOf).filter((m): m is Metric => m !== null),
   };
 }
 

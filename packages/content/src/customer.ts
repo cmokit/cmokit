@@ -59,7 +59,6 @@ import {
   RATES,
   countWords,
   designWords,
-  fromWritten,
   goalResult,
   judge,
   readOn,
@@ -69,6 +68,7 @@ import {
   type Read,
   type WinBar,
 } from './experiments.ts';
+import { briefFromMarkdown6, fillSheet6, fromWritten7 } from './frozen.ts';
 import { workStatus, type SetupRead, type WorkStatus } from './status.ts';
 import { applyMigration, migrate, schemaVersion, type Migration } from './migrations.ts';
 import type { Row, Sql } from './sql.ts';
@@ -985,9 +985,9 @@ export const MIGRATIONS: readonly Migration[] = [
         }));
         let brief: Brief | null = null;
         if (typeof piece.brief === 'string') {
-          const read = briefFromMarkdown(piece.id, piece.brief);
+          const read = briefFromMarkdown6(piece.id, piece.brief);
           brief = read.brief;
-          beats = mergeSheet(beats, read.sheet);
+          beats = fillSheet6(beats, read.sheet, (line) => ({ ...line, options: [] }));
         }
         let approved: Piece['approved'] = null;
         if (piece.approved !== null && piece.approved !== undefined) {
@@ -997,7 +997,7 @@ export const MIGRATIONS: readonly Migration[] = [
           )[0];
           approved = {
             by: (signal?.person as string | undefined) ?? 'unknown',
-            at: signal ? iso(signal.at as number) : piece.updated_at,
+            at: signal ? new Date(signal.at as number).toISOString() : piece.updated_at,
           };
         }
         const handoff = piece.handoff
@@ -1043,7 +1043,7 @@ export const MIGRATIONS: readonly Migration[] = [
           read_on: design.read_on ?? '',
         };
         const { read_on: _readOn, ...kept } = design;
-        const read = fromWritten(written, design.vehicle, experiment.goal);
+        const read = fromWritten7(written, design.vehicle, experiment.goal);
         sql.all(
           'UPDATE experiments SET record = ? WHERE id = ?',
           JSON.stringify({ ...experiment, design: { ...kept, ...read, written } }),
@@ -2271,7 +2271,7 @@ export class Customer {
           // have picked it on the card.
           const cut = brief.cut ?? piece.brief?.cut;
           piece.brief = { ...brief, ...(cut ? { cut } : {}) };
-          piece.beats = mergeSheet(piece.beats, sheet, true);
+          piece.beats = mergeSheet(piece.beats, sheet);
           if (input.handoff !== undefined) withHandoff(piece, input.handoff);
           piece.brand_version = (await this.brandRead()).version || null;
           this.#redrafted(piece);
@@ -6288,114 +6288,26 @@ function briefOf(given: BriefInput | undefined): { brief: Brief; sheet: SheetLin
 }
 
 /**
- * The beats with a beat sheet laid over them, keeping each beat's media. With replace, as when a brief is
- * saved, the sheet is the whole of it: a beat it leaves out keeps only its media, shot need and recording steps. Without,
- * as when old briefs were read, it only fills what a beat lacks.
+ * The beats with a saved brief's beat sheet laid over them, keeping each beat's media: the sheet is the
+ * whole of it, so a beat it leaves out keeps only its media, shot need and recording steps.
  */
-function mergeSheet(beats: Beat[], sheet: SheetLine[], replace = false): Beat[] {
+function mergeSheet(beats: Beat[], sheet: SheetLine[]): Beat[] {
   const merged = beats.map((b) => {
     const s = sheet.find((l) => l.beat === b.beat);
     // How to record a beat is not the brief's wording, so a sheet without it keeps the beat's.
-    const shot = replace ? (s?.shot ?? b.shot) : (b.shot ?? s?.shot);
-    if (replace)
-      return {
-        ...b,
-        seconds: s?.seconds ?? null,
-        text: s?.text ?? null,
-        line: s?.line ?? null,
-        need: s?.need ?? b.need,
-        ...(shot ? { shot } : {}),
-      };
-    return s
-      ? {
-          ...b,
-          seconds: b.seconds ?? s.seconds,
-          text: b.text ?? s.text,
-          line: b.line ?? s.line,
-          need: b.need ?? s.need,
-          ...(shot ? { shot } : {}),
-        }
-      : b;
+    const shot = s?.shot ?? b.shot;
+    return {
+      ...b,
+      seconds: s?.seconds ?? null,
+      text: s?.text ?? null,
+      line: s?.line ?? null,
+      need: s?.need ?? b.need,
+      ...(shot ? { shot } : {}),
+    };
   });
   for (const s of sheet)
     if (!merged.some((b) => b.beat === s.beat)) merged.push({ ...s, options: [] });
   return merged.sort((a, b) => a.beat - b.beat);
-}
-
-/**
- * A brief kept as Markdown before briefs were fields: its title from its first heading, its notes the
- * rest, and the beat sheet read from its table where the table has a beat column. A table read is taken
- * out of the notes; one that can't be read stays.
- */
-function briefFromMarkdown(id: string, markdown: string): { brief: Brief; sheet: SheetLine[] } {
-  const lines = markdown.split('\n');
-  const heading = lines.findIndex((l) => /^#\s+\S/.test(l));
-  const title = heading >= 0 ? lines[heading]!.replace(/^#\s+/, '').trim() : `Piece ${id}`;
-  if (heading >= 0) lines.splice(heading, 1);
-  const sheet: SheetLine[] = [];
-  const start = lines.findIndex(
-    (l, i) => /^\s*\|/.test(l) && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1] ?? ''),
-  );
-  if (start >= 0) {
-    let end = start;
-    while (end < lines.length && /^\s*\|/.test(lines[end]!)) end++;
-    const cells = (row: string) =>
-      row
-        .trim()
-        .replace(/^\|/, '')
-        .replace(/\|$/, '')
-        .split('|')
-        .map((c) => c.trim());
-    const header = cells(lines[start]!).map((c) => c.toLowerCase());
-    const column = (...names: string[]) =>
-      header.findIndex((h) => names.some((n) => h.includes(n)));
-    const at = {
-      beat: column('beat', 'slide', 'frame'),
-      seconds: column('second', 'time'),
-      need: column('shot', 'need'),
-      text: column('on-screen', 'text'),
-      line: column('spoken', 'voice', 'line'),
-    };
-    const cell = (row: string[], i: number) => {
-      const value = i >= 0 ? (row[i]?.trim() ?? '') : '';
-      return value && !/^\(.*\)$/.test(value) ? value : null;
-    };
-    if (at.beat >= 0) {
-      for (const row of lines.slice(start + 2, end).map(cells)) {
-        const beat = Number(row[at.beat]?.match(/\d+/)?.[0]);
-        if (!Number.isInteger(beat) || beat < 1 || sheet.some((s) => s.beat === beat)) continue;
-        const span = cell(row, at.seconds)?.match(/(\d+(?:\.\d+)?)\s*(?:to|-|–)\s*(\d+(?:\.\d+)?)/);
-        const from = span ? Number(span[1]) : NaN;
-        const to = span ? Number(span[2]) : NaN;
-        sheet.push({
-          beat,
-          seconds: to > from ? { from, to } : null,
-          text: cell(row, at.text),
-          line: cell(row, at.line),
-          need: cell(row, at.need),
-        });
-      }
-      if (sheet.length) lines.splice(start, end - start);
-    }
-  }
-  const notes =
-    lines
-      .join('\n')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim() || null;
-  return {
-    brief: {
-      title,
-      emotion: null,
-      structure: null,
-      seconds: null,
-      promote: null,
-      ai: null,
-      flags: [],
-      notes,
-    },
-    sheet,
-  };
 }
 
 /**

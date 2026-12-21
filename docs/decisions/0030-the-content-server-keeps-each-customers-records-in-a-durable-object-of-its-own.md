@@ -83,7 +83,8 @@ already relies on, and keeps the least.
 > recorded in its constructor, which finishes before it answers a request, so no request sees records
 > part way through a change. A migration that fails is rolled back, the object stays at the last
 > version that finished, and it answers nothing until the code is fixed. A migration that has shipped
-> is never edited, only followed by another. An object whose records are newer than the code refuses
+> is never edited, only followed by another, and calls nothing that can still change: what it needs
+> beyond SQL is a frozen copy of its own in `frozen.ts`, which imports nothing. An object whose records are newer than the code refuses
 > to start, so an older deployment never writes over them. Records kept as JSON need no version of
 > their own: the object's version says what shape every record in it has.
 >
@@ -148,7 +149,7 @@ Tests on Node's SQLite assert that no credential is returned by any read, that e
 record, and that deletion leaves nothing. Tests assert that a new object reaches the latest version
 and records each migration once, that an object made before migrations were recorded upgrades and
 keeps every record, that a failed migration leaves nothing of itself, and that records newer than the
-code are refused. Tests assert that a customer's backup holds every table with credentials still
+code are refused. The boundary check fails the build if `frozen.ts` imports anything. Tests assert that a customer's backup holds every table with credentials still
 sealed, that the nightly run copies the issuer and every customer it lists, and that one customer
 failing leaves the others copied and the run failed. Tests assert that a rebuild holds exactly what
 was copied at the latest version, from a copy at an older version too, that a copy newer than the code
