@@ -26,20 +26,20 @@ few thousand words, a few versions a month, and a handful of pieces a week.
 
 ## Decision Drivers
 
-* Store nothing that is kept, and can be read, somewhere else.
-* One customer's records cannot be addressed from another's request (`HST-10`).
-* A credential is encrypted where it is kept, and never leaves except to its vendor (`HST-04`).
-* Export and deletion are whole and simple (`HST-13`).
-* Scales to zero, on the store CMOKit already uses (`NFR-06`).
-* Every change to how records are kept is versioned, runs once and never loses a record (`NFR-08`).
+- Store nothing that is kept, and can be read, somewhere else.
+- One customer's records cannot be addressed from another's request (`HST-10`).
+- A credential is encrypted where it is kept, and never leaves except to its vendor (`HST-04`).
+- Export and deletion are whole and simple (`HST-13`).
+- Scales to zero, on the store CMOKit already uses (`NFR-06`).
+- Every change to how records are kept is versioned, runs once and never loses a record (`NFR-08`).
 
 ## Considered Options
 
-* A Durable Object per customer, holding only CMOKit's own records
-* One Cloudflare D1 database for every customer, each row keyed by customer
-* A copy of each customer's events and guests, kept in step with the event platform
-* DynamoDB tables behind Lambda functions on AWS, each item keyed by customer
-* One serverless Postgres database for every customer, such as Neon, each row keyed by customer
+- A Durable Object per customer, holding only CMOKit's own records
+- One Cloudflare D1 database for every customer, each row keyed by customer
+- A copy of each customer's events and guests, kept in step with the event platform
+- DynamoDB tables behind Lambda functions on AWS, each item keyed by customer
+- One serverless Postgres database for every customer, such as Neon, each row keyed by customer
 
 ## Decision Outcome
 
@@ -109,6 +109,10 @@ already relies on, and keeps the least.
 > point, from the deletion records ADR-0053 writes to the same bucket. A drill, quarterly and on
 > demand, restores a store of its own to a point, undoes it and rebuilds the latest copy of CMOKit's
 > own brand into it, checks each step, then empties it; its result is kept with the workflow run.
+> Every call's whole record, who called, what was asked and what came of it, brands named, is kept
+> in the locked bucket at `operator/<at>-<action>.json`; the answer the workflow prints, keeps and
+> summarizes names no brand and counts failures, since the run's log is public, and the workflow
+> reads the brand it is given from the run's event and masks it.
 > A copy rebuilt into a store other than its brand's own leaves behind what belongs to that brand
 > alone: its connections with their sealed credentials, and its one-time links, invites and Instagram
 > sign-ins. So no other store can post or spend as the brand, and emptying one revokes nothing of the
@@ -127,15 +131,15 @@ already relies on, and keeps the least.
 
 ### Consequences
 
-* Good, because isolation is structural: a request reaches only the objects it names, after the
+- Good, because isolation is structural: a request reaches only the objects it names, after the
   customer check.
-* Good, because a customer's whole record is one object to export or delete.
-* Bad, because a question across customers, such as how many pieces were posted last week, has no
+- Good, because a customer's whole record is one object to export or delete.
+- Bad, because a question across customers, such as how many pieces were posted last week, has no
   store to ask; it is answered by reading each customer's object in turn, or not at all.
-* Bad, because drafts and their edits are kept for as long as the account is, and grow with use.
-* Bad, because a customer's records stay in the locked bucket for 90 days after the customer is
+- Bad, because drafts and their edits are kept for as long as the account is, and grow with use.
+- Bad, because a customer's records stay in the locked bucket for 90 days after the customer is
   deleted (ADR-0053).
-* Bad, because a migration reaches an object only when that object next starts, so a customer idle
+- Bad, because a migration reaches an object only when that object next starts, so a customer idle
   since an old deployment is upgraded on its next request, not at deploy.
 
 ### Confirmation
@@ -150,7 +154,8 @@ failing leaves the others copied and the run failed. Tests assert that a rebuild
 was copied at the latest version, from a copy at an older version too, that a copy newer than the code
 is refused, that a copy the store can't hold leaves it as it was, that a rebuild returns the bookmark
 that undoes it, that a restore deletes again only the accounts deleted after the restore point, that the
-drill checks each way back and empties its store, and that the restore path answers nothing to a
+drill checks each way back and empties its store, that the restore path's answer names no brand
+while its whole record is kept in the bucket, and that the restore path answers nothing to a
 token other than the operator token, or to anyone when the server has no credential key. The boundary check fails the build if any package depends
 on a database client.
 
@@ -158,33 +163,33 @@ on a database client.
 
 ### A Durable Object per customer, holding only CMOKit's own records
 
-* Good, because it meets every driver.
-* Bad, because a question across customers means reading every customer's object.
+- Good, because it meets every driver.
+- Bad, because a question across customers means reading every customer's object.
 
 ### One Cloudflare D1 database for every customer, each row keyed by customer
 
-* Good, because questions across customers are one query.
-* Bad, because isolation rests on every query's `WHERE` clause, so one missing clause leaks every
+- Good, because questions across customers are one query.
+- Bad, because isolation rests on every query's `WHERE` clause, so one missing clause leaks every
   customer, and export and deletion are queries across every table.
 
 ### A copy of each customer's events and guests, kept in step with the event platform
 
-* Good, because results would read from CMOKit with no call to the platform.
-* Bad, because CMOKit would hold attendees' personal data it does not need, and a copy goes stale the
+- Good, because results would read from CMOKit with no call to the platform.
+- Bad, because CMOKit would hold attendees' personal data it does not need, and a copy goes stale the
   moment someone registers.
 
 ### DynamoDB tables behind Lambda functions on AWS, each item keyed by customer
 
-* Good, because it scales to zero and has point-in-time recovery and AWS Backup built in.
-* Bad, because isolation rests on every key, as with a shared database, and its items have no schema,
+- Good, because it scales to zero and has point-in-time recovery and AWS Backup built in.
+- Bad, because isolation rests on every key, as with a shared database, and its items have no schema,
   so changing their shape needs the same migrations written by hand, with no transaction across them.
-* Bad, because it moves CMOKit off Cloudflare (ADR-0003), and Better Auth (ADR-0035) has no
+- Bad, because it moves CMOKit off Cloudflare (ADR-0003), and Better Auth (ADR-0035) has no
   maintained DynamoDB adapter.
 
 ### One serverless Postgres database for every customer, such as Neon, each row keyed by customer
 
-* Good, because questions across customers are one query, with mature migration tools and branching.
-* Bad, because isolation rests on every query's `WHERE` clause, as with D1, and it adds a vendor and
+- Good, because questions across customers are one query, with mature migration tools and branching.
+- Bad, because isolation rests on every query's `WHERE` clause, as with D1, and it adds a vendor and
   a database client to a store CMOKit already has.
 
 ## More Information
@@ -203,8 +208,8 @@ adapter and a move of each customer's records.
 
 ## Revisit when
 
-* Questions across customers are asked every week.
-* One customer's object nears a Durable Object's storage limit.
-* A customer asks for its drafts to be deleted after a period.
-* A migration needs to run on every object at deploy, not when each next starts.
-* Questions across customers, or a customer's own reporting, need queries a single object cannot answer.
+- Questions across customers are asked every week.
+- One customer's object nears a Durable Object's storage limit.
+- A customer asks for its drafts to be deleted after a period.
+- A migration needs to run on every object at deploy, not when each next starts.
+- Questions across customers, or a customer's own reporting, need queries a single object cannot answer.

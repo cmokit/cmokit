@@ -176,7 +176,8 @@ export async function recordPiece(ask: Ask, outside: Outside): Promise<boolean> 
   const record = JSON.parse(row.record as string) as Piece;
 
   const { asked, problems } = clipRequests(record, ask.piece, ask.app);
-  say(`### Clips for ${record.brief?.title ?? `piece ${ask.piece}`}`);
+  // The run's summary is public, so it names the piece by its id, never by its title.
+  say(`### Clips for piece ${ask.piece}`);
   for (const problem of problems) say(`- ${problem}`);
   if (asked.length === 0) {
     say(problems.length > 0 ? '' : '- No beat has a screen option that asks for a moment.');
