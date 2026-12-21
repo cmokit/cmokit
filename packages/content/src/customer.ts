@@ -73,6 +73,7 @@ import { workStatus, type SetupRead, type WorkStatus } from './status.ts';
 import { applyMigration, migrate, schemaVersion, type Migration } from './migrations.ts';
 import type { Row, Sql } from './sql.ts';
 import { recordVisits, sourceKey, type VisitStore } from './visits.ts';
+import { readableRecords } from './export.ts';
 import { TRACE_ROWS, type TraceRow, type TraceSource } from './trace.ts';
 import { hash, randomToken, type Vault } from './vault.ts';
 
@@ -5631,35 +5632,13 @@ export class Customer {
   async exportAll(): Promise<{ json: string; markdown: string }> {
     const { version, context } = await this.brandRead();
     const pieces = await this.piecesList();
+    const history = await this.brandHistory();
+    const { tables } = await this.backup();
     const record = {
-      users: this.#sql
-        .all('SELECT person, added_at FROM users')
-        .map((r) => ({ person: r.person, added: iso(r.added_at as number) })),
-      connections: this.#sql
-        .all('SELECT vendor, identifier, name, connected_at FROM connections')
-        .map((r) => ({
-          vendor: r.vendor,
-          calendar: r.identifier,
-          name: r.name,
-          connected: iso(r.connected_at as number),
-        })),
-      brand: await this.brandHistory(),
-      terms: this.#sql
-        .all('SELECT person, version, at FROM terms')
-        .map((r) => ({ person: r.person, version: r.version, accepted: iso(r.at as number) })),
-      claude: this.#sql
-        .all('SELECT person, first_at FROM claude')
-        .map((r) => ({ person: r.person, connected: iso(r.first_at as number) })),
-      waitlist: { sites: await this.waitlistSites(), people: await this.waitlistList() },
+      ...readableRecords(tables),
       visits: await this.#visits.counts('0000-01-01', '9999-12-31'),
-      pieces: await Promise.all(
-        pieces.map(async (p) => ({ ...p, signals: await this.signals(p.id) })),
-      ),
-      boosts: this.#sql
-        .all('SELECT record FROM boosts ORDER BY at')
-        .map((r) => JSON.parse(r.record as string) as Boost),
-      experiments: (await this.experimentsList()).experiments,
     };
+    const experiments = (await this.experimentsList()).experiments;
     const lines = [`# Brand context, version ${version}`, ''];
     for (const section of SECTIONS) {
       if (context.sections[section])
@@ -5677,9 +5656,7 @@ export class Customer {
     lines.push(
       '# History',
       '',
-      ...record.brand.map(
-        (v) => `- Version ${v.version}, ${v.at}, by ${v.approved_by}: ${v.reason}`,
-      ),
+      ...history.map((v) => `- Version ${v.version}, ${v.at}, by ${v.approved_by}: ${v.reason}`),
       '',
     );
     lines.push(
@@ -5691,7 +5668,7 @@ export class Customer {
     lines.push(
       '# Experiments',
       '',
-      ...record.experiments.map(
+      ...experiments.map(
         (e) =>
           `- ${e.id} (${e.status}): ${e.hypothesis}${e.next ? ` Decided: ${e.next.decision}, ${e.next.why}` : ''}`,
       ),
