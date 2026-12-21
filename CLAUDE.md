@@ -161,6 +161,9 @@ The cmokit plugin's manifest pins no version. (ADR-0022)
   credential: a key is entered on a one-time page and kept sealed in the customer's Durable Object, and
   events and guests are read from the event platform, never stored. (ADR-0016, ADR-0019, ADR-0029,
   ADR-0030, ADR-0032)
+- **Schema changes are numbered migrations.** A brand's records (`MIGRATIONS` in customer.ts) and the
+  issuer's tables (`MIGRATIONS` in the issuer's migrations.ts) change only by a new migration at the
+  end; a shipped migration is never edited. (ADR-0030, ADR-0035)
 - **Paid promotion uses the platforms' APIs and the agent's own browser.** CMOKit's tools call only
   a platform's published API, with the brand's token. A step with no API is done in the browser of the
   agent the person runs CMOKit in, from the paid skill's guides, and confirmed by an API read. CMOKit

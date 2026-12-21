@@ -1,0 +1,104 @@
+// Numbered schema migrations for the issuer's database (ADR-0035), as each brand's records have
+// (ADR-0030), so a change to the issuer's tables reaches the database already holding its people.
+//
+// Each migration has a number, a name and its statements, runs once, all its statements and its
+// record together, and is recorded in the database's `migrations` table with when it ran. Numbers only
+// grow; a migration that has shipped is never edited, only followed by another. A database made
+// before migrations were recorded runs them all from the first, so each is written to be safe on
+// tables that already have what it adds.
+
+import { SCHEMA } from './schema.ts';
+
+export interface IssuerMigration {
+  readonly version: number;
+  readonly name: string;
+  readonly statements: readonly string[];
+}
+
+/**
+ * The issuer's tables, as numbered migrations, oldest first. After a change to auth.ts or an upgrade
+ * of Better Auth, scripts/schema.ts prints what the next migration needs, and a test fails until it is
+ * added here.
+ */
+export const MIGRATIONS: readonly IssuerMigration[] = [
+  { version: 1, name: 'tables', statements: SCHEMA },
+];
+
+/** D1 in the Worker: a migration runs as one batch, which is one transaction. */
+interface D1Like {
+  batch(statements: unknown[]): Promise<unknown>;
+  prepare(query: string): { first(): Promise<unknown>; bind(...values: unknown[]): unknown };
+  exec(query: string): unknown;
+}
+/** Node's SQLite, in tests and on a person's own computer. */
+interface NodeLike {
+  prepare(query: string): { get(): unknown; run(...values: (string | number)[]): unknown };
+  exec(query: string): unknown;
+}
+type Database = D1Like | NodeLike;
+
+const VERSION = 'SELECT MAX(version) AS version FROM migrations';
+const RECORD = 'INSERT INTO migrations (version, name, at) VALUES (?, ?, ?)';
+
+async function versionOf(db: Database): Promise<number> {
+  const row: unknown =
+    'batch' in db ? await db.prepare(VERSION).first() : db.prepare(VERSION).get();
+  const version: unknown = Object(row).version;
+  return typeof version === 'number' ? version : 0;
+}
+
+/** Runs one migration's statements and records it, all or nothing. */
+async function apply(db: Database, migration: IssuerMigration, at: number): Promise<void> {
+  const { version, name, statements } = migration;
+  if ('batch' in db) {
+    await db.batch([
+      ...statements.map((statement) => db.prepare(statement)),
+      db.prepare(RECORD).bind(version, name, at),
+    ]);
+    return;
+  }
+  db.exec('BEGIN');
+  try {
+    for (const statement of statements) db.exec(statement);
+    db.prepare(RECORD).run(version, name, at);
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+/**
+ * Brings the database to the latest migration and returns the version reached. Two requests that
+ * both find a migration missing both try it; the one that loses finds it recorded and goes on.
+ * Records newer than this code are refused.
+ */
+export async function migrateIssuer(
+  database: Database,
+  migrations: readonly IssuerMigration[] = MIGRATIONS,
+  now: () => number = Date.now,
+): Promise<number> {
+  migrations.forEach((migration, i) => {
+    if (migration.version !== i + 1)
+      throw new Error(
+        `Migration ${migration.name} is numbered ${migration.version}; migrations are numbered 1, 2, 3 and on, in order.`,
+      );
+  });
+  database.exec(
+    'CREATE TABLE IF NOT EXISTS migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, at INTEGER NOT NULL)',
+  );
+  let version = await versionOf(database);
+  if (version > migrations.length)
+    throw new Error(
+      `The issuer's database is at version ${version}, newer than this code's ${migrations.length}; deploy the newer code.`,
+    );
+  for (const migration of migrations.slice(version)) {
+    try {
+      await apply(database, migration, now());
+    } catch (error) {
+      if ((await versionOf(database)) < migration.version) throw error;
+    }
+    version = migration.version;
+  }
+  return version;
+}

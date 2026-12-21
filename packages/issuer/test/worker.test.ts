@@ -7,8 +7,6 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { SCHEMA } from '../src/schema.ts';
-import { schemaFor } from './helpers.ts';
 
 // The Worker imports the Workers runtime's entrypoint class; on Node it is a stand-in.
 registerHooks({
@@ -342,14 +340,6 @@ async function tokensFor(
 
 const tokenFor = async (...args: Parameters<typeof tokensFor>) =>
   (await tokensFor(...args)).access_token;
-
-test('the schema the Worker makes is the one Better Auth migrates to for this configuration', async () => {
-  assert.deepEqual(
-    await schemaFor(),
-    [...SCHEMA],
-    'run scripts/schema.ts after changing auth.ts or upgrading Better Auth',
-  );
-});
 
 test('an email code signs a person in, and the token for Claude names them and no brand', async () => {
   const { worker, personBy } = setup();

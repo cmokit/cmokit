@@ -1,44 +1,202 @@
-// The issuer's tables are made once per database, and a request never waits on making them that
-// another request started: a Worker drops a promise that settles after the request that made it has
-// ended, so a shared one left every later sign-in failing until the Worker restarted.
+// The issuer's tables are numbered migrations (ADR-0035), so a change to them reaches a database that
+// already holds people, and a request never waits on migrating that another request started: a Worker
+// drops a promise that settles after the request that made it has ended, so a shared one left every
+// later sign-in failing until the Worker restarted.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { source } from '../scripts/schema.ts';
-import { SCHEMA, ensureSchema } from '../src/index.ts';
-import { schemaFor } from './helpers.ts';
+import { MIGRATIONS, ensureSchema, migrateIssuer, type IssuerMigration } from '../src/index.ts';
+import { SCHEMA } from '../src/schema.ts';
+import { report } from '../scripts/schema.ts';
+import { stillNeeded } from './helpers.ts';
 
-test('a request makes the tables itself when another request is still making them, and once they are made no one makes them again', async () => {
-  const batches: string[] = [];
+const T0 = 1_700_000_000_000;
+
+/** A person as the tables first kept them. */
+function addPerson(db: DatabaseSync, id: string): void {
+  db.prepare(
+    'INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 1, ?, ?)',
+  ).run(id, id, `${id}@example.com`, '2026-11-01', '2026-11-01');
+}
+
+const columns = (db: DatabaseSync, table: string) =>
+  db
+    .prepare(`SELECT name FROM pragma_table_info('${table}')`)
+    .all()
+    .map((row) => row.name);
+
+const people = (db: DatabaseSync) =>
+  db
+    .prepare('SELECT id FROM "user"')
+    .all()
+    .map((row) => row.id);
+
+const recorded = (db: DatabaseSync) =>
+  db
+    .prepare('SELECT version, name, at FROM migrations ORDER BY version')
+    .all()
+    .map((row) => ({ ...row }));
+
+/** The next migration as a change to the tables would add it: a column on "user". */
+const extra: IssuerMigration = {
+  version: MIGRATIONS.length + 1,
+  name: 'extra',
+  statements: ['ALTER TABLE "user" ADD COLUMN "extra" text'],
+};
+
+test("after every migration, Better Auth needs nothing more for the issuer's configuration", async () => {
+  assert.deepEqual(
+    await stillNeeded(),
+    [],
+    'run scripts/schema.ts and add what it prints as the next migration',
+  );
+  assert.equal(report([]), 'The migrations are current.');
+  assert.equal(
+    report(['alter table "user" add column "a" text', 'alter table "user" add column "b" text']),
+    'The next migration needs:\nalter table "user" add column "a" text;\nalter table "user" add column "b" text;',
+  );
+});
+
+test('a database made before migrations were recorded keeps its people and is recorded at the first', async () => {
+  const db = new DatabaseSync(':memory:');
+  for (const statement of SCHEMA) db.exec(statement);
+  addPerson(db, 'ada');
+  assert.equal(await migrateIssuer(db, MIGRATIONS, () => T0), MIGRATIONS.length);
+  assert.deepEqual(recorded(db), [{ version: 1, name: 'tables', at: T0 }]);
+  assert.deepEqual(people(db), ['ada']);
+});
+
+test('a later migration reaches a database at an earlier one, keeps its records, and runs once', async () => {
+  const db = new DatabaseSync(':memory:');
+  await migrateIssuer(db, MIGRATIONS, () => T0);
+  addPerson(db, 'ada');
+  assert.ok(!columns(db, 'user').includes('extra'));
+  const later = [...MIGRATIONS, extra];
+  assert.equal(await migrateIssuer(db, later, () => T0 + 1), extra.version);
+  assert.ok(columns(db, 'user').includes('extra'), 'the new column reached the database');
+  assert.deepEqual(people(db), ['ada']);
+  // Running again runs nothing.
+  const ran: string[] = [];
+  const watched = {
+    exec: (query: string) => {
+      ran.push(query);
+      return db.exec(query);
+    },
+    prepare: (query: string) => db.prepare(query),
+  };
+  assert.equal(await migrateIssuer(watched, later, () => T0 + 2), extra.version);
+  assert.deepEqual(
+    ran.filter((query) => !query.startsWith('CREATE TABLE IF NOT EXISTS migrations')),
+    [],
+  );
+  assert.deepEqual(
+    recorded(db).map((row) => [row.version, row.at]),
+    [
+      [1, T0],
+      [extra.version, T0 + 1],
+    ],
+  );
+});
+
+test('a migration that fails leaves nothing of itself, and the database stays at the last that finished', async () => {
+  const db = new DatabaseSync(':memory:');
+  await migrateIssuer(db, MIGRATIONS, () => T0);
+  const broken: IssuerMigration = {
+    version: MIGRATIONS.length + 1,
+    name: 'broken',
+    statements: [
+      'ALTER TABLE "user" ADD COLUMN "half" text',
+      'ALTER TABLE "nowhere" ADD COLUMN "x" text',
+    ],
+  };
+  await assert.rejects(migrateIssuer(db, [...MIGRATIONS, broken]), { message: /nowhere/ });
+  assert.ok(!columns(db, 'user').includes('half'), 'the first statement was rolled back');
+  assert.deepEqual(
+    recorded(db).map((row) => row.version),
+    [1],
+  );
+});
+
+test('a request that loses the race to run a migration finds it recorded and goes on', async () => {
+  const db = new DatabaseSync(':memory:');
+  const later = [...MIGRATIONS, extra];
+  await migrateIssuer(db, later, () => T0);
+  // This request read the version before the other request recorded the migration.
+  let stale = true;
+  const racing = {
+    exec: (query: string) => db.exec(query),
+    prepare: (query: string) => {
+      if (stale && query.startsWith('SELECT MAX(version)')) {
+        stale = false;
+        return { get: () => ({ version: MIGRATIONS.length }), run: () => undefined };
+      }
+      return db.prepare(query);
+    },
+  };
+  assert.equal(await migrateIssuer(racing, later, () => T0 + 1), extra.version);
+  assert.deepEqual(
+    recorded(db).map((row) => [row.version, row.at]),
+    [
+      [1, T0],
+      [extra.version, T0],
+    ],
+    'recorded once, by the request that won',
+  );
+});
+
+test('records newer than the code, and migrations out of order, are refused', async () => {
+  const db = new DatabaseSync(':memory:');
+  await migrateIssuer(db, [...MIGRATIONS, extra]);
+  await assert.rejects(migrateIssuer(db), {
+    message: `The issuer's database is at version ${extra.version}, newer than this code's ${MIGRATIONS.length}; deploy the newer code.`,
+  });
+  await assert.rejects(migrateIssuer(new DatabaseSync(':memory:'), [extra]), {
+    message: `Migration extra is numbered ${extra.version}; migrations are numbered 1, 2, 3 and on, in order.`,
+  });
+});
+
+test('a request migrates D1 itself when another request is still migrating it, and once it is migrated no one does again', async () => {
+  const batches: number[] = [];
+  let migrated = false;
   let first = true;
+  const sent: unknown[][] = [];
+  const statement = (query: string) => ({
+    query,
+    first: async () => ({ version: migrated && query.startsWith('SELECT MAX') ? 1 : null }),
+    bind: (...values: unknown[]) => ({ query, values }),
+  });
   const db = {
-    prepare: (statement: string) => statement,
     exec: () => undefined,
-    batch: (statements: string[]) => {
-      batches.push(`${statements.length}`);
+    prepare: statement,
+    batch: (statements: unknown[]) => {
+      batches.push(statements.length);
+      sent.push(statements);
       if (first) {
         first = false;
         return new Promise(() => {}); // the request that started it ended, so it never settles
       }
+      migrated = true;
       return Promise.resolve([]);
     },
   };
   void ensureSchema(db);
   const later = await Promise.race([
-    ensureSchema(db).then(() => 'made'),
+    ensureSchema(db).then(() => 'migrated'),
     new Promise((done) => setTimeout(() => done('waited on the other request'), 100)),
   ]);
-  assert.equal(later, 'made');
+  assert.equal(later, 'migrated');
   await ensureSchema(db);
   assert.deepEqual(
     batches,
-    [`${SCHEMA.length}`, `${SCHEMA.length}`],
-    'made twice while unmade, then never again',
+    [SCHEMA.length + 1, SCHEMA.length + 1],
+    'each migration and its record in one batch, made twice while unmade, then never again',
   );
-});
-
-test("src/schema.ts is what scripts/schema.ts writes from Better Auth's migrations", async () => {
-  const committed = readFileSync(new URL('../src/schema.ts', import.meta.url), 'utf8');
-  assert.equal(source(await schemaFor()), committed);
+  const [batch = []] = sent;
+  assert.deepEqual(
+    batch.slice(0, -1).map((each) => Object(each).query),
+    [...SCHEMA],
+  );
+  const last: unknown = batch.at(-1);
+  assert.deepEqual(Object(last).values.slice(0, 2), [1, 'tables']);
 });
