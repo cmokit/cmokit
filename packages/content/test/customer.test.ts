@@ -767,6 +767,15 @@ test('export holds every table the brand keeps, each row whole, with no credenti
   assert.ok(!columns.includes('sealed') && !columns.includes('hash'), 'no credential or hash');
 });
 
+test('claiming a brand makes the person its first user only while no one holds it', async () => {
+  const { customer } = newCustomer();
+  assert.equal(await customer.claim('ada'), true);
+  assert.equal(await customer.isUser('ada'), true);
+  assert.equal(await customer.claim('bo'), false, 'a brand with a user is never claimed again');
+  assert.equal(await customer.isUser('bo'), false);
+  assert.equal(await customer.claim('ada'), false, 'nor by its own user');
+});
+
 test('leaving a brand as its only user erases it, and leaving one with another user keeps theirs', async () => {
   const alone = await readyCustomer();
   assert.deepEqual(await alone.customer.leave('ada'), { erased: true });

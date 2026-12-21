@@ -185,7 +185,10 @@ export function lifecycleBilling(env: ContentEnv): Billing | undefined {
   };
 }
 
-/** A new brand's slug, from its name, with a random end so two brands of one name never meet. */
+/**
+ * A new brand's slug, from its name, with a random 64-bit end so two brands never meet, even names
+ * with no Latin letters, which all share the base "brand".
+ */
 export function brandSlug(name: string): string {
   const base = name
     .normalize('NFKD')
@@ -194,10 +197,29 @@ export function brandSlug(name: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 40)
     .replace(/-+$/, '');
-  const end = [...crypto.getRandomValues(new Uint8Array(3))]
+  const end = [...crypto.getRandomValues(new Uint8Array(8))]
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
   return `${base || 'brand'}-${end}`;
+}
+
+/** How many fresh slugs a new brand tries before giving up; with a 64-bit end, a second is already never needed. */
+const SLUG_TRIES = 3;
+
+/**
+ * Makes a new brand: claims a fresh slug, which makes the person its first user only if no brand
+ * holds it yet, and tries another slug where one does, so a new brand never lands on an existing one.
+ */
+export async function newBrand(
+  name: string,
+  claim: (slug: string) => Promise<boolean>,
+  slugOf: (name: string) => string = brandSlug,
+): Promise<string> {
+  for (let tried = 0; tried < SLUG_TRIES; tried++) {
+    const slug = slugOf(name);
+    if (await claim(slug)) return slug;
+  }
+  throw new Error(`Every slug tried for the new brand ${JSON.stringify(name)} was taken.`);
 }
 
 /** The Instagram app, sending brands back to the account page, when its ID, secret and configuration are set. */
@@ -354,6 +376,7 @@ const CALLS = [
   'setAccess',
   'addUser',
   'addFirstUser',
+  'claim',
   'exportAll',
   'claudeSeen',
   'claudeConnected',
@@ -560,6 +583,7 @@ export function createContentWorker(options: {
     | 'setAccess'
     | 'addUser'
     | 'addFirstUser'
+    | 'claim'
     | 'waitlistActivated'
     | 'waitlistActivatedInstagram'
     | 'leave'
@@ -680,8 +704,7 @@ export function createContentWorker(options: {
     return {
       ...account,
       async addBrand(person, name) {
-        const slug = brandSlug(name);
-        await customerFor(env, slug).addUser(person);
+        const slug = await newBrand(name, (fresh) => customerFor(env, fresh).claim(person));
         await issuer.addCustomer(person, slug, name);
         return slug;
       },
