@@ -43,6 +43,7 @@ import {
 } from './media.ts';
 import { changes, type Approved, type Change } from './changes.ts';
 import {
+  othersFile,
   paced,
   renderJobs,
   renderPrint,
@@ -2825,6 +2826,8 @@ export class Customer {
       throw new Refusal(`Piece ${piece.id} is made in Edits. Switch it to CMOKit first.`);
     const jobs = renderJobs(piece);
     if (!Array.isArray(jobs)) throw new Refusal(jobs.problem);
+    const theirs = othersFile(jobs, where.brand);
+    if (theirs) throw new Refusal(theirs);
     if (this.#making(piece).steps.some((s) => s.step === 'voice' && !s.done)) {
       throw new Refusal(
         'Record the voiceover on the upload page first, or tap Done on its step to make the video without one.',
@@ -2926,6 +2929,9 @@ export class Customer {
     try {
       const jobs = renderJobs(piece);
       if (!Array.isArray(jobs)) throw new Refusal(jobs.problem);
+      // Checked again as it runs: a clip may have changed since the render was asked for.
+      const theirs = othersFile(jobs, asked.where.brand);
+      if (theirs) throw new Refusal(theirs);
       const print = renderPrint(piece)!;
       for (const job of jobs) {
         const files: RenderFile[] = [

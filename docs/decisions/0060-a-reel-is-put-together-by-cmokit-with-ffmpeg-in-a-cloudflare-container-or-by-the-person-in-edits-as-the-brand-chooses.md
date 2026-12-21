@@ -51,7 +51,9 @@ clips and videos in the bucket ADR-0058 and ADR-0059 already use.
 > needs a clip kept by CMOKit (uploaded, recorded, or a text card). Once every beat's clip is there and
 > the voiceover is recorded or its step tapped Done, approving the brief on the brief card, Make it (or
 > `piece_render`) queues a render on the piece, unless a video of the brief as it stands is made or
-> being made, and sets the brand's Durable Object alarm. The alarm renders each queued piece: for each hook,
+> being made, and sets the brand's Durable Object alarm. A render reads only files kept under its own
+> brand: one whose clip or voiceover names another brand's file is refused when asked for and fails
+> when it runs. The alarm renders each queued piece: for each hook,
 > one job of the beats' clips, the voiceover and each line of on-screen text as files, every file and the
 > render itself sent to the same one of five `Renderer` containers (`standard-4`, no internet, asleep after
 > two idle minutes), chosen from the job's id, since each container keeps its own files. The container

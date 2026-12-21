@@ -681,6 +681,41 @@ test('a render that fails says so on the make card, and one that stopped partway
   assert.equal(made.scheduled(), asked + 1);
 });
 
+test("a brand's render never reads a file another brand keeps, when asked for or when it runs", async () => {
+  const { renderer, jobs } = standIn();
+  const made = await reel({ renderer });
+  const { customer, media } = made;
+  const theirs = 'other/p9/up-3-cccccccc.mp4';
+  await media.store.put(theirs, new TextEncoder().encode('their clip').buffer);
+  await upload(made, 1, 'aaaaaaaa');
+  // Beat 3 names another brand's file, as a link saved on it could.
+  await customer.pieceUpload('ada', 'p1', 3, `${ORIGIN}/media/${theirs}`);
+  await customer.pieceStep('ada', 'p1', 'voice');
+  await assert.rejects(customer.pieceRender('ada', 'p1', WHERE), {
+    message: "b3.mp4 is a file of another brand's, which CMOKit won't use here. Upload your own.",
+  });
+  await upload(made, 3, 'cccccccc');
+  await customer.pieceRender('ada', 'p1', WHERE);
+
+  // The clip changes to theirs after the render was asked for.
+  const [piece] = await customer.piecesList();
+  const beats = piece!.beats.map((b) =>
+    b.beat === 3
+      ? { ...b, options: b.options.map((o) => ({ ...o, media: `${ORIGIN}/media/${theirs}` })) }
+      : b,
+  );
+  made.sql.all(
+    'UPDATE pieces SET record = ? WHERE id = ?',
+    JSON.stringify({ ...piece, beats }),
+    'p1',
+  );
+  await customer.renderRun();
+  assert.equal(jobs.length, 0, 'nothing is rendered');
+  const render = (await customer.piecesList())[0]!.render!;
+  assert.equal(render.status, 'failed');
+  assert.match(render.error ?? render.detail ?? '', /another brand's/);
+});
+
 test('a Reel whose beats have no clips kept cannot be rendered yet', () => {
   const piece = {
     id: 'p1',
