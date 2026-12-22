@@ -727,6 +727,25 @@ test('export holds every record and no credential, and erasing leaves nothing', 
   assert.equal(await customer.isUser('ada'), false);
 });
 
+test('erasing empties every table the brand keeps, one added later too, and keeps its schema', async () => {
+  const { customer, sql } = await readyCustomer();
+  await customer.cardShown('piece:one');
+  await customer.traceAdd({ source: 'server', event: 'call', fields: { tool: 'piece_show' } });
+  sql.all('CREATE TABLE added_later (note TEXT)');
+  sql.all("INSERT INTO added_later (note) VALUES ('kept by a later change')");
+  const before = await customer.backup();
+
+  await customer.erase();
+
+  const after = await customer.backup();
+  for (const table of Object.keys(before.tables)) {
+    if (table === 'migrations') continue;
+    assert.deepEqual(after.tables[table], [], `${table} is empty`);
+  }
+  assert.deepEqual(after.tables.migrations, before.tables.migrations, 'the schema version stays');
+  assert.equal(await customer.cardLatest('piece:one'), null);
+});
+
 test('export holds every table the brand keeps, each row whole, with no credential or hash', async () => {
   const { customer } = await readyCustomer();
   await customer.setAccess('trial');

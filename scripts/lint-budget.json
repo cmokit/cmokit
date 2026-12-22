@@ -65,7 +65,7 @@
     "typescript(no-non-null-assertion)": 139,
     "typescript(no-unnecessary-type-assertion)": 100,
     "typescript(no-unnecessary-type-conversion)": 10,
-    "typescript(no-unsafe-type-assertion)": 485,
+    "typescript(no-unsafe-type-assertion)": 484,
     "typescript(require-array-sort-compare)": 1,
     "typescript(restrict-template-expressions)": 2,
     "typescript(unbound-method)": 10,
