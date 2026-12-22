@@ -879,6 +879,16 @@ test(
   },
 );
 
+/** A render job's id, new each time. */
+const jobId = () => `make-${Math.random().toString(36).slice(2, 10)}`;
+/** What a render answered, whole. */
+const bytesOf = (stream: ReadableStream<Uint8Array>) => new Response(stream).arrayBuffer();
+/** A file sent with a render: a clip's bytes, or a line of text. */
+const sent = (name: string, data: ArrayBuffer | string): RenderFile => ({
+  name,
+  open: async () => new Response(data).body!,
+});
+
 test(
   'the renderer makes a Reel from clips of any size and shape, with any number of lines over them, on either cut',
   { skip: !remote && !(ffmpeg && font) && 'no FFmpeg and font here, and no RENDERER_URL' },
@@ -887,25 +897,19 @@ test(
     const server = remote
       ? null
       : await startRenderer(0, { root: join(root, 'jobs'), font: font! });
-    const base = remote ?? `http://127.0.0.1:${(server!.address() as { port: number }).port}`;
+    const address = server?.address();
+    const base =
+      remote ?? `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`;
     try {
       const renderer = httpRenderer((_job, path, init) => fetch(`${base}${path}`, init));
-      const job = () => `make-${Math.random().toString(36).slice(2, 10)}`;
-      const bytes = async (stream: ReadableStream<Uint8Array>) =>
-        new Uint8Array(await new Response(stream).arrayBuffer());
-      const file = (name: string, data: Uint8Array): RenderFile => ({
-        name,
-        open: async () => new Response(data as BlobPart).body!,
-      });
-      const line = (i: number) => file(`t${i}.txt`, new TextEncoder().encode(`Line ${i + 1}`));
       // Each beat long enough to be cut into shots on the tight cut, so its shots must join.
       const seconds = 3;
       assert.ok(shotSpans(seconds, 'tight').length > 1);
       // Portrait, landscape and square, and sizes that are odd in either direction.
       for (const size of ['1080x1920', '640x360', '720x720', '721x1279']) {
-        const clip = await bytes(
+        const clip = await bytesOf(
           await renderer.render({
-            id: job(),
+            id: jobId(),
             files: [],
             args: [
               '-f',
@@ -928,18 +932,24 @@ test(
             seconds,
             lines: Array.from({ length: count }, (_, i) => `t${i}.txt`),
           }));
-          const video = await bytes(
+          const video = await bytesOf(
             await renderer.render({
-              id: job(),
-              files: [file('clip.mp4', clip), ...[0, 1, 2, 3].map(line)],
+              id: jobId(),
+              files: [
+                sent('clip.mp4', clip),
+                ...[0, 1, 2, 3].map((i) => sent(`t${i}.txt`, `Line ${i + 1}`)),
+              ],
               args: ffmpegArgs(beats, null, cut),
             }),
           );
           assert.ok(video.byteLength > 0, `${size}, ${cut}: a video`);
           if (!ffmpeg) continue;
           const made = join(root, 'video.mp4');
-          await writeFile(made, video);
-          const probe = JSON.parse(
+          await writeFile(made, new Uint8Array(video));
+          const probe: {
+            streams: { width: number; height: number }[];
+            format: { duration: string };
+          } = JSON.parse(
             execFileSync('ffprobe', [
               '-v',
               'error',
@@ -951,7 +961,7 @@ test(
               'json',
               made,
             ]).toString(),
-          ) as { streams: { width: number; height: number }[]; format: { duration: string } };
+          );
           assert.deepEqual(
             [probe.streams[0]!.width, probe.streams[0]!.height],
             [WIDTH, HEIGHT],
