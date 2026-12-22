@@ -30,6 +30,16 @@ export const MIGRATIONS: readonly IssuerMigration[] = [
     name: 'sign-in codes keyed',
     statements: [`DELETE FROM "verification" WHERE "identifier" LIKE 'sign-in-otp-%'`],
   },
+  // Two adds at once could give a person the same brand twice; the first added is kept, and the
+  // index makes a second row impossible.
+  {
+    version: 4,
+    name: 'one brand row per person',
+    statements: [
+      `DELETE FROM "brand" WHERE EXISTS (SELECT 1 FROM "brand" AS kept WHERE kept."person" = "brand"."person" AND kept."slug" = "brand"."slug" AND (kept."addedAt" < "brand"."addedAt" OR (kept."addedAt" = "brand"."addedAt" AND kept."id" < "brand"."id")))`,
+      'CREATE UNIQUE INDEX IF NOT EXISTS "brand_person_slug_idx" ON "brand" ("person", "slug")',
+    ],
+  },
 ];
 
 /** D1 in the Worker: a migration runs as one batch, which is one transaction. */

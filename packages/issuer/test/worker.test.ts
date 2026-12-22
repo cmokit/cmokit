@@ -344,7 +344,7 @@ const tokenFor = async (...args: Parameters<typeof tokensFor>) =>
   (await tokensFor(...args)).access_token;
 
 test('an email code signs a person in, and the token for Claude names them and no brand', async () => {
-  const { worker, personBy } = setup();
+  const { worker, db, personBy } = setup();
   const net = outside();
   try {
     // A person who is no customer's user yet is signed in all the same, to a token that names none,
@@ -372,6 +372,18 @@ test('an email code signs a person in, and the token for Claude names them and n
     await worker.addCustomer(person, 'acme');
     await worker.addCustomer(person, 'acme');
     assert.deepEqual(await worker.customers(person), ['acme']);
+    // Two adds at once, as a double tap on Add brand, leave the person with the brand once.
+    await Promise.all([worker.addCustomer(person, 'beta'), worker.addCustomer(person, 'beta')]);
+    assert.deepEqual(
+      db.prepare('SELECT slug FROM "brand" WHERE person = ? AND slug = ?').all(person, 'beta')
+        .length,
+      1,
+    );
+    await worker.removeCustomer(person, 'beta');
+    await assert.rejects(
+      worker.addCustomer('no-such-person', 'acme'),
+      'an add the database refuses for another reason still fails',
+    );
 
     const second = await emailSignIn(worker, 'ada@example.com', net.mail);
     assert.equal(second.done.status, 302);
