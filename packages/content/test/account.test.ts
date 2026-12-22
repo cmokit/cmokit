@@ -86,6 +86,10 @@ async function server(
             },
             dropBrand: async (person: string, slug: string) => {
               dropped.push([person, slug]);
+              if (options.brandsOf)
+                options.brandsOf[person] = (options.brandsOf[person] ?? []).filter(
+                  (s) => s !== slug,
+                );
             },
           }
         : {}),
@@ -1075,11 +1079,29 @@ test("the account page lists a brand's people and pending invites, and any user 
   assert.equal(removed.headers.get('location'), '/account?people=removed');
   assert.equal(await acme.isUser('bob'), false);
   assert.deepEqual(dropped, [['bob', 'acme']]);
-  assert.equal(
-    (await get('/account', session('bob-token'))).status,
-    403,
-    'the removed person no longer has the brand',
+  const after = await get('/account', session('bob-token'));
+  assert.equal(after.status, 200, 'the removed person still opens their own account page');
+  assert.doesNotMatch(
+    words(await after.text()),
+    /People on Unnamed brand/,
+    'it no longer shows the brand they were removed from',
   );
+});
+
+test('a person removed from the brand their sign-in names opens the account page on their other brand', async () => {
+  const { get, post, acme, other } = await server({
+    brands: true,
+    brandsOf: { ada: ['acme'], bob: ['acme', 'cfo-kit-0a1b2c'] },
+  });
+  await acme.addUser('bob');
+  await other.addUser('bob');
+  const brand = '__Host-cmokit-brand=acme';
+  await post('/brands/remove', { person: 'bob' }, session('ada-token'));
+  for (const cookie of [session('bob-token'), `${session('bob-token')}; ${brand}`]) {
+    const page = await get('/account', cookie);
+    assert.equal(page.status, 200);
+    assert.match(words(await page.text()), /People on CFO Kit/);
+  }
 });
 
 test('the callback goes back to an invite the person opened before signing in', async () => {
