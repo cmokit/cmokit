@@ -299,12 +299,19 @@ const isEven = (n: number) => n % 2 === 0;
 
 test("a clip's band has an even top and height, for every number of lines that leaves the clip room", () => {
   const { size } = layout(1, false);
+  const [first, second] = layout(2, false).tops;
+  const step = second! - first!;
   let lines = 1;
   for (; layout(lines, false).clip!.height >= size; lines++) {
-    const { clip } = layout(lines, false);
+    const { clip, tops } = layout(lines, false);
     assert.ok(isEven(clip!.top), `${lines} lines: the band starts on an even row, ${clip!.top}`);
     assert.ok(isEven(clip!.height), `${lines} lines: the band is an even height, ${clip!.height}`);
     assert.equal(clip!.top + clip!.height, HEIGHT, `${lines} lines: the band runs to the foot`);
+    // The clip starts clear of the last line, by at least half the text's height, and nearer than
+    // another line of text would sit.
+    const gap = clip!.top - (tops.at(-1)! + size);
+    assert.ok(gap >= size / 2, `${lines} lines: the clip is clear of the text, ${gap}`);
+    assert.ok(gap < step, `${lines} lines: the clip follows the text, ${gap}`);
   }
   assert.ok(lines > 4, 'several lines of text leave the clip room');
 });
