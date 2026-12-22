@@ -11,6 +11,7 @@ import {
   readyCustomer,
 } from './fixtures.ts';
 import { INVITE_MS } from '../src/customer.ts';
+import { TAP_SECONDS } from '../src/taps.ts';
 import type { InstagramApp } from '../src/instagram.ts';
 import type { MetaAdsApp } from '../src/meta.ts';
 
@@ -725,6 +726,48 @@ test('export holds every record and no credential, and erasing leaves nothing', 
     assert.deepEqual(sql.all(`SELECT * FROM ${table}`), [], `${table} is empty`);
   }
   assert.equal(await customer.isUser('ada'), false);
+});
+
+test("a card tap's key keeps its answer for the same person and tool, until it lapses or saved nothing", async () => {
+  const { direct: customer, later } = await readyCustomer();
+  const key = 'k-0123456789abcdef0123';
+  assert.deepEqual(await customer.cardCallBegin('ada', key, 'piece_approve'), { state: 'new' });
+  assert.deepEqual(
+    await customer.cardCallBegin('ada', key, 'piece_approve'),
+    { state: 'running' },
+    'the first is still running',
+  );
+  assert.deepEqual(
+    await customer.cardCallBegin('bo', key, 'piece_approve'),
+    { state: 'new' },
+    "another person's key is their own",
+  );
+  await customer.cardCallDone('ada', key, { structuredContent: { saved: true } });
+  assert.deepEqual(await customer.cardCallBegin('ada', key, 'piece_approve'), {
+    state: 'done',
+    answer: { structuredContent: { saved: true } },
+  });
+  assert.deepEqual(
+    await customer.cardCallBegin('ada', key, 'piece_edit'),
+    { state: 'new' },
+    'the same key with another tool is another call',
+  );
+
+  await customer.cardCallForget('bo', key);
+  assert.deepEqual(await customer.cardCallBegin('bo', key, 'piece_approve'), { state: 'new' });
+  await customer.cardCallDone('bo', key, { done: 1 });
+  later(TAP_SECONDS * 1000);
+  assert.deepEqual(
+    await customer.cardCallBegin('bo', key, 'piece_approve'),
+    { state: 'done', answer: { done: 1 } },
+    'kept as long as a tap address lasts',
+  );
+  later(1);
+  assert.deepEqual(
+    await customer.cardCallBegin('bo', key, 'piece_approve'),
+    { state: 'new' },
+    'a key older than a tap address is forgotten',
+  );
 });
 
 test('erasing empties every table the brand keeps, one added later too, and keeps its schema', async () => {

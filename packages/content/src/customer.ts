@@ -76,6 +76,7 @@ import type { Row, Sql } from './sql.ts';
 import { recordVisits, sourceKey, type VisitStore } from './visits.ts';
 import { readableRecords } from './export.ts';
 import { TRACE_ROWS, type TraceRow, type TraceSource } from './trace.ts';
+import { TAP_SECONDS } from './taps.ts';
 import { hash, randomToken, type Vault } from './vault.ts';
 
 /** The brand context's sections, as `CNT-01` lists them; what the brand sells is its offers. */
@@ -791,6 +792,8 @@ export const POST_CHECK_MS = 10_000;
 export const POST_WAIT_MS = 5 * 60_000;
 /** How long a post may run before it is taken to have stopped and is tried again. */
 export const POST_STUCK_MS = POST_WAIT_MS + 5 * 60_000;
+/** How long a card call's answer is kept by its key: as long as the tap address it came from lasts. */
+const CARD_CALL_MS = TAP_SECONDS * 1000;
 /** The brand's default for who makes its Reels, in its settings (CNT-39). */
 const MAKER = 'maker';
 
@@ -1172,6 +1175,14 @@ export const MIGRATIONS: readonly Migration[] = [
       sql.all(
         'CREATE TABLE IF NOT EXISTS cards_shown (subject TEXT PRIMARY KEY, at INTEGER NOT NULL)',
       );
+    },
+  },
+  {
+    version: 16,
+    name: "a brand keeps each card tap's answer by its key for a while, so a tap made twice is applied once",
+    up(sql) {
+      sql.all(`CREATE TABLE IF NOT EXISTS card_calls (person TEXT NOT NULL, key TEXT NOT NULL,
+        tool TEXT NOT NULL, answer TEXT, at INTEGER NOT NULL, PRIMARY KEY (person, key))`);
     },
   },
 ];
@@ -5833,6 +5844,54 @@ export class Customer {
   async cardLatest(subject: string): Promise<number | null> {
     const row = this.#sql.all('SELECT at FROM cards_shown WHERE subject = ?', subject)[0];
     return row ? Number(row.at) : null;
+  }
+
+  // A card's taps by their keys (ADR-0081): a tap that arrives twice, at CMOKit and through Claude, is
+  // applied once, and the second gets the first one's answer.
+
+  /**
+   * Starts a person's card call under its key: new, the first time; running, while that first call has
+   * no answer yet; or done, with the answer it gave. A key that came with another tool is a new call.
+   * Keys older than a tap's address are forgotten.
+   */
+  async cardCallBegin(
+    person: string,
+    key: string,
+    tool: string,
+  ): Promise<{ state: 'new' | 'running' } | { state: 'done'; answer: unknown }> {
+    this.#sql.all('DELETE FROM card_calls WHERE at < ?', this.#now() - CARD_CALL_MS);
+    const row = this.#sql.all(
+      'SELECT tool, answer FROM card_calls WHERE person = ? AND key = ?',
+      person,
+      key,
+    )[0];
+    if (row && row.tool === tool)
+      return row.answer === null
+        ? { state: 'running' }
+        : { state: 'done', answer: JSON.parse(String(row.answer)) };
+    this.#sql.all(
+      'INSERT OR REPLACE INTO card_calls (person, key, tool, answer, at) VALUES (?, ?, ?, NULL, ?)',
+      person,
+      key,
+      tool,
+      this.#now(),
+    );
+    return { state: 'new' };
+  }
+
+  /** Keeps the answer a person's card call gave, for the same tap made again. */
+  async cardCallDone(person: string, key: string, answer: unknown): Promise<void> {
+    this.#sql.all(
+      'UPDATE card_calls SET answer = ? WHERE person = ? AND key = ?',
+      JSON.stringify(answer),
+      person,
+      key,
+    );
+  }
+
+  /** Forgets a card call that saved nothing, so the same tap made again runs. */
+  async cardCallForget(person: string, key: string): Promise<void> {
+    this.#sql.all('DELETE FROM card_calls WHERE person = ? AND key = ?', person, key);
   }
 
   // The card trace (ADR-0049): what CMOKit saw of the brand's cards, hop by hop, to find where a tap stops.

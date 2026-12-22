@@ -15,6 +15,11 @@ export const SHOWN_META = 'cmokit/shown';
 export const LATEST_META = 'cmokit/latest';
 /** What a card puts in _meta on a call it asks Claude to make, so that call never counts as Claude showing a new copy. */
 export const CARD_CALL_META = 'cmokit/card';
+/**
+ * What a card puts in _meta on each tool call it makes, by a tap or through Claude: one key per tap, the
+ * same on both ways, so CMOKit applies the tap once however many times it arrives (ADR-0081).
+ */
+export const CARD_CALL_KEY = 'cmokit/key';
 
 /** What a card shows, as one subject for every copy of it: the card and its read. */
 export const subjectOf = (card: string, read: Call): string =>

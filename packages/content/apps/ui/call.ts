@@ -1,9 +1,10 @@
 // A card's own call to one of CMOKit's tools (ADR-0049, CNT-34). A host may refuse a call a card asks
 // it to make, or answer without making it, so each answer a card shows carries, in _meta, where that
 // card's taps go on CMOKit itself; a tap goes there first, and through the host only when the card has
-// no such address or cannot reach it. Either way an answer with nothing in it is not taken for a save.
+// no such address or cannot reach it. Either way an answer with nothing in it is not taken for a save,
+// and both ways carry the tap's one key, so a tap that reached CMOKit and lost its answer is not made twice.
 import { type App } from '@modelcontextprotocol/ext-apps';
-import { CARD_CALL_META } from '../../src/fresh.ts';
+import { CARD_CALL_KEY, CARD_CALL_META } from '../../src/fresh.ts';
 import { TAP_LAPSED } from '../../src/taps.ts';
 import { trace, traceHost } from './trace.ts';
 
@@ -69,13 +70,15 @@ export async function callTool(
   };
   let result: Result | undefined;
   let unreached = '';
+  // One key for this tap, on every way it goes, so CMOKit applies it once (ADR-0081).
+  const key = crypto.randomUUID();
   if (tap) {
     trace('call', { tool: call.name, path: 'tap' });
     try {
       const response = await fetch(tap, {
         method: 'POST',
         headers: { 'content-type': 'text/plain' },
-        body: JSON.stringify(call),
+        body: JSON.stringify({ ...call, [META]: { [CARD_CALL_KEY]: key } }),
       });
       trace('answer', { tool: call.name, path: 'tap', status: response.status });
       if (lapsed(response.status)) {
@@ -93,7 +96,10 @@ export async function callTool(
     trace('call', { tool: call.name, path: 'host' });
     try {
       // Marked as the card's own, so CMOKit never takes it for Claude showing a new copy.
-      result = await app.callServerTool({ ...call, [META]: { [CARD_CALL_META]: true } });
+      result = await app.callServerTool({
+        ...call,
+        [META]: { [CARD_CALL_META]: true, [CARD_CALL_KEY]: key },
+      });
       trace('answer', {
         tool: call.name,
         path: 'host',

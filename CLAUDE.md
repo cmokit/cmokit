@@ -56,6 +56,9 @@ what is saved now, and an older copy says it was replaced and has no buttons; it
 changes before and after; finishing a step leads to the next and says who does it; approved work is
 never lost without a warning; it is short in the chat, with reading and editing full screen; no false
 errors or dead ends; plain words, only names users see. (ADR-0078)
+A card calls a tool only through `callTool` in `apps/ui/call.ts`, which gives each tap one key on every
+way it goes; the content server applies a key once and answers it again with the first answer.
+(ADR-0081)
 Anything that calculates (a time, an amount, a choice, a layout) lives in a plain function with unit
 tests whose expectations are worked out from the inputs, never copied from one run. Browser, card and
 Worker code only wires those functions up. `npm test` measures coverage and fails when an area falls

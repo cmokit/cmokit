@@ -85,6 +85,7 @@ from [adr-template.md](adr-template.md).
 | [0078](0078-every-card-follows-nine-rules-of-one-design.md) | Every card follows nine rules of one design | Proposed |
 | [0079](0079-the-backlog-is-github-issues-of-four-kinds-ordered-by-priority-labels-the-maintainer-sets.md) | The backlog is GitHub issues of four kinds, ordered by priority labels the maintainer sets | Proposed |
 | [0080](0080-sign-in-codes-are-sent-through-cloudflare-email-sending-from-the-issuers-own-binding.md) | Sign-in codes are sent through Cloudflare Email Sending, from the issuer's own binding | Proposed |
+| [0081](0081-a-card-tap-carries-one-key-and-the-content-server-applies-it-once.md) | A card's tap carries one key, and the content server applies it once | Proposed |
 
 ## Status of this corpus
 

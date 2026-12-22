@@ -8,10 +8,14 @@ import { afterEach, test } from 'node:test';
 import { App } from '@modelcontextprotocol/ext-apps';
 import { callTool, keepTap, lapsed } from '../apps/ui/call.ts';
 import { current } from '../apps/ui/fresh.ts';
-import { CARD_CALL_META } from '../src/fresh.ts';
+import { CARD_CALL_KEY, CARD_CALL_META } from '../src/fresh.ts';
 import { TAP_LAPSED } from '../src/taps.ts';
 
-type Call = { name: string; arguments?: Record<string, unknown> | undefined };
+type Call = {
+  name: string;
+  arguments?: Record<string, unknown> | undefined;
+  _meta?: Record<string, unknown> | undefined;
+};
 type Answer = Awaited<ReturnType<App['callServerTool']>>;
 
 const realFetch = globalThis.fetch;
@@ -72,8 +76,12 @@ test("a lapsed address sends the call through Claude, and the answer's new addre
   const first = await callTool(app, read);
   assert.deepEqual(first.structuredContent, now, "Claude's answer, not the refusal");
   assert.deepEqual(
-    calls,
-    [{ ...read, [META]: { [CARD_CALL_META]: true } }],
+    calls.map(({ name, arguments: args }) => ({ name, arguments: args })),
+    [read],
+  );
+  assert.equal(
+    calls[0]?.[META]?.[CARD_CALL_META],
+    true,
     "marked as the card's own, never Claude showing a new copy",
   );
   assert.deepEqual(taps, [old]);
@@ -136,4 +144,31 @@ test("a read of another card's tool that opens no card leaves this card's taps a
     [own, other],
     'a call that opens the other card takes its address',
   );
+});
+
+test("a tap whose answer can't be read goes through Claude with the same key, so CMOKit applies it once", async () => {
+  keepTap({ _meta: { 'cmokit/tap': 'https://cmokit.example/tap/live' } });
+  const sent: string[] = [];
+  globalThis.fetch = async (_to: string | URL | Request, init?: RequestInit) => {
+    sent.push(typeof init?.body === 'string' ? init.body : '');
+    // CMOKit took the tap, but its answer was cut off on the way back.
+    return new Response('{"structuredContent":', { status: 200 });
+  };
+  const { app, calls } = host(() => ({
+    structuredContent: { piece: { status: 'approved' } },
+    content: [],
+  }));
+  const approve = { name: 'piece_approve', arguments: { id: 'p1' } };
+
+  const result = await callTool(app, approve);
+  assert.deepEqual(result.structuredContent, { piece: { status: 'approved' } });
+  const tapped: Call = JSON.parse(sent[0]!);
+  const key = tapped[META]?.[CARD_CALL_KEY];
+  assert.equal(typeof key, 'string');
+  const relayed = calls[0]?.[META];
+  assert.equal(relayed?.[CARD_CALL_KEY], key, "the call through Claude carries the tap's key");
+
+  await callTool(app, approve);
+  const again: Call = JSON.parse(sent[1]!);
+  assert.notEqual(again[META]?.[CARD_CALL_KEY], key, 'a new tap is a new key');
 });
