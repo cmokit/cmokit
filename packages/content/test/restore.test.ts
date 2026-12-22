@@ -136,6 +136,7 @@ test('a rebuild deletes again the accounts deleted since the copy, and only thos
     bookmark: async () => 'x',
     restart: async () => {},
     restore: (copy) => customer.restore(copy),
+    backup: () => customer.backup(),
     forgetAgain: (people, forgotten) => customer.forgetAgain(people, forgotten),
   };
   const result = await restoreFromCopy(
@@ -164,6 +165,7 @@ test('a restore goes to a recorded restore point, returns the bookmark that undo
     bookmark: async () => 'bm-1',
     restart: async () => void calls.push('restart'),
     restore: async () => ({ rows: {} }),
+    backup: async () => ({ version: 0, tables: {} }),
     forgetAgain: async (people) => void calls.push(`forget ${people.join()}`),
   };
   const deps = { bucket: b, brand: () => store };
@@ -234,6 +236,7 @@ test("the drill restores to a point, undoes it and rebuilds the nightly copy, th
       pending = undefined;
     },
     restore: (copy: StoreBackup) => customer.restore(copy),
+    backup: () => customer.backup(),
     forgetAgain: (people, forgotten) => customer.forgetAgain(people, forgotten),
   };
   const result = await drill({
@@ -265,6 +268,84 @@ test("the drill restores to a point, undoes it and rebuilds the nightly copy, th
   assert.deepEqual(await customer.users(), [], 'the drill empties its store');
   assert.deepEqual(revoked, [], "the brand's Instagram and Meta tokens keep working");
   assert.deepEqual(sql.all('SELECT vendor FROM connections'), []);
+});
+
+test('the drill fails a rebuild whose store lost or changed a row, and names the table', async () => {
+  const b = bucket();
+  const source = newCustomer();
+  await source.customer.addUser('ada');
+  await source.customer.waitlistJoin('lin@example.com');
+  await source.customer.waitlistJoin('max@example.com');
+  await b.put('2026-12-04/brands/cmokit.json', JSON.stringify(await source.customer.backup()));
+  const { customer, sql, later } = newCustomer();
+  // The rebuilt store records its own migrations at its own time, which is no difference from the copy.
+  later(60_000);
+  let hidden: string | undefined;
+  const drillWith = (after: () => void) =>
+    drill({
+      bucket: b,
+      owner: 'cmokit',
+      drill: 'restore-drill',
+      brand: () => ({
+        pointInTime: async () => '0',
+        bookmark: async () => '0',
+        restart: async () => {},
+        restore: async (copy: StoreBackup) => {
+          const done = await customer.restore(copy);
+          after();
+          return done;
+        },
+        // The store's own read, less any table the case says it lost.
+        backup: async () => {
+          const { version, tables } = await customer.backup();
+          return {
+            version,
+            tables: Object.fromEntries(Object.entries(tables).filter(([t]) => t !== hidden)),
+          };
+        },
+        forgetAgain: async () => {},
+      }),
+      users: () => customer.users(),
+      addUser: (_slug, person) => customer.addUser(person),
+      erase: () => customer.erase(),
+      now: () => Date.parse('2026-12-04T10:00:00Z'),
+    });
+  const rebuilt = async (after: () => void) =>
+    (await drillWith(after)).checks.find((c) => c.name === 'Rebuild from the nightly copy');
+  const whole = await rebuilt(() => {});
+  assert.equal(whole?.passed, true);
+  const rows = Object.entries((await source.customer.backup()).tables)
+    .filter(([t]) => t !== 'migrations')
+    .reduce((n, [, r]) => n + r.length, 0);
+  assert.equal(whole?.detail, `cmokit from 2026-12-04: ${rows} rows back`);
+  const lost = await rebuilt(() => sql.all("DELETE FROM waitlist WHERE email = 'max@example.com'"));
+  assert.equal(lost?.passed, false, 'a row lost on the way fails it');
+  assert.equal(
+    lost?.detail,
+    `cmokit from 2026-12-04: ${rows - 1} rows back; differs from the copy in waitlist`,
+  );
+  const both = await rebuilt(() => {
+    sql.all('DELETE FROM waitlist');
+    sql.all('DELETE FROM users');
+  });
+  assert.match(both?.detail ?? '', /differs from the copy in users, waitlist$/);
+  hidden = 'card_trace';
+  const gone = await rebuilt(() => {});
+  assert.equal(gone?.passed, true, 'an empty table missing from the store loses nothing');
+  await source.customer.traceAdd({
+    source: 'server',
+    event: 'call',
+    fields: { tool: 'piece_show' },
+  });
+  await b.put('2026-12-04/brands/cmokit.json', JSON.stringify(await source.customer.backup()));
+  const missing = await rebuilt(() => {});
+  assert.match(missing?.detail ?? '', /differs from the copy in card_trace$/);
+  hidden = undefined;
+  const changed = await rebuilt(() =>
+    sql.all("UPDATE users SET added_at = 0 WHERE person = 'ada'"),
+  );
+  assert.equal(changed?.passed, false, 'a row changed on the way fails it');
+  assert.match(changed?.detail ?? '', /differs from the copy in users$/);
 });
 
 test('a copy rebuilt into another store leaves behind what belongs to its brand alone, and its own store keeps it', async () => {

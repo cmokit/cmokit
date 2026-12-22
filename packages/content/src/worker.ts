@@ -640,6 +640,7 @@ export function createContentWorker(options: {
         await raw('restart').catch(() => undefined);
       },
       restore: (copy) => customerFor(env, slug).restore(copy),
+      backup: () => customerFor(env, slug).backup(),
       forgetAgain: (people, forgotten) => customerFor(env, slug).forgetAgain(people, forgotten),
     };
   };
