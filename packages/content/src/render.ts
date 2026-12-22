@@ -139,6 +139,12 @@ function beatSeconds(beat: Piece['beats'][number], piece: Pick<Piece, 'brief' | 
   return round(Math.min(Math.max(seconds, 0.5), MOST_BEAT));
 }
 
+/**
+ * A size or place in the picture, made even. The picture's colour is kept at half its width and height
+ * (4:2:0), so FFmpeg rounds an odd size down in one filter and keeps it in another, and the parts no longer join.
+ */
+const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
+
 /** The top of the frame, where Instagram shows the account's name over a Reel, so no text goes there. */
 export const COVERED = Math.round(HEIGHT * 0.14);
 /** The background of a text card, and of the band a clip with text sits in under its text. */
@@ -157,6 +163,7 @@ export interface Layout {
  * Where a beat's lines of text and its clip go. A text card's text is larger and centred. A clip with
  * text is fitted whole into the frame below its text, which sits on a dark band just under the part of
  * the frame Instagram covers, so the text never covers what the clip shows. A clip with no text fills the frame.
+ * The band's top and height are even, as every size in the picture must be.
  */
 export function layout(lines: number, card: boolean): Layout {
   const size = card ? 76 : 60;
@@ -167,7 +174,8 @@ export function layout(lines: number, card: boolean): Layout {
   }
   if (!lines) return { size, tops: [], clip: null };
   const tops = Array.from({ length: lines }, (_, i) => COVERED + i * height);
-  const top = COVERED + lines * height + Math.round(size * 0.6);
+  // Even, so the band, which runs to the frame's foot, is an even height too.
+  const top = even(COVERED + lines * height + Math.round(size * 0.6));
   return { size, tops, clip: { top, height: HEIGHT - top } };
 }
 
@@ -193,8 +201,6 @@ function region(clip: Layout['clip']): {
     frame: `,pad=${WIDTH}:${HEIGHT}:0:${clip.top}:color=${BACKGROUND}`,
   };
 }
-
-const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 
 /** A shot zoomed into the middle of its region by zoom, and scaled back to the region's size. */
 function zoomed(zoom: number, width: number, height: number): string {
