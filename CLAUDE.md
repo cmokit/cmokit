@@ -82,7 +82,8 @@ change to a card keeps every moment that shows it passing. (ADR-0058)
 ## Picking up work
 
 The backlog is the repository's open issues, each a `bug`, `enhancement`, `systems improvement` or
-`maintenance`, filed through its kind's form. (ADR-0079)
+`maintenance`, filed through its kind's form. The aim is the most capacity for enhancements: systems
+improvements remove the causes of bugs and outages and automate required maintenance. (ADR-0079)
 - The next piece of work is the open issue with the highest priority label, `P1` then `P2` then
   `P3`, and no assignee, the oldest first. An issue with no priority waits for the maintainer, who
   alone sets one; never set or change a priority yourself.
@@ -92,7 +93,9 @@ The backlog is the repository's open issues, each a `bug`, `enhancement`, `syste
 - If the issue does not say what done is, or you would have to guess, comment with the question,
   unassign yourself and take the next one.
 - A security weakness is never an issue or a public comment. Report it as `SECURITY.md` says.
-- Work you find along the way becomes a new issue through its kind's form, with no priority.
+- Work you find along the way becomes a new issue through its kind's form, with no priority. Its kind
+  is what the work is: a bug, a systems improvement, or a missed maintenance step, which, if it could
+  be automated, also gets a linked systems improvement.
 
 ## Pull requests
 

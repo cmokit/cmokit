@@ -1,42 +1,50 @@
 name: Maintenance
-description: Keeping what exists sound, such as a dependency, a platform change or an aging part.
+description: Required system maintenance, such as a Dependabot alert, a vulnerability fix, a Node or base image update, or a daily or monthly runbook task SOC 2 requires.
 labels: [maintenance]
 body:
+  - type: markdown
+    attributes:
+      value: A vulnerability not yet public is never an issue. Report it privately, as SECURITY.md says.
   - type: textarea
     id: what
     attributes:
-      label: What needs keeping up
-      description: The dependency, platform, code or data, and what is aging or changing about it.
-    validations:
-      required: true
-  - type: textarea
-    id: risk
-    attributes:
-      label: The cost of not doing it
-      description: What breaks or gets harder, and by when if there is a date.
-    validations:
-      required: true
-  - type: textarea
-    id: change
-    attributes:
-      label: The change
-    validations:
-      required: true
-  - type: textarea
-    id: done
-    attributes:
-      label: Done when
-      description: The check or test that shows it is done and nothing else changed.
+      label: What needs doing
+      description: The component, alert or runbook task, and what it needs.
     validations:
       required: true
   - type: input
-    id: area
+    id: source
     attributes:
-      label: Area
-      description: The package or part.
+      label: What requires it
+      description: The Dependabot alert, the published advisory, the component's end of support, or the runbook item.
+    validations:
+      required: true
+  - type: input
+    id: due
+    attributes:
+      label: Due
+      description: The date it has to be done by, or how often it recurs.
+    validations:
+      required: true
+  - type: textarea
+    id: verify
+    attributes:
+      label: How it's verified
+      description: The check that shows it is done and nothing else changed.
+    validations:
+      required: true
+  - type: dropdown
+    id: automate
+    attributes:
+      label: Could it be automated?
+      description: If yes, open a systems improvement issue to automate it, and link it here.
+      options:
+        - "Yes"
+        - "No"
+        - Not sure
     validations:
       required: true
   - type: input
     id: links
     attributes:
-      label: Related records and code
+      label: Related issues and records

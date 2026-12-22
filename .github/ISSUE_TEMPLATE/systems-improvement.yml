@@ -1,12 +1,12 @@
 name: Systems improvement
-description: A change to how CMOKit is built, tested, released or run that removes a constraint on the work.
+description: A change to how CMOKit is built, tested, released or run, refactoring included, that prevents bugs or outages or automates required maintenance.
 labels: [systems improvement]
 body:
   - type: textarea
-    id: constraint
+    id: removes
     attributes:
-      label: The constraint
-      description: What slows, risks or blocks the work today, with what shows it (a failure, a wait, a manual step).
+      label: What it removes
+      description: The bugs, outages or manual maintenance it prevents or automates, with what shows them (issues, incidents, a runbook step done by hand).
     validations:
       required: true
   - type: textarea
@@ -19,7 +19,7 @@ body:
     id: measure
     attributes:
       label: How we'll know it worked
-      description: What changes, measurably, once it is done.
+      description: What changes, measurably, once it is done, such as a class of bug a test now catches or a manual step that no longer exists.
     validations:
       required: true
   - type: textarea
@@ -33,11 +33,11 @@ body:
     id: area
     attributes:
       label: Area
-      description: e.g. CI, tests, releases, deploys, backups, the repository's rules.
+      description: e.g. CI, tests, releases, deploys, backups, a package's code.
     validations:
       required: true
   - type: input
     id: links
     attributes:
-      label: Related records and code
-      description: Decision records and files. A new rule becomes a new record, which starts proposed.
+      label: Related issues, records and code
+      description: The bug, outage or maintenance issues it answers, decision records and files. A new rule becomes a new record, which starts proposed.

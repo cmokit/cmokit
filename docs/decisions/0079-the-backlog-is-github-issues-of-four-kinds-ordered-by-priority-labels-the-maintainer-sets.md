@@ -18,6 +18,7 @@ from the repository alone. The project wants no tool beyond the repository and G
 
 * A developer's coding agent, given the repository, finds the next piece of work and everything it
   needs to do it, with no one telling it.
+* As much of the capacity as possible goes to enhancements.
 * Who is doing what, and when each piece was done, is recorded where the work is.
 * Only the maintainer decides the order of the work.
 * No tool beyond the repository and GitHub.
@@ -44,11 +45,19 @@ it with the tools it already has, and it adds nothing to keep in step.
 > themselves; the pull request that does it says `Closes #N`, so its merge closes the issue.
 
 The four kinds of work are those of systems thinking, as *The Phoenix Project* names them:
-- **Bug:** CMOKit does something other than it should.
 - **Enhancement:** something CMOKit should do for the people who use it.
-- **Systems improvement:** a change to how CMOKit is built, tested, released or run that removes a
-  constraint on the work.
-- **Maintenance:** keeping what exists sound, such as a dependency, a platform change or an aging part.
+- **Bug:** CMOKit does something other than it should.
+- **Systems improvement:** a change to how CMOKit is built, tested, released or run, refactoring and
+  aging code included, that prevents bugs or outages or automates required maintenance.
+- **Maintenance:** required system maintenance: a Dependabot alert, a fix for a vulnerability, an
+  update to a system component such as Node or a base image, or a task of the daily or monthly
+  runbook that SOC 2 requires.
+
+Their purpose is the most capacity for enhancements. Systems improvements are chosen to remove the
+causes of bugs and outages and to automate required maintenance, so less of the work is either. An
+issue's kind is what the work is, not where it came from: a code review finding may be a bug, a
+systems improvement or a missed maintenance step, and a missed step that could be automated is also
+a systems improvement, linked to it.
 
 A security finding is never an issue while it is open. It goes to a private security advisory, as
 `SECURITY.md` says, and the pull request that fixes it says nothing of the weakness.
@@ -58,6 +67,8 @@ A security finding is never an issue while it is open. It goes to a private secu
 * Good, because an agent finds and does the next piece of work from the repository and GitHub alone.
 * Good, because assignment and merge record who did what and when, with no one keeping a status by hand.
 * Good, because every issue states its problem and how to know it is done, since its form requires it.
+* Good, because the kinds show where the capacity goes, so the maintainer can spend it on what frees
+  more of it for enhancements.
 * Bad, because the order is only as current as the maintainer's last pass over the labels.
 * Bad, because three levels order the work only coarsely; within one, the oldest comes first.
 * Neutral, because issues live in GitHub, outside the repository, so they are not reviewed in a pull
@@ -73,7 +84,8 @@ issues off. `CLAUDE.md` says how to pick up work, and the pull request template 
 ### GitHub issues of four kinds, each with its own form, ordered by priority labels the maintainer sets
 
 * Good, because each form asks what its kind of work needs: steps for a bug, acceptance criteria for an
-  enhancement, the constraint a systems improvement removes, the risk maintenance answers.
+  enhancement, the bugs, outages or manual maintenance a systems improvement removes, and for
+  maintenance the alert or runbook item it answers and whether it could be automated.
 * Good, because a label is one query for an agent.
 * Bad, because the order within a priority is by age, not by choice.
 

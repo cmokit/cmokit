@@ -18,7 +18,8 @@ and lifecycle Workers, the site on its host, and the tools behind them.
 ## Reporting a bug or proposing work
 
 The backlog is the repository's issues, each one of four kinds, with a form for each: **Bug**,
-**Enhancement**, **Systems improvement** and **Maintenance**. Pick the form for the kind of work, and
+**Enhancement**, **Systems improvement** (refactoring included) and **Maintenance** (required upkeep,
+such as security updates and runbook tasks). Pick the form for the kind of work, and
 fill in every field, so whoever takes it up can do it without asking. Open an issue before writing
 code for anything larger than a fix, so the approach can be agreed before you spend time on it.
 
