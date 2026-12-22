@@ -26,6 +26,7 @@ const {
   activatedEmails,
   activatedSlug,
   brandSlug,
+  newBrand,
   createContentWorker,
   issuerTokens,
   lifecycleBilling,
@@ -399,12 +400,35 @@ test("a person who signs in with Instagram becomes CMOKit's customer once the ha
   assert.equal(theirs.eve, undefined);
 });
 
-test("a new brand's slug comes from its name, with a random end, and is always a valid slug", () => {
-  assert.match(brandSlug('CFO Kit'), /^cfo-kit-[0-9a-f]{6}$/);
-  assert.match(brandSlug('Café & Co.'), /^cafe-co-[0-9a-f]{6}$/);
-  assert.match(brandSlug('東京'), /^brand-[0-9a-f]{6}$/);
+test("a new brand's slug comes from its name, with a random 64-bit end, and is always a valid slug", () => {
+  assert.match(brandSlug('CFO Kit'), /^cfo-kit-[0-9a-f]{16}$/);
+  assert.match(brandSlug('Café & Co.'), /^cafe-co-[0-9a-f]{16}$/);
+  assert.match(brandSlug('東京'), /^brand-[0-9a-f]{16}$/);
   assert.notEqual(brandSlug('CFO Kit'), brandSlug('CFO Kit'));
+  assert.notEqual(brandSlug('東京'), brandSlug('大阪'), 'names with no Latin letters still differ');
   assert.match(brandSlug('a'.repeat(60)), /^[a-z0-9][a-z0-9-]{0,62}$/);
+});
+
+test('a new brand claims a slug no brand holds, tries another where one does, and gives up after three', async () => {
+  const held = new Set(['acme-1', 'acme-2']);
+  const tried: string[] = [];
+  const claim = async (slug: string) => {
+    tried.push(slug);
+    if (held.has(slug)) return false;
+    held.add(slug);
+    return true;
+  };
+  let next = 0;
+  const slugOf = (name: string) => `${name.toLowerCase()}-${++next}`;
+  assert.equal(await newBrand('Acme', claim, slugOf), 'acme-3');
+  assert.deepEqual(tried, ['acme-1', 'acme-2', 'acme-3'], 'each taken slug is passed over');
+
+  next = 0;
+  await assert.rejects(
+    newBrand('Acme', async () => false, slugOf),
+    /Every slug tried for the new brand "Acme" was taken/,
+  );
+  assert.equal(next, 3, 'it tries three slugs');
 });
 
 test("the Worker serves the look's fonts from its own origin, ahead of every other route (ADR-0046)", async () => {

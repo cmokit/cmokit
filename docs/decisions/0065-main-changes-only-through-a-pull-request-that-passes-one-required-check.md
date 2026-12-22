@@ -54,6 +54,9 @@ jobs, only when `what changed` succeeded and found no code.
 The ruleset "CI gates and history" on `main` requires All gates and forbids force pushes and deleting
 the branch, with no one able to bypass it.
 
+A pull request's branch is deleted when it merges: the repository's setting deletes head branches
+automatically, so the only branches left are `main` and the work still open.
+
 ### Consequences
 
 * Good, because a new gate is a new job in `ci.yml` and a line in All gates' `needs`, and nothing in
@@ -69,7 +72,8 @@ the branch, with no one able to bypass it.
 
 All gates' own step fails on any result but success, or a skip the workflow decided. The ruleset is
 confirmed in the repository's settings: All gates is its required status check and nobody is on its
-bypass list.
+bypass list. The setting that deletes a head branch on merge is on in the repository's
+general settings.
 
 ## Pros and Cons of the Options
 

@@ -1561,6 +1561,16 @@ export class Customer {
   }
 
   /**
+   * Makes the person the first user of a brand no one holds yet, as adding a new brand does: false,
+   * adding no one, when the brand already has a user, so a new brand never lands on an existing one.
+   */
+  async claim(person: string): Promise<boolean> {
+    if (this.#sql.all('SELECT 1 FROM users LIMIT 1').length > 0) return false;
+    await this.addUser(person);
+    return true;
+  }
+
+  /**
    * A link value that makes whoever accepts it, signed in to their own account, a user of this brand
    * (HST-21). One use, for a week; only its hash is kept, with the user who made it and the brand's
    * name as they know it.
