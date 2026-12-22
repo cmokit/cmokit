@@ -13,6 +13,7 @@ import { putStream, UPLOAD_PART } from '../src/media.ts';
 import {
   beatLengths,
   BREATH,
+  CUTS,
   EDGE,
   kept,
   pauses,
@@ -289,6 +290,39 @@ test("a text card's lines are centred in the frame, and it has no clip", () => {
     const step = tops[1]! - tops[0]!;
     const middle = (tops[0]! + tops.at(-1)! + step) / 2;
     assert.ok(Math.abs(middle - HEIGHT / 2) <= 1, `centred: ${text}`);
+  }
+});
+
+// The picture is 4:2:0, its colour kept at half its width and height, so every size and place in it is
+// even: an odd one is rounded down by one filter and kept by another, and the shots of a beat no longer join.
+const isEven = (n: number) => n % 2 === 0;
+
+test("a clip's band has an even top and height, for every number of lines that leaves the clip room", () => {
+  const { size } = layout(1, false);
+  let lines = 1;
+  for (; layout(lines, false).clip!.height >= size; lines++) {
+    const { clip } = layout(lines, false);
+    assert.ok(isEven(clip!.top), `${lines} lines: the band starts on an even row, ${clip!.top}`);
+    assert.ok(isEven(clip!.height), `${lines} lines: the band is an even height, ${clip!.height}`);
+    assert.equal(clip!.top + clip!.height, HEIGHT, `${lines} lines: the band runs to the foot`);
+  }
+  assert.ok(lines > 4, 'several lines of text leave the clip room');
+});
+
+test('every size a beat is fitted, padded, cut or scaled to is even, on either cut and with any number of lines', () => {
+  for (const cut of CUTS) {
+    for (const lines of [0, 1, 2, 3, 4, 5]) {
+      const texts = Array.from({ length: lines }, (_, i) => `t1-${i}.txt`);
+      const args = ffmpegArgs([{ clip: 'b1.mov', seconds: 6, lines: texts }], null, cut);
+      const graph = args[args.indexOf('-filter_complex') + 1]!;
+      const sizes = [...graph.matchAll(/(scale|pad|crop)=(\d+):(\d+)/g)];
+      assert.ok(sizes.length >= 2, `${cut}, ${lines} lines: the beat is fitted and framed`);
+      for (const [filter, name, width, height] of sizes)
+        assert.ok(
+          isEven(Number(width)) && isEven(Number(height)),
+          `${cut}, ${lines} lines: ${name} to an even size, ${filter}`,
+        );
+    }
   }
 });
 
@@ -838,6 +872,97 @@ test(
         Math.abs(Number(probe.format.duration) - length) < 0.2,
         `${length} seconds, led by the voice: ${probe.format.duration}`,
       );
+    } finally {
+      server?.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  'the renderer makes a Reel from clips of any size and shape, with any number of lines over them, on either cut',
+  { skip: !remote && !(ffmpeg && font) && 'no FFmpeg and font here, and no RENDERER_URL' },
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'renderer-'));
+    const server = remote
+      ? null
+      : await startRenderer(0, { root: join(root, 'jobs'), font: font! });
+    const base = remote ?? `http://127.0.0.1:${(server!.address() as { port: number }).port}`;
+    try {
+      const renderer = httpRenderer((_job, path, init) => fetch(`${base}${path}`, init));
+      const job = () => `make-${Math.random().toString(36).slice(2, 10)}`;
+      const bytes = async (stream: ReadableStream<Uint8Array>) =>
+        new Uint8Array(await new Response(stream).arrayBuffer());
+      const file = (name: string, data: Uint8Array): RenderFile => ({
+        name,
+        open: async () => new Response(data as BlobPart).body!,
+      });
+      const line = (i: number) => file(`t${i}.txt`, new TextEncoder().encode(`Line ${i + 1}`));
+      // Each beat long enough to be cut into shots on the tight cut, so its shots must join.
+      const seconds = 3;
+      assert.ok(shotSpans(seconds, 'tight').length > 1);
+      // Portrait, landscape and square, and sizes that are odd in either direction.
+      for (const size of ['1080x1920', '640x360', '720x720', '721x1279']) {
+        const clip = await bytes(
+          await renderer.render({
+            id: job(),
+            files: [],
+            args: [
+              '-f',
+              'lavfi',
+              '-i',
+              `testsrc2=s=${size}:r=30:d=${seconds}`,
+              '-c:v',
+              'libx264',
+              '-pix_fmt',
+              size === '721x1279' ? 'yuv444p' : 'yuv420p',
+              'out.mp4',
+            ],
+          }),
+        );
+        for (const cut of CUTS) {
+          // One beat for each number of lines, none to four, each over the same clip.
+          const counts = [0, 1, 2, 3, 4];
+          const beats = counts.map((count) => ({
+            clip: 'clip.mp4',
+            seconds,
+            lines: Array.from({ length: count }, (_, i) => `t${i}.txt`),
+          }));
+          const video = await bytes(
+            await renderer.render({
+              id: job(),
+              files: [file('clip.mp4', clip), ...[0, 1, 2, 3].map(line)],
+              args: ffmpegArgs(beats, null, cut),
+            }),
+          );
+          assert.ok(video.byteLength > 0, `${size}, ${cut}: a video`);
+          if (!ffmpeg) continue;
+          const made = join(root, 'video.mp4');
+          await writeFile(made, video);
+          const probe = JSON.parse(
+            execFileSync('ffprobe', [
+              '-v',
+              'error',
+              '-select_streams',
+              'v',
+              '-show_entries',
+              'stream=width,height:format=duration',
+              '-of',
+              'json',
+              made,
+            ]).toString(),
+          ) as { streams: { width: number; height: number }[]; format: { duration: string } };
+          assert.deepEqual(
+            [probe.streams[0]!.width, probe.streams[0]!.height],
+            [WIDTH, HEIGHT],
+            `${size}, ${cut}`,
+          );
+          assert.ok(
+            Math.abs(Number(probe.format.duration) - seconds * counts.length) < 0.2,
+            `${size}, ${cut}: every beat, ${probe.format.duration} s`,
+          );
+        }
+      }
     } finally {
       server?.close();
       await rm(root, { recursive: true, force: true });
