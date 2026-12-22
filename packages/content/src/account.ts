@@ -117,6 +117,21 @@ export interface AccountOptions {
   deleteAccount?(person: string): Promise<void>;
 }
 
+/**
+ * The brand the account page shows when the person picked none of theirs: the one their sign-in
+ * serves, while it is still theirs. One they were removed from since is passed over for the one they
+ * have now, a choice among several, or none (HST-21).
+ */
+async function shownBrand(
+  context: AccountContext,
+  checked: { person: string; customer?: string | undefined },
+  mine: { slug: string }[] | undefined,
+): Promise<string | undefined> {
+  const served = await context.served(checked);
+  if (!mine || served === undefined || mine.some((b) => b.slug === served)) return served;
+  return context.served({ person: checked.person });
+}
+
 /** What the account page needs from the content server around it. */
 export interface AccountContext {
   issuer: string;
@@ -630,7 +645,9 @@ async function serveAccount(
       : ''
     : readCookie(request, BRAND);
   const slug =
-    picked && mine?.some((b) => b.slug === picked) ? picked : await context.served(checked);
+    picked && mine?.some((b) => b.slug === picked)
+      ? picked
+      : await shownBrand(context, checked, mine);
   if (SHOWN_FORMS.has(route) && slug !== picked) return seeOther('/account?brand=unknown');
   const customer = slug === undefined ? undefined : context.customer(slug);
   if (customer && !(await customer.isUser(checked.person)))
