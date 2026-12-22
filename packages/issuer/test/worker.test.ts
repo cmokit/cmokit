@@ -1,6 +1,6 @@
 // The issuer's Worker on Node, with Better Auth itself on Node's SQLite in place of D1, stand-ins for
 // the old records' KV namespace and Durable Object namespaces, and stand-ins for each provider and
-// for SendGrid. Every sign-in goes from Claude's authorization request to a token the content
+// for the send_email binding. Every sign-in goes from Claude's authorization request to a token the content
 // server's check accepts, as ADR-0018's confirmation lists.
 
 import assert from 'node:assert/strict';
@@ -183,7 +183,7 @@ function setup(extra: Partial<Env> = {}) {
     PEOPLE: people,
     ISSUER_URL: ISSUER,
     AUDIENCE,
-    SENDGRID_API_KEY: 'sg-key',
+    EMAIL: { send: async (message: unknown) => (mailbox.push(message), { messageId: 'm1' }) },
     MAIL_FROM: 'signin@cmokit.example',
     ...extra,
   } as unknown as Env;
@@ -197,9 +197,13 @@ function setup(extra: Partial<Env> = {}) {
   return { worker, env, db, people, identities, grants, personBy };
 }
 
-/** Records SendGrid's mail and stands in for the providers and Claude's metadata, behind the global fetch. */
+/** The mail the send_email binding was given, since outside() last emptied it. */
+const mailbox: any[] = [];
+
+/** Holds the binding's mail, and stands in for the providers and Claude's metadata, behind the global fetch. */
 function outside(answers: Record<string, unknown> = {}) {
-  const mail: any[] = [];
+  mailbox.length = 0;
+  const mail = mailbox;
   const calls: { url: string; init?: RequestInit | undefined }[] = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
@@ -211,10 +215,6 @@ function outside(answers: Record<string, unknown> = {}) {
           ? { method: input.method, body: await input.clone().text() }
           : init,
     });
-    if (url === 'https://api.sendgrid.com/v3/mail/send') {
-      mail.push(JSON.parse(String(init?.body)));
-      return new Response(null, { status: 202 });
-    }
     const answer = Object.entries(answers).find(([prefix]) => url.startsWith(prefix));
     if (answer)
       return typeof answer[1] === 'string'
@@ -514,14 +514,13 @@ test('a code is mailed from the issuer outside every unsubscribe group, and the 
     assert.equal(strip(known.codePage), strip(unknown.codePage));
 
     const sent = unknown.sent;
-    assert.equal(sent.asm, undefined);
-    assert.equal(sent.from.email, 'signin@cmokit.example');
-    assert.deepEqual(sent.personalizations, [{ to: [{ email: 'nobody@example.com' }] }]);
-    const auth = net.calls.find((c) => c.url.includes('sendgrid'))!.init!.headers as Record<
-      string,
-      string
-    >;
-    assert.equal(auth.authorization, 'Bearer sg-key');
+    assert.deepEqual(sent.from, { email: 'signin@cmokit.example', name: 'CMOKit' });
+    assert.equal(sent.to, 'nobody@example.com');
+    const code = sent.subject.slice(0, 6);
+    assert.match(code, /^\d{6}$/);
+    assert.equal(sent.subject, `${code} is your CMOKit sign-in code`);
+    assert.match(sent.text, new RegExp(`Your CMOKit sign-in code is ${code}\\.`));
+    assert.equal(sent.html, undefined, 'a code is plain text');
   } finally {
     net.restore();
   }
@@ -750,7 +749,7 @@ test('the metadata names the endpoints, and nothing else of Better Auth answers 
 });
 
 test('Google, GitHub and Facebook are offered only when configured, ask for identity alone, and come back to the one callback', async () => {
-  const bare = setup({ SENDGRID_API_KEY: undefined });
+  const bare = setup({ EMAIL: undefined });
   const { html: page } = await open(bare.worker);
   assert.doesNotMatch(page, /Continue with|Email me a code/);
 

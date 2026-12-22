@@ -115,16 +115,14 @@ The command prints nothing and puts the key on your clipboard. Paste it as the s
 
 ## 6. Sign-in codes by email
 
-Sign-in codes are sent through SendGrid (ADR-0015, ADR-0018), from `signin@cmokit.ai`. That address
-needs no mailbox. You can skip this step, and the sign-in page then offers only Google, GitHub and
-Facebook.
+Sign-in codes are sent through Cloudflare Email Sending (ADR-0080), from `signin@cmokit.ai`, by the
+issuer's `EMAIL` binding. That address needs no mailbox, and no key is needed. You can skip this
+step, and the sign-in page then offers only Google, GitHub and Facebook.
 
-1. In SendGrid, open **Settings > Sender Authentication > Authenticate Your Domain**. Choose
-   Cloudflare as the DNS host and enter `cmokit.ai`. SendGrid shows three DNS records. Add each one
-   in Cloudflare under **cmokit.ai > DNS > Records**, with the proxy turned off, then choose
-   **Verify** in SendGrid.
-2. Open **Settings > API Keys > Create API Key**. Choose **Restricted Access**, set **Mail Send** to
-   **Full Access**, and create the key. Save it as the secret `SENDGRID_API_KEY`.
+1. In the Cloudflare dashboard, open **cmokit.ai > Email > Email Sending** and choose **Onboard
+   Domain**. Cloudflare adds the sending records (SPF and DKIM) to the zone; the domain's own mail
+   records stay as they are.
+2. Wait until the domain shows as ready. The next deploy sends codes.
 
 ## 7. Activate your own account
 
@@ -265,6 +263,7 @@ first, then again in live mode.
    ```
 
    with your price id and the trial length you want.
+
 2. Open **Developers > API keys > Create restricted key**. Set **Checkout Sessions** to **Write**,
    **Customer portal** to **Write**, and **Subscriptions** to **Read**. Save the key as the secret
    `STRIPE_SECRET_KEY` in the site's repository. If a checkout later fails for want of a

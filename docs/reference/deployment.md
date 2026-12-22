@@ -81,8 +81,8 @@ back to `<ISSUER_URL>/callback`; a provider whose two values are not set is not 
 | `PEOPLE` | Durable Object binding | Until the copy is checked | The old record of each person's ways in and customers, from before Better Auth. |
 | `ISSUER_URL` | Worker variable | Yes | The issuer's own address. |
 | `AUDIENCE` | Worker variable | Yes | The content server's `AUDIENCE`, the one audience the issuer issues tokens for. |
-| `SENDGRID_API_KEY` | Worker secret | For email codes | A SendGrid key with Mail Send access. |
-| `MAIL_FROM` | Worker variable | For email codes | The address codes come from, verified with SendGrid. |
+| `EMAIL` | Send email binding | For email codes | Cloudflare Email Sending, allowed to send only from `MAIL_FROM` (ADR-0080). |
+| `MAIL_FROM` | Worker variable | For email codes | The address codes come from, on a domain set up for Email Sending in its Cloudflare zone. |
 | `APP_URL` | Worker variable | For the account page | The content server's `APP_URL`. The issuer allows `<APP_URL>/callback` as a redirect only when it is set (ADR-0041). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Variable, secret | For Google | A Google OAuth client. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Variable, secret | For GitHub | A GitHub OAuth app. |

@@ -25,7 +25,15 @@ const FORBIDDEN_FOR_EDGE = [
   '@prisma/client',
 ];
 const DATABASE_CLIENTS = FORBIDDEN_FOR_EDGE.slice(1);
-const WIRING = ['posthog.ts', 'sendgrid.ts', 'luma.ts', 'stripe.ts', 'worker.ts', 'workers.d.ts'];
+const WIRING = [
+  'posthog.ts',
+  'sendgrid.ts',
+  'cloudflare-email.ts',
+  'luma.ts',
+  'stripe.ts',
+  'worker.ts',
+  'workers.d.ts',
+];
 const TOOLS = /posthog|growthbook|statsig|cloudflare|sendgrid|stripe|twilio|customer\.io|luma/i;
 
 /** The repository as the check sees it: a file's text, or undefined where there is none, and a folder's entries. */

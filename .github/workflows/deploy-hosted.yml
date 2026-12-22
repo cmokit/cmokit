@@ -75,7 +75,7 @@ jobs:
           secrets="$RUNNER_TEMP/issuer-secrets.json"
           trap 'rm -f "$secrets"' EXIT
           node -e '
-            const names = ["CREDENTIAL_KEY", "SENDGRID_API_KEY", "GOOGLE_CLIENT_SECRET", "GITHUB_CLIENT_SECRET", "META_APP_SECRET", "INSTAGRAM_APP_SECRET"];
+            const names = ["CREDENTIAL_KEY", "GOOGLE_CLIENT_SECRET", "GITHUB_CLIENT_SECRET", "META_APP_SECRET", "INSTAGRAM_APP_SECRET"];
             const set = Object.fromEntries(names.filter((n) => process.env[n]).map((n) => [n, process.env[n]]));
             require("fs").writeFileSync(process.argv[1], JSON.stringify(set));
           ' "$secrets"
@@ -87,7 +87,6 @@ jobs:
           # the sign-in's own, whose redirect is the issuer's callback (ADR-0048).
           { [ -n "$INSTAGRAM_APP_ID" ] && [ -n "$INSTAGRAM_APP_SECRET" ] && [ -n "$INSTAGRAM_CONFIG_ID" ]; } && vars+=(--var "INSTAGRAM_APP_ID:$INSTAGRAM_APP_ID" --var "INSTAGRAM_CONFIG_ID:$INSTAGRAM_CONFIG_ID")
           npx wrangler deploy --config hosted/issuer/wrangler.jsonc --secrets-file "$secrets" --tag "${DEPLOY_SHA::12}" --message "Commit $DEPLOY_SHA, run $GITHUB_RUN_ID" "${vars[@]}"
-          [ -n "$SENDGRID_API_KEY" ] || echo "::notice::Sign-in by email code is off; set the secret SENDGRID_API_KEY."
           { [ -n "$GOOGLE_CLIENT_ID" ] && [ -n "$GOOGLE_CLIENT_SECRET" ]; } || echo "::notice::Sign-in with Google is off; set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET."
           { [ -n "$GITHUB_CLIENT_ID" ] && [ -n "$GITHUB_CLIENT_SECRET" ]; } || echo "::notice::Sign-in with GitHub is off; set GH_CLIENT_ID and GH_CLIENT_SECRET."
           { [ -n "$META_APP_ID" ] && [ -n "$META_APP_SECRET" ]; } || echo "::notice::Sign-in with Facebook is off; set META_APP_ID and META_APP_SECRET."
@@ -96,7 +95,6 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           # Better Auth's secret and the copy's token are derived from it (worker.ts).
           CREDENTIAL_KEY: ${{ secrets.CREDENTIAL_KEY }}
-          SENDGRID_API_KEY: ${{ secrets.SENDGRID_API_KEY }}
           GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           # GitHub reserves names that start with GITHUB_, so the repository's are GH_.
