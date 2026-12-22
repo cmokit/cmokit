@@ -277,7 +277,10 @@ test('the drill fails a rebuild whose store lost or changed a row, and names the
   await source.customer.waitlistJoin('lin@example.com');
   await source.customer.waitlistJoin('max@example.com');
   await b.put('2026-12-04/brands/cmokit.json', JSON.stringify(await source.customer.backup()));
-  const { customer, sql } = newCustomer();
+  const { customer, sql, later } = newCustomer();
+  // The rebuilt store records its own migrations at its own time, which is no difference from the copy.
+  later(60_000);
+  let hidden: string | undefined;
   const drillWith = (after: () => void) =>
     drill({
       bucket: b,
@@ -292,7 +295,14 @@ test('the drill fails a rebuild whose store lost or changed a row, and names the
           after();
           return done;
         },
-        backup: () => customer.backup(),
+        // The store's own read, less any table the case says it lost.
+        backup: async () => {
+          const { version, tables } = await customer.backup();
+          return {
+            version,
+            tables: Object.fromEntries(Object.entries(tables).filter(([t]) => t !== hidden)),
+          };
+        },
         forgetAgain: async () => {},
       }),
       users: () => customer.users(),
@@ -314,6 +324,23 @@ test('the drill fails a rebuild whose store lost or changed a row, and names the
     lost?.detail,
     `cmokit from 2026-12-04: ${rows - 1} rows back; differs from the copy in waitlist`,
   );
+  const both = await rebuilt(() => {
+    sql.all('DELETE FROM waitlist');
+    sql.all('DELETE FROM users');
+  });
+  assert.match(both?.detail ?? '', /differs from the copy in users, waitlist$/);
+  hidden = 'card_trace';
+  const gone = await rebuilt(() => {});
+  assert.equal(gone?.passed, true, 'an empty table missing from the store loses nothing');
+  await source.customer.traceAdd({
+    source: 'server',
+    event: 'call',
+    fields: { tool: 'piece_show' },
+  });
+  await b.put('2026-12-04/brands/cmokit.json', JSON.stringify(await source.customer.backup()));
+  const missing = await rebuilt(() => {});
+  assert.match(missing?.detail ?? '', /differs from the copy in card_trace$/);
+  hidden = undefined;
   const changed = await rebuilt(() =>
     sql.all("UPDATE users SET added_at = 0 WHERE person = 'ada'"),
   );
