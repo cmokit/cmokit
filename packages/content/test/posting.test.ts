@@ -10,7 +10,7 @@ import {
   type InstagramApp,
   type ReelUpload,
 } from '../src/instagram.ts';
-import { POST_CHECK_MS, POST_WAIT_MS } from '../src/customer.ts';
+import { POST_CHECK_MS, POST_STUCK_MS, POST_WAIT_MS } from '../src/customer.ts';
 import { TOOLS } from '../src/tools.ts';
 import type { RenderFile, Renderer } from '../src/render.ts';
 import {
@@ -248,6 +248,125 @@ test("Post now posts the hook's video with its caption after the call answers, a
     tool('piece_post').call({ id: 'p1', hook: 1 }, context(customer)),
     /already posted/,
   );
+});
+
+/** A Reel on the account with the approved caption, as Instagram lists it, by its ID and when it went up. */
+const listedReel = (id: string, at: number) => ({
+  id,
+  link: `https://www.instagram.com/reel/${id}/`,
+  caption: CAPTION,
+  kind: 'Reel',
+  at: new Date(at).toISOString(),
+  cover: null,
+});
+
+/**
+ * Instagram after the object stopped mid-post: publishing the upload takes and never answers, as a run
+ * cut off by a restart, after which Instagram says the upload is published. The account shows an older
+ * Reel with the same caption, from just before Post now, and, once `listed`, the new Reel, which went up
+ * the moment Post now was tapped, at `since`.
+ */
+function cutOff(listed: boolean) {
+  const ig = { ...instagram(), since: '' };
+  let published = false;
+  ig.app.reelStatus = async (...args) => {
+    ig.calls.push({ call: 'status', args });
+    return published ? { status: 'published' } : { status: 'finished' };
+  };
+  ig.app.reelPublish = (...args) => {
+    ig.calls.push({ call: 'publish', args });
+    published = true;
+    return new Promise(() => {});
+  };
+  ig.app.recent = async (...args) => {
+    ig.calls.push({ call: 'recent', args });
+    const older = listedReel('R0', Date.parse(ig.since) - 1000);
+    return published && listed ? [listedReel('R1', Date.parse(ig.since)), older] : [older];
+  };
+  return ig;
+}
+
+/** Posts the Reel, lets the run stop at publishing, and runs it again once it is taken to have stopped. */
+async function retried(ig: ReturnType<typeof cutOff>) {
+  const setup = await made(ig);
+  const { customer, sql } = setup;
+  await tool('piece_post').call({ id: 'p1', hook: 1 }, context(customer));
+  ig.since = JSON.parse(
+    String(sql.all("SELECT record FROM pieces WHERE id = 'p1'")[0]!.record),
+  ).posting.at;
+  void customer.postRun();
+  while (!ig.calls.some((c) => c.call === 'publish')) await new Promise((r) => setTimeout(r, 1));
+  const before = ig.calls.length;
+  assert.equal((await customer.pieceMake('p1')).posting!.status, 'posting');
+  setup.later(POST_STUCK_MS + 1);
+  assert.equal(await customer.postRun(), 1, 'the stopped post runs again');
+  const posted = (await customer.signals('p1')).filter((s) => s.kind === 'posted');
+  assert.equal(posted.length, 1, 'the post is recorded once');
+  return { ...setup, again: ig.calls.slice(before), posted: posted[0]!.data };
+}
+
+test('a post that stopped after Instagram published it records that post and publishes nothing new', async () => {
+  const { customer, again, posted } = await retried(cutOff(true));
+  assert.deepEqual(
+    again.map((c) => [c.call, c.args.at(-1)]),
+    [
+      ['status', 'upload-1'],
+      ['recent', 'ig-1'],
+    ],
+    'the retry asks about the same upload and finds the post, and starts or publishes nothing',
+  );
+  const [piece] = await customer.piecesList();
+  assert.equal(piece!.status, 'posted');
+  assert.equal(piece!.posting, null);
+  assert.deepEqual(
+    piece!.posts.map((p) => [p.url, p.media]),
+    [['https://www.instagram.com/reel/R1/', 'R1']],
+    'the Reel that went up since Post now is recorded, not the older one with the same caption',
+  );
+  assert.equal(posted.media, 'R1');
+});
+
+test('a published post Instagram does not list yet is recorded as posted, for finding its link later', async () => {
+  const { customer, again, posted } = await retried(cutOff(false));
+  assert.deepEqual(
+    again.map((c) => c.call),
+    ['status', 'recent'],
+  );
+  const [piece] = await customer.piecesList();
+  assert.equal(piece!.status, 'posted');
+  assert.equal(piece!.posting, null);
+  assert.deepEqual(
+    piece!.posts.map((p) => [p.url, p.media]),
+    [[null, undefined]],
+    'the older Reel with the same caption is not taken for it',
+  );
+  assert.equal(posted.media, null);
+});
+
+test('a post that stopped before publishing goes on with the same upload', async () => {
+  const ig = instagram();
+  const setup = await made(ig);
+  const { customer, sql } = setup;
+  await tool('piece_post').call({ id: 'p1', hook: 1 }, context(customer));
+  const row = sql.all('SELECT record FROM pieces WHERE id = ?', 'p1')[0]!;
+  const piece = JSON.parse(String(row.record));
+  piece.posting = {
+    ...piece.posting,
+    status: 'posting',
+    started: piece.posting.at,
+    upload: 'upload-7',
+  };
+  sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), 'p1');
+  setup.later(POST_STUCK_MS + 1);
+  assert.equal(await customer.postRun(), 1);
+  assert.deepEqual(
+    ig.calls.map((c) => [c.call, c.args.at(-1)]),
+    [
+      ['status', 'upload-7'],
+      ['publish', 'upload-7'],
+    ],
+  );
+  assert.equal((await customer.piecesList())[0]!.status, 'posted');
 });
 
 test('a post Instagram refuses says why on the card, and Post now tries again', async () => {
@@ -489,8 +608,8 @@ test('the Graph client starts a Reel from its link, reads where Instagram is wit
 });
 
 test('where Instagram is with a Reel, from its status code', () => {
-  for (const code of ['FINISHED', 'PUBLISHED'])
-    assert.deepEqual(reelUploadOf({ status_code: code }), { status: 'finished' });
+  assert.deepEqual(reelUploadOf({ status_code: 'FINISHED' }), { status: 'finished' });
+  assert.deepEqual(reelUploadOf({ status_code: 'PUBLISHED' }), { status: 'published' });
   assert.deepEqual(reelUploadOf({ status_code: 'IN_PROGRESS' }), { status: 'working' });
   assert.deepEqual(reelUploadOf({}), { status: 'working' }, 'no code yet is still working');
   assert.deepEqual(reelUploadOf({ status_code: 'ERROR', status: 'Error: video too short' }), {
