@@ -1,0 +1,53 @@
+name: Bug
+description: CMOKit does something other than it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Leave out tokens, keys, real names and anything private. A security weakness never goes here; report it privately, as SECURITY.md says.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you did, step by step, from a place anyone can start.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happens instead
+      description: Include any error, as shown.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact
+      description: Who it affects, how often, and whether there is a way around it.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: The test that fails now and will pass once it is fixed.
+    validations:
+      required: true
+  - type: input
+    id: area
+    attributes:
+      label: Area
+      description: The package or part, e.g. content server, issuer, cards, account page, renderer, CI.
+    validations:
+      required: true
+  - type: input
+    id: links
+    attributes:
+      label: Related records and code
+      description: Requirement ids, decision records and files, e.g. CON-04, ADR-0018, packages/content/src/customer.ts.

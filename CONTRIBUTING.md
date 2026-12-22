@@ -15,18 +15,22 @@ a task appears to require breaking a rule, ask rather than working around it.
 [How CMOKit fits around a site](docs/explanation/architecture.md) shows the moving parts: the edge
 and lifecycle Workers, the site on its host, and the tools behind them.
 
-## Reporting a bug
+## Reporting a bug or proposing work
 
-Open an issue with the "Something doesn't work" form. Include what you did, what you expected, what
-happened instead, and the versions of the `@cmokit` packages, Node and Wrangler you were running.
+The backlog is the repository's issues, each one of four kinds, with a form for each: **Bug**,
+**Enhancement**, **Systems improvement** and **Maintenance**. Pick the form for the kind of work, and
+fill in every field, so whoever takes it up can do it without asking. Open an issue before writing
+code for anything larger than a fix, so the approach can be agreed before you spend time on it.
 
 **Do not open a public issue for a security vulnerability.** Report it privately, as
 [`SECURITY.md`](SECURITY.md) says.
 
-## Suggesting a change
+## Taking up work
 
-Open an issue with the "Propose a change" form before writing code for anything larger than a fix,
-so the approach can be agreed before you spend time on it.
+The maintainer orders the backlog with the labels `P1`, `P2` and `P3`. Take the open issue with the
+highest priority and no assignee, the oldest first, and assign yourself before you start. Your pull
+request says `Closes #N`, so merging it closes the issue. [`CLAUDE.md`](CLAUDE.md) says the same for a
+coding agent, under "Picking up work".
 
 A decision that future work should be bound by belongs in a decision record rather than a code
 comment. [`docs/decisions/README.md`](docs/decisions/README.md) explains the format and

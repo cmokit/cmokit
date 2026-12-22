@@ -79,6 +79,21 @@ it. Never lower that floor without a maintainer's word. (ADR-0057)
 Its `reel` project plays the marketing recorder's moments against the demo brand at 1080 by 1920; a
 change to a card keeps every moment that shows it passing. (ADR-0058)
 
+## Picking up work
+
+The backlog is the repository's open issues, each a `bug`, `enhancement`, `systems improvement` or
+`maintenance`, filed through its kind's form. (ADR-0079)
+- The next piece of work is the open issue with the highest priority label, `P1` then `P2` then
+  `P3`, and no assignee, the oldest first. An issue with no priority waits for the maintainer, who
+  alone sets one; never set or change a priority yourself.
+- Read the issue, and the requirements, decision records and plans it links to, before anything else.
+- Assign yourself, then branch from `main`. One issue, one branch, one pull request.
+- The pull request says `Closes #N`, so its merge closes the issue.
+- If the issue does not say what done is, or you would have to guess, comment with the question,
+  unassign yourself and take the next one.
+- A security weakness is never an issue or a public comment. Report it as `SECURITY.md` says.
+- Work you find along the way becomes a new issue through its kind's form, with no priority.
+
 ## Pull requests
 
 Open a pull request ready for review, never as a draft, once `npm run check` and `npm test` pass,

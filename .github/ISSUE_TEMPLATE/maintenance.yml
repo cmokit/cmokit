@@ -1,0 +1,42 @@
+name: Maintenance
+description: Keeping what exists sound, such as a dependency, a platform change or an aging part.
+labels: [maintenance]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What needs keeping up
+      description: The dependency, platform, code or data, and what is aging or changing about it.
+    validations:
+      required: true
+  - type: textarea
+    id: risk
+    attributes:
+      label: The cost of not doing it
+      description: What breaks or gets harder, and by when if there is a date.
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: The change
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: The check or test that shows it is done and nothing else changed.
+    validations:
+      required: true
+  - type: input
+    id: area
+    attributes:
+      label: Area
+      description: The package or part.
+    validations:
+      required: true
+  - type: input
+    id: links
+    attributes:
+      label: Related records and code

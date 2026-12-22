@@ -1,0 +1,43 @@
+name: Systems improvement
+description: A change to how CMOKit is built, tested, released or run that removes a constraint on the work.
+labels: [systems improvement]
+body:
+  - type: textarea
+    id: constraint
+    attributes:
+      label: The constraint
+      description: What slows, risks or blocks the work today, with what shows it (a failure, a wait, a manual step).
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: The change
+    validations:
+      required: true
+  - type: textarea
+    id: measure
+    attributes:
+      label: How we'll know it worked
+      description: What changes, measurably, once it is done.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: The check, test or record that shows it is in place.
+    validations:
+      required: true
+  - type: input
+    id: area
+    attributes:
+      label: Area
+      description: e.g. CI, tests, releases, deploys, backups, the repository's rules.
+    validations:
+      required: true
+  - type: input
+    id: links
+    attributes:
+      label: Related records and code
+      description: Decision records and files. A new rule becomes a new record, which starts proposed.
