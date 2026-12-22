@@ -10,6 +10,7 @@ import {
   shortcode,
   type DirectThread,
   type InstagramApp,
+  type InstagramPost,
   type InstagramPage,
 } from './instagram.ts';
 import {
@@ -789,7 +790,7 @@ const RENDER_STUCK_MS = 20 * 60_000;
 export const POST_CHECK_MS = 10_000;
 export const POST_WAIT_MS = 5 * 60_000;
 /** How long a post may run before it is taken to have stopped and is tried again. */
-const POST_STUCK_MS = POST_WAIT_MS + 5 * 60_000;
+export const POST_STUCK_MS = POST_WAIT_MS + 5 * 60_000;
 /** The brand's default for who makes its Reels, in its settings (CNT-39). */
 const MAKER = 'maker';
 
@@ -805,6 +806,8 @@ interface PostingState {
   started: string | null;
   /** The video's signed link, which Instagram fetches; dropped once the post is made or fails. */
   video: string | null;
+  /** Instagram's ID for the upload once it is started, so a post that stopped goes on with it. */
+  upload?: string;
   error: string | null;
 }
 
@@ -3118,12 +3121,21 @@ export class Customer {
       if (!caption || !asked.video) throw new Refusal('There is no caption or video to post.');
       const token = await this.#deps.vault.open(row.sealed as string);
       const account = row.identifier as string;
-      const upload = await instagram
-        .reelStart(token, account, { video: asked.video, caption })
-        .catch(meta);
+      const upload = await reelUpload(
+        instagram,
+        token,
+        account,
+        { video: asked.video, caption, earlier: asked.upload },
+        (begun) =>
+          save((p) => {
+            p.posting = { ...asked, status: 'posting', started, upload: begun };
+          }),
+      );
+      let published = false;
       for (let waited = 0; ; waited += POST_CHECK_MS) {
         const status = await instagram.reelStatus(token, upload).catch(meta);
-        if (status.status === 'finished') break;
+        if (status.status === 'published') published = true;
+        if (status.status === 'finished' || published) break;
         if (status.status === 'failed')
           throw new Refusal(`Instagram could not take the video: ${status.error}`);
         if (waited >= POST_WAIT_MS)
@@ -3132,15 +3144,15 @@ export class Customer {
           );
         await wait(POST_CHECK_MS);
       }
-      const post = await instagram.reelPublish(token, account, upload).catch(meta);
+      // Published before the run stopped: the post is the account's Reel with this caption since Post
+      // now, or, until Instagram lists it, a post whose link is found later.
+      const post = published
+        ? await postedSince(instagram, token, account, asked.at, caption)
+        : await instagram.reelPublish(token, account, upload).catch(meta);
+      const url = post?.link || null;
       const now = this.#now();
       save((p) => {
-        p.posts.push({
-          platform: 'instagram',
-          at: iso(now),
-          url: post.link || null,
-          media: post.id,
-        });
+        p.posts.push({ platform: 'instagram', at: iso(now), url, ...(post && { media: post.id }) });
         p.status = 'posted';
         p.made.post ??= iso(now);
         p.updated_at = iso(now);
@@ -3155,8 +3167,8 @@ export class Customer {
         JSON.stringify({
           platform: 'instagram',
           posted_at: iso(now),
-          url: post.link || null,
-          media: post.id,
+          url,
+          media: post?.id ?? null,
           hook: asked.hook,
           by: 'cmokit',
         }),
@@ -6473,6 +6485,42 @@ function iso(at: number): string {
 
 /** Minor units to the currency's main unit, by the number of decimals the currency has. */
 /** A caption's first 80 characters, in lower case with its spacing evened out, which a post found by it must contain. */
+/**
+ * The upload a post goes on with: the one it started before its run stopped, so it can't be published
+ * twice, or a new one from the video's link, kept with `keep` before anything waits on it.
+ */
+async function reelUpload(
+  instagram: InstagramApp,
+  token: string,
+  account: string,
+  reel: { video: string; caption: string; earlier: string | undefined },
+  keep: (upload: string) => void,
+): Promise<string> {
+  if (reel.earlier) return reel.earlier;
+  const begun = await instagram
+    .reelStart(token, account, { video: reel.video, caption: reel.caption })
+    .catch(meta);
+  keep(begun);
+  return begun;
+}
+
+/**
+ * The account's post with this caption that went up at or after `since`, for a Reel Instagram published
+ * before the run that asked for it stopped; null while Instagram doesn't list it yet.
+ */
+async function postedSince(
+  instagram: InstagramApp,
+  token: string,
+  account: string,
+  since: string,
+  caption: string,
+): Promise<InstagramPost | null> {
+  const media = await instagram.recent(token, account).catch(meta);
+  return (
+    media.find((m) => m.at >= since && captionKey(m.caption).includes(captionKey(caption))) ?? null
+  );
+}
+
 function captionKey(caption: string): string {
   return caption.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 80);
 }

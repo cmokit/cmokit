@@ -107,16 +107,21 @@ export interface InstagramApp {
   reelPublish(token: string, account: string, upload: string): Promise<InstagramPost>;
 }
 
-/** A Reel Instagram is taking from its link: in progress, finished and ready to publish, or failed with Instagram's reason. */
-export type ReelUpload = { status: 'working' | 'finished' } | { status: 'failed'; error: string };
+/**
+ * A Reel Instagram is taking from its link: in progress, finished and ready to publish, already
+ * published, or failed with Instagram's reason.
+ */
+export type ReelUpload =
+  { status: 'working' | 'finished' | 'published' } | { status: 'failed'; error: string };
 
 /**
  * Instagram's status_code for a container, as a Reel upload's state: IN_PROGRESS while it takes the
- * video, FINISHED once it can be published (PUBLISHED once it is), ERROR or EXPIRED when it never will be.
+ * video, FINISHED once it can be published, PUBLISHED once it is, ERROR or EXPIRED when it never will be.
  */
 export function reelUploadOf(raw: Record<string, unknown>): ReelUpload {
   const code = String(raw.status_code ?? '');
-  if (code === 'FINISHED' || code === 'PUBLISHED') return { status: 'finished' };
+  if (code === 'FINISHED') return { status: 'finished' };
+  if (code === 'PUBLISHED') return { status: 'published' };
   if (code === 'ERROR' || code === 'EXPIRED') {
     const said =
       typeof raw.status === 'string' && raw.status.trim()
