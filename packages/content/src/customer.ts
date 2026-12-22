@@ -1187,26 +1187,14 @@ const COPIED_SETTINGS = ['access', 'waitlist_sites', 'instagram_counted'];
 export interface BrandCopy extends StoreBackup {
   connected: { vendor: string; name: string }[];
 }
-const TABLES = [
-  'users',
-  'settings',
-  'connections',
-  'links',
-  'brand',
-  'pieces',
-  'signals',
-  'terms',
-  'waitlist',
-  'instagram_starts',
-  'claude',
-  'visits',
-  'invites',
-  'boosts',
-  'experiments',
-  'brand_proposals',
-  'card_trace',
-  'message_drafts',
-];
+/** Every table a brand's store keeps, its schema versions included, in name order. */
+function storeTables(sql: Sql): string[] {
+  return sql
+    .all(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name",
+    )
+    .map(({ name }) => String(name));
+}
 /** The most site addresses a brand's waitlist accepts joins from. */
 const MAX_SITES = 10;
 
@@ -5693,10 +5681,8 @@ export class Customer {
    */
   async backup(): Promise<StoreBackup> {
     const tables: StoreBackup['tables'] = {};
-    for (const { name } of this.#sql.all(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name",
-    )) {
-      tables[name as string] = this.#sql.all(`SELECT * FROM "${name}"`).map((row) => ({ ...row }));
+    for (const name of storeTables(this.#sql)) {
+      tables[name] = this.#sql.all(`SELECT * FROM "${name}"`).map((row) => ({ ...row }));
     }
     return { version: schemaVersion(this.#sql), tables };
   }
@@ -5715,11 +5701,7 @@ export class Customer {
     }
     const rows: Record<string, number> = {};
     this.#sql.transaction(() => {
-      for (const { name } of this.#sql.all(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'",
-      )) {
-        this.#sql.all(`DROP TABLE "${name}"`);
-      }
+      for (const name of storeTables(this.#sql)) this.#sql.all(`DROP TABLE "${name}"`);
       schemaVersion(this.#sql);
       for (const migration of MIGRATIONS.slice(0, copy.version))
         applyMigration(this.#sql, migration, this.#now);
@@ -5881,10 +5863,16 @@ export class Customer {
       }));
   }
 
-  /** Deletes everything the customer's object holds, after revoking its Meta tokens at Meta. */
+  /**
+   * Deletes everything the customer's object holds, after revoking its Meta tokens at Meta: every row
+   * of every table, a table added later too, but the record of which schema changes it has had, so the
+   * emptied store still opens at the latest version (HST-13, ADR-0053).
+   */
   async erase(): Promise<void> {
     await this.#revokeAtMeta([INSTAGRAM, META]);
-    for (const table of TABLES) this.#sql.all(`DELETE FROM ${table}`);
+    for (const name of storeTables(this.#sql)) {
+      if (name !== 'migrations') this.#sql.all(`DELETE FROM "${name}"`);
+    }
   }
 
   /**
