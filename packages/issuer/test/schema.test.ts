@@ -109,6 +109,30 @@ test('sign-in codes kept as sent are forgotten, and nothing else that is verifie
   assert.deepEqual(recorded(db)[2], { version: 3, name: 'sign-in codes keyed', at: T0 + 1 });
 });
 
+test("a person's brand kept twice is kept once, the first added, and can't be added twice again", async () => {
+  const db = new DatabaseSync(':memory:');
+  await migrateIssuer(db, MIGRATIONS.slice(0, 3), () => T0);
+  addPerson(db, 'ada');
+  addPerson(db, 'bo');
+  const add = db.prepare(
+    'INSERT INTO "brand" (id, person, slug, name, addedAt) VALUES (?, ?, ?, ?, ?)',
+  );
+  add.run('second', 'ada', 'acme', 'Acme again', T0 + 2);
+  add.run('first', 'ada', 'acme', 'Acme', T0 + 1);
+  add.run('own', 'bo', 'acme', 'Acme', T0 + 3);
+  add.run('other', 'ada', 'beta', null, T0 + 4);
+  await migrateIssuer(db, MIGRATIONS, () => T0 + 5);
+  assert.deepEqual(
+    db
+      .prepare('SELECT id FROM "brand" ORDER BY id')
+      .all()
+      .map((row) => row.id),
+    ['first', 'other', 'own'],
+  );
+  assert.throws(() => add.run('again', 'ada', 'acme', null, T0 + 6), /UNIQUE/);
+  assert.deepEqual(recorded(db)[3], { version: 4, name: 'one brand row per person', at: T0 + 5 });
+});
+
 test('a later migration reaches a database at an earlier one, keeps its records, and runs once', async () => {
   const db = new DatabaseSync(':memory:');
   await migrateIssuer(db, MIGRATIONS, () => T0);

@@ -935,20 +935,24 @@ export function createIssuer(options: IssuerOptions) {
     /** What the content server calls when it makes a customer for a person (ADR-0017), with the brand's name if it has one. */
     async addCustomer(person: string, customer: string, name?: string): Promise<void> {
       const db = await adapter();
-      if (
-        await db.findOne({
+      const kept = () =>
+        db.findOne({
           model: 'brand',
           where: [
             { field: 'person', value: person },
             { field: 'slug', value: customer },
           ],
-        })
-      )
-        return;
-      await db.create({
-        model: 'brand',
-        data: { person, slug: customer, name: name ?? null, addedAt: now() },
-      });
+        });
+      if (await kept()) return;
+      try {
+        await db.create({
+          model: 'brand',
+          data: { person, slug: customer, name: name ?? null, addedAt: now() },
+        });
+      } catch (error) {
+        // An add at the same moment made the row first; the person has the brand once (#252).
+        if (!(await kept())) throw error;
+      }
     },
 
     /** Takes a customer off a person's list once they are no longer its user (HST-21); safe to repeat. */
