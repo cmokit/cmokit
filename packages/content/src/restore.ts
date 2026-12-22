@@ -57,6 +57,8 @@ export interface BrandStore {
   /** Stops the store, so it starts again restored. */
   restart(): Promise<void>;
   restore(copy: StoreBackup): Promise<{ rows: Record<string, number> }>;
+  /** Every row the store holds now, as the nightly backup reads it. */
+  backup(): Promise<StoreBackup>;
   forgetAgain(people: string[], forgotten: string[]): Promise<void>;
 }
 
@@ -272,7 +274,7 @@ export interface DrillDeps extends RestoreDeps {
 /**
  * The restore drill (NFR-07): in a store of its own, it restores to a restore point and undoes it, then
  * rebuilds the latest nightly copy of the waitlist brand, less what belongs to that brand alone, and
- * checks every row came back. It empties its store after, which so revokes nothing of the brand's.
+ * reads the store back to check every row came back as it was copied. It empties its store after, which so revokes nothing of the brand's.
  */
 export async function drill(deps: DrillDeps): Promise<DrillResult> {
   const checks: DrillResult['checks'] = [];
@@ -308,20 +310,27 @@ export async function drill(deps: DrillDeps): Promise<DrillResult> {
           await (await deps.bucket.get(`${day}/brands/${source}.json`))!.text(),
         ) as StoreBackup,
       );
-      const { rows } = await deps.brand(deps.drill).restore(copy);
-      const expected = Object.fromEntries(
-        Object.entries(copy.tables)
-          .filter(([t]) => t !== 'migrations')
-          .map(([t, r]) => [t, r.length]),
-      );
-      const same =
-        JSON.stringify(Object.entries(rows).sort()) ===
-        JSON.stringify(Object.entries(expected).sort());
-      const total = Object.values(rows).reduce((a, b) => a + b, 0);
+      const store = deps.brand(deps.drill);
+      await store.restore(copy);
+      // What the store holds once rebuilt, read back from it, against the copy, table by table.
+      const held = (await store.backup()).tables;
+      const lost = Object.entries(copy.tables)
+        .filter(([t]) => t !== 'migrations')
+        .filter(([t, rows]) => {
+          const back = (held[t] ?? []).map((row) => JSON.stringify(row)).toSorted();
+          return (
+            JSON.stringify(rows.map((row) => JSON.stringify(row)).toSorted()) !==
+            JSON.stringify(back)
+          );
+        })
+        .map(([t]) => t);
+      const total = Object.entries(held)
+        .filter(([t]) => t !== 'migrations')
+        .reduce((a, [, rows]) => a + rows.length, 0);
       check(
         'Rebuild from the nightly copy',
-        same,
-        `${source} from ${day}: ${total} rows in ${Object.keys(rows).length} tables`,
+        lost.length === 0,
+        `${source} from ${day}: ${total} rows back${lost.length ? `; differs from the copy in ${lost.join(', ')}` : ''}`,
       );
     }
   } catch (error) {
