@@ -162,8 +162,9 @@ export function createAuth(options: AuthOptions) {
   const issuer = options.issuer.replace(/\/$/, '');
   const callback = `${issuer}/callback`;
   const { instagram } = options.providers;
-  let adapter: Promise<Adapter> | undefined;
-  const records = () => (adapter ??= auth.$context.then((c) => c.adapter as unknown as Adapter));
+  // The adapter itself is kept, never a promise of it: no request waits on another's (CLAUDE.md).
+  let adapter: Adapter | undefined;
+  const records = async () => (adapter ??= (await auth.$context).adapter as unknown as Adapter);
 
   /** Keeps the Instagram account a Meta login shared, replacing what it shared before (ADR-0048). */
   const shared = async (metaId: string, account: InstagramAccount) => {

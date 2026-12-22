@@ -10,14 +10,20 @@ export interface Vault {
 export function aesGcmVault(base64Key: string): Vault {
   const raw = Uint8Array.from(atob(base64Key), (c) => c.charCodeAt(0));
   if (raw.length !== 32) throw new Error('The credential key must be 32 bytes, as base64');
-  const key = crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  // The key itself is kept once imported, never a promise of it: a Durable Object outlives the
+  // request that made it, and no request waits on another's promise (CLAUDE.md).
+  let made: CryptoKey | undefined;
+  const key = async () => {
+    made ??= await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+    return made;
+  };
   return {
     async seal(plain) {
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const sealed = new Uint8Array(
         await crypto.subtle.encrypt(
           { name: 'AES-GCM', iv },
-          await key,
+          await key(),
           new TextEncoder().encode(plain),
         ),
       );
@@ -27,7 +33,7 @@ export function aesGcmVault(base64Key: string): Vault {
       const bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
       const plain = await crypto.subtle.decrypt(
         { name: 'AES-GCM', iv: bytes.slice(0, 12) },
-        await key,
+        await key(),
         bytes.slice(12),
       );
       return new TextDecoder().decode(plain);
