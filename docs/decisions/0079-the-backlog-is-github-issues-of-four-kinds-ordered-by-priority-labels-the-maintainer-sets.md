@@ -77,7 +77,9 @@ A security finding is never an issue while it is open. It goes to a private secu
 ### Confirmation
 
 `.github/ISSUE_TEMPLATE/` holds one form per kind, each applying its kind's label, and turns blank
-issues off. `CLAUDE.md` says how to pick up work, and the pull request template asks for `Closes #N`.
+issues off. The steps live in two project skills, `.claude/skills/pick-up-work/` and
+`.claude/skills/file-an-issue/`, which Claude Code loads when the work calls for them and any agent
+can read; `CLAUDE.md` names both. The pull request template opens with `Closes #N`.
 
 ## Pros and Cons of the Options
 

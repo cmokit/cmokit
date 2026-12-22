@@ -81,21 +81,10 @@ change to a card keeps every moment that shows it passing. (ADR-0058)
 
 ## Picking up work
 
-The backlog is the repository's open issues, each a `bug`, `enhancement`, `systems improvement` or
-`maintenance`, filed through its kind's form. The aim is the most capacity for enhancements: systems
-improvements remove the causes of bugs and outages and automate required maintenance. (ADR-0079)
-- The next piece of work is the open issue with the highest priority label, `P1` then `P2` then
-  `P3`, and no assignee, the oldest first. An issue with no priority waits for the maintainer, who
-  alone sets one; never set or change a priority yourself.
-- Read the issue, and the requirements, decision records and plans it links to, before anything else.
-- Assign yourself, then branch from `main`. One issue, one branch, one pull request.
-- The pull request says `Closes #N`, so its merge closes the issue.
-- If the issue does not say what done is, or you would have to guess, comment with the question,
-  unassign yourself and take the next one.
-- A security weakness is never an issue or a public comment. Report it as `SECURITY.md` says.
-- Work you find along the way becomes a new issue through its kind's form, with no priority. Its kind
-  is what the work is: a bug, a systems improvement, or a missed maintenance step, which, if it could
-  be automated, also gets a linked systems improvement.
+The backlog is the repository's open issues: bugs, enhancements, systems improvements and
+maintenance, ordered by the maintainer's `P1` to `P3`, which no one else sets. Pick up work with
+`.claude/skills/pick-up-work/SKILL.md`, and file work with `.claude/skills/file-an-issue/SKILL.md`;
+any agent reads them as plain Markdown. (ADR-0079)
 
 ## Pull requests
 

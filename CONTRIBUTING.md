@@ -30,8 +30,8 @@ code for anything larger than a fix, so the approach can be agreed before you sp
 
 The maintainer orders the backlog with the labels `P1`, `P2` and `P3`. Take the open issue with the
 highest priority and no assignee, the oldest first, and assign yourself before you start. Your pull
-request says `Closes #N`, so merging it closes the issue. [`CLAUDE.md`](CLAUDE.md) says the same for a
-coding agent, under "Picking up work".
+request says `Closes #N`, so merging it closes the issue. A coding agent follows the same steps in
+[`.claude/skills/pick-up-work`](.claude/skills/pick-up-work/SKILL.md).
 
 A decision that future work should be bound by belongs in a decision record rather than a code
 comment. [`docs/decisions/README.md`](docs/decisions/README.md) explains the format and
