@@ -79,6 +79,13 @@ it. Never lower that floor without a maintainer's word. (ADR-0057)
 Its `reel` project plays the marketing recorder's moments against the demo brand at 1080 by 1920; a
 change to a card keeps every moment that shows it passing. (ADR-0058)
 
+## Picking up work
+
+The backlog is the repository's open issues: bugs, enhancements, systems improvements and
+maintenance, ordered by the maintainer's `P1` to `P3`, which no one else sets. Pick up work with
+`.claude/skills/pick-up-work/SKILL.md`, and file work with `.claude/skills/file-an-issue/SKILL.md`;
+any agent reads them as plain Markdown. (ADR-0079)
+
 ## Pull requests
 
 Open a pull request ready for review, never as a draft, once `npm run check` and `npm test` pass,

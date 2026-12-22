@@ -83,6 +83,7 @@ from [adr-template.md](adr-template.md).
 | [0076](0076-a-pull-requests-changed-logic-lines-are-mutation-tested-and-held-to-80-percent.md) | A pull request's changed logic lines are mutation tested and held to 80% | Proposed |
 | [0077](0077-a-leads-key-is-a-keyed-hash-under-a-secret-the-lifecycle-keeps.md) | A lead's key is a keyed hash of their address, under a secret the lifecycle makes and keeps | Proposed |
 | [0078](0078-every-card-follows-nine-rules-of-one-design.md) | Every card follows nine rules of one design | Proposed |
+| [0079](0079-the-backlog-is-github-issues-of-four-kinds-ordered-by-priority-labels-the-maintainer-sets.md) | The backlog is GitHub issues of four kinds, ordered by priority labels the maintainer sets | Proposed |
 
 ## Status of this corpus
 

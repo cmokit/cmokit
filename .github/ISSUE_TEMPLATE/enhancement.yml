@@ -1,0 +1,39 @@
+name: Enhancement
+description: Something CMOKit should do for the people who use it.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Leave out real names and anything private. A change to what is on screen is shown as a mockup and approved before it is built.
+  - type: textarea
+    id: need
+    attributes:
+      label: Who needs it, and why
+      description: The person, what they are trying to do, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: The change
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Acceptance criteria
+      description: Each one testable, so the pull request can show it is met.
+    validations:
+      required: true
+  - type: input
+    id: area
+    attributes:
+      label: Area
+      description: The package or part, e.g. content server, issuer, cards, account page, renderer, skills.
+    validations:
+      required: true
+  - type: input
+    id: links
+    attributes:
+      label: Related records, plans and code
+      description: Requirement ids, decision records, mockups and files. A change to a decision becomes a new record.

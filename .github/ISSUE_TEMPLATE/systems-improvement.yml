@@ -1,0 +1,43 @@
+name: Systems improvement
+description: A change to how CMOKit is built, tested, released or run, refactoring included, that prevents bugs or outages or automates required maintenance.
+labels: [systems improvement]
+body:
+  - type: textarea
+    id: removes
+    attributes:
+      label: What it removes
+      description: The bugs, outages or manual maintenance it prevents or automates, with what shows them (issues, incidents, a runbook step done by hand).
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: The change
+    validations:
+      required: true
+  - type: textarea
+    id: measure
+    attributes:
+      label: How we'll know it worked
+      description: What changes, measurably, once it is done, such as a class of bug a test now catches or a manual step that no longer exists.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: The check, test or record that shows it is in place.
+    validations:
+      required: true
+  - type: input
+    id: area
+    attributes:
+      label: Area
+      description: e.g. CI, tests, releases, deploys, backups, a package's code.
+    validations:
+      required: true
+  - type: input
+    id: links
+    attributes:
+      label: Related issues, records and code
+      description: The bug, outage or maintenance issues it answers, decision records and files. A new rule becomes a new record, which starts proposed.
