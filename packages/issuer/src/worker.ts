@@ -30,7 +30,7 @@ import {
 } from './index.ts';
 import { fontResponse, type Fonts } from './look.ts';
 import type { ProviderSettings } from './providers.ts';
-import { sendgridCodes } from './sendgrid.ts';
+import { emailCodes, type SendEmail } from './cloudflare-email.ts';
 import { publishedTerms } from './terms.ts';
 import type { Sql } from './sql.ts';
 
@@ -52,8 +52,11 @@ export interface IssuerEnv {
   ISSUER_URL: string;
   /** The content server's address, the one audience the issuer issues tokens for. A variable. */
   AUDIENCE: string;
-  /** A SendGrid key with Mail Send access, and the address codes come from. Email codes need both. */
-  SENDGRID_API_KEY?: string | undefined;
+  /**
+   * The send_email binding codes go out through, and the address they come from, on a domain set up
+   * for Cloudflare Email Sending (ADR-0080). Email codes need both.
+   */
+  EMAIL?: SendEmail | undefined;
   MAIL_FROM?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
@@ -258,9 +261,7 @@ async function issuerFor(env: IssuerEnv): Promise<IssuerLogic> {
     secret: await derivedKey(env.CREDENTIAL_KEY, 'cmokit better auth'),
     database: env.DB,
     providers: providersFor(env),
-    ...(env.SENDGRID_API_KEY && env.MAIL_FROM
-      ? { mail: sendgridCodes({ key: env.SENDGRID_API_KEY, from: env.MAIL_FROM }) }
-      : {}),
+    ...(env.EMAIL && env.MAIL_FROM ? { mail: emailCodes(env.EMAIL, env.MAIL_FROM) } : {}),
     redirects: appRedirects(env),
     terms: () => publishedTerms(env.TERMS_URL),
     ...(env.APP_URL ? { appUrl: env.APP_URL } : {}),
