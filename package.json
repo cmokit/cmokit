@@ -59,5 +59,10 @@
     "publint": "0.3.25",
     "typescript": "^7.0.2",
     "wrangler": "^4.152.0"
+  },
+  "overrides": {
+    "svgo": {
+      "css-select": "^7.0.0"
+    }
   }
 }
