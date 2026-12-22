@@ -857,6 +857,23 @@ test('leaving a brand as its only user erases it, and leaving one with another u
   assert.deepEqual(await shared.customer.leave('ada'), { erased: false }, 'leaving again is safe');
 });
 
+test("leaving a brand takes the leaver's pending invites, whose links then no longer work, and keeps others'", async () => {
+  const { customer } = await readyCustomer();
+  await customer.addUser('bob');
+  const ada = await customer.inviteCreate('ada', 'Acme');
+  const bob = await customer.inviteCreate('bob', 'Acme');
+  await customer.leave('ada');
+  assert.equal(await customer.inviteFor(ada), undefined, "the leaver's invite no longer opens");
+  assert.equal(await customer.inviteAccept(ada, 'cy'), undefined, 'nor can anyone join by it');
+  assert.equal(await customer.isUser('cy'), false);
+  assert.deepEqual(
+    (await customer.invites()).map((i) => i.invitedBy),
+    ['bob'],
+    "the other user's invite stays",
+  );
+  assert.deepEqual(await customer.inviteFor(bob), { name: 'Acme' });
+});
+
 test('the waitlist forgets a person by address and by the Instagram account they signed in with', async () => {
   const { customer, sql } = await readyCustomer();
   await customer.waitlistJoin('Ada@Example.com');

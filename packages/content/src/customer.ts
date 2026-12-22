@@ -1630,7 +1630,6 @@ export class Customer {
     if (by === person) throw new Refusal('You cannot remove yourself from a brand.');
     if (!(await this.isUser(person))) return false;
     await this.leave(person);
-    this.#sql.all('DELETE FROM invites WHERE invited_by = ?', person);
     return true;
   }
 
@@ -5948,7 +5947,8 @@ export class Customer {
 
   /**
    * What deleting a person's account does to one of their brands (ADR-0053): a brand whose only user
-   * they are is erased whole; from a brand that has other users, only what is theirs alone goes.
+   * they are is erased whole; from a brand that has other users, only what is theirs alone goes, their
+   * pending invites with it.
    * erased says which. Safe to repeat.
    */
   async leave(person: string): Promise<{ erased: boolean }> {
@@ -5960,6 +5960,8 @@ export class Customer {
     for (const table of ['users', 'terms', 'claude', 'links'])
       this.#sql.all(`DELETE FROM ${table} WHERE person = ?`, person);
     this.#sql.all('DELETE FROM instagram_starts WHERE subject = ?', person);
+    // An invite from someone no longer on the brand lets no one in (HST-21).
+    this.#sql.all('DELETE FROM invites WHERE invited_by = ?', person);
     return { erased: false };
   }
 }
