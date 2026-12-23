@@ -11,7 +11,7 @@ import '../theme.css';
 import { replaced } from '../ui/fresh.ts';
 import { Replaced } from '../ui/replaced.tsx';
 import { keepBrand, withBrand } from '../ui/brand.ts';
-import { shownNow, unread } from '../ui/host.ts';
+import { shownNow, textOf, unread } from '../ui/host.ts';
 import { callTool, keepTap } from '../ui/call.ts';
 import { WaitlistCard, type Change, type Outcome } from './card.tsx';
 import type { Person } from './list.ts';
@@ -23,8 +23,6 @@ type Result = {
 };
 
 const peopleOf = (result: Result): Person[] | undefined => result.structuredContent?.people;
-const textOf = (result: Result): string =>
-  result.content?.find((c) => c.type === 'text')?.text ?? 'That did not work.';
 
 function Root() {
   const [unreadable, setUnreadable] = useState<string | null>(null);
