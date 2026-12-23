@@ -1,0 +1,8 @@
+{
+  "$schema": "../../../node_modules/wrangler/config-schema.json",
+  // A stand-in for Cloudflare Email Sending, for the Worker tests (ADR-0075): the issuer's EMAIL binding
+  // is pointed at it, and the tests read the sign-in codes it was given.
+  "name": "cmokit-test-mail",
+  "main": "worker.ts",
+  "compatibility_date": "2026-10-01",
+}
