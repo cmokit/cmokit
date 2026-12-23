@@ -13,7 +13,7 @@ import { replaced } from '../ui/fresh.ts';
 import { Replaced } from '../ui/replaced.tsx';
 import { openLink } from '../ui/open.ts';
 import { keepBrand, withBrand } from '../ui/brand.ts';
-import { shownNow, unread } from '../ui/host.ts';
+import { shownNow, textOf, unread } from '../ui/host.ts';
 import { callTool, keepTap } from '../ui/call.ts';
 import { SetupCard, type Outcome } from './card.tsx';
 import { linkFor, type Row, type Status } from './rows.ts';
@@ -26,8 +26,6 @@ type Result = {
 
 const statusOf = (result: Result): Status | undefined =>
   result.structuredContent?.connections ? result.structuredContent : undefined;
-const textOf = (result: Result): string =>
-  result.content?.find((c) => c.type === 'text')?.text ?? 'That did not work.';
 
 function Root() {
   const [unreadable, setUnreadable] = useState<string | null>(null);

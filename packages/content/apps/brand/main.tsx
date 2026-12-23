@@ -10,17 +10,10 @@ import '../theme.css';
 import { replaced } from '../ui/fresh.ts';
 import { Replaced } from '../ui/replaced.tsx';
 import { keepBrand, withBrand } from '../ui/brand.ts';
-import { shownNow, unread } from '../ui/host.ts';
-import { callTool, keepTap, type Result } from '../ui/call.ts';
+import { NOT_YET, shownNow, textOf, unread } from '../ui/host.ts';
+import { callTool, keepTap } from '../ui/call.ts';
 import { BrandCard, type Outcome } from './card.tsx';
 import { proposedOf, type BrandProposed } from './view.ts';
-
-const textOf = (result: Result): string =>
-  result.content?.find((c) => c.type === 'text')?.text ?? 'That did not work.';
-const NOT_YET: Outcome = {
-  tone: 'error',
-  text: 'The card is not connected to Claude yet. Try again in a moment.',
-};
 
 function Root() {
   const [unreadable, setUnreadable] = useState<string | null>(null);
