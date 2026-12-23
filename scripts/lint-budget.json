@@ -68,7 +68,7 @@
     "typescript(no-explicit-any)": 71,
     "typescript(no-meaningless-void-operator)": 1,
     "typescript(no-misused-spread)": 2,
-    "typescript(no-non-null-assertion)": 133,
+    "typescript(no-non-null-assertion)": 132,
     "typescript(no-unnecessary-type-assertion)": 99,
     "typescript(no-unnecessary-type-conversion)": 10,
     "typescript(no-unsafe-type-assertion)": 482,

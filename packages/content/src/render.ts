@@ -615,6 +615,35 @@ export interface RenderState {
   detail?: string | null;
   /** The brand and the account's address its videos are kept under. */
   where: { brand: string; origin: string };
+  /** Videos a later render replaced, each kept until every link given out to it has lapsed. */
+  replaced?: Replaced[];
+}
+
+/** A video a later render replaced: where it is kept, and when it was replaced. */
+export interface Replaced {
+  key: string;
+  at: string;
+}
+
+/**
+ * The videos a render replaced, and those to delete now. A link to a video plays for `seconds` after
+ * the card gives it out, and none is given out once the video is replaced, so a replaced video is kept
+ * that long after it was replaced and then goes: until then every link to it still plays.
+ */
+export function sweepReplaced(
+  replaced: readonly Replaced[],
+  adding: readonly string[],
+  now: number,
+  seconds: number,
+): { kept: Replaced[]; gone: string[] } {
+  const at = new Date(now).toISOString();
+  const stay: Replaced[] = [];
+  const gone: string[] = [];
+  for (const video of [...replaced, ...adding.map((key) => ({ key, at }))]) {
+    if (now - Date.parse(video.at) >= seconds * 1000) gone.push(video.key);
+    else stay.push(video);
+  }
+  return { kept: stay, gone };
 }
 
 /**

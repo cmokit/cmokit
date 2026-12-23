@@ -35,6 +35,7 @@ import {
   type Uploads,
 } from './make.ts';
 import {
+  PLAY_SECONDS,
   clipLink,
   isUploadLink,
   keyOfLink,
@@ -50,6 +51,7 @@ import {
   paced,
   renderJobs,
   renderPrint,
+  sweepReplaced,
   textFile,
   type RenderFile,
   type Renderer,
@@ -2908,7 +2910,10 @@ export class Customer {
       );
     }
     const running = piece.render?.status === 'rendering' && !this.#renderDue(piece);
-    if (piece.render?.status === 'queued' || running) return this.#making(piece, upload);
+    // A video made from the clips, text and voice as they are now is not made again: a tap on a card
+    // that had not caught up yet would only replace it with the same video.
+    if (piece.render?.status === 'queued' || running || madeAsItIs(piece))
+      return this.#making(piece, upload);
     const now = this.#now();
     piece.render = {
       status: 'queued',
@@ -2921,6 +2926,7 @@ export class Customer {
       videos: piece.render?.videos ?? [],
       error: null,
       where,
+      ...(piece.render?.replaced ? { replaced: piece.render.replaced } : {}),
     };
     this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
     this.#sql.all(
@@ -2967,7 +2973,8 @@ export class Customer {
 
   /**
    * Runs every render waiting, one at a time (ADR-0060): each hook's video rendered from the clips,
-   * text and voice kept now, and kept with the brand's clips; then the videos made before are deleted.
+   * text and voice kept now, and kept with the brand's clips; the videos made before are kept until
+   * every link given out to them has lapsed, then deleted at a later render.
    * A render that fails records why, for the make card. Answers how many it ran.
    */
   async renderRun(): Promise<number> {
@@ -3040,6 +3047,8 @@ export class Customer {
       const before = asked.videos
         .map((v) => keyOfLink(v.link))
         .filter((key): key is string => !!key);
+      // The videos made before stay until every link given out to them has lapsed (ADR-0061).
+      const swept = sweepReplaced(asked.replaced ?? [], before, this.#now(), PLAY_SECONDS);
       const kept = save({
         ...asked,
         status: 'ready',
@@ -3049,9 +3058,11 @@ export class Customer {
         error: null,
         detail: null,
         videos: made.map(({ hook, link, bytes }) => ({ hook, link, bytes })),
+        replaced: swept.kept,
       });
-      // The videos made before are replaced, or, where a new render was asked for meanwhile, these are.
-      const gone = kept ? before : made.map((m) => m.key);
+      // Those replaced long enough ago go, or, where a new render was asked for meanwhile, these, which
+      // no card has linked to.
+      const gone = kept ? swept.gone : made.map((m) => m.key);
       if (gone.length) await media.delete(gone).catch(() => undefined);
     } catch (error) {
       if (!(error instanceof Refusal)) console.error(`Rendering piece ${piece.id} failed:`, error);
@@ -6643,6 +6654,11 @@ function isoDate(value: string): string {
 /** A share to three decimals, or null with nothing to divide by. */
 function rate(part: number, whole: number): number | null {
   return whole > 0 ? Math.round((part / whole) * 1000) / 1000 : null;
+}
+
+/** Whether a piece's video is made, from its clips, text and voice as they are now. */
+function madeAsItIs(piece: Piece): boolean {
+  return piece.render?.status === 'ready' && piece.render.print === renderPrint(piece);
 }
 
 function iso(at: number): string {

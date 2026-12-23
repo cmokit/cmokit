@@ -339,18 +339,23 @@ async function serveAccount(
   // A kept video from a signed link on the card that shows it, which no session cookie reaches, so it
   // needs no sign-in: it plays inline, a range at a time, or opens on a page of its own (ADR-0061).
   if ((request.method === 'GET' || request.method === 'HEAD') && isPlayPath(url.pathname)) {
+    const { media } = context;
     const playing =
-      context.media && account.playSecret
+      media && account.playSecret
         ? await playOf(url, await playKey(account.playSecret))
         : undefined;
-    if (playing?.page === 'watch')
+    // A video that is gone, as one deleted with its piece, gets the page that says so, not a player
+    // with nothing to play.
+    if (media && playing?.page === 'watch')
       return watchPage(
-        `${account.origin}/play/${playing.key}?e=${url.searchParams.get('e')}&s=${url.searchParams.get('s')}`,
+        (await stillKept(media, playing.key))
+          ? `${account.origin}/play/${playing.key}?e=${url.searchParams.get('e')}&s=${url.searchParams.get('s')}`
+          : undefined,
       );
-    if (playing)
+    if (media && playing)
       return playMedia(
         request,
-        context.media!,
+        media,
         playing.key,
         url.searchParams.get('dl') === '1',
         SHARED.signed,
@@ -1374,6 +1379,12 @@ async function uploadCall(
 }
 
 /** An answer to the upload page's script that something was refused, for it to show. */
+/** Whether the media store keeps a file by this key. */
+async function stillKept(media: MediaStore, key: string): Promise<boolean> {
+  const found = await media.list({ prefix: key });
+  return found.objects.some((o) => o.key === key);
+}
+
 /** How a kept video may be kept and shown: by a signed link, on another site's card; by the account page's own, on its pages alone. */
 const SHARED = {
   signed: {
