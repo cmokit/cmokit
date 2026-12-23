@@ -12,6 +12,7 @@ import {
   playable,
   stepsOf,
   stripOf,
+  swipedTo,
 } from '../apps/ui/beats.ts';
 
 test('a row opens on the first beat still to get, or the first once every one is ready', () => {
@@ -79,5 +80,23 @@ test('a clip kept on the account page plays from its link asked to play', () => 
   assert.equal(
     playable('https://app.example/media/x.mp4?v=2'),
     'https://app.example/media/x.mp4?v=2&play=1',
+  );
+});
+
+test('a row shows the card it scrolls to, and holds the one an arrow goes to until it gets there', () => {
+  assert.deepEqual(swipedTo(0, 390, 3, null), { at: 0, going: null });
+  assert.deepEqual(swipedTo(200, 390, 3, null), { at: 1, going: null }, 'past halfway');
+  assert.deepEqual(swipedTo(9000, 390, 3, null), { at: 2, going: null }, 'never past the last');
+  assert.deepEqual(swipedTo(-20, 390, 3, null), { at: 0, going: null }, 'nor before the first');
+  assert.deepEqual(
+    swipedTo(2, 390, 3, 1),
+    { at: 1, going: 1 },
+    'on its way, it stays on the card gone to',
+  );
+  assert.deepEqual(swipedTo(389.5, 390, 3, 1), { at: 1, going: null }, 'there');
+  assert.deepEqual(
+    swipedTo(2, 390, 3, 1, true),
+    { at: 0, going: null },
+    'stopped short: the nearest',
   );
 });

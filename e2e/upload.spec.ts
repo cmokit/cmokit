@@ -43,6 +43,10 @@ test("a creator uploads a Reel's clips and voiceover from their phone", async ({
     await expect(page.getByText('Beat 1 of 2')).toBeVisible();
     await expect(steps.getByRole('button')).toHaveCount(3);
     await expect(card('Beat 1').getByText('SHOW THIS')).toBeVisible();
+    // The cards out of view stay in their row: the page is no wider than the phone, so it never zooms out.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      page.viewportSize()!.width,
+    );
     await expect(page).toHaveURL(/[?&]beat=1(&|$)/);
     await settle(page);
   });

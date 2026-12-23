@@ -79,3 +79,21 @@ export function stepsOf(does: string | null, screen: boolean): string[] {
 
 /** The account page's link that plays a clip kept there, a range at a time, where its own link downloads it. */
 export const playable = (link: string): string => `${link}${link.includes('?') ? '&' : '?'}play=1`;
+
+/**
+ * The card a row of cards shows as it scrolls, from how far it has scrolled and each card's width. While
+ * an arrow or a tap goes to a card, the row stays on that card until it gets there, so a scroll the page
+ * makes on its way, or a change to a card's height while it does, never turns it back; once `done`, as
+ * when the scroll ends, it is the card nearest.
+ */
+export function swipedTo(
+  left: number,
+  width: number,
+  cards: number,
+  going: number | null,
+  done = false,
+): { at: number; going: number | null } {
+  const near = Math.min(cards - 1, Math.max(0, Math.round(left / width)));
+  if (going === null || done) return { at: near, going: null };
+  return Math.abs(left - going * width) < 1 ? { at: going, going: null } : { at: going, going };
+}

@@ -49,7 +49,7 @@ import {
 import { FAILED, outcome, recordingType } from './recording.ts';
 import { fileSize } from '../../src/size.ts';
 import { BeatNav, Frame, Strip, Tag } from '../ui/beat-row.tsx';
-import { beatOf, onTo, playable, stepsOf, stripOf } from '../ui/beats.ts';
+import { beatOf, onTo, playable, stepsOf, stripOf, swipedTo } from '../ui/beats.ts';
 
 type Uploads = Pick<UploadView, 'piece' | 'beats' | 'voice' | 'left'>;
 type Target = { beat: number } | { voice: true };
@@ -236,19 +236,24 @@ export function UploadPage({ view }: { view: UploadView }) {
     history.replaceState(history.state, '', url);
   }, [at]);
 
+  // The card an arrow or a tap is going to, until the row gets there.
+  const going = useRef<number | null>(null);
   const go = (i: number) => {
     const el = track.current;
     if (!el || i < 0 || i >= cards) return;
+    going.current = i;
     setAt(i);
     el.scrollTo({
       left: i * el.clientWidth,
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
     });
   };
-  const swiped = () => {
+  const swiped = (ended = false) => {
     const el = track.current;
-    if (el?.clientWidth)
-      setAt(Math.min(cards - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth))));
+    if (!el?.clientWidth) return;
+    const now = swipedTo(el.scrollLeft, el.clientWidth, cards, going.current, ended);
+    going.current = now.going;
+    setAt(now.at);
   };
 
   return (
@@ -291,7 +296,8 @@ export function UploadPage({ view }: { view: UploadView }) {
 
           <div
             ref={track}
-            onScroll={swiped}
+            onScroll={() => swiped()}
+            onScrollEnd={() => swiped(true)}
             className="-mx-4 mt-3 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {shown.beats.map((b, i) => (
@@ -845,11 +851,16 @@ function Choose({
   link?: boolean;
 }) {
   return (
+    // Relative, so the hidden input stays inside its card: placed against the page, a card out of view
+    // would widen the page past the phone's screen, and the phone would zoom out to fit it.
     <label
       className={
         link
-          ? 'cursor-pointer text-accent underline decoration-1 underline-offset-[.18em] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus'
-          : cn(buttonVariants({ variant: primary ? 'primary' : 'outline', size: 'md' }), 'w-full')
+          ? 'relative cursor-pointer text-accent underline decoration-1 underline-offset-[.18em] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus'
+          : cn(
+              buttonVariants({ variant: primary ? 'primary' : 'outline', size: 'md' }),
+              'relative w-full',
+            )
       }
     >
       {children}
