@@ -7,7 +7,7 @@
     },
     "cards": {
       "lines": 95,
-      "branches": 80,
+      "branches": 81,
       "functions": 93
     },
     "cli": {
@@ -17,7 +17,7 @@
     },
     "content": {
       "lines": 97,
-      "branches": 86,
+      "branches": 87,
       "functions": 90
     },
     "create-cmokit": {
@@ -37,7 +37,7 @@
     },
     "issuer": {
       "lines": 97,
-      "branches": 84,
+      "branches": 86,
       "functions": 92
     },
     "lifecycle": {

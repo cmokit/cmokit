@@ -132,6 +132,7 @@ test("the lifecycle's entrypoint makes a customer with the person who paid as it
         void added.push(`${person} ${customer}`),
       nameCustomer: async () => true,
       email: async () => null,
+      emails: async () => [],
     },
     CUSTOMERS: {
       idFromName: (name: string) => name,
@@ -204,11 +205,12 @@ test('lifecycleBilling asks the lifecycle for checkout and portal links', async 
 });
 
 test("a person whose proven address is activated becomes CMOKit's customer at their first call, with one first brand and no checkout", async () => {
-  const people: Record<string, { token: string; email: string | null }> = {
-    ada: { token: 'ta', email: 'Ada@Example.com' },
-    bob: { token: 'tb', email: 'bob@example.com' },
-    cy: { token: 'tc', email: null },
-    dee: { token: 'td', email: 'Dee@example.com' },
+  // Dee's primary address is not the one on the waitlist: any address she proved counts (ADR-0082).
+  const people: Record<string, { token: string; emails: string[] }> = {
+    ada: { token: 'ta', emails: ['Ada@Example.com'] },
+    bob: { token: 'tb', emails: ['bob@example.com'] },
+    cy: { token: 'tc', emails: [] },
+    dee: { token: 'td', emails: ['dee@home.example', 'Dee@example.com'] },
   };
   const { worker, Customer } = createContentWorker({
     tokens: () => ({
@@ -236,7 +238,8 @@ test("a person whose proven address is activated becomes CMOKit's customer at th
         theirs[person] = [...new Set([...(theirs[person] ?? []), customer])];
       },
       nameCustomer: async () => true,
-      email: async (person: string) => people[person]?.email ?? null,
+      email: async (person: string) => people[person]?.emails[0] ?? null,
+      emails: async (person: string) => people[person]?.emails ?? [],
     },
     CUSTOMERS: {
       idFromName: (name: string) => name,
@@ -294,7 +297,8 @@ test("a person whose proven address is activated becomes CMOKit's customer at th
   assert.equal(theirs.bob, undefined, 'on the waitlist but not activated');
   assert.deepEqual([...objects.keys()], ['cmokit-own', slug]);
 
-  // Dee was activated on CMOKit's own waitlist, not in ACTIVATED_EMAILS: her first call makes her customer too.
+  // Dee was activated on CMOKit's own waitlist at her second address, not in ACTIVATED_EMAILS: her
+  // first call makes her customer too.
   assert.ok((await tools('td')).length > 1);
   assert.deepEqual(theirs.dee, [await activatedSlug('dee')]);
 
@@ -344,6 +348,7 @@ test("a person who signs in with Instagram becomes CMOKit's customer once the ha
       },
       nameCustomer: async () => true,
       email: async () => null,
+      emails: async () => [],
       instagram: async (person: string) => instagram[person] ?? null,
     },
     CUSTOMERS: {
@@ -504,12 +509,18 @@ test("deleting an account on the account page erases the brands only its person 
   const objects = new Map<string, { object: InstanceType<typeof Customer>; db: DatabaseSync }>();
   const theirs: Record<string, string[]> = { ada: ['solo', 'shared'], owner: ['cmokit-own'] };
   const deleted: string[] = [];
+  const kept = new Map<string, string>();
   const env = {
     ISSUER_URL: 'https://auth.example',
     AUDIENCE: 'aud',
     CREDENTIAL_KEY: KEY,
     APP_URL: 'https://app.example',
     WAITLIST_CUSTOMER: 'cmokit-own',
+    BACKUPS: {
+      put: async (key: string, value: string) => void kept.set(key, value),
+      get: async () => null,
+      list: async () => ({ objects: [], truncated: false }),
+    },
     ISSUER: {
       fetch: async () => new Response(null, { status: 404 }),
       validateToken: async () => null,
@@ -519,6 +530,8 @@ test("deleting an account on the account page erases the brands only its person 
       addCustomer: async () => {},
       nameCustomer: async () => true,
       email: async (person: string) => (person === 'ada' ? 'ada@example.com' : null),
+      emails: async (person: string) =>
+        person === 'ada' ? ['ada@example.com', 'ada@work.example'] : [],
       instagram: async (person: string) =>
         person === 'ada' ? { id: 'ig-ada', handle: 'ada' } : null,
       deletePerson: async (person: string) => {
@@ -549,7 +562,14 @@ test("deleting an account on the account page erases the brands only its person 
     });
   await call('cmokit-own', 'addUser', 'owner');
   await call('cmokit-own', 'waitlistJoin', 'ada@example.com');
+  await call('cmokit-own', 'waitlistJoin', 'ada@work.example');
   await call('cmokit-own', 'waitlistJoin', 'bob@example.com');
+  // An entry whose Instagram handle Ada proved.
+  await call('cmokit-own', 'waitlistJoin', 'ada.makes@example.com');
+  objects
+    .get('cmokit-own')!
+    .db.prepare("UPDATE waitlist SET instagram_user = 'ig-ada' WHERE email = ?")
+    .run('ada.makes@example.com');
   await call('solo', 'addUser', 'ada');
   await call('shared', 'addUser', 'ada');
   await call('shared', 'addUser', 'bob');
@@ -570,6 +590,12 @@ test("deleting an account on the account page erases the brands only its person 
   const done = await remove('ta');
   assert.equal(done.status, 200);
   assert.deepEqual(deleted, ['ada']);
+  const [record] = [...kept].filter(([key]) => key.startsWith('deletions/'));
+  assert.match(
+    record![1],
+    /"forgotten":\["[^"]+","[^"]+","[^"]+"\]/,
+    'both addresses and the Instagram account are recorded, as hashes, for a restore to forget again',
+  );
   assert.deepEqual(
     objects.get('solo')!.db.prepare('SELECT * FROM users').all(),
     [],

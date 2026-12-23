@@ -1,7 +1,7 @@
 // CMOKit's issuer on Better Auth (ADR-0018, ADR-0035): people, their ways in, their sign-in sessions
 // and the MCP OAuth server that Claude connects through, all in one SQL database (D1 when hosted,
 // Node's SQLite in tests). Better Auth has no screens; the sign-in pages are CMOKit's own, in
-// index.ts. Beside Better Auth's own tables, the database holds four of CMOKit's:
+// index.ts. Beside Better Auth's own tables, the database holds five of CMOKit's:
 //
 // - `brand`: the customers a person is a user of, each with the name the person gave it. The
 //   customer's own object is the authority on who its users are; this is an index of it, written in
@@ -11,12 +11,13 @@
 // - `codeSend`: when sign-in codes were sent in the last hour, to an address or from a network, each
 //   kept only as a hash, for their hourly limits.
 // - `wayLink`: the hashed one-time values that let a person add a way in to their own account.
+// - `emailAddress`: each person's proven email addresses, one of them primary (ADR-0082, addresses.ts).
 
 import { betterAuth, type BetterAuthPlugin } from 'better-auth';
-import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { emailOTP, genericOAuth } from 'better-auth/plugins';
 import { oauthProvider } from '@better-auth/oauth-provider';
 import { cimd } from '@better-auth/cimd';
+import { holder, prove } from './addresses.ts';
 import {
   instagramProvider,
   socialProviders,
@@ -128,6 +129,14 @@ const cmokit = {
         expiresAt: { type: 'number', required: true },
       },
     },
+    emailAddress: {
+      fields: {
+        person,
+        address: { type: 'string', required: true, unique: true },
+        primary: { type: 'boolean', required: true },
+        addedAt: { type: 'number', required: true },
+      },
+    },
   },
 } satisfies BetterAuthPlugin;
 
@@ -145,6 +154,22 @@ async function allow(adapter: Adapter, sent: string, limit: number, now: number)
     return false;
   await adapter.create({ model: 'codeSend', data: { key, at: now } });
   return true;
+}
+
+/**
+ * Counts a code about to be sent to an address from a network against both hourly limits (ADR-0018).
+ * False, with the code not to be sent, when either is reached.
+ */
+export async function allowCode(
+  adapter: Adapter,
+  network: string,
+  address: string,
+  now: number,
+): Promise<boolean> {
+  return (
+    (await allow(adapter, `network:${network}`, SENDS_PER_NETWORK, now)) &&
+    (await allow(adapter, `email:${address}`, SENDS_PER_ADDRESS, now))
+  );
 }
 
 /** No provider's token is kept: the sign-in reads who the person is and nothing more. */
@@ -190,37 +215,35 @@ export function createAuth(options: AuthOptions) {
     // The version of the beta terms the person last accepted at sign-in (ADR-0047).
     user: { additionalFields: { terms: { type: 'string', required: false, input: false } } },
     account: { accountLinking: { enabled: true } },
-    socialProviders: socialProviders(options.providers, callback),
+    // A provider at an address another of a person's addresses signs in with reaches their account.
+    socialProviders: socialProviders(options.providers, callback, async (address) => {
+      const found = await holder(await records(), address);
+      return found?.key;
+    }),
     rateLimit: { enabled: false },
     advanced: {
       database: { generateId: () => crypto.randomUUID() },
       ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
     },
     databaseHooks: {
+      // An address an account proves, by a code or a provider that says it is verified, is kept with
+      // it (ADR-0082).
+      user: {
+        create: {
+          after: async (user) => {
+            if (user.emailVerified) await prove(await records(), user.id, user.email, now());
+          },
+        },
+        update: {
+          after: async (user) => {
+            if (user.emailVerified) await prove(await records(), user.id, user.email, now());
+          },
+        },
+      },
       account: {
         create: { before: async (account) => ({ data: { ...account, ...NO_TOKENS } }) },
         update: { before: async (account) => ({ data: { ...account, ...NO_TOKENS } }) },
       },
-    },
-    hooks: {
-      // Codes go only to sign in, and only so many an hour (ADR-0018).
-      before: createAuthMiddleware(async (ctx) => {
-        if (ctx.path !== '/email-otp/send-verification-otp') return;
-        if (ctx.body?.type !== 'sign-in')
-          throw new APIError('BAD_REQUEST', { message: 'Codes are sent only to sign in' });
-        const db = ctx.context.adapter as unknown as Adapter;
-        const network = ctx.request?.headers.get('cf-connecting-ip') ?? 'unknown';
-        const address = String(ctx.body?.email ?? '')
-          .trim()
-          .toLowerCase();
-        const at = now();
-        if (
-          !(await allow(db, `network:${network}`, SENDS_PER_NETWORK, at)) ||
-          !(await allow(db, `email:${address}`, SENDS_PER_ADDRESS, at))
-        ) {
-          throw new APIError('TOO_MANY_REQUESTS', { message: 'Too many codes were sent' });
-        }
-      }),
     },
     plugins: [
       cmokit,

@@ -117,8 +117,20 @@ export function instagramProvider(
   };
 }
 
-/** Better Auth's own providers for Google, GitHub and Facebook, each sent back to the one callback. */
-export function socialProviders(settings: ProviderSettings, redirectURI: string) {
+/**
+ * Better Auth's own providers for Google, GitHub and Facebook, each sent back to the one callback.
+ * `known` gives, for an address a person already holds, the value Better Auth knows their account by,
+ * so Google or GitHub at any of their addresses reaches that account (ADR-0082).
+ */
+export function socialProviders(
+  settings: ProviderSettings,
+  redirectURI: string,
+  known: (address: string) => Promise<string | undefined>,
+) {
+  const reach = async (address: unknown) => {
+    const key = typeof address === 'string' ? await known(address) : undefined;
+    return key ? { email: key } : {};
+  };
   return {
     ...(settings.google
       ? {
@@ -126,6 +138,7 @@ export function socialProviders(settings: ProviderSettings, redirectURI: string)
             clientId: settings.google.id,
             clientSecret: settings.google.secret,
             redirectURI,
+            mapProfileToUser: (profile: { email?: unknown }) => reach(profile.email),
           },
         }
       : {}),
@@ -135,6 +148,7 @@ export function socialProviders(settings: ProviderSettings, redirectURI: string)
             clientId: settings.github.id,
             clientSecret: settings.github.secret,
             redirectURI,
+            mapProfileToUser: (profile: { email?: unknown }) => reach(profile.email),
           },
         }
       : {}),

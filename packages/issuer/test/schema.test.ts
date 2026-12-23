@@ -133,6 +133,48 @@ test("a person's brand kept twice is kept once, the first added, and can't be ad
   assert.deepEqual(recorded(db)[3], { version: 4, name: 'one brand row per person', at: T0 + 5 });
 });
 
+/** A statement as Better Auth's migrations write it: lower case, and run only when needed. */
+const asBetterAuth = (statement: string) =>
+  statement.toLowerCase().replace(' if not exists', '').replace(/\s+/g, ' ');
+
+test("the email addresses table is the one Better Auth's schema for the issuer asks for", async () => {
+  assert.deepEqual(
+    (await stillNeeded(MIGRATIONS.slice(0, 4))).map(asBetterAuth),
+    MIGRATIONS[4]!.statements.slice(0, 2).map(asBetterAuth),
+  );
+});
+
+test('each address an account had proven becomes its primary, and no stand-in or unproven address does', async () => {
+  const db = new DatabaseSync(':memory:');
+  await migrateIssuer(db, MIGRATIONS.slice(0, 4), () => T0);
+  const add = db.prepare(
+    'INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)',
+  );
+  add.run('ada', 'ada', 'Ada@Example.com', 1, '2026-11-01', '2026-11-01');
+  add.run('cy', 'cy', 'instagram-cy@no-email.cmokit.invalid', 0, '2026-11-01', '2026-11-01');
+  add.run('dee', 'dee', 'dee@example.com', 0, '2026-11-01', '2026-11-01');
+  add.run('eve', 'eve', 'copied-eve@NO-EMAIL.cmokit.invalid', 1, '2026-11-01', '2026-11-01');
+  await migrateIssuer(db, MIGRATIONS, () => T0 + 1);
+  assert.deepEqual(
+    db
+      .prepare('SELECT person, address, "primary" FROM "emailAddress"')
+      .all()
+      .map((row) => ({ ...row })),
+    [{ person: 'ada', address: 'ada@example.com', primary: 1 }],
+  );
+  assert.throws(
+    () =>
+      db
+        .prepare(
+          'INSERT INTO "emailAddress" (id, person, address, "primary", addedAt) VALUES (?, ?, ?, ?, ?)',
+        )
+        .run('again', 'dee', 'ada@example.com', 0, T0 + 2),
+    /UNIQUE/,
+    'an address belongs to one account',
+  );
+  assert.deepEqual(recorded(db)[4], { version: 5, name: 'email addresses', at: T0 + 1 });
+});
+
 test('a later migration reaches a database at an earlier one, keeps its records, and runs once', async () => {
   const db = new DatabaseSync(':memory:');
   await migrateIssuer(db, MIGRATIONS, () => T0);

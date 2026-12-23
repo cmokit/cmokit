@@ -139,8 +139,10 @@ export interface IssuerBinding {
   removeCustomer?(person: string, customer: string): Promise<void>;
   /** Names, or renames, one of a person's customers, as they see it; false when it is not theirs. */
   nameCustomer(person: string, customer: string, name: string): Promise<boolean>;
-  /** The email address a person proved when signing in, if any. */
+  /** A person's primary email address, the one shown for them, if any (ADR-0082). */
   email(person: string): Promise<string | null>;
+  /** Every email address a person has proven, the primary first (ADR-0082). */
+  emails(person: string): Promise<string[]>;
   /** The Instagram account a person last signed in with, if any (ADR-0048). */
   instagram?(person: string): Promise<{ id: string; handle: string } | null>;
   /** Deletes a person's sign-in records and revokes every token issued to them (ADR-0053). */
@@ -676,11 +678,16 @@ export function createContentWorker(options: {
     const owner = env.WAITLIST_CUSTOMER?.trim();
     if (!issuer || (activated.size === 0 && !owner)) return undefined;
     return async (person: string): Promise<string | undefined> => {
-      const email = await issuer.email(person);
-      const byEmail =
-        Boolean(email) &&
-        (activated.has(email!.toLowerCase()) ||
-          Boolean(owner && (await customerFor(env, owner).waitlistActivated(email!))));
+      let byEmail = false;
+      for (const email of await issuer.emails(person)) {
+        if (
+          activated.has(email.toLowerCase()) ||
+          (owner && (await customerFor(env, owner).waitlistActivated(email)))
+        ) {
+          byEmail = true;
+          break;
+        }
+      }
       if (!byEmail) {
         const instagram = owner && issuer.instagram ? await issuer.instagram(person) : null;
         if (
@@ -746,16 +753,20 @@ export function createContentWorker(options: {
     if (owner && brands.includes(owner) && (await customerFor(env, owner).isUser(person))) {
       throw new Refusal("This account runs CMOKit's own waitlist, so it cannot be deleted here.");
     }
-    const email = await issuer.email(person);
+    const emails = await issuer.emails(person);
     const instagram = issuer.instagram ? await issuer.instagram(person) : null;
     // Recorded first, so a restore later does this again, even if the delete is cut short.
     if (env.BACKUPS)
-      await recordDeletion(env.BACKUPS, person, brands, email, instagram?.id ?? null);
+      await recordDeletion(env.BACKUPS, person, brands, emails, instagram?.id ?? null);
     for (const slug of brands) {
       const { erased } = await customerFor(env, slug).leave(person);
       if (erased && env.MEDIA) await eraseClips(env.MEDIA, slug);
     }
-    if (owner) await customerFor(env, owner).waitlistForget(email, instagram?.id ?? null);
+    if (owner) {
+      const waitlist = customerFor(env, owner);
+      await waitlist.waitlistForget(null, instagram?.id ?? null);
+      for (const email of emails) await waitlist.waitlistForget(email, null);
+    }
     await issuer.deletePerson!(person);
   };
 
