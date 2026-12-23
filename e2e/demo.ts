@@ -581,7 +581,10 @@ const TEST_POSTS = (now: number): InstagramMedia[] =>
     cover: `${MCP_ORIGIN}/stand-in/cover.svg`,
   }));
 
-/** A paid test of two hooks, each Reel approved and posted, ready to boost together. */
+/**
+ * A paid test of two hooks, each Reel approved and the first posted. The second is up on the brand's
+ * Instagram too, for Done on its make card's post step to find.
+ */
 async function paidTest(
   customer: Customer,
   person: string,
@@ -623,11 +626,12 @@ async function paidTest(
       handoff: { hooks: [{ text: hook }], caption: `${hook}. Thursday wheel night.` },
     });
     await approvePiece(customer, person, piece.id);
-    await customer.pieceSave(person, {
-      id: piece.id,
-      signal: 'posted',
-      url: `https://www.instagram.com/reel/BWTEST${i + 1}/`,
-    });
+    if (i === 0)
+      await customer.pieceSave(person, {
+        id: piece.id,
+        signal: 'posted',
+        url: `https://www.instagram.com/reel/BWTEST${i + 1}/`,
+      });
     pieces.push(piece.id);
   }
   return { experiment, pieces };

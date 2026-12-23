@@ -23,7 +23,7 @@ export interface Brand {
  * server that renders Reels, its approved Reel's clips uploaded (ADR-0060). With `copy`,
  * the brand is loaded from the copy the stack was started with instead (ADR-0058). With `also`, its
  * person also uses a second, empty brand of that name. With `test`, it also has a paid test of two
- * posted Reels (ADR-0090).
+ * Reels, the first posted (ADR-0090).
  */
 export async function seed(
   request: APIRequestContext,

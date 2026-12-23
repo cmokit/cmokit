@@ -1,6 +1,6 @@
-// A paid test's Reels are boosted together (ADR-0090): the make card's post step says the piece is
-// part of a paid test, offers Propose the test once all are posted, and the boost card shows every
-// Reel in the test with one Approve and run, here against the stand-in Meta.
+// A paid test's Reels are boosted together (ADR-0090): Done on the last Reel's post step finds it on
+// Instagram, the step then says all the test's Reels are posted and offers Propose the test, and the
+// boost card shows every Reel in the test with one Approve and run, here against the stand-in Meta.
 
 import { expect, test } from './fixtures.ts';
 import { seed, seen, settle, showCard } from './flow.ts';
@@ -11,11 +11,17 @@ test("a creator proposes a paid test's Reels together and approves them as one t
 }) => {
   const brand = await seed(request, 'boost-test', { test: true });
   const { experiment, pieces } = brand.seeded.test!;
-  const card = await test.step('Open the last Reel of the paid test', async () => {
+  const card = await test.step('Post the last Reel of the paid test', async () => {
     const shown = await showCard(page, brand, 'piece_make', {
       args: { id: pieces[1] },
-      say: "Both hook Reels are up. Let's boost the test.",
+      say: "The second hook Reel is up. Let's boost the test.",
     });
+    // Its brief has no beats to film, so posting is its one step, open from the start.
+    const steps = shown.getByRole('list', { name: 'Steps' });
+    await shown.getByRole('button', { name: "Done, it's posted" }).click();
+    await expect(shown.getByRole('button', { name: "Done, it's posted" })).toHaveCount(0);
+    if (!(await shown.getByRole('region', { name: 'Your post' }).isVisible()))
+      await steps.getByRole('button', { name: /Post it$/ }).click();
     const post = shown.getByRole('region', { name: 'Your post' });
     await expect(post.getByText(`All 2 Reels in ${experiment} are posted`)).toBeVisible();
     await expect(post.getByRole('button', { name: 'Propose a boost' })).toHaveCount(0);

@@ -19,6 +19,6 @@ export interface Seeded {
   approved: string;
   drafted: string;
   version: number;
-  /** With `test`, a paid test's experiment and its pieces, each posted on Instagram. */
+  /** With `test`, a paid test's experiment and its two pieces, the first posted on Instagram. */
   test?: { experiment: string; pieces: string[] };
 }

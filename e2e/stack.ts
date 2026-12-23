@@ -212,7 +212,7 @@ async function seed(request: Request): Promise<Response> {
     also,
     test,
   } = (await request.json()) as {
-    /** With a paid test of two posted Reels (ADR-0090). */
+    /** With a paid test of two Reels, the first posted (ADR-0090). */
     test?: boolean;
     /** The name of a second, empty brand the flow's person also uses. */
     also?: string;
