@@ -54,6 +54,7 @@ import type { CustomerCalls } from './tools.ts';
 import { aesGcmVault } from './vault.ts';
 import { decodeCall, encodeCall, encodeResult } from './wire.ts';
 import { httpRenderer, rendererOf, type Renderer } from './render.ts';
+import { brandEvent, securityLine } from './security.ts';
 
 export interface ContentEnv {
   CUSTOMERS: DurableObjectNamespace;
@@ -562,6 +563,8 @@ export function createContentWorker(options: {
       });
       const body = (await response.json()) as { result?: unknown; refusal?: string };
       if (body.refusal !== undefined) throw new Refusal(body.refusal);
+      const event = brandEvent(name, slug, args, body.result);
+      if (event) console.log(securityLine(event, Date.now()));
       return body.result;
     };
     return Object.fromEntries(

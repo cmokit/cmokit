@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { keptCode } from '../src/auth.ts';
 import { SENDS_PER_ADDRESS, SENDS_PER_NETWORK, sha256 } from '../src/index.ts';
 
@@ -346,6 +346,7 @@ const tokenFor = async (...args: Parameters<typeof tokensFor>) =>
 test('an email code signs a person in, and the token for Claude names them and no brand', async () => {
   const { worker, db, personBy } = setup();
   const net = outside();
+  const logged = mock.method(console, 'log', () => {});
   try {
     // A person who is no customer's user yet is signed in all the same, to a token that names none,
     // so they can start a subscription (ADR-0017).
@@ -359,6 +360,16 @@ test('an email code signs a person in, and the token for Claude names them and n
     );
     const person = personBy('ada@example.com')!;
     assert.ok(person);
+    // The sign-in leaves one line in the logs, which holds who and that a code let them in, and
+    // nothing else, so no address.
+    const signIns = logged.mock.calls
+      .map((logCall) => String(logCall.arguments[0]))
+      .filter((line) => line.includes('"security"'));
+    assert.equal(signIns.length, 1);
+    assert.deepEqual(
+      { ...JSON.parse(signIns[0]!), at: undefined },
+      { security: 'sign_in', by: person, way: 'email', at: undefined },
+    );
     assert.deepEqual((await worker.validateToken(AUDIENCE, none.access_token))!.props, {
       person,
       customer: null,
@@ -406,6 +417,7 @@ test('an email code signs a person in, and the token for Claude names them and n
     );
     assert.equal(await worker.validateToken(AUDIENCE, 'not-a-token'), null);
   } finally {
+    logged.mock.restore();
     net.restore();
   }
 });
@@ -792,6 +804,7 @@ test('signing in with Google at an address an email code proved reaches the same
       id_token: googleIdToken({ sub: 'g-123', email: 'ada@example.com', email_verified: true }),
     },
   });
+  const logged = mock.method(console, 'log', () => {});
   try {
     await emailSignIn(worker, 'ada@example.com', net.mail);
     const { html: signIn, go, clientId, verifier } = await open(worker);
@@ -809,6 +822,18 @@ test('signing in with Google at an address an email code proved reaches the same
     const person = personBy('ada@example.com')!;
     assert.equal((await worker.validateToken(AUDIENCE, token))!.userId, person);
     assert.deepEqual(await worker.waysIn(person), ['email:ada@example.com', 'google:g-123']);
+    assert.deepEqual(
+      logged.mock.calls
+        .map((logCall) => String(logCall.arguments[0]))
+        .filter((line) => line.includes('"security"'))
+        .map((line) => JSON.parse(line))
+        .map(({ by, way }) => [by, way]),
+      [
+        [person, 'email'],
+        [person, 'google'],
+      ],
+      'each sign-in names the person and the way they came in',
+    );
     // No provider's token is kept.
     assert.deepEqual(
       db
@@ -818,6 +843,7 @@ test('signing in with Google at an address an email code proved reaches the same
       [{ accessToken: null, refreshToken: null, idToken: null }],
     );
   } finally {
+    logged.mock.restore();
     net.restore();
   }
 });
