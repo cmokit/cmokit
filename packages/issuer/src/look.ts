@@ -34,9 +34,20 @@ export function fontResponse(request: Request, fonts: Fonts | undefined): Respon
   });
 }
 
-/** The open ring of the weekly loop, beside the wordmark, in the accent color. */
-const MARK =
-  '<svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="10.5" fill="none" stroke="currentColor" stroke-width="5" stroke-dasharray="52 14" stroke-linecap="round" transform="rotate(-50 16 16)"/></svg>';
+/** The open ring of the weekly loop, drawn in the color it is given. */
+const ring = (color: string) =>
+  `<circle cx="16" cy="16" r="10.5" fill="none" stroke="${color}" stroke-width="5" stroke-dasharray="52 14" stroke-linecap="round" transform="rotate(-50 16 16)"/>`;
+
+/** The ring beside the wordmark, in the accent color. */
+const MARK = `<svg class="mark" viewBox="0 0 32 32" aria-hidden="true">${ring('currentColor')}</svg>`;
+
+/**
+ * The ring as the tab's icon, in the accent color, carried in the page itself so it needs no request
+ * of its own; a page's policy allows it with `img-src data:`.
+ */
+export const ICON = `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">${ring('#2d5a4a')}</svg>`,
+)}">`;
 
 /** The app header every page opens with. */
 export const HEADER = `<header class="bar"><span class="wordmark">${MARK}CMOKit</span></header>`;

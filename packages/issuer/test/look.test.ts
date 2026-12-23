@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HEADER, LOOK, fontResponse, type Fonts } from '../src/look.ts';
+import { HEADER, ICON, LOOK, fontResponse, type Fonts } from '../src/look.ts';
 import { codePage, signInPage } from '../src/pages.ts';
 
 const fonts: Fonts = { display: new Uint8Array([1, 2]).buffer, body: new Uint8Array([3]).buffer };
@@ -78,6 +78,33 @@ test('the sign-in pages wear the look under the wordmark, and load fonts only fr
     const body = await response.text();
     assert.ok(body.includes(`<style>${LOOK}</style>`));
     assert.ok(body.includes(HEADER));
+    assert.ok(body.includes(ICON), 'the tab shows the mark');
     assert.ok(!/ style="/.test(body), 'no element is styled on its own');
   }
+});
+
+/** A ring's shape, whatever its color. */
+const ringShape = (svg: string) =>
+  svg.match(/<circle [^>]*\/>/)?.[0].replace(/ stroke="[^"]*"/, '');
+
+test('the tab icon is the ring beside the wordmark, in the accent color, carried in the page', () => {
+  const href = ICON.match(
+    /^<link rel="icon" type="image\/svg\+xml" href="data:image\/svg\+xml,([^"]+)">$/,
+  )?.[1];
+  assert.ok(href, 'an SVG the page carries itself');
+  const icon = decodeURIComponent(href);
+  const accent = LOOK.match(/--accent:(#[0-9a-f]{6})/)?.[1];
+  assert.ok(accent);
+  assert.match(
+    icon,
+    /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 32 32"><circle [^>]+\/><\/svg>$/,
+  );
+  assert.ok(icon.includes(` stroke="${accent}"`), 'in the accent color');
+  const mark = HEADER.match(
+    /<svg class="mark" viewBox="0 0 32 32" aria-hidden="true">(<circle [^>]+\/>)<\/svg>/,
+  )?.[1];
+  assert.ok(mark, 'the header draws the ring');
+  assert.ok(mark.includes(' stroke="currentColor"'), 'the header ring takes the text color');
+  assert.equal(ringShape(icon), ringShape(mark), 'the same ring');
+  assert.match(mark, /r="10\.5"[^>]*stroke-dasharray="52 14"/);
 });
