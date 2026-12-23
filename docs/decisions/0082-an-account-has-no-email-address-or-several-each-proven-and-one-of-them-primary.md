@@ -78,8 +78,8 @@ account have no address at all.
 >
 > An address proven by code signs in to the account that holds it, or makes a new account when none
 > does. Google and GitHub, at an address they say is verified, reach the account that holds it, as
-> ADR-0018 says, and add the address to an account that signs in with them. LinkedIn, when it is a
-> way in, does the same when it says the address is verified. Facebook's and Instagram's addresses
+> ADR-0018 says, and an account one of them makes starts with that address as its primary. LinkedIn,
+> when it is a way in, does the same when it says the address is verified. Facebook's and Instagram's addresses
 > are never added. Adding an address another account holds is refused; the person joins the two
 > accounts instead.
 >

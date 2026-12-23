@@ -1285,9 +1285,12 @@ test('a way in added from the account page reaches the same account, and an empt
       ),
     ))!.userId;
     await worker.addCustomer(ada, 'acme');
+    // An account made with Instagram has no email address (ADR-0082).
+    assert.equal(await worker.email(ada), null);
+    assert.deepEqual(await worker.emails(ada), []);
 
     // An address that signed in to an account with nothing in it: that account goes, and the address
-    // becomes the creator's.
+    // becomes the creator's primary.
     await emailSignIn(worker, 'ada@example.com', net.mail);
     const empty = personBy('ada@example.com')!;
     assert.notEqual(empty, ada);
@@ -1301,24 +1304,79 @@ test('a way in added from the account page reaches the same account, and an empt
     assert.deepEqual(await worker.waysIn(ada), ['email:ada@example.com', 'instagram:meta-ada']);
     assert.equal(await worker.email(ada), 'ada@example.com');
 
-    // A second address is not added: an account keeps one.
+    // A second address joins too: nothing is dropped, and the first stays primary (#247, ADR-0082).
     const second = await addEmail(worker, 'ada@work.example', net.mail);
-    const refused = await worker.joinWay(await worker.startLink(ada), second.way);
-    assert.match(
-      (refused as { problem: string }).problem,
-      /already signs in with an email address/,
-    );
+    const other = personBy('ada@work.example')!;
+    assert.deepEqual(await worker.joinWay(await worker.startLink(ada), second.way), {
+      done: 'joined',
+    });
+    assert.deepEqual(await worker.emails(ada), ['ada@example.com', 'ada@work.example']);
     assert.equal(await worker.email(ada), 'ada@example.com');
+    assert.deepEqual(await worker.waysIn(ada), [
+      'email:ada@example.com',
+      'email:ada@work.example',
+      'instagram:meta-ada',
+    ]);
+    assert.deepEqual(await worker.emails(other), [], 'the account that held it is gone');
 
-    // Signing in with the address now reaches the creator's account.
-    const again = await emailSignIn(worker, 'ada@example.com', net.mail);
-    assert.deepEqual(
-      (await worker.validateToken(
-        AUDIENCE,
-        await tokenFor(worker, again.done.headers.get('location')!, again.clientId, again.verifier),
-      ))!.props,
-      { person: ada, customer: null },
-    );
+    // A code at either address goes to that address and signs in to the creator's account.
+    for (const address of ['ada@example.com', 'ada@work.example']) {
+      const again = await emailSignIn(worker, address, net.mail);
+      assert.equal(again.sent.to, address);
+      assert.deepEqual(
+        (await worker.validateToken(
+          AUDIENCE,
+          await tokenFor(
+            worker,
+            again.done.headers.get('location')!,
+            again.clientId,
+            again.verifier,
+          ),
+        ))!.props,
+        { person: ada, customer: null },
+      );
+    }
+    assert.deepEqual(await worker.emails(ada), ['ada@example.com', 'ada@work.example']);
+  } finally {
+    net.restore();
+  }
+});
+
+test('signing in with Google at any address an account holds reaches that account', async () => {
+  const { worker } = setup({
+    GOOGLE_CLIENT_ID: 'g-id',
+    GOOGLE_CLIENT_SECRET: 'g-secret',
+    APP_URL: APP,
+  });
+  const net = outside({
+    'https://oauth2.googleapis.com/token': {
+      access_token: 'google-access',
+      id_token: googleIdToken({ sub: 'g-456', email: 'ada@work.example', email_verified: true }),
+    },
+  });
+  try {
+    const first = await emailSignIn(worker, 'ada@example.com', net.mail);
+    const ada = (await worker.validateToken(
+      AUDIENCE,
+      await tokenFor(worker, first.done.headers.get('location')!, first.clientId, first.verifier),
+    ))!.userId;
+    const second = await addEmail(worker, 'ada@work.example', net.mail);
+    await worker.joinWay(await worker.startLink(ada), second.way);
+
+    const { html: signIn, go, clientId, verifier } = await open(worker);
+    const away = await go('/sign-in', {
+      form: { oauth_query: hidden(signIn, 'oauth_query'), way: 'google' },
+    });
+    const state = new URL(away.headers.get('location')!).searchParams.get('state')!;
+    const back = await go(`/callback?${new URLSearchParams({ state, code: 'google-code' })}`);
+    assert.equal(back.status, 302, await back.clone().text());
+    const token = await tokenFor(worker, back.headers.get('location')!, clientId, verifier);
+    assert.equal((await worker.validateToken(AUDIENCE, token))!.userId, ada);
+    assert.deepEqual(await worker.waysIn(ada), [
+      'email:ada@example.com',
+      'email:ada@work.example',
+      'google:g-456',
+    ]);
   } finally {
     net.restore();
   }
@@ -1740,7 +1798,7 @@ test('the nightly cleanup deletes sign-in sessions that ended more than 90 days 
 });
 
 test('deleting a person erases their records, old and new, and every token issued to them', async () => {
-  const { worker, personBy, people, identities, grants } = setup();
+  const { worker, personBy, people, identities, grants, db } = setup();
   const net = outside();
   try {
     const signedIn = await emailSignIn(worker, 'ada@example.com', net.mail);
@@ -1778,6 +1836,7 @@ test('deleting a person erases their records, old and new, and every token issue
     assert.deepEqual(await worker.customers(person), []);
     assert.equal(await worker.email(person), null);
     assert.equal(personBy('ada@example.com'), null);
+    assert.deepEqual(db.prepare('SELECT * FROM "emailAddress"').all(), [], 'and their addresses');
     assert.equal(
       await call(identities, 'email:ada@example.com', 'person'),
       null,

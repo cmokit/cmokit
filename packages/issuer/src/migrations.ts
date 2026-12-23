@@ -7,6 +7,7 @@
 // before migrations were recorded runs them all from the first, so each is written to be safe on
 // tables that already have what it adds.
 
+import { NO_EMAIL } from './providers.ts';
 import { SCHEMA } from './schema.ts';
 
 export interface IssuerMigration {
@@ -38,6 +39,17 @@ export const MIGRATIONS: readonly IssuerMigration[] = [
     statements: [
       `DELETE FROM "brand" WHERE EXISTS (SELECT 1 FROM "brand" AS kept WHERE kept."person" = "brand"."person" AND kept."slug" = "brand"."slug" AND (kept."addedAt" < "brand"."addedAt" OR (kept."addedAt" = "brand"."addedAt" AND kept."id" < "brand"."id")))`,
       'CREATE UNIQUE INDEX IF NOT EXISTS "brand_person_slug_idx" ON "brand" ("person", "slug")',
+    ],
+  },
+  // An account has no email address or several, each proven, one of them primary (ADR-0082). Each
+  // address an account had already proven is kept as its primary; a stand-in is never an address.
+  {
+    version: 5,
+    name: 'email addresses',
+    statements: [
+      'CREATE TABLE IF NOT EXISTS "emailAddress" ("id" text not null primary key, "person" text not null references "user" ("id") on delete cascade, "address" text not null unique, "primary" integer not null, "addedAt" integer not null)',
+      'CREATE INDEX IF NOT EXISTS "emailAddress_person_idx" ON "emailAddress" ("person")',
+      `INSERT OR IGNORE INTO "emailAddress" ("id", "person", "address", "primary", "addedAt") SELECT lower(hex(randomblob(16))), "id", lower("email"), 1, CAST(strftime('%s', 'now') AS INTEGER) * 1000 FROM "user" WHERE "emailVerified" = 1 AND lower("email") NOT LIKE '%@${NO_EMAIL}'`,
     ],
   },
 ];

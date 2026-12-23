@@ -105,7 +105,7 @@ test('a rebuild deletes again the accounts deleted since the copy, and only thos
     b,
     'cy',
     ['cmokit'],
-    'cy@example.com',
+    ['cy@example.com'],
     null,
     Date.parse('2026-12-03T12:00:00Z'),
   );
@@ -115,7 +115,7 @@ test('a rebuild deletes again the accounts deleted since the copy, and only thos
     b,
     'bo',
     ['cmokit'],
-    ' Bo@Example.com',
+    [' Bo@Example.com'],
     null,
     Date.parse('2026-12-04T09:00:00Z'),
   );
@@ -155,8 +155,8 @@ test('a rebuild deletes again the accounts deleted since the copy, and only thos
 test('a restore goes to a recorded restore point, returns the bookmark that undoes it, and deletes again what was deleted after', async () => {
   const b = bucket();
   const calls: string[] = [];
-  await recordDeletion(b, 'bo', ['acme'], null, null, 2000);
-  await recordDeletion(b, 'cy', ['other'], null, null, 3000);
+  await recordDeletion(b, 'bo', ['acme'], [], null, 2000);
+  await recordDeletion(b, 'cy', ['other'], [], null, 3000);
   const store: BrandStore = {
     pointInTime: async (to) => {
       calls.push(`to ${to}`);

@@ -71,7 +71,11 @@ export async function copyPeople(
     // A proven address is kept unless another person already has it; otherwise a stand-in names them.
     const proven =
       old.email &&
-      !(await db.findOne({ model: 'user', where: [{ field: 'email', value: old.email }] }))
+      !(await db.findOne({ model: 'user', where: [{ field: 'email', value: old.email }] })) &&
+      !(await db.findOne({
+        model: 'emailAddress',
+        where: [{ field: 'address', value: old.email }],
+      }))
         ? old.email
         : null;
     const at = new Date(now());
@@ -87,6 +91,11 @@ export async function copyPeople(
         updatedAt: at,
       },
     });
+    if (proven)
+      await db.create({
+        model: 'emailAddress',
+        data: { person, address: proven, primary: true, addedAt: now() },
+      });
 
     for (const identity of old.identities) {
       const split = identity.indexOf(':');

@@ -49,6 +49,7 @@ export async function hosted() {
       addCustomer: async () => {},
       nameCustomer: async () => true,
       email: async () => null,
+      emails: async () => [],
       deletePerson: async () => {},
     },
     CUSTOMERS: {

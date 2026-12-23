@@ -77,12 +77,12 @@ export async function recordDeletion(
   bucket: RestoreBucket,
   person: string,
   brands: string[],
-  email: string | null,
+  emails: readonly string[],
   instagram: string | null,
   at = Date.now(),
 ): Promise<void> {
   const forgotten = [
-    ...(email ? [await forgottenHash('email', email)] : []),
+    ...(await Promise.all(emails.map((email) => forgottenHash('email', email)))),
     ...(instagram ? [await forgottenHash('instagram', instagram)] : []),
   ];
   const record: Deletion = { person, at, brands, forgotten };

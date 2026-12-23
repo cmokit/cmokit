@@ -22,7 +22,8 @@
 // account page, which joins the two accounts only once it knows the browser is the one that asked.
 
 import { oauthProviderAuthServerMetadata } from '@better-auth/oauth-provider';
-import { createAuth, sha256, type Adapter, type AuthOptions } from './auth.ts';
+import { addresses, holder, mirror, moveAddresses } from './addresses.ts';
+import { allowCode, createAuth, sha256, type Adapter, type AuthOptions } from './auth.ts';
 import {
   choosePage,
   codePage,
@@ -330,7 +331,7 @@ export function createIssuer(options: IssuerOptions) {
       'account',
     ])
       await db.deleteMany({ model, where: [{ field: 'userId', value: person }] });
-    for (const model of ['brand', 'wayLink'])
+    for (const model of ['brand', 'wayLink', 'emailAddress'])
       await db.deleteMany({ model, where: [{ field: 'person', value: person }] });
     await db.deleteMany({ model: 'user', where: [{ field: 'id', value: person }] });
   }
@@ -432,39 +433,59 @@ export function createIssuer(options: IssuerOptions) {
       return redirect(url, keep(started, headers));
     }
 
-    if (way === 'email' && options.mail) {
-      const address = String(form.get('address') ?? '')
-        .trim()
-        .toLowerCase();
-      if (!ADDRESS.test(address) || address.length > 254 || address.endsWith(`@${NO_EMAIL}`))
-        return signIn(request, query, 'That email address does not look right.');
-      const sent = await call(
-        '/email-otp/send-verification-otp',
-        { email: address, type: 'sign-in' },
-        request,
-      );
-      if (sent.status === 429)
-        return signIn(
-          request,
-          query,
-          'Too many codes were sent. Try again in an hour, or use another way in.',
-        );
-      if (!sent.ok)
-        return problemPage("The code couldn't be sent. Try again, or use another way in.", 502);
-      return codePage({ address, query: signed, headers: keep(sent, headers) });
-    }
+    if (way === 'email' && options.mail)
+      return sendCode(request, query, String(form.get('address') ?? ''), options.mail);
 
     return signIn(request, query, 'Choose a way to sign in.');
+  }
+
+  /**
+   * Sends a sign-in code to the address typed, within the hourly limits (ADR-0018). The code is kept
+   * under the value Better Auth knows the account by, so a code at any of an account's addresses signs
+   * in to it (ADR-0082).
+   */
+  async function sendCode(
+    request: Request,
+    query: URLSearchParams,
+    typed: string,
+    mail: NonNullable<IssuerOptions['mail']>,
+  ): Promise<Response> {
+    const address = typed.trim().toLowerCase();
+    if (!ADDRESS.test(address) || address.length > 254 || address.endsWith(`@${NO_EMAIL}`))
+      return signIn(request, query, 'That email address does not look right.');
+    const network = request.headers.get('cf-connecting-ip') ?? 'unknown';
+    if (!(await allowCode(await adapter(), network, address, now())))
+      return signIn(
+        request,
+        query,
+        'Too many codes were sent. Try again in an hour, or use another way in.',
+      );
+    try {
+      const code = await auth.api.createVerificationOTP({
+        body: { email: await accountKey(address), type: 'sign-in' },
+      });
+      await mail.sendCode(address, code);
+    } catch {
+      return problemPage("The code couldn't be sent. Try again, or use another way in.", 502);
+    }
+    return codePage({ address, query: query.toString() });
+  }
+
+  /** The value Better Auth knows the account holding an address by, or the address itself when no account does. */
+  async function accountKey(address: string): Promise<string> {
+    return (await holder(await adapter(), address))?.key ?? address;
   }
 
   async function enterCode(request: Request): Promise<Response> {
     const form = await request.formData();
     const signed = String(form.get('oauth_query') ?? '');
-    const address = String(form.get('address') ?? '');
+    const address = String(form.get('address') ?? '')
+      .trim()
+      .toLowerCase();
     const code = String(form.get('code') ?? '').trim();
     const response = await call(
       '/sign-in/email-otp',
-      { email: address, otp: code, oauth_query: signed },
+      { email: await accountKey(address), otp: code, oauth_query: signed },
       request,
     );
     const body = (await response.json().catch(() => ({}))) as { url?: string; code?: string };
@@ -606,8 +627,7 @@ export function createIssuer(options: IssuerOptions) {
         409,
         await signOut(request, headers),
       );
-    const refused = await join(made, signedIn.user);
-    if (refused) return problemPage(refused, 409, await signOut(request, headers));
+    await join(made, signedIn.user);
     const response = await goOn(request, signedIn, query.toString());
     for (const value of headers.getSetCookie()) response.headers.append('set-cookie', value);
     return response;
@@ -755,8 +775,8 @@ export function createIssuer(options: IssuerOptions) {
     };
     if (added.id === kept.id || (await brands(added.id)).length === 0) {
       await endSignIn();
-      const refused = added.id === kept.id ? undefined : await join(added, kept);
-      return refused ? { problem: refused } : { done: 'joined' };
+      if (added.id !== kept.id) await join(added, kept);
+      return { done: 'joined' };
     }
     if ((await brands(kept.id)).length > 0) {
       await endSignIn();
@@ -765,37 +785,25 @@ export function createIssuer(options: IssuerOptions) {
           'That sign-in already reaches another CMOKit account that has brands, so the two were not joined.',
       };
     }
-    const refused = await join(kept, added);
-    if (refused) {
-      await endSignIn();
-      return { problem: refused };
-    }
+    await join(kept, added);
     return { done: 'signedIn' };
   }
 
   /**
-   * Moves every way in of an account with no brands to the account it joins, and deletes it. An
-   * account keeps one email address, the one proved first; an account whose only way in is a second
-   * address is not joined.
+   * Moves every way in and every email address of an account with no brands to the account it joins,
+   * and deletes it (ADR-0082). The account it joins keeps its primary address, or takes the joining
+   * account's when it has none.
    */
-  async function join(from: UserRow, into: UserRow): Promise<string | undefined> {
-    if (from.emailVerified && into.emailVerified && (await accounts(from.id)).length === 0) {
-      return 'That CMOKit account already signs in with an email address, so a second one was not added. Add another way in instead.';
-    }
+  async function join(from: UserRow, into: UserRow): Promise<void> {
     const db = await adapter();
     await db.updateMany({
       model: 'account',
       where: [{ field: 'userId', value: from.id }],
       update: { userId: into.id },
     });
+    const takesPrimary = await moveAddresses(db, from.id, into.id);
     await forget(from.id);
-    if (from.emailVerified && !into.emailVerified)
-      await db.update({
-        model: 'user',
-        where: [{ field: 'id', value: into.id }],
-        update: { email: from.email, emailVerified: true },
-      });
-    return undefined;
+    if (takesPrimary) await mirror(db, into.id);
   }
 
   // ---- Routes ----
@@ -982,10 +990,14 @@ export function createIssuer(options: IssuerOptions) {
       );
     },
 
-    /** The email address a person proved when signing in, for activation without a checkout (CUS-03). */
+    /** A person's primary email address, the one shown for them, or null when they have none (ADR-0082). */
     async email(person: string): Promise<string | null> {
-      const found = await user(person);
-      return found?.emailVerified ? found.email : null;
+      return (await addresses(await adapter(), person))[0] ?? null;
+    },
+
+    /** Every email address a person has proven, the primary first, for activation without a checkout (CUS-03). */
+    async emails(person: string): Promise<string[]> {
+      return addresses(await adapter(), person);
     },
 
     /** The Instagram account a person last signed in with, for activation by a proven handle (ADR-0048). */
@@ -1006,10 +1018,9 @@ export function createIssuer(options: IssuerOptions) {
 
     /** The ways in a person signs in to their account with, by the identity each names, for the account page. */
     async waysIn(person: string): Promise<string[]> {
-      const found = await user(person);
-      if (!found) return [];
+      if (!(await user(person))) return [];
       return [
-        ...(found.emailVerified ? [`email:${found.email}`] : []),
+        ...(await addresses(await adapter(), person)).map((address) => `email:${address}`),
         ...(await accounts(person)).map(
           (a) => `${IDENTITY[a.providerId] ?? a.providerId}:${a.accountId}`,
         ),
