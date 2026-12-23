@@ -24,30 +24,19 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { publishedTerms } from '@cmokit/issuer';
 import { fontResponse, type Fonts } from '@cmokit/issuer/look';
-import { backUp, brandsOf } from './backup.ts';
+import { backUp } from './backup.ts';
 import {
-  deletionsSince,
-  drill,
   markPoint,
   recordDeletion,
-  restoreFromCopy,
-  restorePoints,
-  restoreToPoint,
-  undoRestore,
   type BrandStore,
   type RestoreBucket,
   type RestoreDeps,
 } from './restore.ts';
+import { activatedEmails, activation, isSlug, newBrand } from './brands.ts';
+import { deleteAccount } from './account-deletion.ts';
+import { operatorPath, type OperatorDeps } from './operator-path.ts';
 import { Customer as CustomerLogic, Refusal } from './customer.ts';
-import {
-  clipFile,
-  clipKey,
-  clipLink,
-  clipPath,
-  eraseClips,
-  isMoment,
-  type MediaStore,
-} from './media.ts';
+import { eraseClips, type MediaStore } from './media.ts';
 import {
   createContentServer,
   type AccountOptions,
@@ -64,7 +53,6 @@ import type { Row, Sql } from './sql.ts';
 import type { CustomerCalls } from './tools.ts';
 import { aesGcmVault } from './vault.ts';
 import { decodeCall, encodeCall, encodeResult } from './wire.ts';
-import { operatorToken, publicResult, sameSecret } from './operator.ts';
 import { httpRenderer, rendererOf, type Renderer } from './render.ts';
 
 export interface ContentEnv {
@@ -191,43 +179,6 @@ export function lifecycleBilling(env: ContentEnv): Billing | undefined {
   };
 }
 
-/**
- * A new brand's slug, from its name, with a random 64-bit end so two brands never meet, even names
- * with no Latin letters, which all share the base "brand".
- */
-export function brandSlug(name: string): string {
-  const base = name
-    .normalize('NFKD')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40)
-    .replace(/-+$/, '');
-  const end = [...crypto.getRandomValues(new Uint8Array(8))]
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-  return `${base || 'brand'}-${end}`;
-}
-
-/** How many fresh slugs a new brand tries before giving up; with a 64-bit end, a second is already never needed. */
-const SLUG_TRIES = 3;
-
-/**
- * Makes a new brand: claims a fresh slug, which makes the person its first user only if no brand
- * holds it yet, and tries another slug where one does, so a new brand never lands on an existing one.
- */
-export async function newBrand(
-  name: string,
-  claim: (slug: string) => Promise<boolean>,
-  slugOf: (name: string) => string = brandSlug,
-): Promise<string> {
-  for (let tried = 0; tried < SLUG_TRIES; tried++) {
-    const slug = slugOf(name);
-    if (await claim(slug)) return slug;
-  }
-  throw new Error(`Every slug tried for the new brand ${JSON.stringify(name)} was taken.`);
-}
-
 /** The Instagram app, sending brands back to the account page, when its ID, secret and configuration are set. */
 export function instagramFor(env: ContentEnv): InstagramApp | undefined {
   const appId = env.INSTAGRAM_APP_ID?.trim();
@@ -252,27 +203,6 @@ export function metaAdsFor(env: ContentEnv): MetaAdsApp | undefined {
     configId,
     redirectUri: `${new URL(env.APP_URL!).origin}/instagram/callback`,
   });
-}
-
-/** The addresses in ACTIVATED_EMAILS, in lower case. */
-export function activatedEmails(env: ContentEnv): Set<string> {
-  return new Set(
-    (env.ACTIVATED_EMAILS ?? '')
-      .split(/[\s,]+/)
-      .map((a) => a.trim().toLowerCase())
-      .filter(Boolean),
-  );
-}
-
-/** An activated person's first brand's slug, the same every time, so activating them twice makes one brand. */
-export async function activatedSlug(person: string): Promise<string> {
-  const digest = new Uint8Array(
-    await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`activated ${person}`)),
-  );
-  return `c${[...digest]
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-    .slice(0, 15)}`;
 }
 
 /** Checks tokens with CMOKit's own issuer, for the content server's audience alone. */
@@ -662,19 +592,17 @@ export function createContentWorker(options: {
     };
   };
 
-  const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
-
   /** The API the lifecycle calls (ADR-0017). Each call is safe to repeat. */
   class Access extends WorkerEntrypoint<ContentEnv> {
     /** Makes the customer, if it is new, with the person who paid as a user, who can then sign in to it. */
     async provision(customer: string, person: string, billing: string): Promise<void> {
-      if (!SLUG.test(customer)) throw new Error('A customer is named by a slug');
+      if (!isSlug(customer)) throw new Error('A customer is named by a slug');
       await customerFor(this.env, customer).provision(person, billing);
       await this.env.ISSUER?.addCustomer(person, customer);
     }
 
     async access(customer: string, access: 'trial' | 'active' | 'lapsed'): Promise<void> {
-      if (!SLUG.test(customer)) throw new Error('A customer is named by a slug');
+      if (!isSlug(customer)) throw new Error('A customer is named by a slug');
       await customerFor(this.env, customer).setAccess(access);
     }
   }
@@ -684,39 +612,24 @@ export function createContentWorker(options: {
    * waitlist of the brand WAITLIST_CUSTOMER names, or who signed in with the Instagram account whose
    * handle a person activated on that waitlist proved (ADR-0048), with them as its first user.
    */
-  const activation = (env: ContentEnv) => {
+  const activationFor = (env: ContentEnv) => {
     const issuer = env.ISSUER;
-    const activated = activatedEmails(env);
+    if (!issuer) return undefined;
     const owner = env.WAITLIST_CUSTOMER?.trim();
-    if (!issuer || (activated.size === 0 && !owner)) return undefined;
-    return async (person: string): Promise<string | undefined> => {
-      let byEmail = false;
-      for (const email of await issuer.emails(person)) {
-        if (
-          activated.has(email.toLowerCase()) ||
-          (owner && (await customerFor(env, owner).waitlistActivated(email)))
-        ) {
-          byEmail = true;
-          break;
-        }
-      }
-      if (!byEmail) {
-        const instagram = owner && issuer.instagram ? await issuer.instagram(person) : null;
-        if (
-          !instagram ||
-          !(await customerFor(env, owner!).waitlistActivatedInstagram(
-            instagram.id,
-            instagram.handle,
-          ))
-        )
-          return undefined;
-      }
-      // The person's own brand, made once: activating them again never adds them back to it.
-      const slug = await activatedSlug(person);
-      if (!(await customerFor(env, slug).addFirstUser(person))) return undefined;
-      await issuer.addCustomer(person, slug);
-      return slug;
-    };
+    return activation({
+      activated: activatedEmails(env.ACTIVATED_EMAILS),
+      ...(owner
+        ? {
+            waitlist: {
+              activated: (email) => customerFor(env, owner).waitlistActivated(email),
+              activatedInstagram: (id, handle) =>
+                customerFor(env, owner).waitlistActivatedInstagram(id, handle),
+            },
+          }
+        : {}),
+      people: issuer,
+      addFirstUser: (slug, person) => customerFor(env, slug).addFirstUser(person),
+    });
   };
 
   /** Any user of a brand adds another, with no cap during the closed beta (ADR-0042), and invites someone to it or removes them (HST-21). */
@@ -743,277 +656,53 @@ export function createContentWorker(options: {
       },
       ...(env.WAITLIST_CUSTOMER?.trim() ? { cmokitWaitlist: env.WAITLIST_CUSTOMER.trim() } : {}),
       ...(issuer.deletePerson
-        ? { deleteAccount: (person: string) => deleteAccount(env, issuer, person) }
+        ? { deleteAccount: (person: string) => deleteAccountOf(env, issuer, person) }
         : {}),
     };
   };
 
-  /**
-   * Deletes a person's CMOKit account (ADR-0053): each brand whose only user they are, with
-   * everything it holds; their entry on CMOKit's own waitlist, so they are not let in again by it;
-   * then their sign-in records and every token issued to them. Each step is safe to repeat, so a
-   * delete cut short is finished by deleting again. A user of CMOKit's own brand is refused, since
-   * deleting it would delete CMOKit's waitlist.
-   */
-  const deleteAccount = async (
-    env: ContentEnv,
-    issuer: IssuerBinding,
-    person: string,
-  ): Promise<void> => {
+  /** Deletes a person's CMOKit account (ADR-0053), through the issuer, the brands' stores and the buckets. */
+  const deleteAccountOf = (env: ContentEnv, issuer: IssuerBinding, person: string) => {
+    const { BACKUPS: backups, MEDIA: media } = env;
     const owner = env.WAITLIST_CUSTOMER?.trim();
-    const brands = await issuer.customers(person);
-    if (owner && brands.includes(owner) && (await customerFor(env, owner).isUser(person))) {
-      throw new Refusal("This account runs CMOKit's own waitlist, so it cannot be deleted here.");
-    }
-    const emails = await issuer.emails(person);
-    const instagram = issuer.instagram ? await issuer.instagram(person) : null;
-    // Recorded first, so a restore later does this again, even if the delete is cut short.
-    if (env.BACKUPS)
-      await recordDeletion(env.BACKUPS, person, brands, emails, instagram?.id ?? null);
-    for (const slug of brands) {
-      const { erased } = await customerFor(env, slug).leave(person);
-      if (erased && env.MEDIA) await eraseClips(env.MEDIA, slug);
-    }
-    if (owner) {
-      const waitlist = customerFor(env, owner);
-      await waitlist.waitlistForget(null, instagram?.id ?? null);
-      for (const email of emails) await waitlist.waitlistForget(email, null);
-    }
-    await issuer.deletePerson!(person);
-  };
-
-  /**
-   * The restore path (NFR-07), at /operator/ on the content server, for the restore workflow. It lets
-   * in only a bearer of the operator token, derived from the server's CREDENTIAL_KEY as the workflows
-   * that call it derive it (operator.ts), and logs each call with the workflow run that made it.
-   */
-  const operator = async (request: Request, env: ContentEnv, action: string): Promise<Response> => {
-    const token = request.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1] ?? '';
-    if (
-      request.method !== 'POST' ||
-      !env.CREDENTIAL_KEY ||
-      !(await sameSecret(token, await operatorToken(env.CREDENTIAL_KEY)))
-    )
-      return new Response(null, { status: 404 });
-    if (action === 'snapshot' || action === 'media' || action === 'clip')
-      return recorder(request, env, action);
-    const bucket = env.BACKUPS;
-    if (!bucket)
-      return Response.json({ error: 'The BACKUPS bucket is not bound.' }, { status: 500 });
-    const input = (await request.json().catch(() => ({}))) as {
-      brand?: string;
-      at?: string;
-      bookmark?: string;
-      day?: string;
-      since?: string;
-      reason?: string;
-    };
-    const deps: RestoreDeps = {
-      bucket,
-      brand: (slug) => storeFor(env, slug),
-      ...(env.WAITLIST_CUSTOMER ? { owner: env.WAITLIST_CUSTOMER.trim() } : {}),
-    };
-    const brand = input.brand && SLUG.test(input.brand) ? input.brand : undefined;
-    const time = (value: string | undefined) =>
-      value && !Number.isNaN(Date.parse(value)) ? Date.parse(value) : undefined;
-    let result: unknown;
-    try {
-      if (action === 'points' && brand) result = { points: await restorePoints(bucket, brand) };
-      else if (action === 'mark' && input.reason && env.ISSUER?.backup) {
-        // Before a deploy: a restore point for every brand, so a deploy that harms records can be undone.
-        const at = new Date();
-        const reason = input.reason.replace(/[^\w .:-]/g, '').slice(0, 80);
-        const slugs = brandsOf(await env.ISSUER.backup(), deps.owner ? [deps.owner] : []);
-        const failed: { slug: string; error: string }[] = [];
-        for (const slug of slugs) {
-          await markPoint(deps, slug, reason, at).catch((error) =>
-            failed.push({ slug, error: error instanceof Error ? error.message : String(error) }),
-          );
-        }
-        result = failed.length
+    return deleteAccount(
+      {
+        ...(owner ? { owner } : {}),
+        brand: (slug) => customerFor(env, slug),
+        people: issuer,
+        ...(backups
           ? {
-              error: `Marked ${slugs.length - failed.length} brands and failed ${failed.length}.`,
-              failed,
+              record: (p: string, brands: string[], emails: string[], instagram: string | null) =>
+                recordDeletion(backups, p, brands, emails, instagram),
             }
-          : { marked: slugs.length, at: at.toISOString() };
-      } else if (action === 'restore' && brand && time(input.at) !== undefined)
-        result = await restoreToPoint(deps, brand, new Date(time(input.at)!).toISOString());
-      else if (action === 'undo' && brand && input.bookmark)
-        result = await undoRestore(deps, brand, input.bookmark);
-      else if (action === 'rebuild' && brand && input.day && /^\d{4}-\d{2}-\d{2}$/.test(input.day))
-        result = await restoreFromCopy(deps, brand, input.day);
-      else if (action === 'forget-again' && time(input.since) !== undefined) {
-        // After the issuer is restored with D1 Time Travel: every account deleted since is deleted again.
-        const records = await deletionsSince(bucket, time(input.since)!);
-        for (const record of records) {
-          await env.ISSUER?.deletePerson?.(record.person);
-          for (const slug of record.brands)
-            await customerFor(env, slug).forgetAgain([record.person], []);
-          if (deps.owner) await customerFor(env, deps.owner).forgetAgain([], record.forgotten);
-        }
-        result = { deletionsRedone: records.length };
-      } else if (action === 'drill') {
-        result = await drill({
-          ...deps,
-          drill: 'restore-drill',
-          users: (slug) => customerFor(env, slug).users(),
-          addUser: (slug, person) => customerFor(env, slug).addUser(person),
-          erase: (slug) => customerFor(env, slug).erase(),
-          now: () => Date.now(),
-        });
-      } else return Response.json({ error: 'Unknown action or missing input.' }, { status: 400 });
-    } catch (error) {
-      result = { error: error instanceof Error ? error.message : String(error) };
-    }
-    const record = JSON.stringify({
-      operator: action,
-      by: request.headers.get('x-operator'),
-      input,
-      result,
-    });
-    console.log(record);
-    // The whole record, brands named, is kept privately in the locked bucket; the caller's run, whose
-    // log is public, gets the result without them.
-    await bucket
-      .put(`operator/${new Date().toISOString()}-${action}.json`, record, {
-        httpMetadata: { contentType: 'application/json' },
-      })
-      .catch((error: unknown) => console.error('Keeping the operator record failed:', error));
-    return Response.json(publicResult(result), {
-      status: result && typeof result === 'object' && 'error' in result ? 500 : 200,
-    });
+          : {}),
+        ...(media ? { eraseClips: (slug: string) => eraseClips(media, slug) } : {}),
+      },
+      person,
+    );
   };
 
-  /**
-   * The recorder's three actions on the operator path (ADR-0058). snapshot reads a copy of a brand,
-   * CMOKit's own unless another is named, for CI's local stack. media answers one of the brand's clips,
-   * uploads or renders, so the stack's cards play the clips its records link to. clip keeps a recorded clip, given as
-   * the request's body, in the media bucket and puts its link on the beat's screen option that asked
-   * for it, as the workflow run named in x-operator.
-   */
-  const recorder = async (
-    request: Request,
-    env: ContentEnv,
-    action: 'snapshot' | 'media' | 'clip',
-  ): Promise<Response> => {
-    const by = request.headers.get('x-operator');
-    const owner = env.WAITLIST_CUSTOMER?.trim();
-    let input: Record<string, unknown> = {};
-    let result: unknown;
-    let logged: unknown;
-    try {
-      if (action === 'snapshot') {
-        input = (await request.json().catch(() => ({}))) as { brand?: unknown };
-        const brand = typeof input.brand === 'string' && input.brand ? input.brand : owner;
-        if (!brand || !SLUG.test(brand))
-          return Response.json(
-            { error: 'Name a brand, or set WAITLIST_CUSTOMER.' },
-            { status: 400 },
-          );
-        const copy = await customerFor(env, brand).snapshot();
-        result = copy;
-        logged = {
-          brand,
-          rows: Object.fromEntries(
-            Object.entries(copy.tables).map(([table, rows]) => [table, rows.length]),
-          ),
-        };
-      } else if (action === 'media') {
-        const query = new URL(request.url).searchParams;
-        const brand = query.get('brand') || owner;
-        const path = query.get('path') ?? '';
-        input = { brand, path };
-        if (!env.MEDIA)
-          return Response.json(
-            { error: 'The MEDIA bucket is needed to read clips.' },
-            { status: 500 },
-          );
-        // Only a clip, upload or render of the brand named, by its piece and file.
-        const found = brand && SLUG.test(brand) ? clipPath(`/media/${brand}/${path}`) : undefined;
-        if (!found || found.brand !== brand)
-          return Response.json(
-            { error: 'Give the brand, and the piece and file of one of its clips.' },
-            { status: 400 },
-          );
-        const object = await env.MEDIA.get(found.key);
-        if (!object) {
-          result = { error: `The brand has no ${path}.` };
-        } else {
-          console.log(
-            JSON.stringify({ operator: action, by, input, result: { bytes: object.size } }),
-          );
-          return new Response(object.body, {
-            headers: {
-              'content-type': object.httpMetadata?.contentType ?? 'application/octet-stream',
-              'content-length': String(object.size),
-            },
-          });
-        }
-      } else {
-        const query = new URL(request.url).searchParams;
-        const brand = query.get('brand') || owner;
-        const piece = query.get('piece') ?? '';
-        const beat = Number(query.get('beat'));
-        const moment = query.get('moment') ?? '';
-        input = { brand, piece, beat, moment };
-        if (!env.MEDIA || !env.APP_URL)
-          return Response.json(
-            { error: 'The MEDIA bucket and APP_URL are needed to keep clips.' },
-            { status: 500 },
-          );
-        if (
-          !brand ||
-          !SLUG.test(brand) ||
-          !/^[a-z0-9]{1,40}$/.test(piece) ||
-          !Number.isInteger(beat) ||
-          beat < 1 ||
-          beat > 999 ||
-          !isMoment(moment)
-        ) {
-          return Response.json(
-            { error: 'Give the brand, piece, beat and moment.' },
-            { status: 400 },
-          );
-        }
-        const body = await request.arrayBuffer();
-        // An MP4 names its type in its first box.
-        if (
-          body.byteLength < 12 ||
-          new TextDecoder().decode(new Uint8Array(body, 4, 4)) !== 'ftyp'
-        ) {
-          return Response.json({ error: 'The body is not an MP4.' }, { status: 400 });
-        }
-        const key = clipKey(brand, piece, clipFile(beat, moment));
-        const link = clipLink(new URL(env.APP_URL).origin, key);
-        await env.MEDIA.put(key, body, { httpMetadata: { contentType: 'video/mp4' } });
-        try {
-          await customerFor(env, brand).pieceClip(
-            `recorder, ${by ?? 'an unnamed run'}`,
-            piece,
-            beat,
-            moment,
-            link,
-          );
-        } catch (error) {
-          // A clip no option asked for is not kept.
-          await env.MEDIA.delete(key);
-          throw error;
-        }
-        result = { link, bytes: body.byteLength };
-      }
-    } catch (error) {
-      result = { error: error instanceof Error ? error.message : String(error) };
-    }
-    console.log(JSON.stringify({ operator: action, by, input, result: logged ?? result }));
-    const failed = result && typeof result === 'object' && 'error' in result;
-    return Response.json(result, { status: failed ? 500 : 200 });
+  /** The operator path (operator-path.ts), with the buckets, the brands' stores and the issuer bound. */
+  const operatorDeps = (env: ContentEnv): OperatorDeps => {
+    const issuer = env.ISSUER;
+    return {
+      credentialKey: env.CREDENTIAL_KEY,
+      bucket: env.BACKUPS,
+      media: env.MEDIA,
+      appUrl: env.APP_URL,
+      owner: env.WAITLIST_CUSTOMER?.trim() || undefined,
+      store: (slug) => storeFor(env, slug),
+      brand: (slug) => customerFor(env, slug),
+      ...(issuer ? { issuer } : {}),
+      now: () => Date.now(),
+    };
   };
 
   const worker = {
     async fetch(request: Request, env: ContentEnv): Promise<Response> {
       const path = new URL(request.url).pathname;
       if (path.startsWith('/operator/'))
-        return operator(request, env, path.slice('/operator/'.length));
+        return operatorPath(request, path.slice('/operator/'.length), operatorDeps(env));
       const font = fontResponse(request, options.fonts);
       if (font) return font;
       const handle = createContentServer({
@@ -1024,7 +713,7 @@ export function createContentWorker(options: {
         customersOf: env.ISSUER ? (person) => env.ISSUER!.customers(person) : undefined,
         brandsOf: env.ISSUER ? (person) => env.ISSUER!.brands(person) : undefined,
         billing: lifecycleBilling(env),
-        activate: activation(env),
+        activate: activationFor(env),
         // Read only where a call or page needs them, so no other request waits on that page.
         terms: () => publishedTerms(env.TERMS_URL),
         account: accountWith(env),
