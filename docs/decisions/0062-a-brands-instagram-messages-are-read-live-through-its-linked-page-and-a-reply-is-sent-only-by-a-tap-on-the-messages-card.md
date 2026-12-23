@@ -69,7 +69,8 @@ nothing without a tap, keeps no one's messages, and needs no published app.
 > which only the card sees: it reads the conversation again, refuses when the brand already answered,
 > the person wrote again since or the 24 hours have passed, sends the text through the Page, and forgets
 > the draft. A closed conversation shows the reply to copy and a button that opens it in Instagram.
-> CMOKit keeps no message: only each draft, until it is sent or Instagram is disconnected.
+> CMOKit keeps no message: only each draft, until it is sent or Instagram is disconnected, and, for each
+> reply sent, its ID and the user who sent it, so the inbox names who sent each of the brand's replies.
 
 ### Consequences
 
