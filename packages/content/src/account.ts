@@ -398,6 +398,21 @@ async function serveAccount(
       if (joined.done === 'signedIn') return signIn(undefined, cookie(WAY, '', 0));
       return redirect('/', ...ended);
     }
+    // The person refused the sign-in, as its Cancel does, so it ends here rather than starting
+    // again (ADR-0078): a person still signed in goes back to their account, anyone else is told
+    // they are signed out, with the way to sign in again.
+    if (
+      url.searchParams.get('error') === 'access_denied' &&
+      state &&
+      url.searchParams.get('state') === state
+    ) {
+      const ended = [cookie(SIGNIN, '', 0), cookie(WAY, '', 0)];
+      if (readCookie(request, SESSION) || readCookie(request, RENEW))
+        return redirect('/', ...ended);
+      const response = signedOutPage();
+      for (const value of ended) response.headers.append('set-cookie', value);
+      return response;
+    }
     const code = url.searchParams.get('code');
     if (!state || !verifier || !code || url.searchParams.get('state') !== state)
       return redirect('/signin', cookie(SIGNIN, '', 0));
