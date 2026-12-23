@@ -24,6 +24,11 @@
       "types": "./dist/worker.d.ts",
       "default": "./dist/worker.js"
     },
+    "./watch": {
+      "cmokit-source": "./src/watch.ts",
+      "types": "./dist/watch.d.ts",
+      "default": "./dist/watch.js"
+    },
     "./apps/waitlist.html": {
       "default": "./dist/apps/waitlist.html"
     },

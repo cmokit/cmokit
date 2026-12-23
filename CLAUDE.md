@@ -188,6 +188,9 @@ The cmokit plugin's manifest pins no version. (ADR-0022)
 
 - **A merge deploys only once All gates pass on it.** Hosted CMOKit deploys the commit of `main` CI
   passed on, and each Worker version is tagged with that commit. (ADR-0066)
+- **Every hosted Worker sends its events to the watch.** Each names `cmokit-watch` as its tail
+  consumer, which keeps a year of log lines and emails on failures, so nothing it logs may hold a
+  secret. (ADR-0084)
 
 - **The environment reaches the Workers through variables and secrets alone.** CMOKit's reviewed
   configuration is bundled at deploy and holds no secret; everything else is a Worker variable or

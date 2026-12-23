@@ -75,6 +75,24 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CREDENTIAL_KEY: ${{ secrets.CREDENTIAL_KEY }}
 
+      # The watch before either Worker, since both name it as their tail consumer (ADR-0084). Its bucket
+      # keeps every log line under logs/ for a year: the lock stops anyone, this account's own tokens
+      # included, changing or deleting a line before then, and the expiry deletes each the day after.
+      # Each part is made only if missing. Alerts go to ALERT_EMAIL; without it, lines are still kept.
+      - name: Deploy the watch
+        run: |
+          bucket=cmokit-logs
+          npx wrangler r2 bucket info "$bucket" > /dev/null 2>&1 || npx wrangler r2 bucket create "$bucket"
+          npx wrangler r2 bucket lock list "$bucket" | grep -qw year || npx wrangler r2 bucket lock add "$bucket" year "logs/" --retention-days 366 --force
+          npx wrangler r2 bucket lifecycle list "$bucket" | grep -q logs-expire || npx wrangler r2 bucket lifecycle add "$bucket" logs-expire "logs/" --expire-days 367 --force
+          vars=()
+          [ -n "$ALERT_EMAIL" ] && vars+=(--var "ALERT_TO:$ALERT_EMAIL")
+          npx wrangler deploy --config hosted/watch/wrangler.jsonc --tag "${DEPLOY_SHA::12}" --message "Commit $DEPLOY_SHA, run $GITHUB_RUN_ID" "${vars[@]}"
+          [ -n "$ALERT_EMAIL" ] || echo "::notice::Nobody is emailed when a request fails; set the variable ALERT_EMAIL."
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+
       # The issuer first, since the content server's service binding names it.
       - name: Deploy the issuer
         run: |
