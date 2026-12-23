@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { toolsContract } from '../../../scripts/contracts.ts';
 import { createContentServer, listTools, TOOLS, type Tokens } from '../src/index.ts';
-import { brandSave, CALENDAR_KEY, newCustomer, readyCustomer } from './fixtures.ts';
+import { brandSave, CALENDAR_KEY, KEY, newCustomer, readyCustomer } from './fixtures.ts';
+import { TAP_SECONDS, tapToken } from '../src/taps.ts';
 
 const ORIGIN = 'https://content.example';
 const tokens: Tokens = {
@@ -1056,7 +1057,11 @@ test("the first time a user's Claude connects is noted, and nothing else is", as
   assert.equal(JSON.parse((await acme.customer.exportAll()).json).claude.length, 1);
 });
 
-test('the upload probe counts what a card sends and keeps nothing', async () => {
+/** A token sealed for acme's upload test card, for one use, as of `now`. */
+const sealed = (use: 'tap' | 'trace' | 'probe', now = Date.now()) =>
+  tapToken({ brand: 'acme', person: 'ada', card: 'probe', use }, KEY, now);
+
+test('the upload probe counts what its card sends to the address sealed for it, and keeps nothing', async () => {
   const acme = await readyCustomer();
   const page = '<!doctype html><html><head><title>card</title></head><body>card</body></html>';
   const handle = createContentServer({
@@ -1076,6 +1081,7 @@ test('the upload probe counts what a card sends and keeps nothing', async () => 
       messages: page,
       probe: page,
     },
+    tapSecret: KEY,
   });
   const rpc = async (method: string, params: object = {}) =>
     (
@@ -1090,32 +1096,92 @@ test('the upload probe counts what a card sends and keeps nothing', async () => 
       ).json()) as any
     ).result;
   const called = await rpc('tools/call', { name: 'upload_probe', arguments: {} });
-  assert.deepEqual(called.structuredContent, {
-    brand: { slug: 'acme', name: 'acme' },
-    probe: `${ORIGIN}/probe/upload`,
-  });
+  const address: string = called.structuredContent.probe;
+  assert.deepEqual(called.structuredContent.brand, { slug: 'acme', name: 'acme' });
+  assert.match(address, new RegExp(`^${ORIGIN}/probe/upload/[A-Za-z0-9_-]{40,600}$`));
   const read = async (uri: string) =>
     (await rpc('resources/read', { uri })).contents[0]._meta.ui.csp;
   assert.deepEqual((await read('ui://cmokit/probe.html')).connectDomains, [ORIGIN]);
 
-  const preflight = await handle(new Request(`${ORIGIN}/probe/upload`, { method: 'OPTIONS' }));
+  const preflight = await handle(new Request(address, { method: 'OPTIONS' }));
   assert.equal(preflight.status, 204);
   assert.equal(preflight.headers.get('access-control-allow-origin'), '*');
   const clip = new Uint8Array(3 * 1024 * 1024).fill(7);
   clip.set([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70], 0);
-  const sent = await handle(
-    new Request(`${ORIGIN}/probe/upload`, {
-      method: 'POST',
-      headers: { 'content-type': 'video/quicktime' },
-      body: clip,
-    }),
-  );
+  const send = (to: string) =>
+    handle(
+      new Request(to, {
+        method: 'POST',
+        headers: { 'content-type': 'video/quicktime' },
+        body: clip,
+      }),
+    );
+  const sent = await send(address);
   assert.deepEqual(await sent.json(), {
     bytes: clip.byteLength,
     type: 'video/quicktime',
     head: '0000002066747970' + '07070707',
   });
-  assert.equal((await handle(new Request(`${ORIGIN}/probe/upload`))).status, 405);
+  assert.equal((await handle(new Request(address))).status, 405);
+
+  // Only an address sealed for the upload test, and not lapsed, takes a file.
+  const refused = async (to: string) => {
+    const answer = await send(to);
+    assert.equal(answer.status, 401, to);
+    assert.equal(answer.headers.get('access-control-allow-origin'), '*');
+    const body: { error: string } = await answer.json();
+    assert.match(body.error, /lapsed/);
+  };
+  await refused(`${ORIGIN}/probe/upload/${await sealed('tap')}`);
+  await refused(`${ORIGIN}/probe/upload/${await sealed('trace')}`);
+  await refused(
+    `${ORIGIN}/probe/upload/${await sealed('probe', Date.now() - (TAP_SECONDS + 60) * 1000)}`,
+  );
+  await refused(`${ORIGIN}/probe/upload/${'x'.repeat(48)}`);
+  assert.notEqual((await send(`${ORIGIN}/probe/upload`)).status, 200, 'no address, no upload');
+});
+
+test('a server that seals no addresses refuses the upload test', async () => {
+  const acme = await readyCustomer();
+  const page = '<!doctype html><html><body>card</body></html>';
+  const handle = createContentServer({
+    issuer: 'https://auth.example',
+    audience: ORIGIN,
+    tokens,
+    customer: () => acme.customer,
+    apps: {
+      waitlist: page,
+      setup: page,
+      boost: page,
+      make: page,
+      status: page,
+      brief: page,
+      brand: page,
+      plan: page,
+      messages: page,
+      probe: page,
+    },
+  });
+  const answer: { result: { isError?: boolean; content: { text: string }[] } } = await (
+    await handle(
+      new Request(`${ORIGIN}/customers/acme/mcp`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer ada-token', 'content-type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'upload_probe', arguments: {} },
+        }),
+      }),
+    )
+  ).json();
+  assert.equal(answer.result.isError, true);
+  assert.match(answer.result.content[0]!.text, /takes no uploads from a card/);
+  const upload = await handle(
+    new Request(`${ORIGIN}/probe/upload/${'x'.repeat(48)}`, { method: 'POST', body: 'x' }),
+  );
+  assert.equal(upload.status, 401);
 });
 
 test('a person removed from a brand can no longer reach it, and its other users still can', async () => {
