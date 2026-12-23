@@ -1210,6 +1210,15 @@ export const MIGRATIONS: readonly Migration[] = [
         count INTEGER NOT NULL, PRIMARY KEY (day, page, source))`);
     },
   },
+  {
+    version: 19,
+    name: 'a brand keeps each card tap address it took, until it lapses, so an address works once',
+    up(sql) {
+      sql.all(
+        'CREATE TABLE IF NOT EXISTS taps_spent (id TEXT PRIMARY KEY, until INTEGER NOT NULL)',
+      );
+    },
+  },
 ];
 /** A store's records as the nightly backup keeps them: each table's rows, and the schema version they are at. */
 export interface StoreBackup {
@@ -5910,6 +5919,18 @@ export class Customer {
   async cardLatest(subject: string): Promise<number | null> {
     const row = this.#sql.all('SELECT at FROM cards_shown WHERE subject = ?', subject)[0];
     return row ? Number(row.at) : null;
+  }
+
+  /**
+   * Spends a card's tap address by its id (ADR-0089): true the first time, false when it was spent
+   * before. An address is kept until it lapses (until, in seconds since 1970), then forgotten, since a
+   * lapsed one is refused anyway.
+   */
+  async tapSpend(id: string, until: number): Promise<boolean> {
+    this.#sql.all('DELETE FROM taps_spent WHERE until * 1000 < ?', this.#now());
+    if (this.#sql.all('SELECT 1 FROM taps_spent WHERE id = ?', id).length) return false;
+    this.#sql.all('INSERT INTO taps_spent (id, until) VALUES (?, ?)', id, until);
+    return true;
   }
 
   // A card's taps by their keys (ADR-0081): a tap that arrives twice, at CMOKit and through Claude, is

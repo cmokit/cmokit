@@ -36,7 +36,16 @@ import {
   SHOWN_META,
   subjectOf,
 } from './fresh.ts';
-import { TAP, TAP_LAPSED, TAP_META, tapOf, tapToken, type TokenUse } from './taps.ts';
+import {
+  TAP,
+  TAP_LAPSED,
+  TAP_META,
+  TAP_STAY,
+  tapOf,
+  tapToken,
+  type Tap,
+  type TokenUse,
+} from './taps.ts';
 import { buildOf, cardReport, logTrace, type TraceRow } from './trace.ts';
 import { Refusal } from './customer.ts';
 import type { InstagramApp } from './instagram.ts';
@@ -468,6 +477,7 @@ export function createContentServer(options: ContentServerOptions) {
       // unless it was refused, as the tapping card then stays where it is.
       const opens =
         tapping !== undefined &&
+        message.params?.[CALL_META]?.[TAP_STAY] !== true &&
         (OPENS[tapping] ?? []).some((o) => o.tool === message.params?.name);
       const tap = tapSecret
         ? async (card: string, refused = false, use: TokenUse = 'tap') =>
@@ -1187,11 +1197,30 @@ async function tapped(
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (request.method !== 'POST')
     return new Response(null, { status: 405, headers: { ...cors, allow: 'POST, OPTIONS' } });
+  // The address as sealed, lapsed or not, so even a lapsed tap is audited as whose it was.
+  const sealed = secret ? await tapOf(token, secret, Date.now(), { lapsed: true }) : undefined;
+  const tap = sealed && sealed.expires * 1000 >= Date.now() ? sealed : undefined;
+  let tool: (typeof TOOLS)[number] | undefined;
+  const audit = (outcome: TapOutcome, why?: string) => auditTap(sealed, tool?.name, outcome, why);
+  // Once the address is spent, every answer carries the card's next one, so its next tap still goes.
+  let next: string | undefined;
   const no = (text: string, status = 200) =>
-    Response.json({ content: [{ type: 'text', text }], isError: true }, { status, headers: cors });
-  const tap = secret ? await tapOf(token, secret) : undefined;
+    Response.json(
+      {
+        content: [{ type: 'text', text }],
+        isError: true,
+        ...(next ? { [CALL_META]: { [TAP_META]: next } } : {}),
+      },
+      { status, headers: cors },
+    );
   // A tap CMOKit refuses is traced too, with why, so the trace shows a tap that arrived and went no further.
-  const refuse = async (why: string, text: string, status?: number) => {
+  const refuse = async (
+    why: string,
+    text: string,
+    status?: number,
+    outcome: TapOutcome = 'refused',
+  ) => {
+    audit(outcome, why);
     const row = {
       source: 'server' as const,
       event: 'tap-refused',
@@ -1204,11 +1233,12 @@ async function tapped(
         .catch(() => undefined);
     return no(text, status);
   };
-  if (!tap)
+  if (!tap || !secret)
     return refuse(
-      secret ? 'token lapsed or not sealed here' : 'no tap secret on this server',
+      secret ? (sealed ? 'token lapsed' : 'token not sealed here') : 'no tap secret on this server',
       'This card has been open too long for CMOKit to take its tap. Ask Claude to show it again.',
       TAP_LAPSED,
+      'lapsed',
     );
   let call: { name?: unknown; arguments?: unknown; [CALL_META]?: Record<string, unknown> };
   try {
@@ -1216,18 +1246,27 @@ async function tapped(
   } catch {
     return refuse('not JSON', 'Send the tool and its arguments as JSON.', 400);
   }
-  const tool = TOOLS.find((t) => t.name === call?.name);
+  tool = TOOLS.find((t) => t.name === call?.name);
   if (!tool || !tappable(tap.card, tool))
     return refuse(
       `tool ${String(call?.name).slice(0, 40)} is not this card's`,
       `That is not a tool this card calls.`,
       403,
     );
-  const args =
-    call.arguments && typeof call.arguments === 'object' && !Array.isArray(call.arguments)
-      ? call.arguments
-      : {};
-  let response: Response;
+  // An address works once (ADR-0089). One used again is refused as lapsed, so the card makes the call
+  // through Claude instead, and the audit log keeps that it was used twice.
+  if (!(await customerOf(tap.brand).tapSpend(tap.id, tap.expires)))
+    return refuse(
+      'address used before',
+      'This card has been open too long for CMOKit to take its tap. Ask Claude to show it again.',
+      TAP_LAPSED,
+      'used twice',
+    );
+  next = `${new URL(request.url).origin}/tap/${await tapToken(
+    { brand: tap.brand, person: tap.person, card: tap.card, use: 'tap' },
+    secret,
+  )}`;
+  let response;
   try {
     response = await serve(
       { person: tap.person, customer: tap.brand },
@@ -1238,10 +1277,8 @@ async function tapped(
         method: 'tools/call',
         params: {
           name: tool.name,
-          arguments: { ...args, brand: tap.brand },
-          ...(typeof call[CALL_META]?.[CARD_CALL_KEY] === 'string'
-            ? { [CALL_META]: { [CARD_CALL_KEY]: call[CALL_META][CARD_CALL_KEY] } }
-            : {}),
+          arguments: { ...argumentsOf(call.arguments), brand: tap.brand },
+          [CALL_META]: carried(call[CALL_META]),
         },
       },
       tap.card,
@@ -1252,15 +1289,78 @@ async function tapped(
       `broke: ${(error instanceof Error ? error.message : String(error)).slice(0, 200)}`,
       'CMOKit hit a problem and saved nothing. It is logged for a fix.',
       500,
+      'failed',
     );
   }
-  if (!response.headers.get('content-type')?.includes('json'))
-    return no(`CMOKit did not take the tap: ${(await response.text()) || response.status}`);
-  const body = (await response.json()) as { result?: object; error?: { message?: string } };
-  return body.result
-    ? Response.json(body.result, { headers: cors })
-    : no(`CMOKit did not take the tap: ${body.error?.message ?? 'no answer'}`);
+  return tapAnswer(response, next, audit, no, cors);
 }
+
+/**
+ * A tap's answer as the card reads it: the tool's result, with the address its next tap goes to, the
+ * opened card's when it opened one, else the tapping card's next (ADR-0089).
+ */
+async function tapAnswer(
+  response: Response,
+  next: string,
+  audit: (outcome: TapOutcome, why?: string) => void,
+  no: (text: string) => Response,
+  cors: Record<string, string>,
+): Promise<Response> {
+  if (!response.headers.get('content-type')?.includes('json')) {
+    audit('failed', `answered ${response.status}`);
+    return no(`CMOKit did not take the tap: ${(await response.text()) || response.status}`);
+  }
+  const body = (await response.json()) as {
+    result?: { isError?: boolean; [CALL_META]?: Record<string, unknown> };
+    error?: { message?: string };
+  };
+  if (!body.result) {
+    audit('failed', body.error?.message?.slice(0, 200));
+    return no(`CMOKit did not take the tap: ${body.error?.message ?? 'no answer'}`);
+  }
+  audit(body.result.isError ? 'refused' : 'done');
+  const own = body.result[CALL_META];
+  return Response.json(
+    { ...body.result, [CALL_META]: { ...own, [TAP_META]: own?.[TAP_META] ?? next } },
+    { headers: cors },
+  );
+}
+
+/**
+ * One line of the audit log for a tap CMOKit received (ADR-0089), kept a year by the tail Worker
+ * (ADR-0084): whose address, which card and tool, and what came of it, never the token itself.
+ */
+function auditTap(
+  sealed: Tap | undefined,
+  tool: string | undefined,
+  outcome: TapOutcome,
+  why?: string,
+) {
+  console.log(
+    JSON.stringify({
+      audit: 'tap',
+      outcome,
+      ...(sealed
+        ? { brand: sealed.brand, person: sealed.person, card: sealed.card, address: sealed.id }
+        : {}),
+      ...(tool ? { tool } : {}),
+      ...(why ? { why } : {}),
+    }),
+  );
+}
+
+/** A tap's arguments, when it sent an object of them. */
+const argumentsOf = (sent: unknown): object =>
+  sent && typeof sent === 'object' && !Array.isArray(sent) ? sent : {};
+
+/** What of a tap's _meta goes on with it: its key (ADR-0081), and that it only reads (ADR-0089). */
+const carried = (meta: Record<string, unknown> | undefined): Record<string, unknown> => ({
+  ...(typeof meta?.[CARD_CALL_KEY] === 'string' ? { [CARD_CALL_KEY]: meta[CARD_CALL_KEY] } : {}),
+  ...(meta?.[TAP_STAY] === true ? { [TAP_STAY]: true } : {}),
+});
+
+/** What came of a tap, in the audit log (ADR-0089). */
+type TapOutcome = 'done' | 'refused' | 'failed' | 'lapsed' | 'used twice';
 
 /** Where a card sends what it sees to the trace (ADR-0049), with a token sealed like a tap's. */
 export const TRACE_PATH = '/trace';

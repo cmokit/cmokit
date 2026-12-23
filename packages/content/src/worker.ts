@@ -343,6 +343,7 @@ const CALLS = [
   'traceAdd',
   'cardShown',
   'cardLatest',
+  'tapSpend',
   'cardCallBegin',
   'cardCallDone',
   'cardCallForget',

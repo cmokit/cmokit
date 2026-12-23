@@ -7,7 +7,7 @@ import { App } from '@modelcontextprotocol/ext-apps';
 import { callTool, keepTap, type Result } from '../apps/ui/call.ts';
 import { current, freshCall, FRESH_META as CARD_FRESH_META, replaced } from '../apps/ui/fresh.ts';
 import { unread } from '../apps/ui/host.ts';
-import { TAP_META, tapToken, TAP_SECONDS } from '../src/taps.ts';
+import { TAP_LAPSED, TAP_META, tapToken, TAP_SECONDS } from '../src/taps.ts';
 import { briefOf, state, waiting } from '../apps/brief/view.ts';
 import { KEY, readyCustomer } from './fixtures.ts';
 
@@ -253,8 +253,28 @@ test('a brief card drawn again from its first answer after Approve all shows the
   });
   assert.equal(all.isError, undefined, all.content?.[0]?.text);
 
-  // The host draws the card again from the answer it was first handed; the card reads the brief now.
-  const again = briefOf((await current(shown, tap)).structuredContent)!;
+  // The host draws the card again from the answer it was first handed. Its address worked once
+  // (ADR-0089), so the card reads the brief now through Claude.
+  const reused = await handle(
+    new Request(shown[META]['cmokit/tap'], {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+      body: JSON.stringify({ name: 'piece_show', arguments: { id: 'p1' } }),
+    }),
+  );
+  assert.equal(reused.status, TAP_LAPSED, 'an address used once is refused as lapsed');
+  const viaClaude = async (call: { name: string; arguments: object }): Promise<Result> => {
+    const response = await handle(
+      new Request(`${ORIGIN}/customers/acme/mcp`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer ada-token', 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: call }),
+      }),
+    );
+    const body: { result: Result } = await response.json();
+    return body.result;
+  };
+  const again = briefOf((await current(shown, viaClaude)).structuredContent)!;
   assert.deepEqual(waiting(again), [], 'no change waits');
   assert.equal(
     state(again).text,

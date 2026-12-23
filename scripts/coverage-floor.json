@@ -42,12 +42,12 @@
     },
     "issuer": {
       "lines": 98,
-      "branches": 87,
+      "branches": 88,
       "functions": 92
     },
     "lifecycle": {
       "lines": 97,
-      "branches": 85,
+      "branches": 86,
       "functions": 87
     },
     "scripts": {

@@ -48,7 +48,7 @@ the hosts that need it.
 
 - Good, because a lost answer no longer makes a tap happen twice.
 - Good, because no tool's arguments change, and Claude's own calls are untouched.
-- Bad, because each tap writes a row to the brand's store, kept for up to twelve hours.
+- Bad, because each tap writes a row to the brand's store, kept for as long as a tap's address lasts, an hour (ADR-0089).
 - Neutral, because a tap made again while the first runs past ten seconds is told CMOKit is still
   saving it, instead of running it twice.
 
