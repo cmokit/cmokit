@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import type { ContentEnv } from '../src/worker.ts';
 import { operatorToken, publicResult, sameSecret } from '../src/operator.ts';
+import { activatedEmails, activatedSlug, brandSlug, newBrand } from '../src/brands.ts';
 import { KEY, objectState, portal } from './fixtures.ts';
 
 // The Worker imports the Workers runtime's entrypoint class; on Node it is a stand-in.
@@ -22,16 +23,8 @@ registerHooks({
   },
 });
 
-const {
-  activatedEmails,
-  activatedSlug,
-  brandSlug,
-  newBrand,
-  createContentWorker,
-  issuerTokens,
-  lifecycleBilling,
-  rendererFor,
-} = await import('../src/worker.ts');
+const { createContentWorker, issuerTokens, lifecycleBilling, rendererFor } =
+  await import('../src/worker.ts');
 
 test("the Worker routes each address to its customer's object, and refusals come back as tool errors", async () => {
   const { worker, Customer } = createContentWorker({
@@ -280,7 +273,10 @@ test("a person whose proven address is activated becomes CMOKit's customer at th
   await own('waitlistJoin', 'bob@example.com');
   await own('waitlistActivate', 'dee@example.com');
 
-  assert.deepEqual(activatedEmails(env), new Set(['ada@example.com', 'someone@example.com']));
+  assert.deepEqual(
+    activatedEmails(env.ACTIVATED_EMAILS),
+    new Set(['ada@example.com', 'someone@example.com']),
+  );
   const slug = await activatedSlug('ada');
   assert.match(slug, /^c[0-9a-f]{15}$/);
   assert.equal(await activatedSlug('ada'), slug);
