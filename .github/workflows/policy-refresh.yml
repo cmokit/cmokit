@@ -4,8 +4,9 @@
 # the rules it found unchanged. Only when a source changed or became unreadable does it run Claude
 # Code, with read-only repository access and the instructions in REFRESH.md. A second job, with no
 # model in it, opens a pull request every run, so even a quiet month leaves a reviewed record, and
-# lists the rules a person must read in a browser. Nothing here pushes to the default branch or
-# merges.
+# lists the rules a person must read in a browser, then starts CI on that pull request's branch,
+# since a pull request opened with the run's own token starts no workflow by itself. Nothing here
+# pushes to the default branch or merges.
 name: policy-refresh
 
 on:
@@ -72,6 +73,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      actions: write # starts CI on the refresh's branch
     steps:
       # This job pushes the refresh's branch, so it keeps the checkout's credentials; it runs no
       # dependency's code.
@@ -97,3 +99,7 @@ jobs:
           gh pr create --base "$BASE" --head "$branch" \
             --title "Platform references: refresh of $(date -u +%Y-%m-%d)" \
             --body-file policy-refresh-pr.md
+          # A pull request opened with the run's own token starts no workflow, but a dispatch made
+          # with it does, so CI runs on the branch's commit and reports All gates on the pull
+          # request. A push to the branch later runs CI as on any pull request.
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/dispatches" -f ref="$branch"

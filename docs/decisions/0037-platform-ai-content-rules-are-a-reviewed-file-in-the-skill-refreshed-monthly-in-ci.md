@@ -61,8 +61,9 @@ every change a reviewed diff, and spends a model call only when a source moved.
 > a source changed or became unreadable does Claude Code, pinned by commit and given read-only
 > repository access and no shell, follow `references/REFRESH.md` to update what the sources say;
 > re-reading an unchanged page would give it the same answer. A second job, with no model, opens a
-> pull request on every run, so a quiet month leaves a reviewed record too; nothing is pushed to the
-> default branch or merged by the workflow. The pull request lists, for a person to read in a browser
+> pull request on every run, so a quiet month leaves a reviewed record too, and starts CI on its
+> branch, so All gates shows on it without anyone pushing; nothing is pushed to the default branch or
+> merged by the workflow. The pull request lists, for a person to read in a browser
 > before merging, every entry still awaiting verification and every entry resting on a page the
 > script could not read. The skill treats an entry not verified within 45 days as unsettled.
 >
@@ -102,6 +103,7 @@ sequenceDiagram
   G->>P: the workspace as an artifact
   P->>P: branch, commit, push
   P-->>G: a pull request every run, never merged
+  P->>G: dispatch CI on the branch, so All gates shows on the pull request
 ```
 
 ### Consequences
@@ -114,8 +116,11 @@ sequenceDiagram
 * Bad, because a person reviews a pull request every month, even a quiet one, and reads in a browser
   the pages that refuse automated fetches: TikTok's support page, Meta's Transparency Center and
   EUR-Lex hold eight of the rules.
-* Bad, because a pull request opened with the workflow's own token does not start other workflows,
-  so CI runs on it only when a maintainer pushes to it or reopens it.
+* Bad, because a pull request opened with the workflow's own token starts no workflow, so the
+  propose job starts CI on the branch itself by a dispatch, which that token may make. That run
+  checks the branch as a push to main is checked, without the gates only a pull request event has:
+  the mutants in changed lines and the review of added dependencies, which a refresh's Markdown and
+  JSON give them nothing to check.
 
 ### Confirmation
 
