@@ -244,6 +244,40 @@ test("no package's modules import each other in a cycle, by the imports that run
   );
 });
 
+/** A card module that renders another card it imports. */
+const card = (other: string) =>
+  `import { Other } from '${other}';\nexport function Card() {\n  return <div className="card"><Other /></div>;\n}\n`;
+
+test("the cards' modules import each other in no cycle either, read as they run", () => {
+  assert.deepEqual(
+    boundaryProblems(
+      repository({
+        'packages/content/apps/make/live.tsx': card('../brief/live.tsx'),
+        'packages/content/apps/brief/live.tsx': card('../make/live.tsx'),
+      }),
+    ),
+    ['packages/content/apps has an import cycle: make/live.tsx → brief/live.tsx → make/live.tsx'],
+  );
+  assert.deepEqual(
+    boundaryProblems(
+      repository({
+        'packages/content/apps/make/live.tsx': card('../ui/opened.tsx'),
+        'packages/content/apps/brief/live.tsx': card('../ui/opened.tsx'),
+        'packages/content/apps/ui/opened.tsx':
+          "import { type Shown } from '../brief/view.ts';\nimport type { Live } from '../make/live.tsx';\nexport const Other = () => <p />;\n",
+        'packages/content/apps/brief/view.ts': 'export type Shown = 1;\n',
+      }),
+    ),
+    [],
+    'a module both import breaks it, and a type-only import makes no cycle',
+  );
+  assert.deepEqual(
+    boundaryProblems(repository({ 'packages/content/apps/bad.tsx': 'export const = <\n' })),
+    ["packages/content/apps/bad.tsx can't be parsed, so its imports can't be checked"],
+    'a module the check cannot read is named, not skipped',
+  );
+});
+
 test('the plugin declares no local MCP server and pins no version', () => {
   const local = { mcpServers: { tool: { command: 'node' } } };
   assert.deepEqual(
