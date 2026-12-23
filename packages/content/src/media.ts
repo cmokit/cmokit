@@ -10,7 +10,7 @@
 export interface MediaStore {
   put(
     key: string,
-    value: ArrayBuffer,
+    value: ArrayBuffer | ReadableStream,
     options?: { httpMetadata?: { contentType?: string } },
   ): Promise<unknown>;
   /** The object, or with `range` only those bytes of it, `size` still the whole object's, as R2's get. */
@@ -296,6 +296,100 @@ export function linkedClip(
   if (!path) return undefined;
   const [, piece = '', file = ''] = path.key.split('/');
   return { piece, file };
+}
+
+/** A bucket files are copied out of and into, streamed, as R2's. */
+export interface FileBucket {
+  list(options: {
+    prefix: string;
+    cursor?: string;
+  }): Promise<{ objects: { key: string }[]; truncated: boolean; cursor?: string }>;
+  get(key: string): Promise<{
+    body: ReadableStream;
+    httpMetadata?: { contentType?: string };
+  } | null>;
+  put(
+    key: string,
+    value: ReadableStream,
+    options?: { httpMetadata?: { contentType?: string } },
+  ): Promise<unknown>;
+}
+
+/**
+ * Where the nightly backup keeps a copy of each upload (ADR-0087): under this prefix, at the upload's
+ * own key, so one copy stands for it for as long as the backup bucket's lock and expiry keep it.
+ */
+export const UPLOAD_COPIES = 'uploads/';
+
+/** Every key under a prefix, page by page. */
+async function keysUnder(bucket: Pick<FileBucket, 'list'>, prefix: string): Promise<string[]> {
+  const keys: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await bucket.list({ prefix, ...(cursor ? { cursor } : {}) });
+    keys.push(...page.objects.map((o) => o.key));
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return keys;
+}
+
+/** Copies one object across buckets, streamed, keeping its type; false when it is gone. */
+async function copy(from: FileBucket, key: string, to: FileBucket, as: string): Promise<boolean> {
+  const object = await from.get(key);
+  if (!object) return false;
+  const type = object.httpMetadata?.contentType;
+  await to.put(as, object.body, type ? { httpMetadata: { contentType: type } } : undefined);
+  return true;
+}
+
+/**
+ * Copies each of a brand's uploads, its people's clips and voiceovers, that the backup bucket does not
+ * hold yet (ADR-0087). Clips CMOKit records and videos it renders are left out: running the recorder
+ * or the render again makes them. `uploads` counts the brand's uploads, `copied` those copied now.
+ */
+export async function copyUploads(
+  media: FileBucket,
+  backups: FileBucket,
+  brand: string,
+): Promise<{ uploads: number; copied: number }> {
+  if (!SLUG.test(brand)) throw new Error(`${brand} is not a brand.`);
+  const held = new Set(await keysUnder(backups, `${UPLOAD_COPIES}${brand}/`));
+  let uploads = 0;
+  let copied = 0;
+  for (const key of await keysUnder(media, `${brand}/`)) {
+    if (!uploadOf(key.slice(key.lastIndexOf('/') + 1))) continue;
+    uploads++;
+    if (held.has(UPLOAD_COPIES + key)) continue;
+    if (await copy(media, key, backups, UPLOAD_COPIES + key)) copied++;
+  }
+  return { uploads, copied };
+}
+
+/**
+ * Puts back each copied upload of a brand that the media bucket no longer holds, for the pieces the
+ * brand has now (ADR-0087). An upload of a piece the brand no longer has, as after its account was
+ * deleted, is not put back.
+ */
+export async function putBackUploads(
+  backups: FileBucket,
+  media: FileBucket,
+  brand: string,
+  pieces: ReadonlySet<string>,
+): Promise<{ putBack: number; left: number }> {
+  if (!SLUG.test(brand)) throw new Error(`${brand} is not a brand.`);
+  const held = new Set(await keysUnder(media, `${brand}/`));
+  let putBack = 0;
+  let left = 0;
+  for (const copied of await keysUnder(backups, `${UPLOAD_COPIES}${brand}/`)) {
+    const key = copied.slice(UPLOAD_COPIES.length);
+    if (held.has(key)) continue;
+    if (!pieces.has(key.split('/')[1] ?? '')) {
+      left++;
+      continue;
+    }
+    if (await copy(backups, copied, media, key)) putBack++;
+  }
+  return { putBack, left };
 }
 
 /** Deletes every clip of a brand (ADR-0053). Safe to repeat. */

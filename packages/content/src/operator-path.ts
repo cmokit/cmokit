@@ -8,7 +8,16 @@
 import { brandsOf } from './backup.ts';
 import type { Customer } from './customer.ts';
 import { isSlug } from './brands.ts';
-import { clipFile, clipKey, clipLink, clipPath, isMoment, type MediaStore } from './media.ts';
+import {
+  clipFile,
+  clipKey,
+  clipLink,
+  clipPath,
+  isMoment,
+  putBackUploads,
+  type FileBucket,
+  type MediaStore,
+} from './media.ts';
 import { operatorToken, publicResult, sameSecret } from './operator.ts';
 import {
   deletionsSince,
@@ -35,6 +44,8 @@ export interface OperatorDeps {
   evidence?: RestoreBucket | undefined;
   /** The bucket the brands' clips, uploads and renders are kept in. */
   media: MediaStore | undefined;
+  /** The backup bucket, read as files, where each upload's copy is kept (ADR-0087). */
+  copies?: FileBucket | undefined;
   /** The account page's address, which a kept clip's link is made on. */
   appUrl: string | undefined;
   /** The brand that runs CMOKit's own waitlist, when the deployment names one. */
@@ -160,6 +171,12 @@ async function restoreAction(
     return undoRestore(restoreDeps, brand, input.bookmark);
   if (action === 'rebuild' && brand && input.day && /^\d{4}-\d{2}-\d{2}$/.test(input.day))
     return restoreFromCopy(restoreDeps, brand, input.day);
+  // After a restore or a rebuild, or alone: the brand's lost uploads come back for the pieces it has.
+  if (action === 'uploads' && brand && deps.copies && deps.media) {
+    const { tables } = await deps.brand(brand).snapshot();
+    const pieces = new Set((tables.pieces ?? []).map((row) => String(row.id)));
+    return putBackUploads(deps.copies, deps.media, brand, pieces);
+  }
   const since = time(input.since);
   if (action === 'forget-again' && since !== undefined) {
     // After the issuer is restored with D1 Time Travel: every account deleted since is deleted again.

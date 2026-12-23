@@ -13,9 +13,9 @@ on:
       action:
         description: What to do
         type: choice
-        options: [drill, points, restore, undo, rebuild, mark, forget-again]
+        options: [drill, points, restore, undo, rebuild, uploads, mark, forget-again]
       brand:
-        description: The brand's slug (points, restore, undo, rebuild)
+        description: The brand's slug (points, restore, undo, rebuild, uploads)
         type: string
       at:
         description: 'restore: the restore point, as points lists it, like 2026-12-04T07:00:00.000Z. rebuild: the night, as 2026-12-04. forget-again: the moment the issuer was restored to. undo: the bookmark the restore returned'
@@ -63,7 +63,7 @@ jobs:
           BRAND=$(jq -r '.inputs.brand // ""' "$GITHUB_EVENT_PATH")
           [ -z "$BRAND" ] || echo "::add-mask::$BRAND"
           case "$ACTION" in
-            points) body=$(jq -n --arg brand "$BRAND" '{brand: $brand}') ;;
+            points|uploads) body=$(jq -n --arg brand "$BRAND" '{brand: $brand}') ;;
             mark) body=$(jq -n --arg reason "manual by $BY" '{reason: $reason}') ;;
             restore) body=$(jq -n --arg brand "$BRAND" --arg at "$AT" '{brand: $brand, at: $at}') ;;
             undo) body=$(jq -n --arg brand "$BRAND" --arg bookmark "$AT" '{brand: $brand, bookmark: $bookmark}') ;;

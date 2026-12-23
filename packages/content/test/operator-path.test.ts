@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { Refusal } from '../src/customer.ts';
-import { clipFile, clipKey, clipLink, type MediaStore } from '../src/media.ts';
+import { clipFile, clipKey, clipLink, type FileBucket, type MediaStore } from '../src/media.ts';
 import { operatorToken } from '../src/operator.ts';
 import { operatorPath, type OperatorDeps } from '../src/operator-path.ts';
 import { recordDeletion, type RestoreBucket } from '../src/restore.ts';
@@ -38,7 +38,7 @@ function media(): MediaStore & { kept: Map<string, { body: ArrayBuffer; type?: s
     kept,
     put: async (key, value, options) =>
       void kept.set(key, {
-        body: value,
+        body: value instanceof ArrayBuffer ? value : await new Response(value).arrayBuffer(),
         ...(options?.httpMetadata?.contentType ? { type: options.httpMetadata.contentType } : {}),
       }),
     get: async (key) => {
@@ -163,6 +163,8 @@ test('an unknown action, or one short of its input, is refused unrecorded', asyn
     ['undo', '{"brand":"acme"}'],
     ['rebuild', '{"brand":"acme","day":"12/04/2026"}'],
     ['forget-again', '{"since":"soon"}'],
+    ['uploads', '{}'],
+    ['uploads', '{"brand":"Not A Slug"}'],
     ['mark', '{}'],
     ['points', 'not json'],
   ] as const) {
@@ -551,4 +553,30 @@ test('a clip is kept for the first and last beats, from an MP4 of 12 bytes, and 
   }
   assert.ok(asked.every((line) => line.endsWith('by recorder, an unnamed run')));
   assert.equal(asked.length, 2);
+});
+
+test("putting back a brand's uploads copies each lost one of a piece it has, and needs both buckets", async () => {
+  const copies = new Map<string, string>([
+    ['uploads/acme/p1/up-1-k2f9x0aa.mov', 'clip one'],
+    ['uploads/acme/p9/up-1-k2f9x0ab.mov', 'a deleted piece'],
+  ]);
+  const files: FileBucket = {
+    list: async ({ prefix }) => ({
+      objects: [...copies.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })),
+      truncated: false,
+    }),
+    get: async (key) => (copies.has(key) ? { body: new Response(copies.get(key)).body! } : null),
+    put: async () => undefined,
+  };
+  const { deps, clips } = world({ copies: files });
+  const answer = await call(deps, 'uploads', { body: '{"brand":"acme"}' });
+  assert.deepEqual(await answer.json(), { putBack: 1, left: 1 });
+  assert.equal(
+    new TextDecoder().decode(clips.kept.get('acme/p1/up-1-k2f9x0aa.mov')!.body),
+    'clip one',
+  );
+  assert.equal(clips.kept.has('acme/p9/up-1-k2f9x0ab.mov'), false);
+
+  const { deps: uncopied } = world();
+  assert.equal((await call(uncopied, 'uploads', { body: '{"brand":"acme"}' })).status, 400);
 });

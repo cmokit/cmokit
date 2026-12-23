@@ -514,7 +514,8 @@ test("deleting an account on the account page erases the brands only its person 
     APP_URL: 'https://app.example',
     WAITLIST_CUSTOMER: 'cmokit-own',
     BACKUPS: {
-      put: async (key: string, value: string) => void kept.set(key, value),
+      put: async (key: string, value: string | ReadableStream) =>
+        void kept.set(key, typeof value === 'string' ? value : 'stream'),
       get: async () => null,
       list: async () => ({ objects: [], truncated: false }),
     },
@@ -661,7 +662,10 @@ test("the Worker's cron trigger backs up the issuer and each brand it lists thro
     AUDIENCE: 'aud',
     CREDENTIAL_KEY: KEY,
     WAITLIST_CUSTOMER: 'cmokit',
-    BACKUPS: { put: async (key: string, value: string) => void kept.set(key, value) },
+    BACKUPS: {
+      put: async (key: string, value: string | ReadableStream) =>
+        void kept.set(key, typeof value === 'string' ? value : 'stream'),
+    },
     ISSUER: { backup: async () => ({ tables: { brand: [{ person: 'ada', slug: 'acme' }] } }) },
     CUSTOMERS: {
       idFromName: (name: string) => name,
@@ -726,7 +730,8 @@ test('the restore path answers only the operator token, and rebuilds a brand fro
       list: async () => ({ objects: [], truncated: false }),
     },
     BACKUPS: {
-      put: async (key: string, value: string) => void kept.set(key, value),
+      put: async (key: string, value: string | ReadableStream) =>
+        void kept.set(key, typeof value === 'string' ? value : 'stream'),
       get: async (key: string) => (kept.has(key) ? { text: async () => kept.get(key)! } : null),
       list: async ({ prefix }: { prefix: string }) => ({
         objects: [...kept.keys()]

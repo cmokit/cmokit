@@ -10,6 +10,9 @@
 //   issuer.json          the issuer's tables, as `{ tables }`
 //   brands/<slug>.json   one brand's tables, as `{ version, tables }`
 //   manifest.json        what was copied, with row counts, and what failed
+//
+// Each brand's uploads, its people's clips and voiceovers, are copied once beside the nights, under
+// uploads/<slug>/ (ADR-0087), and the manifest counts them.
 
 import type { StoreBackup } from './customer.ts';
 import type { Row } from './sql.ts';
@@ -33,6 +36,8 @@ export interface NightlyDeps {
   also?: string[];
   /** Records a brand's restore point before it is copied. */
   mark(slug: string): Promise<unknown>;
+  /** Copies a brand's uploads the bucket doesn't hold yet (ADR-0087); absent with no media bucket. */
+  uploads?: (slug: string) => Promise<{ uploads: number; copied: number }>;
   /** When the run started. */
   at: Date;
 }
@@ -40,7 +45,12 @@ export interface NightlyDeps {
 export interface Manifest {
   at: string;
   issuer: Record<string, number>;
-  brands: { slug: string; version: number; rows: Record<string, number> }[];
+  brands: {
+    slug: string;
+    version: number;
+    rows: Record<string, number>;
+    uploads?: { uploads: number; copied: number };
+  }[];
   failed: { slug: string; error: string }[];
 }
 
@@ -71,7 +81,13 @@ export async function backUp(deps: NightlyDeps): Promise<Manifest> {
       await deps.mark(slug);
       const store = await deps.brand(slug);
       await deps.bucket.put(`${day}/brands/${slug}.json`, JSON.stringify(store), json);
-      manifest.brands.push({ slug, version: store.version, rows: counts(store.tables) });
+      const uploads = deps.uploads ? await deps.uploads(slug) : undefined;
+      manifest.brands.push({
+        slug,
+        version: store.version,
+        rows: counts(store.tables),
+        ...(uploads ? { uploads } : {}),
+      });
     } catch (error) {
       manifest.failed.push({ slug, error: error instanceof Error ? error.message : String(error) });
     }
