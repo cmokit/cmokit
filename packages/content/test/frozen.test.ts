@@ -3,7 +3,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { briefFromMarkdown6, fillSheet6, fromWritten7 } from '../src/frozen.ts';
+import { DatabaseSync } from 'node:sqlite';
+import { briefFromMarkdown6, fillSheet6, fromWritten7, waitlistColumns2 } from '../src/frozen.ts';
 
 const sheetOf = (header: string, row: string) =>
   briefFromMarkdown6('p1', `# T\n| ${header}\n|---|---|---|---|---\n| ${row}`).sheet;
@@ -204,4 +205,46 @@ test("an old design's win bar and tiebreakers are read, with the defaults where 
     { count: 'saves', per: 'reach' },
     { count: 'hook_rate', per: 'piece' },
   ]);
+});
+
+test('migration 2 adds the waitlist columns a store lacks, passes over those it has, and fails on any other error', () => {
+  const db = new DatabaseSync(':memory:');
+  const sql = { all: (query: string) => db.prepare(query).all() };
+  db.exec('CREATE TABLE waitlist (email TEXT PRIMARY KEY)');
+  db.exec('ALTER TABLE waitlist ADD COLUMN source TEXT');
+  waitlistColumns2(sql);
+  const columns = () =>
+    db
+      .prepare("SELECT name FROM pragma_table_info('waitlist')")
+      .all()
+      .map((row) => row.name);
+  assert.deepEqual(columns(), [
+    'email',
+    'source',
+    'instagram',
+    'instagram_id',
+    'engaged',
+    'instagram_user',
+    'declined_at',
+    'page',
+  ]);
+  waitlistColumns2(sql);
+  assert.equal(columns().length, 8, 'a second run adds nothing');
+
+  // A store with no waitlist table at all is a real failure, which the migration does not hide.
+  const empty = new DatabaseSync(':memory:');
+  assert.throws(
+    () => waitlistColumns2({ all: (query: string) => empty.prepare(query).all() }),
+    /no such table: waitlist/,
+  );
+  // Nor does it hide a failure that is not an Error.
+  assert.throws(
+    () =>
+      waitlistColumns2({
+        all: () => {
+          throw 'database is locked';
+        },
+      }),
+    (thrown) => thrown === 'database is locked',
+  );
 });
