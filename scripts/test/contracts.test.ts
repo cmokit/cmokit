@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   contracts,
   declarations,
   exportedTypes,
   reachable,
+  typedPackages,
   shape,
   staleContracts,
   toolsContract,
@@ -172,4 +176,43 @@ test('a change to a module no export reaches leaves the contract as it was; a re
   assert.equal(contract(changed('dist/command.d.ts')), contract(BUILT));
   assert.equal(contract(changed('dist/bin.d.ts')), contract(BUILT));
   assert.notEqual(contract(changed('dist/nested/d.d.ts')), contract(BUILT));
+});
+
+test('the published packages are read from their manifests and built declarations; a private one is not', () => {
+  const root = mkdtempSync(join(tmpdir(), 'contracts-'));
+  const write = (path: string, text: string) => {
+    mkdirSync(join(root, path, '..'), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  try {
+    write(
+      'packages/cli/package.json',
+      JSON.stringify({ name: '@x/cli', exports: { '.': { types: './dist/index.d.ts' } } }),
+    );
+    write('packages/cli/dist/index.d.ts', "export * from './lib/a.ts';\n");
+    write('packages/cli/dist/lib/a.d.ts', 'export type A = 1;\n');
+    write('packages/cli/dist/bin.d.ts', 'export {};\n');
+    write('packages/cli/dist/index.js', '');
+    write(
+      'packages/server/package.json',
+      JSON.stringify({ name: '@x/server', private: true, exports: {} }),
+    );
+    write(
+      'packages/starter/package.json',
+      JSON.stringify({ name: 'create-x', bin: 'dist/index.js' }),
+    );
+    write(
+      'packages/unbuilt/package.json',
+      JSON.stringify({ name: '@x/unbuilt', exports: { '.': { types: './dist/index.d.ts' } } }),
+    );
+    assert.deepEqual(
+      typedPackages(root).map((p) => [p.dir, p.name, p.files.map((f) => f.path)]),
+      [
+        ['cli', '@x/cli', ['dist/index.d.ts', 'dist/lib/a.d.ts']],
+        ['unbuilt', '@x/unbuilt', []],
+      ],
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

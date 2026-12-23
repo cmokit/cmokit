@@ -146,27 +146,39 @@ export function staleContracts(
   ];
 }
 
+/**
+ * The published packages under `<root>/packages` that export types: not private, with an `exports`
+ * map, each with the built declarations its exports reach.
+ */
+export function typedPackages(root: string): TypedPackage[] {
+  const walk = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true })
+      .toSorted((a, b) => a.name.localeCompare(b.name))
+      .flatMap((entry) =>
+        entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)],
+      );
+  return readdirSync(join(root, 'packages'))
+    .toSorted()
+    .flatMap((dir): TypedPackage[] => {
+      const pkg = join(root, 'packages', dir);
+      const manifest = JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8'));
+      if (manifest.private || !manifest.exports) return [];
+      const dist = join(pkg, 'dist');
+      const declared = existsSync(dist) ? walk(dist).filter((path) => path.endsWith('.d.ts')) : [];
+      const files = declared.map((path) => ({
+        path: relative(pkg, path).split(/[\\/]/).join('/'),
+        text: readFileSync(path, 'utf8'),
+      }));
+      return [
+        { dir, name: manifest.name, files: reachable(exportedTypes(manifest.exports), files) },
+      ];
+    });
+}
+
 if (import.meta.main) {
   const root = join(import.meta.dirname, '..');
   const target = join(root, 'docs', 'contracts');
-  const walk = (dir: string): string[] =>
-    readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-      entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)],
-    );
-  // The published packages that export types: not private, with an `exports` map, each with the
-  // declarations its exports reach.
-  const packages = readdirSync(join(root, 'packages')).flatMap((dir): TypedPackage[] => {
-    const pkg = join(root, 'packages', dir);
-    const manifest = JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8'));
-    if (manifest.private || !manifest.exports) return [];
-    const dist = join(pkg, 'dist');
-    const declared = existsSync(dist) ? walk(dist).filter((path) => path.endsWith('.d.ts')) : [];
-    const files = declared.map((path) => ({
-      path: relative(pkg, path).split(/[\\/]/).join('/'),
-      text: readFileSync(path, 'utf8'),
-    }));
-    return [{ dir, name: manifest.name, files: reachable(exportedTypes(manifest.exports), files) }];
-  });
+  const packages = typedPackages(root);
   const { listTools } = await import('../packages/content/src/index.ts');
   // Every card built, as hosted CMOKit runs, so card-only tools and the upload probe are listed.
   const apps = {

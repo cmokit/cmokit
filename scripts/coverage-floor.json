@@ -37,7 +37,7 @@
     },
     "issuer": {
       "lines": 97,
-      "branches": 86,
+      "branches": 87,
       "functions": 92
     },
     "lifecycle": {
@@ -46,9 +46,9 @@
       "functions": 87
     },
     "scripts": {
-      "lines": 87,
+      "lines": 88,
       "branches": 89,
-      "functions": 87
+      "functions": 89
     }
   },
   "untested": []
