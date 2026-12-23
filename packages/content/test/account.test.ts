@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createContentServer, type Tokens } from '../src/index.ts';
+import { deleteBrand, goesWithIt } from '../src/brand-deletion.ts';
 import { Refusal } from '../src/customer.ts';
 import { portalScript } from '../src/pages.ts';
 import { newCustomer, portal, readyCustomer } from './fixtures.ts';
@@ -27,6 +28,8 @@ async function server(
     brandsOf?: Record<string, string[]>;
     deletable?: boolean;
     ways?: boolean;
+    /** Brands can be deleted, by the real delete, over these stores. */
+    deleteBrands?: boolean;
   } = {},
 ) {
   const acme = await readyCustomer();
@@ -41,13 +44,19 @@ async function server(
   const ways: [string, string][] = [];
   const addressChanges: string[] = [];
   const names: Record<string, string> = { 'cfo-kit-0a1b2c': 'CFO Kit' };
+  const customerOf = (slug: string) =>
+    slug === 'acme' ? acme.customer : slug === 'cfo-kit-0a1b2c' ? other : newCustomer().customer;
+  const drop = (person: string, slug: string) => {
+    dropped.push([person, slug]);
+    if (options.brandsOf)
+      options.brandsOf[person] = (options.brandsOf[person] ?? []).filter((s) => s !== slug);
+  };
   const handle = createContentServer({
     issuer: ISSUER,
     audience: ORIGIN,
     tokens,
     portal,
-    customer: (slug) =>
-      slug === 'acme' ? acme.customer : slug === 'cfo-kit-0a1b2c' ? other : newCustomer().customer,
+    customer: customerOf,
     customersOf: async (person) => options.brandsOf?.[person] ?? [],
     ...(options.terms
       ? { terms: async () => ({ url: 'https://example.com/terms', version: '2026-11-08' }) }
@@ -85,13 +94,7 @@ async function server(
               if (options.brandsOf)
                 options.brandsOf[person] = [...(options.brandsOf[person] ?? []), slug];
             },
-            dropBrand: async (person: string, slug: string) => {
-              dropped.push([person, slug]);
-              if (options.brandsOf)
-                options.brandsOf[person] = (options.brandsOf[person] ?? []).filter(
-                  (s) => s !== slug,
-                );
-            },
+            dropBrand: async (person: string, slug: string) => drop(person, slug),
           }
         : {}),
       ...(options.cmokit ? { cmokitWaitlist: options.cmokit } : {}),
@@ -133,6 +136,21 @@ async function server(
                         'That sign-in already reaches another CMOKit account that has brands, so the two were not joined.',
                     };
             },
+          }
+        : {}),
+      ...(options.deleteBrands
+        ? {
+            deleteBrand: (person: string, slug: string) =>
+              deleteBrand(
+                {
+                  ...(options.cmokit ? { owner: options.cmokit } : {}),
+                  brand: customerOf,
+                  brands: async (p) => options.brandsOf?.[p] ?? ['acme'],
+                  dropBrand: async (p, s) => drop(p, s),
+                },
+                person,
+                slug,
+              ),
           }
         : {}),
       ...(options.deletable
@@ -1231,4 +1249,134 @@ test('signing out forgets the refresh token too', async () => {
   const { post } = await server();
   const out = await post('/signout', {}, session('ada-token'));
   assert.ok(out.headers.getSetCookie().some((c) => /^__Host-cmokit-renew=;.*Max-Age=0/.test(c)));
+});
+
+test('any user deletes a brand for everyone on it, after seeing what goes with it and typing delete', async () => {
+  const { get, post, dropped, acme, other } = await server({
+    brands: true,
+    deleteBrands: true,
+    brandsOf: { ada: ['acme', 'cfo-kit-0a1b2c'], bob: ['acme'] },
+  });
+  await acme.addUser('bob');
+  await other.addUser('ada');
+  const ada = `${session('ada-token')}; __Host-cmokit-brand=acme`;
+  assert.match(
+    words(await (await get('/account', ada)).text()),
+    /Delete this brand Deletes Unnamed brand for everyone on it\. Delete Unnamed brand/,
+  );
+
+  // What goes with it is worked out from the brand's own connections and people.
+  const connected = (await acme.status('ada', 'https://content.example')).connections.map(
+    (c) => c.label,
+  );
+  const ask = words(await (await get('/brands/delete', ada)).text());
+  assert.match(ask, / Delete Unnamed brand\? Its brand context/);
+  for (const line of goesWithIt(connected, ['Someone with no email or Instagram on file']))
+    assert.ok(ask.includes(line), line);
+  assert.match(
+    ask,
+    /Your other brands and your sign-in stay\. Download its data first Continue Cancel/,
+  );
+  const confirm = await (await get('/brands/delete?step=confirm', ada)).text();
+  assert.match(words(confirm), /This can't be undone Type delete to confirm\. Delete brand Cancel/);
+  assert.match(confirm, /name="shown" value="acme"/, 'the form names the brand its page showed');
+
+  const unconfirmed = await post('/brands/delete', { confirm: 'yes' }, ada);
+  assert.equal(
+    unconfirmed.headers.get('location'),
+    '/brands/delete?step=confirm&delete=unconfirmed',
+  );
+  assert.equal(
+    (await post('/brands/delete', { confirm: 'delete' }, ada, 'https://evil.example')).status,
+    403,
+  );
+  assert.deepEqual(dropped, []);
+  assert.equal(await acme.isUser('bob'), true, 'nothing was deleted yet');
+
+  const done = await post('/brands/delete', { confirm: ' Delete ' }, ada);
+  assert.equal(done.status, 200);
+  assert.match(
+    words(await done.text()),
+    /Unnamed brand is deleted You're on CFO Kit now\. Go to CFO Kit/,
+  );
+  assert.match(done.headers.getSetCookie().join('\n'), /__Host-cmokit-brand=cfo-kit-0a1b2c/);
+  assert.deepEqual(dropped, [
+    ['bob', 'acme'],
+    ['ada', 'acme'],
+  ]);
+  assert.deepEqual(await acme.users(), [], "the brand's records are erased");
+  assert.equal((await acme.brandRead()).version, 0);
+  assert.match(words(await (await get('/account', session('ada-token'))).text()), /CFO Kit/);
+});
+
+test("a person's last brand and CMOKit's own are offered no delete, and are refused one", async () => {
+  const last = await server({ brands: true, deleteBrands: true, brandsOf: { ada: ['acme'] } });
+  assert.doesNotMatch(
+    words(await (await last.get('/account', session('ada-token'))).text()),
+    /Delete this brand/,
+  );
+  assert.equal(
+    (await last.get('/brands/delete', session('ada-token'))).headers.get('location'),
+    '/account?brand=undeletable',
+  );
+  const refused = await last.post('/brands/delete', { confirm: 'delete' }, session('ada-token'));
+  assert.equal(refused.headers.get('location'), '/account?brand=undeletable');
+  assert.match(
+    words(await (await last.get('/account?brand=undeletable', session('ada-token'))).text()),
+    /Nothing was deleted\. This brand can't be deleted here\./,
+  );
+  assert.equal(await last.acme.isUser('ada'), true);
+
+  const own = await server({
+    brands: true,
+    deleteBrands: true,
+    cmokit: 'acme',
+    brandsOf: { ada: ['acme', 'cfo-kit-0a1b2c'] },
+  });
+  await own.other.addUser('ada');
+  const ada = `${session('ada-token')}; __Host-cmokit-brand=acme`;
+  assert.doesNotMatch(words(await (await own.get('/account', ada)).text()), /Delete this brand/);
+  assert.equal(
+    (await own.post('/brands/delete', { confirm: 'delete' }, ada)).headers.get('location'),
+    '/account?brand=undeletable',
+  );
+  assert.deepEqual(own.dropped, []);
+});
+
+test('there is no brand delete where the account page is not given one', async () => {
+  const { get, post, other } = await server({
+    brands: true,
+    brandsOf: { ada: ['acme', 'cfo-kit-0a1b2c'] },
+  });
+  await other.addUser('ada');
+  assert.doesNotMatch(
+    words(await (await get('/account', session('ada-token'))).text()),
+    /Delete this brand/,
+  );
+  assert.equal(
+    (await post('/brands/delete', { confirm: 'delete' }, session('ada-token'))).status,
+    404,
+  );
+});
+
+test('a named brand is deleted by its name, and a page with no brand of the person offers no delete', async () => {
+  const { get, post, other } = await server({
+    brands: true,
+    deleteBrands: true,
+    brandsOf: { ada: ['acme', 'cfo-kit-0a1b2c'] },
+  });
+  await other.addUser('ada');
+  const done = await post(
+    '/brands/delete',
+    { confirm: 'delete' },
+    `${session('ada-token')}; __Host-cmokit-brand=cfo-kit-0a1b2c`,
+  );
+  assert.match(
+    words(await done.text()),
+    /CFO Kit is deleted You're on Unnamed brand now\. Go to Unnamed brand/,
+  );
+  assert.equal(
+    (await get('/brands/delete', session('new-token'))).headers.get('location'),
+    '/account?brand=undeletable',
+  );
 });

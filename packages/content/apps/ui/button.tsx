@@ -12,6 +12,8 @@ export const buttonVariants = cva(
         outline: 'border border-line bg-surface text-ink hover:bg-sunk',
         ghost: 'text-muted hover:bg-sunk hover:text-ink',
         danger: 'border border-problem/40 bg-surface text-problem hover:bg-problem-bg',
+        // The last step of a delete, which does it.
+        destructive: 'border border-problem bg-problem text-bg hover:opacity-90',
       },
       size: {
         sm: 'h-9 px-3.5 text-xs',

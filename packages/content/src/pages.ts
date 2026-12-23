@@ -125,6 +125,10 @@ export interface AccountView {
   upload?: UploadView;
   /** A brand's new invite link (HST-21), when that is the page shown: the brand's name, if it has one, and the link to send. */
   invite?: { name: string | null; link: string };
+  /** Which step of deleting the shown brand the page shows: what goes with it, or the typed confirmation. */
+  deleting?: 'ask' | 'confirm';
+  /** A brand just deleted, by the name the person gave it, and the brand they are on now. */
+  deleted?: { name: string | null; next: string | null };
   customer?: {
     /** The brand's slug, the name it goes by when signing in and in settings. */
     slug: string;
@@ -136,6 +140,8 @@ export interface AccountView {
     rename: boolean;
     /** Whether the person can invite someone to this brand here (HST-21). */
     invite?: boolean;
+    /** Whether the person can delete this brand here: any but their last brand and CMOKit's own. */
+    deletable?: boolean;
     /**
      * The brand's users, each by the address or handle they sign in with, and the invites still
      * waiting, with who made each and until when it works (HST-21). Any user removes another or
@@ -160,7 +166,8 @@ export interface AccountView {
     /** The brand's Meta ad accounts, when the Meta app has its ads configuration (ADR-0054); null until connected. */
     meta?: MetaAds | null;
     access: string;
-    connections: { vendor: string; name: string }[];
+    /** Each connection by its vendor's id, the name the page shows for it, and what it connected. */
+    connections: { vendor: string; label: string; name: string }[];
     missing: { label: string; link: string; optional: boolean }[];
     /** The approved brand context, its sections in their order, with titles to show. */
     brand: {
@@ -199,9 +206,11 @@ export interface UploadView extends Uploads {
 
 /**
  * The account page's three tabs, each at a path of its own, with the bottom tab bar between them, and
- * two pages with no tab bar: a piece's upload page and a brand's new invite link.
+ * pages with no tab bar: a piece's upload page, a brand's new invite link, the steps of deleting a
+ * brand and the page after it.
  */
-export type AccountTab = 'home' | 'waitlist' | 'account' | 'upload' | 'invite';
+export type AccountTab =
+  'home' | 'waitlist' | 'account' | 'upload' | 'invite' | 'delete' | 'deleted';
 
 /**
  * The account page as the content package's build makes it (ADR-0051): React that renders a view to

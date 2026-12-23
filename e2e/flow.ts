@@ -21,7 +21,8 @@ export interface Brand {
 /**
  * A demo brand of the flow's own, seeded on the stack; without Meta when `meta` is false; with `render`, on a
  * server that renders Reels, its approved Reel's clips uploaded (ADR-0060). With `copy`,
- * the brand is loaded from the copy the stack was started with instead (ADR-0058).
+ * the brand is loaded from the copy the stack was started with instead (ADR-0058). With `also`, its
+ * person also uses a second, empty brand of that name.
  */
 export async function seed(
   request: APIRequestContext,
@@ -31,6 +32,7 @@ export async function seed(
     copy?: boolean;
     render?: boolean;
     example?: { piece: string | null; example: Example };
+    also?: string;
   } = {},
 ): Promise<Brand> {
   const response = await request.post(`${MCP_ORIGIN}/stand-in/brands`, {
@@ -40,6 +42,7 @@ export async function seed(
       copy: options.copy === true,
       render: options.render === true,
       ...(options.example ? { example: options.example } : {}),
+      ...(options.also ? { also: options.also } : {}),
     },
   });
   expect(response.ok()).toBe(true);

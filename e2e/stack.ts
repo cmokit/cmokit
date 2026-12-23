@@ -24,6 +24,7 @@ import {
   type Tokens,
 } from '../packages/content/src/index.ts';
 import type { Portal } from '../packages/content/src/pages.ts';
+import { deleteBrand } from '../packages/content/src/brand-deletion.ts';
 import { KEY, mediaStore, sqlite } from '../packages/content/test/fixtures.ts';
 import { demoBrand, eventsStandIn, instagramStandIn, metaStandIn } from './demo.ts';
 import { APP_ORIGIN, MCP_ORIGIN, type Seeded } from './names.ts';
@@ -105,6 +106,18 @@ const tokens: Tokens = {
   },
 };
 const personOf = (person: string) => [...brands].find(([, brand]) => brand.person === person)?.[0];
+// A person's further brands, by slug, with their names: a flow that deletes one seeds it (HST-21).
+const further = new Map<string, { slug: string; name: string }[]>();
+const brandsOf = (person: string) => {
+  const slug = personOf(person);
+  return slug ? [{ slug, name: BRAND }, ...(further.get(person) ?? [])] : [];
+};
+const dropBrand = async (person: string, slug: string) => {
+  further.set(
+    person,
+    (further.get(person) ?? []).filter((b) => b.slug !== slug),
+  );
+};
 
 const media = mediaStore().store;
 
@@ -128,12 +141,21 @@ const handle = createContentServer({
     },
     // Only the stand-in person has an address: a copied brand's own people are not here (ADR-0058).
     email: async (person) => (personOf(person) ? EMAIL : null),
-    brands: async (person) => {
-      const slug = personOf(person);
-      return slug ? [{ slug, name: BRAND }] : [];
-    },
+    brands: async (person) => brandsOf(person),
     // Invites are on, as hosted, so the account page offers one; no flow joins a brand by one.
     joinBrand: async () => {},
+    dropBrand,
+    // Deleting a brand runs as hosted, over the flow's own brands.
+    deleteBrand: (person, slug) =>
+      deleteBrand(
+        {
+          brand: (s) => brands.get(s)?.customer ?? blank,
+          brands: async (p) => brandsOf(p).map((b) => b.slug),
+          dropBrand,
+        },
+        person,
+        slug,
+      ),
   },
   instagram: instagramStandIn(),
   meta: metaStandIn(),
@@ -187,7 +209,10 @@ async function seed(request: Request): Promise<Response> {
     copy: copied,
     render,
     example,
+    also,
   } = (await request.json()) as {
+    /** The name of a second, empty brand the flow's person also uses. */
+    also?: string;
     flow?: string;
     meta?: boolean;
     copy?: boolean;
@@ -213,6 +238,15 @@ async function seed(request: Request): Promise<Response> {
     await customer.restore(withExample(all, example.piece ?? seeded.posted, example.example));
   }
   brands.set(slug, { customer, person, seeded });
+  if (also) {
+    const second = new Customer(sqlite(), {
+      vault: aesGcmVault(KEY),
+      events: eventsStandIn(Date.now()),
+    });
+    await second.addUser(person);
+    brands.set(`${slug}-also`, { customer: second, person: `${person}-also`, seeded });
+    further.set(person, [{ slug: `${slug}-also`, name: also }]);
+  }
   return Response.json({ token: `demo-${slug}`, slug, seeded });
 }
 

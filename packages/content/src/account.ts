@@ -16,6 +16,7 @@
 // HST-21). A piece's upload page takes each beat's clip and a Reel's voiceover from a phone, in parts,
 // into the brand's media (ADR-0059).
 
+import { undeletable } from './brand-deletion.ts';
 import { Refusal, SECTIONS } from './customer.ts';
 import type { InstagramApp } from './instagram.ts';
 import type { Uploads } from './make.ts';
@@ -119,6 +120,11 @@ export interface AccountOptions {
    * it cannot. Absent when accounts cannot be deleted here.
    */
   deleteAccount?(person: string): Promise<void>;
+  /**
+   * Deletes a brand for everyone on it and returns the slug of the person's brand to show next (HST-13,
+   * HST-21); a Refusal says why it cannot. Absent when brands cannot be deleted here.
+   */
+  deleteBrand?(person: string, slug: string): Promise<string>;
 }
 
 /**
@@ -178,6 +184,7 @@ const SHOWN_FORMS: ReadonlySet<string> = new Set([
   'POST /brands/invite',
   'POST /brands/invite/cancel',
   'POST /brands/remove',
+  'POST /brands/delete',
   'POST /brands/name',
   'POST /waitlist/activate',
   'POST /waitlist/sites',
@@ -217,6 +224,7 @@ const PATHS = new Set([
   '/brands/invite',
   '/brands/invite/cancel',
   '/brands/remove',
+  '/brands/delete',
   '/invite',
   '/waitlist/activate',
   '/waitlist/sites',
@@ -438,6 +446,7 @@ async function serveAccount(
     'POST /brands/invite',
     'POST /brands/invite/cancel',
     'POST /brands/remove',
+    'POST /brands/delete',
     'POST /invite',
     'POST /waitlist/activate',
     'POST /waitlist/sites',
@@ -455,10 +464,12 @@ async function serveAccount(
     ...UPLOADS.filter((r) => !r.startsWith('GET ')),
   ].includes(route);
   const tab = (
-    { 'GET /': 'home', 'GET /waitlist': 'waitlist', 'GET /account': 'account' } as Record<
-      string,
-      AccountTab
-    >
+    {
+      'GET /': 'home',
+      'GET /waitlist': 'waitlist',
+      'GET /account': 'account',
+      'GET /brands/delete': 'delete',
+    } as Record<string, AccountTab>
   )[route];
   // A connection's page: the link account_status gives to connect or disconnect it, naming the brand.
   const connecting = (
@@ -592,12 +603,7 @@ async function serveAccount(
     if (!account.deleteAccount) return new Response('Not found', { status: 404 });
     const form = await request.formData();
     const back = form.get('from') === 'account' ? '/account' : '/';
-    if (
-      String(form.get('confirm') ?? '')
-        .trim()
-        .toLowerCase() !== 'delete'
-    )
-      return seeOther(`${back}?delete=unconfirmed`);
+    if (!confirmed(form)) return seeOther(`${back}?delete=unconfirmed`);
     const refused = await account.deleteAccount(checked.person).then(
       () => false,
       (error) => {
@@ -672,6 +678,35 @@ async function serveAccount(
       : await shownBrand(context, checked, mine);
   if (SHOWN_FORMS.has(route) && slug !== picked) return seeOther('/account?brand=unknown');
   const customer = slug === undefined ? undefined : context.customer(slug);
+  // Any user deletes a brand for everyone on it, once they typed delete, and is shown their next one.
+  // It comes before the check that they are a user, so a delete cut short after the brand was erased
+  // is finished by deleting again.
+  if (route === 'POST /brands/delete') {
+    if (!customer || slug === undefined || !account.deleteBrand)
+      return new Response('Not found', { status: 404 });
+    if (!confirmed(await request.formData()))
+      return seeOther('/brands/delete?step=confirm&delete=unconfirmed');
+    const name = mine?.find((b) => b.slug === slug)?.name ?? null;
+    const next = await account.deleteBrand(checked.person, slug).catch((error) => {
+      if (error instanceof Refusal || (error instanceof Error && error.name === 'Refusal'))
+        return undefined;
+      throw error;
+    });
+    if (next === undefined) return seeOther('/account?brand=undeletable');
+    if (!context.portal)
+      return new Response('This deployment has no account page built.', { status: 503 });
+    const response = portalPage(
+      context.portal,
+      {
+        email: await account.email(checked.person),
+        deleted: { name, next: mine?.find((b) => b.slug === next)?.name ?? null },
+      },
+      'deleted',
+    );
+    response.headers.append('set-cookie', cookie(BRAND, next, BRAND_SECONDS));
+    return response;
+  }
+
   if (customer && !(await customer.isUser(checked.person)))
     return new Response('This account is not a user of this customer.', { status: 403 });
 
@@ -874,7 +909,11 @@ async function serveAccount(
     const today = new Date().toISOString().slice(0, 10);
     const customerView: NonNullable<AccountView['customer']> = {
       access: status.access,
-      connections: status.connections.map((c) => ({ vendor: c.vendor, name: c.calendar })),
+      connections: status.connections.map((c) => ({
+        vendor: c.vendor,
+        label: c.label,
+        name: c.calendar,
+      })),
       // Meta ads has a section of its own on Home, with its Connect button, so it is not listed twice.
       missing: (
         status.missing as { vendor?: string; label: string; link: string; optional?: boolean }[]
@@ -896,6 +935,16 @@ async function serveAccount(
       rename: account.renameBrand !== undefined,
       invite: account.joinBrand !== undefined,
     };
+    // Deleting a brand is offered on any but the person's last one and CMOKit's own.
+    if (
+      account.deleteBrand &&
+      !undeletable(
+        slug,
+        customerView.brands.map((b) => b.slug),
+        account.cmokitWaitlist,
+      )
+    )
+      customerView.deletable = true;
     if (account.joinBrand) {
       const label = async (person: string): Promise<string> => {
         const email = await account.email(person);
@@ -950,6 +999,10 @@ async function serveAccount(
     if (billing && held)
       customerView.manage = await billing.portal(held, `${account.origin}/`).catch(() => undefined);
   }
+  if (tab === 'delete') {
+    if (!view.customer?.deletable) return seeOther('/account?brand=undeletable');
+    view.deleting = url.searchParams.get('step') === 'confirm' ? 'confirm' : 'ask';
+  }
   if (!context.portal)
     return new Response(
       "This deployment has no account page built. Run the content package's build and hand the server its portal.",
@@ -974,6 +1027,8 @@ function notice(url: URL): AccountView['notice'] {
       'This page now shows this brand. Claude keeps the brand you chose when you connected it.',
     );
   if (brand === 'unknown') return error('That brand is not one of yours.');
+  if (brand === 'undeletable')
+    return error("Nothing was deleted. This brand can't be deleted here.");
   const invite = url.searchParams.get('invite');
   if (invite === 'joined') return info('You joined this brand, and this page now shows it.');
   if (invite === 'already')
@@ -1447,6 +1502,12 @@ export function startedIn(request: Request): string | undefined {
 export const STARTED_DONE = cookie(STARTED, '', 0);
 
 /** Back to the page after a form's change, as a GET, so reloading it changes nothing again. */
+/** Whether a delete's form has the word delete typed in its box, in any case. */
+const confirmed = (form: FormData): boolean =>
+  String(form.get('confirm') ?? '')
+    .trim()
+    .toLowerCase() === 'delete';
+
 function seeOther(location: string, ...setCookies: string[]): Response {
   const headers = new Headers({ location });
   for (const value of setCookies) headers.append('set-cookie', value);

@@ -938,3 +938,100 @@ test('every request of one render job reaches the one renderer its files were pu
     assert.equal(holding(job).length, 1, `all of job ${job} went to one renderer`);
   assert.ok(folders.size > 1, 'jobs spread across the renderers');
 });
+
+test('deleting a brand on the account page erases it, takes it off every user, and logs who did it', async () => {
+  const { worker, Customer } = createContentWorker({
+    tokens: () => ({
+      check: async (token) => (token === 'ta' ? { person: 'ada', audience: 'aud' } : undefined),
+    }),
+    portal,
+  });
+  const objects = new Map<string, { object: InstanceType<typeof Customer>; db: DatabaseSync }>();
+  const theirs: Record<string, string[]> = { ada: ['solo', 'shared'], bob: ['shared'] };
+  const issuer = {
+    fetch: async () => new Response(null, { status: 404 }),
+    validateToken: async () => null,
+    customers: async (person: string) => theirs[person] ?? [],
+    brands: async (person: string) =>
+      (theirs[person] ?? []).map((slug) => ({ slug, name: slug === 'solo' ? 'Solo' : null })),
+    addCustomer: async () => {},
+    nameCustomer: async () => true,
+    email: async () => null,
+    emails: async () => [],
+  };
+  const env = {
+    ISSUER_URL: 'https://auth.example',
+    AUDIENCE: 'aud',
+    CREDENTIAL_KEY: KEY,
+    APP_URL: 'https://app.example',
+    ISSUER: {
+      ...issuer,
+      removeCustomer: async (person: string, slug: string) => {
+        theirs[person] = (theirs[person] ?? []).filter((s) => s !== slug);
+      },
+    },
+    CUSTOMERS: {
+      idFromName: (name: string) => name,
+      get: (id: unknown) => ({
+        fetch: (input: string, init?: RequestInit): Promise<Response> => {
+          let entry = objects.get(String(id));
+          if (!entry) {
+            const db = new DatabaseSync(':memory:');
+            entry = { object: new Customer(objectState(db), env), db };
+            objects.set(String(id), entry);
+          }
+          return entry.object.fetch(new Request(input, init));
+        },
+      }),
+    },
+  } satisfies ContentEnv;
+  const call = (slug: string, method: string, ...args: unknown[]) =>
+    env.CUSTOMERS.get(slug).fetch(`https://customer/${method}`, {
+      method: 'POST',
+      body: JSON.stringify(args),
+    });
+  await call('solo', 'addUser', 'ada');
+  await call('shared', 'addUser', 'ada');
+  await call('shared', 'addUser', 'bob');
+  const remove = (slug: string, to: ContentEnv) =>
+    worker.fetch(
+      new Request('https://app.example/brands/delete', {
+        method: 'POST',
+        body: new URLSearchParams({ confirm: 'delete', shown: slug }),
+        headers: {
+          cookie: '__Host-cmokit-session=ta',
+          origin: 'https://app.example',
+          'content-type': 'application/x-www-form-urlencoded',
+        },
+      }),
+      to,
+    );
+
+  assert.equal(
+    (await remove('shared', { ...env, ISSUER: issuer })).status,
+    404,
+    'with no way to take a brand off a list, no brand is deleted',
+  );
+  const logged = mock.method(console, 'log', () => {});
+  const done = await remove('shared', env);
+  logged.mock.restore();
+  assert.equal(done.status, 200);
+  assert.match(done.headers.getSetCookie().join('\n'), /__Host-cmokit-brand=solo/);
+  assert.deepEqual(theirs, { ada: ['solo'], bob: [] });
+  assert.deepEqual(objects.get('shared')!.db.prepare('SELECT * FROM users').all(), []);
+  const lines = logged.mock.calls
+    .map((logCall) => String(logCall.arguments[0]))
+    .filter((line) => line.includes('"security"'));
+  assert.deepEqual(
+    lines.map((line) => ({ ...JSON.parse(line), at: undefined })),
+    [
+      {
+        security: 'brand_deleted',
+        by: 'ada',
+        brand: 'shared',
+        users: ['ada', 'bob'],
+        at: undefined,
+      },
+    ],
+  );
+});
