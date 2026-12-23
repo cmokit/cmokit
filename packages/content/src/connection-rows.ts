@@ -10,8 +10,15 @@ export type Connects = 'events' | 'instagram' | 'meta';
 
 /** The account page's path for a connection's page: the link account_status gives, and each row's button opens. */
 export function connectPath(vendor: Connects, slug: string): string {
-  return `/${vendor}/connect?b=${encodeURIComponent(slug)}`;
+  return `${PAGES[vendor]}?b=${encodeURIComponent(slug)}`;
 }
+
+/** Each connection's page, a fixed path, so no address is made from what the page was given. */
+const PAGES: Record<Connects, string> = {
+  events: '/events/connect',
+  instagram: '/instagram/connect',
+  meta: '/meta/connect',
+};
 
 export interface ConnectionRow {
   vendor: Connects;
