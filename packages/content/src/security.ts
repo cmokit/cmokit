@@ -25,37 +25,42 @@ export interface SecurityEvent {
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
+type Made = (brand: string, args: unknown[], result: unknown) => SecurityEvent | undefined;
+
+/** Each call on a brand's store that is a security event, and the event it makes. */
+const EVENTS: Record<string, Made> = {
+  inviteCreate: (brand, args) => ({ security: 'invite_created', brand, by: text(args[0]) }),
+  inviteAccept: (brand, args, result) =>
+    result === undefined || result === null
+      ? undefined
+      : { security: 'invite_accepted', brand, by: text(args[1]) },
+  inviteCancel: (brand, args, result) =>
+    result === true
+      ? { security: 'invite_cancelled', brand, by: text(args[0]), invite: text(args[1]) }
+      : undefined,
+  userRemove: (brand, args, result) =>
+    result === true
+      ? { security: 'user_removed', brand, by: text(args[0]), person: text(args[1]) }
+      : undefined,
+  boostApprove: (brand, args) => ({
+    security: 'boost_approved',
+    brand,
+    by: text(args[0]),
+    boost: text(args[1]),
+  }),
+};
+
 /**
  * The event a call on a brand's store makes, once it has succeeded, or undefined for a call that is
  * none, or that changed nothing: an invite already used or expired, or a person not on the brand.
  */
-export function brandEvent(
+export const brandEvent = (
   call: string,
   brand: string,
   args: unknown[],
   result: unknown,
-): SecurityEvent | undefined {
-  switch (call) {
-    case 'inviteCreate':
-      return { security: 'invite_created', brand, by: text(args[0]) };
-    case 'inviteAccept':
-      return result === undefined || result === null
-        ? undefined
-        : { security: 'invite_accepted', brand, by: text(args[1]) };
-    case 'inviteCancel':
-      return result === true
-        ? { security: 'invite_cancelled', brand, by: text(args[0]), invite: text(args[1]) }
-        : undefined;
-    case 'userRemove':
-      return result === true
-        ? { security: 'user_removed', brand, by: text(args[0]), person: text(args[1]) }
-        : undefined;
-    case 'boostApprove':
-      return { security: 'boost_approved', brand, by: text(args[0]), boost: text(args[1]) };
-    default:
-      return undefined;
-  }
-}
+): SecurityEvent | undefined =>
+  Object.hasOwn(EVENTS, call) ? EVENTS[call]?.(brand, args, result) : undefined;
 
 /** The log line for an event at a time: one JSON object, the event first and its time after it. */
 export const securityLine = (event: SecurityEvent, at: number): string =>

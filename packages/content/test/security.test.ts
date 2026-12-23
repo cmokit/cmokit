@@ -48,6 +48,19 @@ test('a call that changed nothing, or is no security event, makes none', () => {
   assert.equal(brandEvent('inviteCancel', 'acme', ['ada', 'gone'], false), undefined);
   assert.equal(brandEvent('userRemove', 'acme', ['ada', 'nobody'], false), undefined);
   assert.equal(brandEvent('brandRead', 'acme', ['ada'], {}), undefined);
+  assert.equal(
+    brandEvent('toString', 'acme', ['ada'], {}),
+    undefined,
+    'no inherited name is a call',
+  );
+});
+
+test('an id that is not text is logged as empty, never as whatever was passed', () => {
+  assert.deepEqual(brandEvent('inviteCreate', 'acme', [{ email: 'ada@example.com' }], 'x'), {
+    security: 'invite_created',
+    brand: 'acme',
+    by: '',
+  });
 });
 
 test("an event's line is one JSON object with the event, its ids and when, and none of an invite's secrets", () => {

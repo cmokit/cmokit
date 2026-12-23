@@ -585,6 +585,20 @@ test("deleting an account on the account page erases the brands only its person 
     );
 
   const logged = mock.method(console, 'log', () => {});
+  // An invite made on the account page, a call on the brand's store, leaves its line too.
+  const invited = await worker.fetch(
+    new Request('https://app.example/brands/invite', {
+      method: 'POST',
+      body: new URLSearchParams({ shown: 'solo' }),
+      headers: {
+        cookie: '__Host-cmokit-session=ta',
+        origin: 'https://app.example',
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+    }),
+    env,
+  );
+  assert.equal(invited.status, 200, await invited.clone().text());
   const done = await remove('ta');
   logged.mock.restore();
   assert.equal(done.status, 200);
@@ -595,9 +609,12 @@ test("deleting an account on the account page erases the brands only its person 
     .filter((line) => line.includes('"security"'));
   assert.deepEqual(
     lines.map((line) => ({ ...JSON.parse(line), at: undefined })),
-    [{ security: 'account_deleted', by: 'ada', brands: ['solo', 'shared'], at: undefined }],
+    [
+      { security: 'invite_created', brand: 'solo', by: 'ada', at: undefined },
+      { security: 'account_deleted', by: 'ada', brands: ['solo', 'shared'], at: undefined },
+    ],
   );
-  assert.ok(!lines[0]!.includes('example'), 'no address is logged');
+  assert.ok(!lines.join().includes('example'), 'no address is logged');
   const [record] = [...kept].filter(([key]) => key.startsWith('deletions/'));
   assert.match(
     record![1],

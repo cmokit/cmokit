@@ -245,7 +245,7 @@ export function createAuth(options: AuthOptions) {
       session: {
         create: {
           after: async (session, context) => {
-            console.log(signInLine(session.userId, wayIn(context?.path, context?.params), now()));
+            console.log(signInLine(session.userId, wayIn(context), now()));
           },
         },
       },
