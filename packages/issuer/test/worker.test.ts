@@ -360,7 +360,8 @@ test('an email code signs a person in, and the token for Claude names them and n
     );
     const person = personBy('ada@example.com')!;
     assert.ok(person);
-    // The sign-in leaves one line in the logs: who, and that a code let them in; no address.
+    // The sign-in leaves one line in the logs, which holds who and that a code let them in, and
+    // nothing else, so no address.
     const signIns = logged.mock.calls
       .map((logCall) => String(logCall.arguments[0]))
       .filter((line) => line.includes('"security"'));
@@ -369,7 +370,6 @@ test('an email code signs a person in, and the token for Claude names them and n
       { ...JSON.parse(signIns[0]!), at: undefined },
       { security: 'sign_in', by: person, way: 'email', at: undefined },
     );
-    assert.ok(!signIns[0]!.includes('example.com'), 'no address is logged');
     assert.deepEqual((await worker.validateToken(AUDIENCE, none.access_token))!.props, {
       person,
       customer: null,
