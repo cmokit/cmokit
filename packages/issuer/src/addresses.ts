@@ -125,3 +125,49 @@ export async function moveAddresses(db: Adapter, from: string, into: string): Pr
   });
   return true;
 }
+
+async function ownAddress(db: Adapter, person: string, value: string): Promise<AddressRow | null> {
+  return db.findOne<AddressRow>({
+    model: 'emailAddress',
+    where: [
+      { field: 'person', value: person },
+      { field: 'address', value: value.trim().toLowerCase() },
+    ],
+  });
+}
+
+/** Makes one of a person's addresses their primary, on the account page; false when it is not theirs. */
+export async function makePrimary(db: Adapter, person: string, value: string): Promise<boolean> {
+  const row = await ownAddress(db, person, value);
+  if (!row) return false;
+  // Another account's unproven sign-in may still carry the address as its own, which Better Auth keeps once.
+  const taken = await db.findOne<{ id: string }>({
+    model: 'user',
+    where: [{ field: 'email', value: row.address }],
+  });
+  if (taken && taken.id !== person) return false;
+  await db.updateMany({
+    model: 'emailAddress',
+    where: [{ field: 'person', value: person }],
+    update: { primary: false },
+  });
+  await db.update({
+    model: 'emailAddress',
+    where: [{ field: 'id', value: row.id }],
+    update: { primary: true },
+  });
+  await mirror(db, person);
+  return true;
+}
+
+/**
+ * Removes one of a person's addresses, on the account page; false when it is not theirs or is their
+ * primary, which they make another primary to remove. An account with a second address has another way
+ * in, so this never removes the last one.
+ */
+export async function removeAddress(db: Adapter, person: string, value: string): Promise<boolean> {
+  const row = await ownAddress(db, person, value);
+  if (!row || row.primary) return false;
+  await db.delete({ model: 'emailAddress', where: [{ field: 'id', value: row.id }] });
+  return true;
+}

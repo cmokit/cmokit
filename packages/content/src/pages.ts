@@ -111,10 +111,16 @@ export interface AccountView {
   join?: string | null;
   /** Whether the person can delete their account here (ADR-0053). */
   deletable?: boolean;
-  /** The ways in the person signs in to their account with, as the page names them (ADR-0018). */
+  /** The email addresses the person signs in with, their primary marked (ADR-0082). */
+  emails?: { address: string; primary: boolean }[];
+  /** Whether the person can make another address their primary, and remove one, here. */
+  editEmails?: boolean;
+  /** The other ways in the person signs in to their account with, as the page names them (ADR-0018). */
   ways?: string[];
-  /** Whether the person can add another way in here. */
+  /** Whether the person can add another way in, or an email address, here. */
   addWay?: boolean;
+  /** The one way in of an account that has only one, by its plain name, which the page asks them to add a second to. */
+  alone?: string;
   /** A piece's upload page (ADR-0059), when that is the page shown. */
   upload?: UploadView;
   /** A brand's new invite link (HST-21), when that is the page shown: the brand's name, if it has one, and the link to send. */

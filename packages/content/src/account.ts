@@ -87,6 +87,10 @@ export interface AccountOptions {
     link: string,
     way: string,
   ): Promise<{ done: 'joined' | 'signedIn' } | { problem: string }>;
+  /** Makes one of a person's email addresses their primary; false when it is not theirs (ADR-0082). */
+  makePrimary?(person: string, address: string): Promise<boolean>;
+  /** Removes one of a person's email addresses but their primary; false when it is not theirs (ADR-0082). */
+  removeAddress?(person: string, address: string): Promise<boolean>;
   /**
    * Makes another brand, a customer of its own with the person as its first user, and returns its
    * slug (ADR-0042). Absent when users cannot add brands here.
@@ -225,6 +229,8 @@ const PATHS = new Set([
   '/meta/disconnect',
   '/account/delete',
   '/ways',
+  '/emails/primary',
+  '/emails/remove',
   '/upload',
   '/upload/start',
   '/upload/part',
@@ -339,10 +345,10 @@ async function serveAccount(
   }
 
   /**
-   * Sends the browser to the issuer's sign-in; `addWay` makes it a sign-in that adds the way in chosen
-   * there to the person's account, which the callback finishes (ADR-0018).
+   * Sends the browser to the issuer's sign-in; `adding` makes it a sign-in that adds a way in, or an
+   * email address, to the person's account, which the callback finishes (ADR-0018, ADR-0082).
    */
-  const signIn = async (addWay = false, ...also: string[]): Promise<Response> => {
+  const signIn = async (adding?: 'way' | 'email', ...also: string[]): Promise<Response> => {
     const state = random(16);
     const verifier = random(32);
     const authorize = new URL(`${context.issuer.replace(/\/$/, '')}/oauth2/authorize`);
@@ -354,7 +360,8 @@ async function serveAccount(
       code_challenge: await challenge(verifier),
       code_challenge_method: 'S256',
       resource: context.audience,
-      ...(addWay ? { add_way: '1' } : {}),
+      ...(adding ? { add_way: '1' } : {}),
+      ...(adding === 'email' ? { add_email: '1' } : {}),
     }))
       authorize.searchParams.set(name, value);
     const response = redirect(
@@ -380,7 +387,7 @@ async function serveAccount(
       const joined = await account.joinWay(link, way);
       if ('problem' in joined) return wayProblemPage(joined.problem, ended);
       // Joined the other way round: the person goes on signed in to the account they already use.
-      if (joined.done === 'signedIn') return signIn(false, cookie(WAY, '', 0));
+      if (joined.done === 'signedIn') return signIn(undefined, cookie(WAY, '', 0));
       return redirect('/', ...ended);
     }
     const code = url.searchParams.get('code');
@@ -443,6 +450,8 @@ async function serveAccount(
     'POST /meta/disconnect',
     'POST /account/delete',
     'POST /ways',
+    'POST /emails/primary',
+    'POST /emails/remove',
     ...UPLOADS.filter((r) => !r.startsWith('GET ')),
   ].includes(route);
   const tab = (
@@ -525,7 +534,7 @@ async function serveAccount(
       : uploading
         ? `upload.${b}.${url.searchParams.get('p') ?? ''}`
         : '';
-    if (keptPath(kept)) return signIn(false, cookie(CONNECT, kept, SIGNIN_SECONDS));
+    if (keptPath(kept)) return signIn(undefined, cookie(CONNECT, kept, SIGNIN_SECONDS));
     return redirect('/signin', cookie(SESSION, '', 0));
   }
 
@@ -559,10 +568,23 @@ async function serveAccount(
     return uploadCall(request, url, route, checked.person, account.origin, context, media);
   }
 
-  // Adding a way in goes through the sign-in, which adds the way chosen to this person's account (ADR-0018).
+  // Adding a way in, or an email address, goes through the sign-in, which adds it to this person's
+  // account (ADR-0018, ADR-0082).
   if (route === 'POST /ways') {
     if (!account.addWay || !account.joinWay) return new Response('Not found', { status: 404 });
-    return signIn(true, cookie(WAY, await account.addWay(checked.person), SIGNIN_SECONDS));
+    const adding = (await request.formData()).get('kind') === 'email' ? 'email' : 'way';
+    return signIn(adding, cookie(WAY, await account.addWay(checked.person), SIGNIN_SECONDS));
+  }
+
+  // The person's email addresses: one made their primary, or one but the primary removed (ADR-0082).
+  if (route === 'POST /emails/primary' || route === 'POST /emails/remove') {
+    if (!account.makePrimary || !account.removeAddress)
+      return new Response('Not found', { status: 404 });
+    const typed = (await request.formData()).get('address');
+    const address = typeof typed === 'string' ? typed : '';
+    if (route === 'POST /emails/primary') await account.makePrimary(checked.person, address);
+    else await account.removeAddress(checked.person, address);
+    return seeOther('/account');
   }
 
   // Deleting the account comes before finding the brand to show, which could make one (ADR-0053).
@@ -817,8 +839,17 @@ async function serveAccount(
   };
   if (account.waysIn) {
     const instagram = account.handle ? await account.handle(checked.person) : null;
-    view.ways = (await account.waysIn(checked.person)).map((name) => wayLabel(name, instagram));
+    const names = await account.waysIn(checked.person);
+    view.emails = names
+      .filter((name) => name.startsWith('email:'))
+      .map((name) => ({ address: wayLabel(name), primary: wayLabel(name) === email }));
+    view.ways = names
+      .filter((name) => !name.startsWith('email:'))
+      .map((name) => wayLabel(name, instagram));
     view.addWay = Boolean(account.addWay && account.joinWay);
+    view.editEmails = account.makePrimary !== undefined && account.removeAddress !== undefined;
+    const [only] = names;
+    if (only && names.length === 1) view.alone = wayLabel(only);
   }
   // A user of CMOKit's own brand cannot delete it from here, so the page offers them no delete.
   if (account.deleteAccount && !(slug !== undefined && slug === account.cmokitWaitlist))

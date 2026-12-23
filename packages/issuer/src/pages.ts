@@ -102,10 +102,36 @@ ${email}
   );
 }
 
+/**
+ * The page that adds an email address to a signed-in person's account (ADR-0082): the address, then
+ * the code sent to it, as signing in by code does.
+ */
+export function addEmailPage(options: {
+  query: string;
+  problem?: string | undefined;
+  headers?: Headers | undefined;
+}): Response {
+  return page(
+    'Add an email address',
+    `${options.problem ? `<p class="problem">${escape(options.problem)}</p>` : ''}
+<form method="post" action="/sign-in">
+<input type="hidden" name="oauth_query" value="${escape(options.query)}">
+<label for="address">Email address</label>
+<input id="address" name="address" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" required autofocus>
+<button name="way" value="email" class="primary">Email me a code</button>
+<button name="way" value="cancel" formnovalidate>Cancel</button>
+</form>`,
+    options.problem ? 400 : 200,
+    options.headers,
+  );
+}
+
 export function codePage(options: {
   address: string;
   query: string;
   problem?: string;
+  /** Set when the code adds the address to a signed-in person's account rather than signing in. */
+  adding?: boolean;
   headers?: Headers;
 }): Response {
   return page(
@@ -116,7 +142,7 @@ export function codePage(options: {
 <input type="hidden" name="oauth_query" value="${escape(options.query)}">
 <input type="hidden" name="address" value="${escape(options.address)}">
 <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus>
-<button class="primary">Sign in</button>
+<button class="primary">${options.adding ? 'Add this address' : 'Sign in'}</button>
 </form>`,
     options.problem ? 400 : 200,
     options.headers,
