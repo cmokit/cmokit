@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { referralCode, resolve } from '@cmokit/cli';
+import { referralCode, resolve } from '@cmokit/config';
 import { Waitlist, createLifecycle, type Leads, type WaitlistCalls } from '../src/index.ts';
 import { CONFIG, TEMPLATES, analyticsStandIn, messagingStandIn, sqlite } from './fixtures.ts';
 

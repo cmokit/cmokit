@@ -3,7 +3,7 @@
 // to match. Only experiments the sync created are changed. Names no tool: the tool is reached through
 // `ExperimentsAdmin`, which an adapter implements.
 
-import type { Resolved } from './index.ts';
+import type { Resolved } from '@cmokit/config';
 
 type ToolState = 'draft' | 'running' | 'ended';
 

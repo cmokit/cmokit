@@ -2,7 +2,7 @@
 // (ADR-0014). The site's lifecycle answers at the waitlist path through the edge; the waitlist key
 // is read from the environment and goes nowhere but that site.
 
-import { WAITLIST_PATH } from './index.ts';
+import { WAITLIST_PATH } from '@cmokit/config';
 
 export const WAITLIST_KEY_VARIABLE = 'CMOKIT_WAITLIST_KEY';
 

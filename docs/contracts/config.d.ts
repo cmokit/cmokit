@@ -1,4 +1,4 @@
-// The published types of @cmokit/cli, written by scripts/contracts.ts. Do not edit.
+// The published types of @cmokit/config, written by scripts/contracts.ts. Do not edit.
 
 // dist/index.d.ts
 export type Status = 'draft' | 'running' | 'ended';

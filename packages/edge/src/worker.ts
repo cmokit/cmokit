@@ -2,7 +2,13 @@
 // site's CMOKit configuration bundled into it at deploy (ADR-0008), routed in front of the site's own
 // domain. The only host-specific code in the edge lives here.
 
-import { LIFECYCLE_EVENT, LIFECYCLE_LEAD, defineConfig, resolve, type Config } from '@cmokit/cli';
+import {
+  LIFECYCLE_EVENT,
+  LIFECYCLE_LEAD,
+  defineConfig,
+  resolve,
+  type Config,
+} from '@cmokit/config';
 import { createEdge, type Lifecycle } from './index.ts';
 import { posthog } from './posthog.ts';
 

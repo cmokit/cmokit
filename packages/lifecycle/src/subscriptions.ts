@@ -5,7 +5,7 @@
 // subscription as it is now and setting the product to match, so an event delivered twice, or out of
 // order, acts once (SUB-06).
 
-import type { Resolved } from '@cmokit/cli';
+import type { Resolved } from '@cmokit/config';
 
 /** A subscription as the payment processor holds it now. */
 export interface Subscription {

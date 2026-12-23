@@ -1,33 +1,7 @@
 # @cmokit/cli
 
-A CMOKit site's configuration: `defineConfig` for its `cmokit.config.ts`, which is bundled into the
-edge and the lifecycle when they are deployed. Each experiment declares its goal and its status:
-`draft`, `running` or `ended`. Only a running experiment assigns visitors. Each sequence declares
-the event that captures a lead into it, the events that end it, and its messages, each a template
-in `messages/` sent some time after the one before. A visit records the campaign parameters, any
-the site names in `analytics.params` and its waitlist's referral parameter. A waitlist declares the
-event that joins it, its activation message and the link that message gives.
-
-```ts
-import { defineConfig } from '@cmokit/cli';
-
-export default defineConfig({
-  analytics: { posthog: { key: 'phc_…', project: 12345 }, params: ['plan'] },
-  experiments: [{
-    flag: 'landing', path: '/', variants: { b: '/variants/landing/b/' },
-    goal: 'signup', status: 'running',
-  }],
-  messaging: {
-    from: 'hello@example.com', address: 'Company, street, city, country',
-    sendgrid: { unsubscribeGroup: 12345 },
-  },
-  sequences: [{
-    name: 'welcome', start: 'signup', stop: ['trial_started'],
-    messages: [{ template: 'welcome', after: '0m' }, { template: 'follow-up', after: '3d' }],
-  }],
-  waitlist: { event: 'waitlist_joined', template: 'you-are-in', link: 'https://app.example.com/' },
-});
-```
+The `cmokit` command and MCP server for a CMOKit site. They read the site's `cmokit.config.ts`,
+which [`@cmokit/config`](../config/README.md) describes.
 
 ## `cmokit experiments sync`
 

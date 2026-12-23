@@ -12,7 +12,7 @@ import {
   parseTemplate,
   resolve,
   type Config,
-} from '@cmokit/cli';
+} from '@cmokit/config';
 import type { ClientOptions } from './client.ts';
 
 export type { ClientOptions };

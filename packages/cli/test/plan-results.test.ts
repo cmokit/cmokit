@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { run } from '../src/command.ts';
-import type { Config, Experiment, Status } from '../src/index.ts';
+import type { Config, Experiment, Status } from '@cmokit/config';
 import { standIn, type Analytics } from './stand-in.ts';
 
 const landing = (status: Status, extra: Partial<Experiment> = {}): Experiment => ({

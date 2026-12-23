@@ -17,7 +17,7 @@ import {
   RELAY_PATH,
   VISITOR_COOKIE,
   variantCookie,
-} from '../packages/cli/src/index.ts';
+} from '../packages/config/src/index.ts';
 import { TOOLS } from '../packages/content/src/index.ts';
 
 const target = join(import.meta.dirname, '..', 'docs', 'explanation', 'architecture.md');

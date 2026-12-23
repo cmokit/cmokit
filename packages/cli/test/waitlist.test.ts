@@ -87,3 +87,48 @@ test('needs a site, and an address to activate', async () => {
   assert.equal(await c.go('waitlist', 'activate', '--site', 'https://site.example'), 2);
   assert.equal(c.asked.length, 0);
 });
+
+test('a site without a waitlist, or one that answers with no problem, is named for what it is', async () => {
+  const none = cli(() => new Response(null, { status: 404 }));
+  assert.equal(await none.go('waitlist', '--site', 'https://site.example'), 1);
+  assert.equal(
+    none.lines[0],
+    'cmokit: the site has no waitlist, or its lifecycle has no waitlist key',
+  );
+  for (const status of [500, 503]) {
+    const failing = cli(() => new Response('oops', { status }));
+    assert.equal(await failing.go('waitlist', '--site', 'https://site.example'), 1);
+    assert.equal(failing.lines[0], `cmokit: the site answered ${status}`);
+  }
+});
+
+test('an empty waitlist says so, and one referral reads as one', async () => {
+  const empty = cli(() => Response.json({ waitlist: [] }));
+  assert.equal(await empty.go('waitlist', '--site', 'https://site.example'), 0);
+  assert.deepEqual(empty.lines, ['Nobody has joined the waitlist yet.']);
+  const one = [{ ...LIST[0]!, referrals: 1 }];
+  const single = cli(() => Response.json({ waitlist: one }));
+  assert.equal(await single.go('waitlist', '--site', 'https://site.example'), 0);
+  assert.match(single.lines[0]!, new RegExp(`${one[0]!.email.replace('.', '\\.')}\\s+1 referral,`));
+});
+
+test('the json listing is the waitlist the site gave', async () => {
+  const c = cli(() => Response.json({ waitlist: LIST }));
+  assert.equal(await c.go('waitlist', '--site', 'https://site.example', '--json'), 0);
+  assert.deepEqual(JSON.parse(c.lines.join('\n')), LIST);
+});
+
+test('a development site on localhost may use plain http', async () => {
+  const c = cli(() => Response.json({ waitlist: [] }));
+  assert.equal(await c.go('waitlist', '--site', 'http://localhost:8787'), 0);
+  assert.equal(c.asked[0]!.url, 'http://localhost:8787/_cmokit/waitlist');
+});
+
+test('an activation that sent nothing says why it may not have', async () => {
+  const c = cli(() => Response.json({ email: 'bo@example.com', activated: true, sent: false }));
+  assert.equal(
+    await c.go('waitlist', 'activate', 'bo@example.com', '--site', 'https://site.example'),
+    0,
+  );
+  assert.match(c.lines[0]!, /^Activated bo@example\.com\. No activation message was sent/);
+});

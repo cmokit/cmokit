@@ -103,11 +103,15 @@ pull request's branch is deleted; the repository deletes it on merge. (ADR-0065)
 
 ## Packages
 
-`packages/*` are npm workspaces: `@cmokit/cli` (configuration and the `cmokit` command),
-`@cmokit/astro` (the Astro integration), `@cmokit/edge` (the Worker), `@cmokit/lifecycle` (the
-lifecycle) and `create-cmokit` (the starter), each published on its own, and `@cmokit/content` (the
-content server, the content plugin's connector) and `@cmokit/issuer` (the issuer, sign-in), private
-and run only as hosted CMOKit. `@cmokit/edge` never depends on `@cmokit/lifecycle`.
+`packages/*` are npm workspaces: `@cmokit/config` (a site's configuration and what the parts share),
+`@cmokit/cli` (the `cmokit` command), `@cmokit/astro` (the Astro integration), `@cmokit/edge` (the
+Worker), `@cmokit/lifecycle` (the lifecycle) and `create-cmokit` (the starter), each published on its
+own, and `@cmokit/content` (the content server, the content plugin's connector) and `@cmokit/issuer`
+(the issuer, sign-in), private and run only as hosted CMOKit. `@cmokit/edge` never depends on
+`@cmokit/lifecycle`.
+`@cmokit/config` has no dependencies and its entry imports no module of its own; what the parts
+must agree on goes there, nothing depends on `@cmokit/cli`, and a package exports an entry point only
+when something outside it imports it. (ADR-0088)
 Each package's source is `src/`, built to `dist/` for publishing. Its exports name `src/` first under
 the `cmokit-source` condition, which the repository's type check and tests use, so nothing is built
 to be tested; CI builds the starter site against the built packages. (ADR-0011)

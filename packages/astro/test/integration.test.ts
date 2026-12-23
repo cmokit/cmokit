@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
-import type { Config } from '@cmokit/cli';
+import type { Config } from '@cmokit/config';
 import cmokit from '../src/index.ts';
 
 const config: Config = {

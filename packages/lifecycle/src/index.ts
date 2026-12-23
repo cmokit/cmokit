@@ -22,7 +22,7 @@ import {
   SUBSCRIPTIONS_PATH,
   WAITLIST_PATH,
   type Resolved,
-} from '@cmokit/cli';
+} from '@cmokit/config';
 import type { Capture } from './lead.ts';
 import { render } from './render.ts';
 import type { createSubscriptions } from './subscriptions.ts';

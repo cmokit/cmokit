@@ -1,7 +1,7 @@
 // A message template, a markdown file with a `subject` in its front matter, is sent as plain text and
 // as simple HTML, with a footer naming why it was sent, how to stop it and the sender's address.
 
-import { parseTemplate as parse } from '@cmokit/cli';
+import { parseTemplate as parse } from '@cmokit/config';
 
 export { parse };
 

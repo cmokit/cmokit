@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { run } from '../src/command.ts';
 import { plan, type ToolExperiment } from '../src/experiments.ts';
-import { resolve, type Config, type Experiment, type Status } from '../src/index.ts';
+import { resolve, type Config, type Experiment, type Status } from '@cmokit/config';
 import { MANAGED } from '../src/posthog.ts';
 import { standIn } from './stand-in.ts';
 

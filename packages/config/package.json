@@ -1,0 +1,32 @@
+{
+  "name": "@cmokit/config",
+  "version": "0.0.0",
+  "description": "A CMOKit site's configuration: defineConfig for its cmokit.config.ts, and the paths, names and checks its edge, lifecycle, Astro integration and command share. Has no dependencies.",
+  "license": "Apache-2.0",
+  "author": "Growth Science LLC",
+  "homepage": "https://github.com/cmokit/cmokit#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cmokit/cmokit.git",
+    "directory": "packages/config"
+  },
+  "bugs": "https://github.com/cmokit/cmokit/issues",
+  "type": "module",
+  "exports": {
+    ".": {
+      "cmokit-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -4,7 +4,7 @@
 // against the SQL interface, so it runs on the Durable Object's storage and on Node's SQLite alike.
 // Joining and activating twice act once.
 
-import { referralCode } from '@cmokit/cli';
+import { referralCode } from '@cmokit/config';
 import type { Sql } from './sql.ts';
 
 /** What a person joins the waitlist with. */
