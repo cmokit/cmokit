@@ -1193,6 +1193,16 @@ export const MIGRATIONS: readonly Migration[] = [
         sent_by TEXT NOT NULL, sent_at INTEGER NOT NULL)`);
     },
   },
+  {
+    version: 18,
+    name: "a brand's visit counts are kept in a table its migrations make",
+    up(sql) {
+      // Before this migration the visit counts' adapter made the table itself, so a store already
+      // holding it keeps it and its counts as they are.
+      sql.all(`CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, page TEXT NOT NULL, source TEXT NOT NULL,
+        count INTEGER NOT NULL, PRIMARY KEY (day, page, source))`);
+    },
+  },
 ];
 /** A store's records as the nightly backup keeps them: each table's rows, and the schema version they are at. */
 export interface StoreBackup {
@@ -1208,6 +1218,25 @@ const COPIED_SETTINGS = ['access', 'waitlist_sites', 'instagram_counted'];
 /** A copy of a brand for recording its cards, and the service and display name of each connection it has. */
 export interface BrandCopy extends StoreBackup {
   connected: { vendor: string; name: string }[];
+}
+/**
+ * Fills each waiting table the store now has with its copied rows, counts them in `rows`, and takes it
+ * off the waiting list; a table the store doesn't have yet keeps waiting.
+ */
+function fillTables(sql: Sql, waiting: Map<string, Row[]>, rows: Record<string, number>): void {
+  const present = new Set(storeTables(sql));
+  for (const [table, copied] of waiting) {
+    if (!present.has(table)) continue;
+    for (const row of copied) {
+      const columns = Object.keys(row);
+      sql.all(
+        `INSERT INTO "${table}" (${columns.map((c) => `"${c}"`).join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
+        ...columns.map((c) => row[c] ?? null),
+      );
+    }
+    rows[table] = copied.length;
+    waiting.delete(table);
+  }
 }
 /** Every table a brand's store keeps, its schema versions included, in name order. */
 function storeTables(sql: Sql): string[] {
@@ -5738,8 +5767,10 @@ export class Customer {
   /**
    * Replaces everything the object holds with a nightly copy (NFR-07): every table is dropped, made
    * again at the copy's schema version, filled with its rows, then brought to the latest version, all
-   * in one transaction, so a copy the store can't hold leaves it as it was. Credentials come back
-   * sealed as they were copied.
+   * in one transaction, so a copy the store can't hold leaves it as it was. A table the copy holds that
+   * its version's migrations don't make, as an older store's visit counts were made outside them, is
+   * filled once the later migration that makes it has run. Credentials come back sealed as they were
+   * copied.
    */
   async restore(copy: StoreBackup): Promise<{ rows: Record<string, number> }> {
     if (!Number.isInteger(copy.version) || copy.version < 0 || copy.version > MIGRATIONS.length) {
@@ -5753,21 +5784,19 @@ export class Customer {
       schemaVersion(this.#sql);
       for (const migration of MIGRATIONS.slice(0, copy.version))
         applyMigration(this.#sql, migration, this.#now);
-      // The visit counts keep a table of their own, made outside the migrations.
-      if (!this.#deps.visits) recordVisits(this.#sql);
-      for (const [table, copied] of Object.entries(copy.tables)) {
-        if (table === 'migrations') continue;
-        for (const row of copied) {
-          const columns = Object.keys(row);
-          this.#sql.all(
-            `INSERT INTO "${table}" (${columns.map((c) => `"${c}"`).join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
-            ...columns.map((c) => row[c] ?? null),
-          );
-        }
-        rows[table] = copied.length;
-      }
-      for (const migration of MIGRATIONS.slice(copy.version))
+      const waiting = new Map(
+        Object.entries(copy.tables).filter(([table]) => table !== 'migrations'),
+      );
+      fillTables(this.#sql, waiting, rows);
+      for (const migration of MIGRATIONS.slice(copy.version)) {
         applyMigration(this.#sql, migration, this.#now);
+        fillTables(this.#sql, waiting, rows);
+      }
+      if (waiting.size) {
+        throw new Refusal(
+          `The copy holds ${[...waiting.keys()].join(', ')}, which no version of a brand's records keeps.`,
+        );
+      }
     });
     return { rows };
   }
