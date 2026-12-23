@@ -112,11 +112,7 @@ export function sendgrid(options: SendGridOptions): Messaging {
 }
 
 /** Verifies SendGrid's signature: ECDSA P-256 over SHA-256, DER-encoded, of timestamp and body. */
-export async function verify(
-  publicKey: string,
-  signature: string,
-  signed: string,
-): Promise<boolean> {
+async function verify(publicKey: string, signature: string, signed: string): Promise<boolean> {
   try {
     const key = await crypto.subtle.importKey(
       'spki',

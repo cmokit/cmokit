@@ -1,12 +1,17 @@
 // The shapes of CMOKit's published interfaces (ADR-0071): the MCP tools the content server
 // lists, as their names, input shapes and hints, and each published package's declaration files. A
 // change to either shows as a diff in docs/contracts/, which a code owner reviews, and a package whose
-// declarations lose a line needs a minor or major changeset (scripts/releases.ts).
+// declarations lose a line needs a minor or major changeset (scripts/releases.ts). A package's
+// contract holds only what its exports map reaches: each entry's declaration file and every file
+// those import or re-export, so a change to a module no export reaches changes no contract.
 // `npm run contracts` writes them after `npm run build`; `npm run check:contracts` fails when the
 // committed copies are not current.
 
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join, posix, relative } from 'node:path';
+import { init, parse } from 'es-module-lexer';
+
+await init();
 
 /** Keys whose text is prose for a model or a person, not part of an interface. */
 const PROSE = ['description', 'title', 'lead'];
@@ -56,6 +61,55 @@ export function typesContract(name: string, files: { path: string; text: string 
   return `// The published types of ${name}, written by scripts/contracts.ts. Do not edit.\n\n${sections.join('\n\n')}\n`;
 }
 
+/**
+ * The declaration file of each entry in a package's exports map, by path in the package: each
+ * subpath's `types`, however deep its conditions nest, or none.
+ */
+export function exportedTypes(exports: unknown): string[] {
+  if (typeof exports !== 'object' || exports === null) return [];
+  return [
+    ...new Set(
+      Object.entries(exports).flatMap(([key, value]) =>
+        key === 'types' && typeof value === 'string'
+          ? [posix.normalize(value)]
+          : exportedTypes(value),
+      ),
+    ),
+  ];
+}
+
+/**
+ * What a declaration file names: the lexer's imports and re-exports, and each `import('...')` type,
+ * which the lexer leaves out as TypeScript erases it but which a declaration still refers to.
+ */
+function specifiersOf(path: string, text: string): string[] {
+  const types = [...text.matchAll(/\bimport\(\s*(['"])([^'"]+)\1\s*\)/g)].map((m) => m[2] ?? '');
+  return [...parse(text, path)[0].flatMap((entry) => entry.specifier ?? []), ...types];
+}
+
+/**
+ * The declaration files the entries reach, by path in the package: each entry, and every file an
+ * import, re-export or `import()` type in a reached file names by a relative path, as a `.d.ts`.
+ */
+export function reachable(entries: string[], files: { path: string; text: string }[]) {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const resolve = (from: string, specifier: string) => {
+    const base = posix.join(posix.dirname(from), specifier).replace(/\.(d\.ts|ts|js|mjs)$/, '');
+    return [`${base}.d.ts`, `${base}/index.d.ts`].find((path) => byPath.has(path));
+  };
+  const seen = new Set<string>();
+  const queue = entries.filter((path) => byPath.has(path));
+  for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
+    if (seen.has(path)) continue;
+    seen.add(path);
+    for (const specifier of specifiersOf(path, byPath.get(path)?.text ?? '')) {
+      const next = specifier.startsWith('.') ? resolve(path, specifier) : undefined;
+      if (next !== undefined && !seen.has(next)) queue.push(next);
+    }
+  }
+  return files.filter((file) => seen.has(file.path));
+}
+
 export interface TypedPackage {
   dir: string;
   name: string;
@@ -99,22 +153,19 @@ if (import.meta.main) {
     readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
       entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)],
     );
-  // The published packages that export types: not private, with an `exports` map.
+  // The published packages that export types: not private, with an `exports` map, each with the
+  // declarations its exports reach.
   const packages = readdirSync(join(root, 'packages')).flatMap((dir): TypedPackage[] => {
     const pkg = join(root, 'packages', dir);
     const manifest = JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8'));
     if (manifest.private || !manifest.exports) return [];
-    const declared = walk(join(pkg, 'dist')).filter((path) => path.endsWith('.d.ts'));
-    return [
-      {
-        dir,
-        name: manifest.name,
-        files: declared.map((path) => ({
-          path: relative(pkg, path),
-          text: readFileSync(path, 'utf8'),
-        })),
-      },
-    ];
+    const dist = join(pkg, 'dist');
+    const declared = existsSync(dist) ? walk(dist).filter((path) => path.endsWith('.d.ts')) : [];
+    const files = declared.map((path) => ({
+      path: relative(pkg, path).split(/[\\/]/).join('/'),
+      text: readFileSync(path, 'utf8'),
+    }));
+    return [{ dir, name: manifest.name, files: reachable(exportedTypes(manifest.exports), files) }];
   });
   const { listTools } = await import('../packages/content/src/index.ts');
   // Every card built, as hosted CMOKit runs, so card-only tools and the upload probe are listed.
