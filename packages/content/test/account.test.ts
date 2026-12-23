@@ -248,6 +248,31 @@ test('signing in sends the person to the issuer with PKCE, and the callback keep
   assert.equal(refused.headers.get('location'), '/signin');
 });
 
+test('a sign-in the person refused ends there: signed out, they are told so, and signed in, they go back to their account', async () => {
+  const { get, exchanged } = await server();
+  const start = await get('/signin');
+  const state = new URL(start.headers.get('location')!).searchParams.get('state')!;
+  const pair = start.headers.get('set-cookie')!.split(';')[0]!;
+  const refused = `/callback?error=access_denied&state=${state}`;
+
+  const signedOut = await get(refused, pair);
+  assert.equal(signedOut.status, 200);
+  assert.match(words(await signedOut.text()), /You are signed out/);
+  assert.ok(
+    signedOut.headers.getSetCookie().some((c) => c.startsWith('__Host-cmokit-signin=;')),
+    'the sign-in this browser started is forgotten',
+  );
+
+  const back = await get(refused, `${pair}; ${session('ada-token')}`);
+  assert.equal(back.status, 302);
+  assert.equal(back.headers.get('location'), '/');
+
+  // A refusal that names another browser's sign-in starts a new one, as any broken callback does.
+  const other = await get('/callback?error=access_denied&state=other', pair);
+  assert.equal(other.headers.get('location'), '/signin');
+  assert.equal(exchanged.length, 0, 'no code is traded for a refusal');
+});
+
 test('Home shows the brand, its brand context and connections, and changes none of them; Account shows who is signed in', async () => {
   const { get } = await server({ terms: true });
   const page = await get('/', session('ada-token'));
