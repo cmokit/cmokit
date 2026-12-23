@@ -98,6 +98,8 @@ export interface ContentEnv {
   BACKUPS?: RestoreBucket;
   /** The private R2 bucket that keeps brands' marketing clips, served on the account page to their users (ADR-0058). */
   MEDIA?: MediaStore;
+  /** The R2 bucket, locked for 13 months, that keeps each restore drill's result as evidence it ran (NFR-07). */
+  EVIDENCE?: RestoreBucket;
   /**
    * The renderer that makes a Reel's videos with FFmpeg, a Durable Object namespace in front of a
    * container (ADR-0060); with MEDIA, CMOKit renders Reels, and without it every Reel is made in Edits.
@@ -691,6 +693,7 @@ export function createContentWorker(options: {
     return {
       credentialKey: env.CREDENTIAL_KEY,
       bucket: env.BACKUPS,
+      evidence: env.EVIDENCE,
       media: env.MEDIA,
       appUrl: env.APP_URL,
       owner: env.WAITLIST_CUSTOMER?.trim() || undefined,

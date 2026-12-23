@@ -62,5 +62,6 @@ checks every row came back. The copy comes without the brand's connections and o
 belong to the brand alone, so emptying the store after leaves CMOKit's Instagram and Meta connections
 working. The run fails if any check fails.
 
-Each run's result is kept with the run, as the evidence of a tested restore. A failed drill is an
-incident: fix the cause and run it again.
+Each run's result is kept with the run, and in the bucket `cmokit-evidence` at
+`drills/<started>.json`, locked for 400 days, as the evidence of a tested restore that an audit a year
+later can still read. A failed drill is an incident: fix the cause and run it again.

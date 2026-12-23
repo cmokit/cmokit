@@ -14,6 +14,7 @@ import {
   type StoreBackup,
 } from '../src/index.ts';
 import { migrate, schemaVersion } from '../src/migrations.ts';
+import { drillKey, keepDrill } from '../src/restore.ts';
 import { newCustomer } from './fixtures.ts';
 import type { InstagramApp } from '../src/instagram.ts';
 import type { MetaAdsApp } from '../src/meta.ts';
@@ -370,6 +371,14 @@ test("the drill restores to a point, undoes it and rebuilds the nightly copy, th
   assert.deepEqual(await customer.users(), [], 'the drill empties its store');
   assert.deepEqual(revoked, [], "the brand's Instagram and Meta tokens keep working");
   assert.deepEqual(sql.all('SELECT vendor FROM connections'), []);
+
+  // The result is kept as evidence, by when the drill started, whole.
+  const evidence = bucket();
+  await keepDrill(evidence, result);
+  assert.deepEqual([...evidence.kept.keys()], [`drills/${result.at}.json`]);
+  assert.equal(drillKey(result), 'drills/2026-12-04T10:00:00.000Z.json');
+  assert.deepEqual(JSON.parse(evidence.kept.get(drillKey(result))!), result);
+  await keepDrill(undefined, result);
 });
 
 test('the drill fails a rebuild whose store lost or changed a row, and names the table', async () => {

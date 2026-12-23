@@ -13,6 +13,7 @@ import { operatorToken, publicResult, sameSecret } from './operator.ts';
 import {
   deletionsSince,
   drill,
+  keepDrill,
   markPoint,
   restoreFromCopy,
   restorePoints,
@@ -30,6 +31,8 @@ export interface OperatorDeps {
   credentialKey: string | undefined;
   /** The locked bucket the nightly copies and the operator's records are kept in. */
   bucket: RestoreBucket | undefined;
+  /** The locked bucket each restore drill's result is kept in past an audit year, where it is bound. */
+  evidence?: RestoreBucket | undefined;
   /** The bucket the brands' clips, uploads and renders are kept in. */
   media: MediaStore | undefined;
   /** The account page's address, which a kept clip's link is made on. */
@@ -168,8 +171,8 @@ async function restoreAction(
     }
     return { deletionsRedone: records.length };
   }
-  if (action === 'drill')
-    return drill({
+  if (action === 'drill') {
+    const drilled = await drill({
       ...restoreDeps,
       drill: 'restore-drill',
       users: (slug) => deps.brand(slug).users(),
@@ -177,6 +180,10 @@ async function restoreAction(
       erase: (slug) => deps.brand(slug).erase(),
       now: () => deps.now(),
     });
+    // Kept in its own locked bucket past an audit year, beyond the nightly bucket's 91 days.
+    await keepDrill(deps.evidence, drilled);
+    return drilled;
+  }
   return UNKNOWN;
 }
 

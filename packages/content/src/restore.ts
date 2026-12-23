@@ -271,6 +271,22 @@ export interface DrillDeps extends RestoreDeps {
   now(): number;
 }
 
+/** Where a drill's result is kept in the evidence bucket: by the moment it started, so each is its own. */
+export const drillKey = (result: DrillResult): string => `drills/${result.at}.json`;
+
+/**
+ * Keeps a drill's result in the evidence bucket, locked for 13 months (NFR-07), so a drill run a year
+ * ago can still be shown; a server with no evidence bucket keeps it nowhere but the operator record.
+ */
+export async function keepDrill(
+  bucket: RestoreBucket | undefined,
+  result: DrillResult,
+): Promise<void> {
+  await bucket?.put(drillKey(result), JSON.stringify(result), {
+    httpMetadata: { contentType: 'application/json' },
+  });
+}
+
 /**
  * The restore drill (NFR-07): in a store of its own, it restores to a restore point and undoes it, then
  * rebuilds the latest nightly copy of the waitlist brand, less what belongs to that brand alone, and
