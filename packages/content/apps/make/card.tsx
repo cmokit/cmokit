@@ -501,7 +501,7 @@ function Clip({
 }
 
 /** Record again, on the voiceover step once it is recorded: the upload page's voiceover card. */
-function Again({ open }: { open(): void }) {
+function Again({ open }: { open: () => void }) {
   return (
     <div>
       <Button onClick={open}>Record again</Button>
@@ -526,7 +526,7 @@ function Render({
   busy: boolean;
   then: string[];
   make(): void;
-  open(url: string): void;
+  open: (url: string) => void;
 }) {
   if (render.status === 'queued' || render.status === 'rendering') {
     return (

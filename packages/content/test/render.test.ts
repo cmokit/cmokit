@@ -738,9 +738,16 @@ test('a render that failed names its cause: the clip or voiceover FFmpeg could n
     assert.deepEqual(causeOf(unread(name), inputs), expected, name);
   }
   // A name inside another one, or a file the job did not send, is no input of its own.
-  assert.deepEqual(causeOf(unread('xb1.mp4'), inputs), { of: 'other' });
-  assert.deepEqual(causeOf(unread('b1.mp4.part'), inputs), { of: 'other' });
+  const ffmpegSaid = (detail: string) => causeOf(new RenderFailure('ffmpeg', detail), inputs);
+  for (const around of ['xb1.mp4', '_b1.mp4', '-b1.mp4', 'b1.mp4.part', 'b1.mp4_2', 'b1.mp4-old'])
+    assert.deepEqual(ffmpegSaid(`${around}: Invalid data found`), { of: 'other' }, around);
   assert.deepEqual(causeOf(unread('b2.mp4'), inputs), { of: 'other' });
+  // A name stands alone at the start, at a sentence's end, in any case, or after the same name in another.
+  const first: RenderCause = { of: 'clip', beat: 1 };
+  assert.deepEqual(ffmpegSaid('b1.mp4: Invalid data found'), first);
+  assert.deepEqual(ffmpegSaid('Could not read b1.mp4.'), first);
+  assert.deepEqual(ffmpegSaid('Could not read B1.MP4 at all'), first);
+  assert.deepEqual(ffmpegSaid('xb1.mp4 is fine, but b1.mp4 is not'), first);
   assert.deepEqual(causeOf(new RenderFailure('unreachable', 'fetch failed'), inputs), {
     of: 'maker',
   });
@@ -820,9 +827,9 @@ test('a clip on CMOKit and a recorded voiceover can each be redone from their st
   const before = await customer.pieceMake('p1', PAGE);
   const clips = before.steps.find((s) => s.step === 'clips')!.beats!;
   for (const beat of clips) {
-    const kept = before.change!.beats.find((b) => b.beat === beat.beat);
+    const changed = before.change!.beats.find((b) => b.beat === beat.beat);
     // Only a clip that is on CMOKit is redone; one still to upload, or a text card, has no Upload a new one.
-    assert.equal(beat.change, kept?.clip ? kept.change : undefined, `beat ${beat.beat}`);
+    assert.equal(beat.change, changed?.clip ? changed.change : undefined, `beat ${beat.beat}`);
   }
   assert.ok(clips.some((b) => b.change) && clips.some((b) => !b.change));
   assert.equal(before.steps.find((s) => s.step === 'voice')!.again, undefined, 'nothing recorded');

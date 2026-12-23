@@ -326,6 +326,19 @@ const FINISH_IN_EDITS = [
   'Tap Done on the post step once it is up. CMOKit finds the post by its caption.',
 ];
 
+/** Why a render failed, what the renderer said, and the button that redoes the cause; none while it hasn't failed. */
+function failure(
+  render: RenderState | null,
+  change: MakeChange | null,
+): Pick<MakeRender, 'error' | 'detail' | 'redo'> {
+  if (render?.status !== 'failed') return { error: null, detail: null, redo: null };
+  return {
+    error: render.error,
+    detail: render.detail ?? null,
+    redo: redoOf(render.cause ?? null, change),
+  };
+}
+
 /** The button that redoes what caused a render to fail, where it was a clip or the voiceover and the upload page has its card. */
 function redoOf(cause: RenderCause | null, change: MakeChange | null): MakeRender['redo'] {
   if (cause?.of === 'clip') {
@@ -361,9 +374,7 @@ function renderView(
     status: stale ? 'stale' : (render?.status ?? 'none'),
     can,
     videos,
-    error: render?.status === 'failed' ? render.error : null,
-    detail: render?.status === 'failed' ? (render.detail ?? null) : null,
-    redo: render?.status === 'failed' ? redoOf(render.cause ?? null, change) : null,
+    ...failure(render, change),
     edits: FINISH_IN_EDITS,
     items: [
       ...(music
@@ -421,8 +432,8 @@ export function makeSteps(
   // On CMOKit's way, the upload page's card for each kept clip and the voiceover, which redo them.
   const change = cmokit ? changeOf(piece, upload) : null;
   const clips = clipBeats(piece, cmokit ? 'cmokit' : 'edits').map((b) => {
-    const kept = change?.beats.find((c) => c.beat === b.beat);
-    return kept?.clip && kept.change ? { ...b, change: kept.change } : b;
+    const onCard = change?.beats.find((c) => c.beat === b.beat);
+    return onCard?.clip && onCard.change ? { ...b, change: onCard.change } : b;
   });
   if (clips.some((b) => b.how !== 'card')) {
     const items: MakeItem[] = upload

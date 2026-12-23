@@ -492,6 +492,19 @@ export class RenderFailure extends Error {
 }
 
 /**
+ * Whether name stands alone somewhere in text: not part of a longer name before or after it, though a
+ * sentence's full stop may follow it.
+ */
+function standsIn(name: string, text: string): boolean {
+  for (let at = text.indexOf(name); at !== -1; at = text.indexOf(name, at + 1)) {
+    const before = text.slice(Math.max(0, at - 1), at);
+    const after = text.slice(at + name.length, at + name.length + 2);
+    if (!/[a-z0-9._-]/.test(before) && !/^([a-z0-9_-]|\.[a-z0-9])/.test(after)) return true;
+  }
+  return false;
+}
+
+/**
  * The cause of a failed render, from what went wrong and the files the job sent: when FFmpeg names one
  * of the job's clips or its voiceover as what it could not read, that one. A file's name counts only
  * where it stands alone, not inside another name, though a full stop may end a sentence after it.
@@ -500,12 +513,8 @@ export function causeOf(error: unknown, inputs: RenderJob['inputs']): RenderCaus
   if (!(error instanceof RenderFailure)) return { of: 'other' };
   if (error.kind === 'unreachable') return { of: 'maker' };
   if (error.kind === 'timeout') return { of: 'time' };
-  const named = (name: string) =>
-    new RegExp(
-      `(?<![a-z0-9._-])${name.replace(/[.]/g, '\\.')}(?![a-z0-9_-]|\\.[a-z0-9])`,
-      'i',
-    ).test(error.detail);
-  const input = inputs.find((i) => named(i.name));
+  const said = error.detail.toLowerCase();
+  const input = inputs.find((i) => standsIn(i.name.toLowerCase(), said));
   const file = input ? fileOf(input.name) : null;
   if (file === 'voice') return { of: 'voice' };
   if (file) return { of: 'clip', beat: file.beat };
