@@ -69,7 +69,14 @@ test("a user of CMOKit's own brand is refused before anything is deleted", async
     owner: 'cmokit',
     usersOfOwner: ['ada'],
   });
-  await assert.rejects(deleteAccount(deps, 'ada'), Refusal);
+  await assert.rejects(deleteAccount(deps, 'ada'), (error) => {
+    assert.ok(error instanceof Refusal);
+    assert.equal(
+      error.message,
+      "This account runs CMOKit's own waitlist, so it cannot be deleted here.",
+    );
+    return true;
+  });
   assert.deepEqual(steps, []);
 });
 
@@ -114,4 +121,11 @@ test('an issuer that cannot delete people deletes nothing', async () => {
   };
   await assert.rejects(deleteAccount({ ...deps, people }, 'ada'), /delete people/);
   assert.deepEqual(steps, []);
+});
+
+test("a user of CMOKit's own brand who isn't listed for it is deleted from the brands they are listed for", async () => {
+  const { deps, steps } = world({ brands: ['acme'], owner: 'cmokit', usersOfOwner: ['ada'] });
+  await deleteAccount(deps, 'ada');
+  assert.deepEqual(steps.slice(0, 2), ['record ada: acme /  / none', 'ada leaves acme']);
+  assert.equal(steps.at(-1), 'delete ada');
 });

@@ -159,7 +159,8 @@ test("the lifecycle's entrypoint makes a customer with the person who paid as it
   assert.deepEqual(added, ['ada cacme', 'ada cacme']);
   await access.access('cacme', 'lapsed');
   assert.equal(await ask('access'), 'lapsed');
-  await assert.rejects(access.provision('../x', 'ada', 'cus_1'));
+  await assert.rejects(access.provision('../x', 'ada', 'cus_1'), /named by a slug/);
+  await assert.rejects(access.access('../x', 'active'), /named by a slug/);
 });
 
 test('lifecycleBilling asks the lifecycle for checkout and portal links', async () => {

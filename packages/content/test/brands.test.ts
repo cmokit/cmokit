@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import {
   activatedEmails,
   activatedSlug,
   activation,
+  brandSlug,
   isSlug,
   type ActivationDeps,
 } from '../src/brands.ts';
@@ -130,4 +132,16 @@ test('a person whose first brand already has a first user is not listed for it',
   const activate = activation({ ...deps, activated: activatedEmails('ada@example.com') })!;
   assert.equal(await activate('ada'), undefined);
   assert.deepEqual(calls, []);
+});
+
+test("a new brand's slug ends in 16 hex digits, every time", () => {
+  for (let i = 0; i < 64; i++) assert.match(brandSlug('Acme'), /^acme-[0-9a-f]{16}$/);
+});
+
+test("an activated person's slug is c and the first 15 hex digits of a hash of who they are", async () => {
+  for (const person of ['ada', 'bo', 'person-7'])
+    assert.equal(
+      await activatedSlug(person),
+      `c${createHash('sha256').update(`activated ${person}`).digest('hex').slice(0, 15)}`,
+    );
 });
