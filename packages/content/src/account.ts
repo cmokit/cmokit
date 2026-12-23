@@ -18,6 +18,7 @@
 
 import { undeletable } from './brand-deletion.ts';
 import { fileSize } from './size.ts';
+import { connectionRows } from './connection-rows.ts';
 import { Refusal, SECTIONS } from './customer.ts';
 import type { InstagramApp } from './instagram.ts';
 import type { Uploads } from './make.ts';
@@ -846,7 +847,7 @@ async function serveAccount(
   if (route === 'POST /instagram/disconnect') {
     if (!customer || !context.instagram) return new Response('Not found', { status: 404 });
     await customer.instagramDisconnect();
-    return seeOther('/waitlist?instagram=disconnected');
+    return seeOther('/?instagram=disconnected');
   }
 
   if (route === 'POST /meta/connect') {
@@ -909,28 +910,32 @@ async function serveAccount(
   }
   if (customer && slug !== undefined) {
     const base = `${account.origin}/customers/${slug}`;
-    const status = await customer.status(checked.person, base, {
-      events: `${account.origin}${connectPath('events', slug)}`,
-      ...(context.instagram
-        ? { instagram: `${account.origin}${connectPath('instagram', slug)}` }
-        : {}),
-      ...(context.meta ? { meta: `${account.origin}${connectPath('meta', slug)}` } : {}),
-    });
     const brand = await customer.brandRead();
     const today = new Date().toISOString().slice(0, 10);
+    const events = await customer.connection('events');
+    const brandInstagram = context.instagram ? await customer.instagramAccount() : undefined;
+    const ads = context.meta ? await customer.metaAds() : undefined;
     const customerView: NonNullable<AccountView['customer']> = {
-      access: status.access,
-      connections: status.connections.map((c) => ({
-        vendor: c.vendor,
-        label: c.label,
-        name: c.calendar,
-      })),
-      // Meta ads has a section of its own on Home, with its Connect button, so it is not listed twice.
-      missing: (
-        status.missing as { vendor?: string; label: string; link: string; optional?: boolean }[]
-      )
-        .filter((m) => m.vendor !== 'meta')
-        .map((m) => ({ label: m.label, link: m.link, optional: m.optional === true })),
+      access: await customer.access(),
+      connections: connectionRows({
+        ...(brandInstagram !== undefined
+          ? {
+              instagram: {
+                handle: brandInstagram?.username ?? null,
+                link: connectPath('instagram', slug),
+              },
+            }
+          : {}),
+        ...(ads !== undefined
+          ? {
+              meta: {
+                adAccounts: ads ? ads.adAccounts.map((a) => a.name) : null,
+                link: connectPath('meta', slug),
+              },
+            }
+          : {}),
+        events: { label: events.label, name: events.name, link: connectPath('events', slug) },
+      }),
       brand: {
         version: brand.version,
         at: brand.at,
@@ -978,14 +983,13 @@ async function serveAccount(
         })),
       };
     }
-    if (context.meta) customerView.meta = await customer.metaAds();
     view.customer = customerView;
     customerView.waitlist = {
       people: await customer.waitlistList(),
       sites: await customer.waitlistSites(),
       snippet: joinSnippet(`${account.origin}/join/${slug}`),
       grantsCmokit: slug === account.cmokitWaitlist,
-      ...(context.instagram ? { instagram: await customer.instagramAccount() } : {}),
+      ...(brandInstagram !== undefined ? { instagram: brandInstagram } : {}),
     };
     customerView.setup = {
       claude: await customer.claudeConnected(checked.person),
@@ -1067,8 +1071,8 @@ function notice(url: URL): AccountView['notice'] {
   if (meta === 'failed')
     return error('Meta could not share your ad accounts. Connect Meta ads again.');
   const instagram = url.searchParams.get('instagram');
-  if (instagram === 'connected')
-    return info('Instagram connected. Count comments on your Reels whenever you like.');
+  if (instagram === 'connected') return info('Instagram connected.');
+  if (instagram === 'disconnected') return info('Instagram disconnected.');
   if (instagram === 'counted') return info('Comments counted, and the waitlist is ranked again.');
   if (instagram === 'failed')
     return error(

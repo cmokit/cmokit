@@ -1064,9 +1064,9 @@ async function instagramCallback(
   const customer = customerOf(slug);
   const start = await customer.instagramTake(nonce);
   if (!start) return gonePage();
-  // Instagram is connected from the waitlist tab, and the ad accounts from the home tab.
+  // Both are connected from their rows on Home, and come back there.
   const ads = start.kind === 'ads' ? meta : undefined;
-  const page = ads ? '/?meta' : '/waitlist?instagram';
+  const page = ads ? '/?meta' : '/?instagram';
   const back = (outcome: string) =>
     new Response(null, {
       status: 303,

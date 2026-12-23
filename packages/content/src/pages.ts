@@ -7,7 +7,8 @@
 // wears CMOKit's own look, shared with the sign-in pages (ADR-0046).
 
 import { HEADER, ICON_LINK, LOOK } from '@cmokit/issuer/look';
-import type { InstagramAccount, MetaAds, WaitlistEntry } from './customer.ts';
+import type { ConnectionRow } from './connection-rows.ts';
+import type { InstagramAccount, WaitlistEntry } from './customer.ts';
 import type { Uploads } from './make.ts';
 
 export function keyPage(page: {
@@ -163,12 +164,9 @@ export interface AccountView {
       /** The brand's own Instagram account, when an Instagram app is set up (ADR-0045); null until connected. */
       instagram?: InstagramAccount | null;
     };
-    /** The brand's Meta ad accounts, when the Meta app has its ads configuration (ADR-0054); null until connected. */
-    meta?: MetaAds | null;
     access: string;
-    /** Each connection by its vendor's id, the name the page shows for it, and what it connected. */
-    connections: { vendor: string; label: string; name: string }[];
-    missing: { label: string; link: string; optional: boolean }[];
+    /** Each connection the server offers, with its status and its one step, Connect or Disconnect. */
+    connections: ConnectionRow[];
     /** The approved brand context, its sections in their order, with titles to show. */
     brand: {
       version: number;
@@ -300,8 +298,8 @@ export function invitePage(
  * A connection's page, which Claude's links open (ADR-0019). A connection not there yet has one button
  * that connects it: the event platform's opens the one-time page for its key, and Instagram's and Meta's
  * start Meta's login for the brand. Meta's login for ad accounts gives a system user's token, which Meta
- * does not support on phones (ADR-0054). A connection that is there shows what it is connected as, and a
- * button that disconnects it.
+ * does not support on phones (ADR-0054). A connection that is there asks once whether to disconnect it.
+ * Each comes back to Home, where every connection has its row.
  */
 export function connectPage(
   page: {
@@ -317,7 +315,6 @@ export function connectPage(
   const brand = page.name ? ` for ${escape(page.name)}` : '';
   const label = escape(page.label);
   const shown = `<input type="hidden" name="${SHOWN}" value="${escape(page.slug)}">`;
-  const back = page.vendor === 'instagram' ? '/waitlist' : '/';
   let body: string;
   if (page.connected !== null) {
     const what =
@@ -326,14 +323,13 @@ export function connectPage(
         : page.vendor === 'instagram'
           ? 'CMOKit can no longer read your Reels, count comments on them, or read your messages.'
           : 'CMOKit forgets its key and can no longer read your events.';
-    body = `<h1>${label}${brand}</h1>
-<p>Connected: ${escape(page.connected)}.</p>
+    body = `<h1>Disconnect ${label} from CMOKit?</h1>
 <p>${what} Connecting again takes a new sign-in.</p>
 <form method="post" action="/${page.vendor}/disconnect">
   ${shown}
-  <button type="submit">Disconnect ${label}</button>
+  <button type="submit" class="danger">Disconnect ${label}</button>
 </form>
-<p><a href="${back}">Keep it connected</a></p>`;
+<p><a href="/">Keep it connected</a></p>`;
   } else if (page.vendor === 'meta') {
     body = `<h1>Connect Meta ads${brand}</h1>
 <p>Meta asks you to pick your business portfolio, its ad accounts, Pages and Instagram accounts. No ad runs without your approval.</p>
@@ -350,7 +346,7 @@ export function connectPage(
   ${shown}
   <button type="submit" class="primary">Connect Instagram</button>
 </form>
-<p><a href="/waitlist">Not now</a></p>`;
+<p><a href="/">Not now</a></p>`;
   } else {
     body = `<h1>Connect ${label}${brand}</h1>
 <p>CMOKit reads your events and their registrations with a key from ${label}. The next page asks for it, and the key is kept sealed, never shown to Claude.</p>

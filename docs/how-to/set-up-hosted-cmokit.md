@@ -178,11 +178,12 @@ code on one of your Reels. Each of your recent Reels their handle comments on mo
 4. Under **App roles > Roles**, add your brand's Instagram account as an **Instagram tester**, and
    accept the invite in Instagram under **Settings > Website permissions > Apps and websites >
    Tester invites**.
-5. Deploy again. On your account page, under Waitlist, choose **Connect Instagram**, log in, and pick
-   the portfolio with your brand's account. The Waitlist tab then shows the account as connected.
-   Choose **Count comments on your Reels** whenever you want the list updated, and **Disconnect
-   Instagram** to revoke the token at Meta and forget the account and its token; handles people
-   already proved stay theirs.
+5. Deploy again. On your account page's Home tab, choose **Connect** on the Instagram row, then
+   **Connect Instagram**, log in, and pick the portfolio with your brand's account. The row then shows
+   the account as connected. On the Waitlist tab, choose **Count comments on your Reels** whenever you
+   want the list updated. **Disconnect** on the Instagram row, then **Disconnect Instagram**, revokes
+   the token at Meta and forgets the account and its token; handles people already proved stay
+   theirs.
 
 Your own brand needs no App Review, since you have a role on the app. Before another brand connects,
 Meta verifies your business portfolio and grants Advanced Access through App Review.
@@ -230,10 +231,10 @@ configuration, so it works while the ads permissions wait for App Review.
    `instagram_basic` and `instagram_branded_content_ads_brand`, then **Create**. It comes back to the
    same `https://app.cmokit.ai/instagram/callback` already in **Valid OAuth Redirect URIs**.
 3. Save its **Configuration ID** as the variable `META_ADS_CONFIG_ID`, and deploy again. The Home tab
-   of the account page then shows **Meta ads**, with **Connect Meta ads**: log in, pick the business
-   portfolio, and its ad accounts, Pages and Instagram accounts. The tab lists each ad account with its
-   status, and **Disconnect Meta ads** revokes the token at Meta and forgets it and the list; the ad
-   accounts at Meta are unchanged. The
+   of the account page then has a **Meta ads** row: choose **Connect**, then **Connect Meta ads**, log
+   in, and pick the business portfolio, and its ad accounts, Pages and Instagram accounts. The row
+   names the ad accounts, and **Disconnect**, then **Disconnect Meta ads**, revokes the token at Meta
+   and forgets it and the list; the ad accounts at Meta are unchanged. The
    tool `setup_check` reads the same assets again for the paid skill's setup check, and
    `boost_propose` boosts a post once the person approves it on the boost card.
 

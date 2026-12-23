@@ -309,6 +309,10 @@ test('Home shows the brand, its brand context and connections, and changes none 
   assert.match(html, /\/customers\/acme\/terms\?t=/);
   assert.match(html, /ask Claude/);
   assert.doesNotMatch(html, /<form/, 'Home changes nothing');
+  // With no Meta app, the event platform is the one connection Home offers.
+  const rows = html.match(/<ul aria-label="Connections".*?<\/ul>/)?.[0] ?? '';
+  assert.equal((rows.match(/<li/g) ?? []).length, 1);
+  assert.doesNotMatch(rows, /Instagram|Meta ads/);
 });
 
 test('the page is three tabs at paths of their own, with a tab bar that marks the one shown', async () => {

@@ -85,7 +85,7 @@ does.
 > that connection keeps working while the ads permissions wait for App Review. It asks for a
 > system-user token that does not expire and the portfolio's ad accounts, Pages and Instagram
 > accounts, and CMOKit keeps the ad accounts it was given, which may be none yet. Meta does not
-> support that login on phones, so the step and the Home tab say to connect from a computer. Card details are typed by the person on the platform's own
+> support that login on phones, so its connect step, which Home's Meta ads row opens, says to connect from a computer. Card details are typed by the person on the platform's own
 > billing page, which the agent opens for them, and the card waits until the API reports a payment
 > method. A boost is for engagement on the post, for visits to the piece's destination through its
 > tracked link (ADR-0031), or for messages to the brand's Instagram inbox through the ad's Send
