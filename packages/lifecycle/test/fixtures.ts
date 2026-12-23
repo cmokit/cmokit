@@ -1,7 +1,7 @@
 // Shared test fixtures: a configuration with a sequence, its templates, and a lead on Node's SQLite.
 
 import { DatabaseSync } from 'node:sqlite';
-import { resolve, type Config } from '@cmokit/cli';
+import { resolve, type Config } from '@cmokit/config';
 import {
   Lead,
   type AnalyticsEvent,

@@ -12,12 +12,13 @@
   },
   "dependencies": {
     "@cmokit/astro": "^0.4.0",
-    "@cmokit/cli": "^0.4.1",
+    "@cmokit/config": "^0.0.0",
     "@cmokit/edge": "^0.4.0",
     "@cmokit/lifecycle": "^0.3.0",
     "astro": "^7.4.7"
   },
   "devDependencies": {
+    "@cmokit/cli": "^0.4.1",
     "wrangler": "^4.176.0"
   }
 }

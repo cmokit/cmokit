@@ -15,10 +15,15 @@
       "branches": 88,
       "functions": 96
     },
+    "config": {
+      "lines": 99,
+      "branches": 96,
+      "functions": 99
+    },
     "content": {
       "lines": 97,
-      "branches": 87,
-      "functions": 90
+      "branches": 88,
+      "functions": 91
     },
     "create-cmokit": {
       "lines": 78,
@@ -36,7 +41,7 @@
       "functions": 94
     },
     "issuer": {
-      "lines": 97,
+      "lines": 98,
       "branches": 87,
       "functions": 92
     },

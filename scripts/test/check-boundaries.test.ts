@@ -41,11 +41,13 @@ const PRODUCTION = [
 /** A repository whose boundaries hold, with `changes` laid over it. */
 function repository(changes: Files = {}): Tree {
   return treeOf({
-    'packages/edge/package.json': manifest('@cmokit/edge', ['@cmokit/cli']),
-    'packages/edge/src/index.ts': "import { config } from '@cmokit/cli';\n",
+    'packages/edge/package.json': manifest('@cmokit/edge', ['@cmokit/config']),
+    'packages/edge/src/index.ts': "import { config } from '@cmokit/config';\n",
     'packages/edge/src/posthog.ts': 'export const host = "posthog";\n',
-    'packages/cli/package.json': manifest('@cmokit/cli'),
-    'packages/cli/src/index.ts': 'export const config = {};\n',
+    'packages/config/package.json': manifest('@cmokit/config'),
+    'packages/config/src/index.ts': 'export const config = {};\n',
+    'packages/cli/package.json': manifest('@cmokit/cli', ['@cmokit/config']),
+    'packages/cli/src/command.ts': "import { config } from '@cmokit/config';\n",
     'packages/lifecycle/package.json': manifest('@cmokit/lifecycle'),
     'packages/lifecycle/src/send.ts': 'export const send = () => {};\n',
     'packages/content/package.json': manifest('@cmokit/content'),
@@ -71,9 +73,12 @@ test('the edge reaches neither the lifecycle nor a database client, even through
   for (const forbidden of ['@cmokit/lifecycle', 'kysely']) {
     assert.deepEqual(
       boundaryProblems(
-        repository({ 'packages/cli/package.json': manifest('@cmokit/cli', [forbidden]) }),
+        repository({
+          'packages/edge/package.json': manifest('@cmokit/edge', ['@cmokit/astro']),
+          'packages/astro/package.json': manifest('@cmokit/astro', [forbidden]),
+        }),
       ).filter((p) => p.startsWith('@cmokit/edge')),
-      [`@cmokit/edge depends on ${forbidden} through @cmokit/cli`],
+      [`@cmokit/edge depends on ${forbidden} through @cmokit/astro`],
     );
   }
 });
@@ -120,18 +125,36 @@ test('no package names a KV namespace, the issuer included', () => {
   );
 });
 
-test("the edge takes only the command line's main entry, and that entry imports nothing local", () => {
+test('nothing depends on the command line, and the configuration depends on nothing', () => {
+  for (const dir of ['edge', 'astro']) {
+    assert.deepEqual(
+      boundaryProblems(
+        repository({
+          [`packages/${dir}/package.json`]: manifest(`@cmokit/${dir}`, ['@cmokit/cli']),
+        }),
+      ),
+      [`packages/${dir} depends on @cmokit/cli, the command line, which nothing depends on`],
+    );
+  }
   assert.deepEqual(
     boundaryProblems(
-      repository({
-        'packages/edge/src/admin.ts': "import { key } from '@cmokit/cli/experiments';\n",
-      }),
+      repository({ 'packages/config/package.json': manifest('@cmokit/config', ['zod']) }),
     ),
-    ['packages/edge/src/admin.ts imports @cmokit/cli/experiments'],
+    ['packages/config depends on zod, and @cmokit/config depends on nothing'],
   );
+});
+
+test("the edge imports nothing of the command line, and the configuration's main entry imports nothing local", () => {
+  for (const specifier of ['@cmokit/cli', '@cmokit/cli/experiments', '@cmokit/config/paths'])
+    assert.deepEqual(
+      boundaryProblems(
+        repository({ 'packages/edge/src/admin.ts': `import { key } from '${specifier}';\n` }),
+      ),
+      [`packages/edge/src/admin.ts imports ${specifier}`],
+    );
   assert.deepEqual(
-    boundaryProblems(repository({ 'packages/cli/src/index.ts': "export * from './command';\n" })),
-    ['packages/cli/src/index.ts imports a module of its own, which the edge would bundle'],
+    boundaryProblems(repository({ 'packages/config/src/index.ts': "export * from './paths';\n" })),
+    ['packages/config/src/index.ts imports a module of its own, which the edge would bundle'],
   );
 });
 
@@ -159,7 +182,7 @@ test('the edge imports are parsed, so a subfolder, double quotes, a re-export or
     boundaryProblems(
       repository({
         'packages/edge/src/routes.ts':
-          "import type { Config } from '@cmokit/cli';\nconst url = import.meta.url;\nexport const f = (c: Config) => c;\n",
+          "import type { Config } from '@cmokit/config';\nconst url = import.meta.url;\nexport const f = (c: Config) => c;\n",
       }),
     ),
     [],
@@ -187,7 +210,7 @@ test('a subfolder of src is read like src itself', () => {
   );
 });
 
-test("the command line's entry imports nothing local, however it imports it", () => {
+test("the configuration's entry imports nothing local, however it imports it", () => {
   for (const text of [
     'export * from "./command";\n',
     "export { run } from '../bin';\n",
@@ -195,13 +218,13 @@ test("the command line's entry imports nothing local, however it imports it", ()
     'const m = await import(name);\n',
   ]) {
     assert.deepEqual(
-      boundaryProblems(repository({ 'packages/cli/src/index.ts': text })),
-      ['packages/cli/src/index.ts imports a module of its own, which the edge would bundle'],
+      boundaryProblems(repository({ 'packages/config/src/index.ts': text })),
+      ['packages/config/src/index.ts imports a module of its own, which the edge would bundle'],
       text,
     );
   }
   assert.deepEqual(
-    boundaryProblems(repository({ 'packages/cli/src/index.ts': "import { z } from 'zod';\n" })),
+    boundaryProblems(repository({ 'packages/config/src/index.ts': "import { z } from 'zod';\n" })),
     [],
     'a package is not a module of its own',
   );

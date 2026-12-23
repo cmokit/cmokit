@@ -7,7 +7,7 @@
 // or fragment (MSR-08).
 
 import { posthog, type CaptureResult } from 'posthog-js';
-import { VISITOR_COOKIE, bareUrl, variantCookie } from '@cmokit/cli';
+import { VISITOR_COOKIE, bareUrl, variantCookie } from '@cmokit/config';
 
 export interface ClientOptions {
   key: string;

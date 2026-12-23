@@ -4,7 +4,7 @@
 export declare function isAgent(request: Request): boolean;
 
 // dist/index.d.ts
-import { type Resolved } from '@cmokit/cli';
+import { type Resolved } from '@cmokit/config';
 import { isAgent } from './agents.ts';
 export { isAgent };
 export interface Experiments {
@@ -47,18 +47,8 @@ export declare const CAMPAIGN_PARAMS: ReadonlySet<string>;
 export declare function createEdge(options: EdgeOptions): (request: Request) => Promise<Response>;
 export declare function parseCookies(header: string | null): Record<string, string>;
 
-// dist/posthog.d.ts
-import type { Tools } from './index.ts';
-export interface PostHogOptions {
-    key: string;
-    host: string;
-    fetch?: typeof fetch;
-    timeoutMs?: number;
-}
-export declare function posthog(options: PostHogOptions): Tools;
-
 // dist/worker.d.ts
-import { type Config } from '@cmokit/cli';
+import { type Config } from '@cmokit/config';
 export interface WorkerEnv {
     CMOKIT_ORIGIN?: string;
     LIFECYCLE?: {

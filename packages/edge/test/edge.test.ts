@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CAMPAIGN_PARAMS, type Resolved, type Status } from '@cmokit/cli';
+import { CAMPAIGN_PARAMS, type Resolved, type Status } from '@cmokit/config';
 import { createEdge, parseCookies, type AnalyticsEvent, type EdgeOptions } from '../src/index.ts';
 
 const BROWSER = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0) AppleWebKit/605.1.15 Safari/605.1.15';

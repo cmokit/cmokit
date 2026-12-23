@@ -12,7 +12,7 @@ import {
   LEAD_COOKIE,
   RELAY_PATH,
   VISITOR_COOKIE,
-} from '../../packages/cli/src/index.ts';
+} from '../../packages/config/src/index.ts';
 import { TOOLS } from '../../packages/content/src/index.ts';
 import { page, staleness } from '../architecture.ts';
 

@@ -1,7 +1,7 @@
 {
   "name": "@cmokit/cli",
   "version": "0.4.1",
-  "description": "Configuration and command line for CMOKit: defineConfig for a cmokit.config.ts, and the cmokit command and MCP server, which make the experiments tool match it and read its estimates and results.",
+  "description": "The cmokit command and MCP server for a CMOKit site: they make the experiments tool match its cmokit.config.ts, read its estimates and results, and manage its waitlist.",
   "license": "Apache-2.0",
   "author": "Growth Science LLC",
   "homepage": "https://github.com/cmokit/cmokit#readme",
@@ -15,19 +15,15 @@
   "bin": {
     "cmokit": "dist/bin.js"
   },
-  "exports": {
-    ".": {
-      "cmokit-source": "./src/index.ts",
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    }
-  },
   "files": [
     "dist",
     "src"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@cmokit/config": "^0.0.0"
   },
   "publishConfig": {
     "access": "public"

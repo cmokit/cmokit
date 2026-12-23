@@ -3,7 +3,7 @@
 // on the Durable Object's storage and on Node's SQLite alike. Every change sets a state, so an event
 // delivered twice acts once.
 
-import { LEADS_PATH, type Resolved } from '@cmokit/cli';
+import { LEADS_PATH, type Resolved } from '@cmokit/config';
 import { render } from './render.ts';
 import type { Sql } from './sql.ts';
 import type { Analytics, Messaging } from './index.ts';

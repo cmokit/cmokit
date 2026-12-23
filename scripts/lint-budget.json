@@ -37,15 +37,21 @@
     "unicorn(prefer-add-event-listener)": 4
   },
   "cli": {
-    "eslint(complexity)": 3,
+    "eslint(complexity)": 1,
     "eslint(max-lines-per-function)": 1,
     "promise(always-return)": 1,
     "typescript(no-base-to-string)": 1,
     "typescript(no-explicit-any)": 3,
-    "typescript(no-non-null-assertion)": 5,
-    "typescript(no-unsafe-type-assertion)": 16,
+    "typescript(no-non-null-assertion)": 3,
+    "typescript(no-unsafe-type-assertion)": 14,
     "typescript(unbound-method)": 2,
-    "unicorn(consistent-function-scoping)": 6,
+    "unicorn(consistent-function-scoping)": 5
+  },
+  "config": {
+    "eslint(complexity)": 2,
+    "typescript(no-non-null-assertion)": 2,
+    "typescript(no-unsafe-type-assertion)": 2,
+    "unicorn(consistent-function-scoping)": 1,
     "unicorn(prefer-string-starts-ends-with)": 1
   },
   "content": {

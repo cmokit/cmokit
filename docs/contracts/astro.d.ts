@@ -14,7 +14,7 @@ export declare function withoutQueries(event: CaptureResult | null): CaptureResu
 
 // dist/index.d.ts
 import type { AstroIntegration } from 'astro';
-import { type Config } from '@cmokit/cli';
+import { type Config } from '@cmokit/config';
 import type { ClientOptions } from './client.ts';
 export type { ClientOptions };
 export default function cmokit(config: Config): AstroIntegration;

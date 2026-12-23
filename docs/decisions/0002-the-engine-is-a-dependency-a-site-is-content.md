@@ -41,10 +41,10 @@ plugin for the weekly loop.
 Chosen option: "CMOKit as published packages a site depends on, with a starter that creates a new
 site", because it is the only option in which a fix reaches every site as a version change.
 
-> CMOKit is published as packages. On npm: `@cmokit/cli` (configuration and the `cmokit` command),
-> `@cmokit/astro` (the Astro integration), `@cmokit/edge` and `@cmokit/lifecycle` (the two pieces of
-> the server part, one package each so that neither carries the other's dependencies), and
-> `create-cmokit` (the starter). The deployment workflows are reusable GitHub Actions workflows, and
+> CMOKit is published as packages. On npm: `@cmokit/config` (the site's configuration and what the
+> parts share, ADR-0088), `@cmokit/cli` (the `cmokit` command), `@cmokit/astro` (the Astro
+> integration), `@cmokit/edge` and `@cmokit/lifecycle` (the two pieces of the server part, one
+> package each so that neither carries the other's dependencies), and `create-cmokit` (the starter). The deployment workflows are reusable GitHub Actions workflows, and
 > the weekly loop is an agent plugin. A site is the adopter's own, built and hosted however they
 > choose. Its CMOKit configuration lives in a repository of the adopter's own that depends on those
 > packages and deploys the edge; for a site kept in git it is the site's own repository. The starter

@@ -1,7 +1,7 @@
 // The published types of @cmokit/lifecycle, written by scripts/contracts.ts. Do not edit.
 
 // dist/index.d.ts
-import { type Resolved } from '@cmokit/cli';
+import { type Resolved } from '@cmokit/config';
 import type { Capture } from './lead.ts';
 import type { createSubscriptions } from './subscriptions.ts';
 import type { Activated, Joining, Waitlisted } from './waitlist.ts';
@@ -75,7 +75,7 @@ export interface LifecycleOptions {
 export declare function createLifecycle(options: LifecycleOptions): (request: Request) => Promise<Response>;
 
 // dist/lead.d.ts
-import { type Resolved } from '@cmokit/cli';
+import { type Resolved } from '@cmokit/config';
 import type { Sql } from './sql.ts';
 import type { Analytics, Messaging } from './index.ts';
 export interface Capture {
@@ -120,7 +120,7 @@ export declare class Lead {
 export {};
 
 // dist/render.d.ts
-import { parseTemplate as parse } from '@cmokit/cli';
+import { parseTemplate as parse } from '@cmokit/config';
 export { parse };
 export interface Rendered {
     subject: string;
@@ -141,7 +141,7 @@ export interface Sql {
 }
 
 // dist/subscriptions.d.ts
-import type { Resolved } from '@cmokit/cli';
+import type { Resolved } from '@cmokit/config';
 export interface Subscription {
     customer: string;
     person: string;
@@ -217,7 +217,7 @@ export declare class Waitlist {
 }
 
 // dist/worker.d.ts
-import { type Config, type Resolved } from '@cmokit/cli';
+import { type Config, type Resolved } from '@cmokit/config';
 import { type Product } from './subscriptions.ts';
 export interface LifecycleEnv {
     LEADS: DurableObjectNamespace;

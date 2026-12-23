@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { referralCode, resolve, type Resolved } from '@cmokit/cli';
+import { referralCode, resolve, type Resolved } from '@cmokit/config';
 import {
   createEdge,
   type AnalyticsEvent,

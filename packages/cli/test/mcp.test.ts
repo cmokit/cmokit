@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Config, Experiment } from '../src/index.ts';
+import type { Config, Experiment } from '@cmokit/config';
 import { createServer } from '../src/mcp.ts';
 import { run } from '../src/command.ts';
 import { standIn } from './stand-in.ts';

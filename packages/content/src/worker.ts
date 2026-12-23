@@ -157,7 +157,7 @@ export interface IssuerBinding {
   removeAddress?(person: string, address: string): Promise<boolean>;
 }
 
-// The lifecycle's own routes, as @cmokit/cli names them; the content server does not depend on it.
+// The lifecycle's own routes, as @cmokit/config names them; the content server does not depend on it.
 const LIFECYCLE_ORIGIN = 'https://lifecycle.internal';
 const LIFECYCLE_CHECKOUT = '/internal/checkout';
 const LIFECYCLE_PORTAL = '/internal/portal';

@@ -33,7 +33,9 @@
       "entry": ["test/**/*.test.ts"],
       "project": ["src/**/*.ts", "test/**/*.ts"]
     },
-    "packages/create-cmokit/template": {}
+    "packages/create-cmokit/template": {
+      "ignoreDependencies": ["@cmokit/cli"]
+    }
   },
   "ignoreBinaries": ["ffmpeg", "ffprobe", "fc-match"],
   "ignoreDependencies": [

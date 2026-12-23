@@ -25,7 +25,7 @@ import {
   variantCookie,
   type Experiment,
   type Resolved,
-} from '@cmokit/cli';
+} from '@cmokit/config';
 import { isAgent } from './agents.ts';
 
 export { isAgent };

@@ -3,11 +3,12 @@
 // package depends on a database client; the edge's, the lifecycle's and the content server's handlers
 // name no bought tool, only their adapters and the Workers that wire them do, and the issuer's likewise; only the
 // issuer names a KV namespace, the one its old OAuth library kept grants in, and only the issuer's Worker reads it,
-// to copy people across and to erase a person, and writes nothing to it (ADR-0035); and the edge
-// reaches nothing of
-// the command line's but its configuration, so it never holds the experiments tool's administrative
-// key. Also ADR-0022's: the cmokit plugin declares no local MCP server, so everything in it works in
-// chat, and pins no version, so every install follows the commits. And ADR-0066's: every workflow that
+// to copy people across and to erase a person, and writes nothing to it (ADR-0035); and nothing
+// depends on the command line, so the edge never holds the experiments tool's administrative key,
+// while the configuration every part shares depends on nothing and its entry imports no module of its
+// own, so a Worker bundles only what it imports (ADR-0088). Also ADR-0022's: the cmokit plugin
+// declares no local MCP server, so everything in it works in chat, and pins no version, so every
+// install follows the commits. And ADR-0066's: every workflow that
 // runs in the production environment waits its turn in the one production-data queue, so no two change
 // live data at once. And ADR-0030's: what the shipped migrations call, in the content server's
 // frozen.ts, imports nothing. No package's modules, nor the cards', import each other in a cycle by the
@@ -33,6 +34,8 @@ const FORBIDDEN_FOR_EDGE = [
   '@prisma/client',
 ];
 const DATABASE_CLIENTS = FORBIDDEN_FOR_EDGE.slice(1);
+const CLI = '@cmokit/cli';
+const CONFIG = '@cmokit/config';
 const WIRING = [
   'posthog.ts',
   'sendgrid.ts',
@@ -230,8 +233,8 @@ function cycleProblems(tree: Tree, dir: string): string[] {
 }
 
 /**
- * The edge imports `@cmokit/cli` only by its main entry, which imports nothing local, and what the
- * shipped migrations call imports nothing (ADR-0030).
+ * The edge imports nothing of `@cmokit/cli` and `@cmokit/config` only by its main entry, which imports
+ * nothing local (ADR-0088), and what the shipped migrations call imports nothing (ADR-0030).
  */
 function importProblems(tree: Tree): string[] {
   const problems: string[] = [];
@@ -245,7 +248,12 @@ function importProblems(tree: Tree): string[] {
     for (const specifier of imports) {
       if (specifier === null)
         problems.push(`${path} imports a module named at run time, which the check can't follow`);
-      else if (specifier.startsWith('@cmokit/cli/')) problems.push(`${path} imports ${specifier}`);
+      else if (
+        specifier === CLI ||
+        specifier.startsWith(`${CLI}/`) ||
+        specifier.startsWith(`${CONFIG}/`)
+      )
+        problems.push(`${path} imports ${specifier}`);
     }
   }
   // What the shipped migrations call is frozen, so it reaches nothing that can still change (ADR-0030).
@@ -254,7 +262,7 @@ function importProblems(tree: Tree): string[] {
   if (typeof frozenImports === 'string') problems.push(frozenImports);
   else if (frozenImports.length > 0)
     problems.push(`${frozen} imports a module, which shipped migrations would then change with`);
-  const entry = 'packages/cli/src/index.ts';
+  const entry = 'packages/config/src/index.ts';
   const entryImports = readImports(entry, tree.read(entry) ?? '');
   if (typeof entryImports === 'string') problems.push(entryImports);
   else if (entryImports.some((specifier) => specifier === null || specifier.startsWith('.')))
@@ -281,6 +289,19 @@ function workflowProblems(tree: Tree): string[] {
   return problems;
 }
 
+/** Nothing depends on the command line, and the configuration every part shares depends on nothing (ADR-0088). */
+function sharedProblems(tree: Tree, dir: string): string[] {
+  const manifest = manifestOf(tree, dir);
+  const dependencies = dependenciesOf(manifest);
+  if (manifest?.name === CONFIG)
+    return dependencies.map(
+      (dep) => `packages/${dir} depends on ${dep}, and ${CONFIG} depends on nothing`,
+    );
+  return dependencies.includes(CLI)
+    ? [`packages/${dir} depends on ${CLI}, the command line, which nothing depends on`]
+    : [];
+}
+
 export function boundaryProblems(tree: Tree): string[] {
   const problems = edgeProblems(tree);
   const packages = tree.list('packages');
@@ -301,6 +322,7 @@ export function boundaryProblems(tree: Tree): string[] {
   for (const dir of packages) problems.push(...cycleProblems(tree, `packages/${dir}/src`));
   problems.push(...cycleProblems(tree, 'packages/content/apps'));
   problems.push(...importProblems(tree));
+  for (const dir of packages) problems.push(...sharedProblems(tree, dir));
   // A file another rule also found unreadable is named once.
   return [...new Set([...problems, ...pluginProblems(tree), ...workflowProblems(tree)])];
 }

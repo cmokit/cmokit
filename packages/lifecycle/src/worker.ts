@@ -13,7 +13,7 @@
 // product through a service binding named PRODUCT (ADR-0017). The only host-specific code in the
 // lifecycle lives here.
 
-import { defineConfig, resolve, type Config, type Resolved } from '@cmokit/cli';
+import { defineConfig, resolve, type Config, type Resolved } from '@cmokit/config';
 import {
   WAITLIST,
   createLifecycle,

@@ -4,7 +4,7 @@
 
 import { resolve as resolvePath } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { defineConfig, resolve, type Config, type Resolved } from './index.ts';
+import { defineConfig, resolve, type Config, type Resolved } from '@cmokit/config';
 import type { ExperimentsAdmin, Plan, Planned, Report } from './experiments.ts';
 import { posthogAdmin } from './posthog.ts';
 

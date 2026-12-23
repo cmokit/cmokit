@@ -26,7 +26,7 @@
     "test:workers": "node --test --test-concurrency=1 test/workers/*.test.ts",
     "test:update": "node --disable-warning=ExperimentalWarning scripts/coverage.ts --update",
     "mutation": "PR_BASE=origin/main node scripts/mutation.ts",
-    "build": "npm run build -w @cmokit/cli && npm run build -w @cmokit/edge -w @cmokit/astro -w @cmokit/lifecycle -w @cmokit/issuer -w @cmokit/content -w create-cmokit",
+    "build": "npm run build -w @cmokit/config && npm run build -w @cmokit/cli -w @cmokit/edge -w @cmokit/astro -w @cmokit/lifecycle -w @cmokit/issuer -w @cmokit/content -w create-cmokit",
     "build:starter": "npm run build -w cmokit-site",
     "check:hosted": "wrangler deploy --dry-run --config hosted/issuer/wrangler.jsonc --outdir .wrangler/dry-run/issuer && wrangler deploy --dry-run --config hosted/content/wrangler.jsonc --outdir .wrangler/dry-run/content",
     "check:architecture": "node --conditions=cmokit-source scripts/architecture.ts --check",

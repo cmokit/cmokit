@@ -1,4 +1,4 @@
-import { defineConfig } from '@cmokit/cli';
+import { defineConfig } from '@cmokit/config';
 
 export default defineConfig({
   analytics: {
