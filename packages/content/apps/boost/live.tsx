@@ -4,7 +4,7 @@ import { type App } from '@modelcontextprotocol/ext-apps';
 import { useEffect, useState } from 'react';
 import { withBrand } from '../ui/brand.ts';
 import { callTool } from '../ui/call.ts';
-import { textOf, type Result } from '../ui/host.ts';
+import { textOf } from '../ui/host.ts';
 import { BoostCard, type Outcome } from './card.tsx';
 import { shownOf, type Boost, type Shown } from './view.ts';
 
@@ -28,10 +28,10 @@ export function BoostLive({
         text: 'The card is not connected to Claude yet. Try again in a moment.',
       };
     try {
-      const result = (await callTool(
+      const result = await callTool(
         app,
         withBrand({ name: 'boost_approve', arguments: { id: boost.id } }),
-      )) as Result;
+      );
       const fresh = shownOf(result.structuredContent);
       if (fresh) setShown(fresh);
       if (result.isError) return { tone: 'error', text: textOf(result) };

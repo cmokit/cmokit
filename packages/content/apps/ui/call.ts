@@ -8,9 +8,9 @@ import { CARD_CALL_KEY, CARD_CALL_META } from '../../src/fresh.ts';
 import { TAP_LAPSED } from '../../src/taps.ts';
 import { trace, traceHost } from './trace.ts';
 
-/** A tool's result as a card reads it. */
-export type Result = {
-  structuredContent?: unknown;
+/** A tool's result as a card reads it, with the shape a card expects its structured content to have. */
+export type Result<Structured = unknown> = {
+  structuredContent?: Structured | undefined;
   content?: { type: string; text?: string | undefined }[] | undefined;
   isError?: boolean | undefined;
   _meta?: Record<string, unknown> | undefined;

@@ -13,7 +13,7 @@ import { type App } from '@modelcontextprotocol/ext-apps';
 import { useEffect, useState } from 'react';
 import { withBrand } from '../ui/brand.ts';
 import { callTool } from '../ui/call.ts';
-import { openCard, openHost, NOT_YET, textOf, type Result } from '../ui/host.ts';
+import { openCard, openHost, NOT_YET, textOf } from '../ui/host.ts';
 import { trace } from '../ui/trace.ts';
 import { PlaysContext, keepPlays, usePlays } from '../ui/player.tsx';
 import { MakeLive } from '../make/live.tsx';
@@ -76,10 +76,7 @@ export function BriefLive({
         seen: brief.piece.updated_at,
         ...(partial ? { accept: partial } : {}),
       };
-      const result = (await callTool(
-        app,
-        withBrand({ name: 'piece_approve', arguments: args }),
-      )) as Result;
+      const result = await callTool(app, withBrand({ name: 'piece_approve', arguments: args }));
       if (!result.isError) {
         keepPlays(result);
         const fresh = briefOf(result.structuredContent);
@@ -102,13 +99,13 @@ export function BriefLive({
     trace('click', { button: 'edit', connected: Boolean(app) });
     if (!app) return NOT_YET;
     try {
-      const result = (await callTool(
+      const result = await callTool(
         app,
         withBrand({
           name: 'piece_edit',
           arguments: { id: brief.piece.id, seen: brief.piece.updated_at, ...change },
         }),
-      )) as Result;
+      );
       if (result.isError) return { tone: 'error', text: textOf(result) };
       keepPlays(result);
       const fresh = briefOf(result.structuredContent);

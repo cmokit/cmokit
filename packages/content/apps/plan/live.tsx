@@ -7,7 +7,7 @@ import { type App } from '@modelcontextprotocol/ext-apps';
 import { useEffect, useState } from 'react';
 import { withBrand } from '../ui/brand.ts';
 import { callTool } from '../ui/call.ts';
-import { openHost, NOT_YET, textOf, type Result } from '../ui/host.ts';
+import { openHost, NOT_YET, textOf } from '../ui/host.ts';
 import { PlaysContext, keepPlays, usePlays } from '../ui/player.tsx';
 import { beatMedia } from '../brief/view.ts';
 import { PlanCard, type Outcome } from './card.tsx';
@@ -29,14 +29,14 @@ export function PlanLive({ app, initial }: { app: App | null | undefined; initia
   const start = async (plan: Plan): Promise<Outcome | null> => {
     if (!app) return NOT_YET;
     try {
-      const result = (await callTool(
+      const result = await callTool(
         app,
         withBrand(
           plan.week
             ? { name: 'plan_approve', arguments: approveArguments(plan) }
             : { name: 'experiments_start', arguments: startArguments(plan) },
         ),
-      )) as Result;
+      );
       if (result.isError) return { tone: 'error', text: textOf(result) };
       keepPlays(result);
       const fresh = planOf(result.structuredContent);

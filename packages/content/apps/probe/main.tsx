@@ -8,8 +8,8 @@ import { StrictMode, useEffect, useState, type ChangeEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { Button } from '../ui/button.tsx';
+import { type Result } from '../ui/call.ts';
 
-type Result = { structuredContent?: { probe?: unknown } };
 type Arrived = { bytes: number; type: string; head: string };
 type State =
   | { at: 'ready' }
@@ -51,7 +51,7 @@ function Root() {
     capabilities: { availableDisplayModes: ['inline', 'fullscreen'] },
     onAppCreated: (created: App) => {
       created.ontoolresult = (result) => {
-        const probe = (result as Result).structuredContent?.probe;
+        const probe = (result as Result<{ probe?: unknown }>).structuredContent?.probe;
         if (typeof probe === 'string') setTo(probe);
       };
       created.addEventListener('hostcontextchanged', () => setContext(created.getHostContext()));

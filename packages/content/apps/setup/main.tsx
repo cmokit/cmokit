@@ -14,17 +14,11 @@ import { Replaced } from '../ui/replaced.tsx';
 import { openLink } from '../ui/open.ts';
 import { keepBrand, withBrand } from '../ui/brand.ts';
 import { shownNow, textOf, unread } from '../ui/host.ts';
-import { callTool, keepTap } from '../ui/call.ts';
+import { callTool, keepTap, type Result } from '../ui/call.ts';
 import { SetupCard, type Outcome } from './card.tsx';
 import { linkFor, type Row, type Status } from './rows.ts';
 
-type Result = {
-  structuredContent?: Status;
-  content?: { type: string; text?: string }[];
-  isError?: boolean;
-};
-
-const statusOf = (result: Result): Status | undefined =>
+const statusOf = (result: Result<Status>): Status | undefined =>
   result.structuredContent?.connections ? result.structuredContent : undefined;
 
 function Root() {
@@ -46,7 +40,7 @@ function Root() {
           setUnreadable(failed);
           if (failed) return;
           setGone(replaced(handed, result));
-          const read = statusOf(result as Result);
+          const read = statusOf(result as Result<Status>);
           if (read) setStatus(read);
         });
       };
@@ -54,11 +48,11 @@ function Root() {
   });
   useHostStyles(app, app?.getHostContext());
 
-  const read = async (): Promise<Result> => {
+  const read = async (): Promise<Result<Status>> => {
     const result = (await callTool(
       app!,
       withBrand({ name: 'account_status', arguments: {} }),
-    )) as Result;
+    )) as Result<Status>;
     const fresh = statusOf(result);
     if (fresh) setStatus(fresh);
     return result;
