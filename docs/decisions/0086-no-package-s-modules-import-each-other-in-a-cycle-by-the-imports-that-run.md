@@ -32,9 +32,10 @@ first. Nothing caught a cycle, so another could be added unnoticed.
 Chosen option: **the boundary check fails on a cycle among a package's `src` modules, by the imports
 that run.**
 
-> `scripts/check-boundaries.ts` parses each module under each package's `src` and follows every
-> static import, side-effect import, re-export and `import()` of another module of the same package,
-> leaving out `import type`, which TypeScript erases. A cycle fails the check and is named by the
+> `scripts/check-boundaries.ts` parses each module under each package's `src`, and each card module
+> under `packages/content/apps/` once esbuild has compiled away its JSX and types as the cards' build
+> does, and follows every static import, side-effect import, re-export and `import()` of another
+> module of the same folder, leaving out `import type`, which TypeScript erases. A cycle fails the check and is named by the
 > modules in it. What two modules both need goes in a module of its own that both import, as
 > `access.ts` holds what the content server and its account page share.
 
@@ -42,13 +43,14 @@ that run.**
 
 * Good, because a new cycle fails the pull request that adds it, named module by module.
 * Good, because it adds no dependency and runs where the other boundaries are checked.
-* Bad, because the cards' modules under `packages/content/apps/` are not yet covered; two cycles
-  there are #307.
+* Good, because the cards are covered too: their two cycles were broken by a module both import,
+  `ui/opened.tsx`, through which the brief and make cards open each other in place (#307).
 
 ### Confirmation
 
 `scripts/test/check-boundaries.test.ts` shows a two-module cycle, one through a subfolder, a
-re-export and `import()` fail, and a type-only import pass; `npm run check:boundaries` runs in CI.
+re-export and `import()`, and a cycle between two cards fail, and a type-only import pass;
+`npm run check:boundaries` runs in CI.
 
 ## Pros and Cons of the Options
 
@@ -70,4 +72,4 @@ re-export and `import()` fail, and a type-only import pass; `npm run check:bound
 
 ## Revisit when
 
-* The cards have no cycles (#307), so oxlint's rule at a budget of zero could replace this one.
+* oxlint's rule at a budget of zero could replace this one, now that the cards have no cycles (#307).

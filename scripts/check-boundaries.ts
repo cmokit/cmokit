@@ -10,14 +10,16 @@
 // chat, and pins no version, so every install follows the commits. And ADR-0066's: every workflow that
 // runs in the production environment waits its turn in the one production-data queue, so no two change
 // live data at once. And ADR-0030's: what the shipped migrations call, in the content server's
-// frozen.ts, imports nothing. No package's modules import each other in a cycle by the imports that run.
-// Imports are read by parsing each source file, in every folder under a
-// package's src, so no quote style, subfolder, re-export or dynamic import() slips past. Run with
+// frozen.ts, imports nothing. No package's modules, nor the cards', import each other in a cycle by the
+// imports that run. Imports are read by parsing each source file, in every folder under a
+// package's src and the cards' apps folder, a card's JSX compiled away first, so no quote style,
+// subfolder, re-export or dynamic import() slips past. Run with
 // `npm run check:boundaries`.
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, posix } from 'node:path';
 import { init, parse } from 'es-module-lexer';
+import { transformSync } from 'esbuild';
 
 await init();
 
@@ -150,13 +152,37 @@ function pluginProblems(tree: Tree): string[] {
   return problems;
 }
 
-/** The modules of the same package a file imports by an import that runs, by their path in src. */
-function runtimeImports(from: string, text: string, files: Map<string, string>): string[] {
+/** The TypeScript modules of a folder and its subfolders, cards (.tsx) included, by their path in it, with their text. */
+const modulesUnder = (tree: Tree, dir: string): [string, string][] =>
+  filesUnder(tree, dir)
+    .filter((file) => file.endsWith('.ts') || file.endsWith('.tsx'))
+    .map((file) => [file, tree.read(`${dir}/${file}`) ?? '']);
+
+/**
+ * A module as it runs: a card's JSX and types compiled away as the cards' build does, keeping every
+ * import as written but `import type` (verbatimModuleSyntax), since the import parser reads no JSX.
+ */
+function asRun(from: string, text: string): string {
+  if (!from.endsWith('.tsx')) return text;
+  return transformSync(text, {
+    loader: 'tsx',
+    jsx: 'automatic',
+    sourcefile: from,
+    tsconfigRaw: { compilerOptions: { verbatimModuleSyntax: true } },
+  }).code;
+}
+
+/** The modules of the same folder a file imports by an import that runs, by their path in it; undefined if it can't be read. */
+function runtimeImports(
+  from: string,
+  text: string,
+  files: Map<string, string>,
+): string[] | undefined {
   let found: ReturnType<typeof parse>[0];
   try {
-    found = parse(text, from)[0];
+    found = parse(asRun(from, text), from)[0];
   } catch {
-    return [];
+    return undefined;
   }
   const kept = found.filter(
     (entry) =>
@@ -170,20 +196,30 @@ function runtimeImports(from: string, text: string, files: Map<string, string>):
 }
 
 /**
- * The cycles among a package's modules, by the imports that run: a type-only import is erased when the
- * code runs, so it makes no cycle. Each cycle is reported once, from the module it is first met at.
+ * The cycles among a folder's modules, by the imports that run: a type-only import is erased when the
+ * code runs, so it makes no cycle. Each cycle is reported once, from the module it is first met at, and
+ * a module whose imports can't be read is reported, so none is skipped unseen.
  */
-function cycleProblems(tree: Tree, pkg: string): string[] {
-  const files = new Map(sources(tree, pkg));
-  const runs = (from: string) => runtimeImports(from, files.get(from) ?? '', files);
+function cycleProblems(tree: Tree, dir: string): string[] {
+  const files = new Map(modulesUnder(tree, dir));
   const problems: string[] = [];
+  const read = new Map<string, string[]>();
+  const runs = (from: string) => {
+    const known = read.get(from);
+    if (known) return known;
+    const found = runtimeImports(from, files.get(from) ?? '', files);
+    if (found === undefined)
+      problems.push(`${dir}/${from} can't be parsed, so its imports can't be checked`);
+    read.set(from, found ?? []);
+    return found ?? [];
+  };
   const done = new Set<string>();
   const visit = (file: string, path: string[]) => {
     if (done.has(file)) return;
     const at = path.indexOf(file);
     if (at >= 0) {
       const cycle = [...path.slice(at), file].join(' → ');
-      problems.push(`packages/${pkg}/src has an import cycle: ${cycle}`);
+      problems.push(`${dir} has an import cycle: ${cycle}`);
       return;
     }
     for (const next of runs(file)) visit(next, [...path, file]);
@@ -262,9 +298,11 @@ export function boundaryProblems(tree: Tree): string[] {
   }
   for (const dir of packages) problems.push(...namespaceProblems(tree, dir));
   // No package's modules import each other in a cycle, so a change to one ripples only one way.
-  for (const dir of packages) problems.push(...cycleProblems(tree, dir));
+  for (const dir of packages) problems.push(...cycleProblems(tree, `packages/${dir}/src`));
+  problems.push(...cycleProblems(tree, 'packages/content/apps'));
   problems.push(...importProblems(tree));
-  return [...problems, ...pluginProblems(tree), ...workflowProblems(tree)];
+  // A file another rule also found unreadable is named once.
+  return [...new Set([...problems, ...pluginProblems(tree), ...workflowProblems(tree)])];
 }
 
 if (import.meta.main) {
