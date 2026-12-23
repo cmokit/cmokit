@@ -714,11 +714,17 @@ test('the restore path answers only the operator token, and rebuilds a brand fro
   });
   const objects = new Map<string, InstanceType<typeof Customer>>();
   const kept = new Map<string, string>();
+  const evidence = new Map<string, string>();
   const env = {
     ISSUER_URL: 'https://auth.example',
     AUDIENCE: 'aud',
     CREDENTIAL_KEY: KEY,
     ISSUER: { backup: async () => ({ tables: { brand: [{ person: 'ada', slug: 'acme' }] } }) },
+    EVIDENCE: {
+      put: async (key: string, value: string) => void evidence.set(key, value),
+      get: async () => null,
+      list: async () => ({ objects: [], truncated: false }),
+    },
     BACKUPS: {
       put: async (key: string, value: string) => void kept.set(key, value),
       get: async (key: string) => (kept.has(key) ? { text: async () => kept.get(key)! } : null),
@@ -848,6 +854,12 @@ test('the restore path answers only the operator token, and rebuilds a brand fro
       JSON.stringify(Object(pointsRecord).result).includes('"brand":"acme"'),
       'the kept record names the brand',
     );
+    // A drill's result is kept in the evidence bucket too, whatever it found.
+    const drilled: unknown = await (await operate('drill', {})).json();
+    const at = String(Object(drilled).at);
+    assert.equal(typeof Object(drilled).passed, 'boolean');
+    assert.deepEqual([...evidence.keys()], [`drills/${at}.json`]);
+    assert.deepEqual(JSON.parse(evidence.get(`drills/${at}.json`)!), drilled);
   }
 });
 

@@ -373,12 +373,14 @@ test("the drill restores to a point, undoes it and rebuilds the nightly copy, th
   assert.deepEqual(sql.all('SELECT vendor FROM connections'), []);
 
   // The result is kept as evidence, by when the drill started, whole, as JSON.
-  const evidence = bucket();
   const types: (string | undefined)[] = [];
-  const put = evidence.put;
-  evidence.put = async (key, value, options) => {
-    types.push(options?.httpMetadata?.contentType);
-    return put(key, value, options);
+  const evidence: RestoreBucket & { kept: Map<string, string> } = {
+    ...bucket(),
+    kept: new Map(),
+    put: async (key, value, options) => {
+      types.push(options?.httpMetadata?.contentType);
+      evidence.kept.set(key, value);
+    },
   };
   await keepDrill(evidence, result);
   assert.deepEqual([...evidence.kept.keys()], [`drills/${result.at}.json`]);
