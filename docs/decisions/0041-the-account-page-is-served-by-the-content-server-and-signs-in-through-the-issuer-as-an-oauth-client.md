@@ -60,7 +60,9 @@ sign-in and the one set of records and adds no secret.
 * Bad, because the page is read-only until a change is worth a form of its own; until then the page
   says to ask Claude.
 * Neutral, because a stolen refresh token cookie works for up to 30 days, as a stolen session cookie
-  would; signing out forgets it, and a reused refresh token ends that connection at the issuer.
+  would; signing out forgets it, and a refresh token reused more than a minute after it was rotated
+  ends that connection at the issuer. Within that minute, the same refresh gets the same answer
+  back, so a retry or two refreshes at once do not end it.
 
 ### Confirmation
 

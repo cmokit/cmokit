@@ -72,8 +72,8 @@ crossing exact, and costs nothing while the customer is idle.
 > object's alarm delivers the outbox until each action is acknowledged. Every action sets a state, so
 > delivering it twice is delivering it once.
 >
-> **All storage on Cloudflare.** The ledger is CMOKit's only store, beside the Workers that use it
-> (ADR-0003). No package depends on a database client.
+> **All storage on Cloudflare.** The ledger, like every store of CMOKit's, is on Cloudflare, beside
+> the Workers that use it (ADR-0003). No package depends on a database client.
 >
 > **Written apart from its runtime.** The ledger's logic is written against a small SQL interface. The
 > Durable Object's storage implements it in production, and Node's built-in SQLite in tests and local
@@ -97,9 +97,12 @@ crossing exact, and costs nothing while the customer is idle.
 
 ### Confirmation
 
-Ledger tests run on Node's built-in SQLite and replay a usage event twice, race two debits for the last
-credit, spend grants across expiry, and cross each threshold down and back, asserting one action each.
-The boundary check fails the build if any package depends on a database client.
+The ledger is not built, so no test confirms it today: hosted CMOKit meters nothing (ADR-0017), and
+the SQL interface it is to be written against (`packages/lifecycle/src/sql.ts`) holds only the
+lifecycle's leads and waitlist. The tests that confirm it run on Node's built-in SQLite and replay a
+usage event twice, race two debits for the last credit, spend grants across expiry, and cross each
+threshold down and back, asserting one action each. The boundary check fails the build if any package
+depends on a database client.
 
 ## Pros and Cons of the Options
 

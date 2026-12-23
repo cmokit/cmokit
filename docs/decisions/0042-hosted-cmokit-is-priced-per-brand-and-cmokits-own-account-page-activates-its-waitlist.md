@@ -53,8 +53,8 @@ its own billing, so pricing by brand needs no new billing model, and a one-brand
 > cookie of the page's keeps the brand they switched to, checked against their brands on every
 > request, and a brand just added is shown at once. Each change made on the page names, in its form,
 > the brand the page showed, and acts on that brand, never the one the cookie names by then, which
-> another tab may have switched; a form naming no brand of theirs changes nothing. A Claude connection keeps the brand chosen when
-> it signed in. Any user of a brand invites another person to it with a link the page makes, which
+> another tab may have switched; a form naming no brand of theirs changes nothing. A Claude connection names
+> no brand: each call names the brand it acts on (ADR-0029). Any user of a brand invites another person to it with a link the page makes, which
 > they send themselves while CMOKit sends no email. The link works once, for a week, and the brand
 > keeps only its hash; whoever opens it signs in with their own account, sees which brand it is,
 > and joins it with a button, becoming its user as the inviter is (`HST-21`). The page lists the
@@ -69,9 +69,8 @@ its own billing, so pricing by brand needs no new billing model, and a one-brand
 
 * Good, because a one-brand creator sees one price, and adding a brand needs no new billing code.
 * Good, because CMOKit's operator activates people in the browser, with no key or terminal.
-* Bad, because one Claude connection serves one brand at a time; switching it means signing in
-  again and choosing one, until a connection per brand is worth building. The account page switches
-  in one step.
+* Good, because one Claude connection serves every brand a person has, and the account page
+  switches between them in one step.
 * Bad, because anyone holding an invite link can accept it, so it is sent only to the person
   invited; it works once, for a week, until a user cancels it, and an invite tied to an email
   address would leave out creators who sign in with Instagram alone.
@@ -127,5 +126,3 @@ would change.
 ## Revisit when
 
 * Paid plans start, and the price per brand is set.
-* Creators ask to use more than one brand in Claude at once.
-* The second tenant needs its own waitlist activated.

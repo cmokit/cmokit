@@ -62,11 +62,12 @@ Chosen option: "Edge and lifecycle work as Cloudflare Workers, with handlers wri
 web-standard `Request` and `Response`", because it scales to zero on the one vendor already in the
 request path, with one runtime to build, test and deploy.
 
-> Edge work and lifecycle work are Cloudflare Workers, deployed apart, and the credit ledger is their
-> Durable Objects. Edge work keeps no state. Handlers are written against the web-standard `Request`
-> and `Response`, with Cloudflare's own APIs — bindings, Durable Objects, alarms — in the adapters
-> that wire them, so the handlers are tested with Node's test runner and the adapters under Wrangler.
-> CMOKit runs nowhere else.
+> Edge work and lifecycle work are Cloudflare Workers, deployed apart, and the lifecycle's state is
+> kept in their Durable Objects. Edge work keeps no state. Handlers are written against the
+> web-standard `Request` and `Response`, with Cloudflare's own APIs — bindings, Durable Objects,
+> alarms — in the adapters that wire them, so the handlers are tested with Node's test runner, and
+> each Worker is tested through its entry point in Cloudflare's local runtime (ADR-0075). CMOKit runs
+> nowhere else.
 
 ### Consequences
 
@@ -83,9 +84,10 @@ request path, with one runtime to build, test and deploy.
 
 ### Confirmation
 
-Handler tests run with Node's test runner, and adapter tests under Wrangler, in CI, with no account at
-any bought tool (`NFR-04`). A check fails the build if `@cmokit/edge` depends, directly or through
-another package, on `@cmokit/lifecycle`.
+Handler and adapter tests run with Node's test runner, and each deployed Worker is started from its
+own `wrangler.jsonc` in Cloudflare's local runtime and tested through its entry point (ADR-0075), in
+CI, with no account at any bought tool (`NFR-04`). A check fails the build if `@cmokit/edge` depends,
+directly or through another package, on `@cmokit/lifecycle`.
 
 ## Pros and Cons of the Options
 

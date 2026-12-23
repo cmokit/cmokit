@@ -26,7 +26,7 @@ skill reads as `<plugin>:<skill>`.
 
 * A creator installs one thing, named for the product.
 * Everything a creator installs works in chat.
-* One place to publish, versioned with the engine.
+* One place to publish, in step with the server, with no version of its own.
 * Content works with none of the engine configured (`CNT-21`).
 
 ## Considered Options
