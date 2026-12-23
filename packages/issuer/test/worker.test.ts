@@ -929,6 +929,35 @@ test('a provider that sends the person back with an error says the sign-in did n
   );
 });
 
+test("a sign-in page with no sign-in to go on with starts again at the account page, and another app's says to start from that app", async () => {
+  const { worker } = setup({ APP_URL: APP });
+  const visit = (path: string) => worker.fetch(new Request(`${ISSUER}${path}`));
+  const restart = `${APP}/signin`;
+
+  // Reloaded, bookmarked or opened with Back: nothing after the address.
+  const bare = await visit('/sign-in');
+  assert.equal(bare.status, 302);
+  assert.equal(bare.headers.get('location'), restart);
+
+  // One the account page started, for a client the issuer does not know.
+  const own = await visit(
+    `/sign-in?${new URLSearchParams({ client_id: `${APP}/gone.json`, redirect_uri: `${APP}/callback` })}`,
+  );
+  assert.equal(own.headers.get('location'), restart);
+
+  // Another app's: only that app can start it again.
+  const other = await visit(
+    `/sign-in?${new URLSearchParams({ client_id: 'unknown', redirect_uri: 'https://claude.ai/api/mcp/auth_callback' })}`,
+  );
+  assert.equal(other.status, 400);
+  assert.match(await other.text(), /This page expired/);
+
+  // Without an account page, nothing names where to start again.
+  const { worker: alone } = setup({});
+  const nowhere = await alone.fetch(new Request(`${ISSUER}/sign-in`));
+  assert.equal(nowhere.status, 400);
+});
+
 test('a person with two brands connects Claude to all of them, and chooses one on the account page', async () => {
   const { worker, personBy } = setup({ APP_URL: APP });
   const net = outside();
