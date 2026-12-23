@@ -2,7 +2,15 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HEADER, LOOK, fontResponse, type Fonts } from '../src/look.ts';
+import {
+  HEADER,
+  ICON,
+  ICON_LINK,
+  LOOK,
+  fontResponse,
+  iconResponse,
+  type Fonts,
+} from '../src/look.ts';
 import { codePage, signInPage } from '../src/pages.ts';
 
 const fonts: Fonts = { display: new Uint8Array([1, 2]).buffer, body: new Uint8Array([3]).buffer };
@@ -78,6 +86,36 @@ test('the sign-in pages wear the look under the wordmark, and load fonts only fr
     const body = await response.text();
     assert.ok(body.includes(`<style>${LOOK}</style>`));
     assert.ok(body.includes(HEADER));
+    assert.ok(body.includes(ICON_LINK), 'the tab shows the mark');
     assert.ok(!/ style="/.test(body), 'no element is styled on its own');
   }
+});
+
+/** The circle an SVG draws, with the stroke color it takes from the page left out. */
+const ring = (svg: string) =>
+  /<circle [^>]*\/>/.exec(svg)?.[0].replace(/ stroke="currentColor"/, '');
+
+test("the tab icon is the header's mark, served as SVG and cached, and /favicon.ico leads to it", async () => {
+  const response = iconResponse(new Request('https://auth.example/favicon.svg'))!;
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'image/svg+xml');
+  assert.match(response.headers.get('cache-control')!, /^public, max-age=\d+$/);
+  const icon = await response.text();
+  assert.equal(icon, ICON);
+  // The same ring the header draws, in the look's accent color for light and for dark.
+  assert.equal(ring(icon), ring(HEADER));
+  for (const accent of LOOK.matchAll(/--accent:(#[0-9a-f]{6})/g))
+    assert.ok(icon.includes(accent[1]!), accent[1]);
+  assert.match(ICON_LINK, /href="\/favicon\.svg"/);
+
+  const old = iconResponse(new Request('https://auth.example/favicon.ico'))!;
+  assert.equal(old.status, 301);
+  assert.equal(old.headers.get('location'), '/favicon.svg');
+  const head = iconResponse(new Request('https://auth.example/favicon.svg', { method: 'HEAD' }))!;
+  assert.equal(await head.text(), '');
+  assert.equal(
+    iconResponse(new Request('https://auth.example/favicon.svg', { method: 'POST' }))!.status,
+    405,
+  );
+  assert.equal(iconResponse(new Request('https://auth.example/authorize')), undefined);
 });

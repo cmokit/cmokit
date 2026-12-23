@@ -1,7 +1,7 @@
 // The issuer's pages. Everything shown that came from a client, a provider or a form is escaped, and
 // no page may be framed or cached. Every page wears CMOKit's own look (ADR-0046).
 
-import { HEADER, LOOK } from './look.ts';
+import { HEADER, ICON_LINK, LOOK } from './look.ts';
 
 const escape = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -19,6 +19,7 @@ function page(title: string, body: string, status = 200, headers = new Headers()
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(title)}</title>
+${ICON_LINK}
 <style>${LOOK}</style>
 <body>
 ${HEADER}

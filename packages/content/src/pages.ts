@@ -6,7 +6,7 @@
 // React, made by the package's build (ADR-0051), and this module wraps it in its page. Every page
 // wears CMOKit's own look, shared with the sign-in pages (ADR-0046).
 
-import { HEADER, LOOK } from '@cmokit/issuer/look';
+import { HEADER, ICON_LINK, LOOK } from '@cmokit/issuer/look';
 import type { InstagramAccount, MetaAds, WaitlistEntry } from './customer.ts';
 import type { Uploads } from './make.ts';
 
@@ -244,6 +244,7 @@ export function portalPage(portal: Portal, view: AccountView, tab: AccountTab): 
     `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark"><meta name="referrer" content="same-origin"><title>CMOKit</title>
+${ICON_LINK}
 <style>${portal.style}</style>
 </head><body>
 <div id="root">${portal.render(view, tab)}</div>
@@ -258,7 +259,7 @@ export function portalPage(portal: Portal, view: AccountView, tab: AccountTab): 
         // As the other pages, with the page's own script from this origin and nothing inline; the upload
         // page sends files to this origin, and plays back a recording it just made.
         'content-security-policy':
-          "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; connect-src 'self'; media-src blob:; form-action 'self' https://www.facebook.com; frame-ancestors 'none'; base-uri 'none'",
+          "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self'; media-src blob:; form-action 'self' https://www.facebook.com; frame-ancestors 'none'; base-uri 'none'",
       },
     },
   );
@@ -427,6 +428,7 @@ function html(body: string, status: number): Response {
     `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="same-origin"><title>CMOKit</title>
+${ICON_LINK}
 <style>${LOOK}</style>
 </head><body>
 ${HEADER}
@@ -440,7 +442,7 @@ ${body}
         // Connect Instagram posts to this origin, which answers with a redirect to Facebook's login, and a
         // browser holds a form's redirects to form-action too: without Facebook here, Chrome stops there.
         'content-security-policy':
-          "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; form-action 'self' https://www.facebook.com; frame-ancestors 'none'",
+          "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; form-action 'self' https://www.facebook.com; frame-ancestors 'none'",
       },
     },
   );
