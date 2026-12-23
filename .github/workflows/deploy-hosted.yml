@@ -30,8 +30,10 @@ concurrency:
 
 jobs:
   # GitHub runs this file as it is on main now, so its steps are the newest commit's, not
-  # necessarily those of the commit CI passed on. A commit that main has already moved past is
-  # skipped: the newer commit's own deploy ships it too, with steps that match its code (ADR-0066).
+  # necessarily those of the commit CI passed on. A commit main has moved past still deploys, unless
+  # a later commit's own deploy will ship it: when the deploy steps changed after it, so they would
+  # not match its code, or when a later commit already passed CI, so its deploy is queued ahead and
+  # this one would put the older code back (ADR-0066).
   newest:
     # Only after CI succeeded on a push to main, or when a maintainer runs it from main. The
     # environment's branch rule refuses any other branch; this check says so before it starts.
@@ -44,27 +46,40 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      checks: read
     outputs:
       deploy: ${{ steps.newest.outputs.deploy }}
     steps:
       - id: newest
-        name: Skip a commit that main has moved past
+        name: Skip a commit a later deploy will ship
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
+          skip() {
+            echo "::notice::Skipped $DEPLOY_SHA: $1"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
           head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
           if [ "$EVENT" = workflow_dispatch ] || [ "$head" = "$DEPLOY_SHA" ]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::Skipped $DEPLOY_SHA: main is at $head now, and that commit's own deploy ships this one too."
-            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          compare=$(gh api "repos/$GITHUB_REPOSITORY/compare/$DEPLOY_SHA...$head")
+          if jq -e '[.files[]?.filename] | index(".github/workflows/deploy-hosted.yml")' <<< "$compare" > /dev/null; then
+            skip "the deploy steps changed after it, so $head's own deploy ships it, with steps that match."
+          fi
+          for later in $(jq -r '.commits[].sha' <<< "$compare"); do
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$later/check-runs?check_name=All%20gates" --jq '[.check_runs[] | select(.conclusion == "success")] | length')
+            [ "$passed" = 0 ] || skip "$later passed CI after it, so that commit's deploy ships this one."
+          done
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: newest
-    # Only for a commit that passed the conditions above and that main is still at.
+    # Only for a commit that passed the conditions above and that no later deploy will ship.
     if: needs.newest.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     environment: production

@@ -47,8 +47,11 @@ by hand, which deploys `main` as it is. The deploy, a restore and a recording of
 live data, so all three wait in one queue, `production-data`, and run one at a time in the order they
 were started; none waiting is dropped. GitHub runs the workflow as it is on `main` when the run
 starts, not as it was at the commit being deployed, so once a deploy's turn comes it first checks
-that `main` is still at that commit. If `main` has moved past it, the deploy is skipped and says so:
-the newer commit's own deploy ships the older one's changes too, with steps that match its code.
+what `main` gained since that commit. The deploy is skipped, and says so, when the deploy workflow
+changed since, so its steps would not match the commit, or when a later commit has already passed CI,
+since that commit's deploy is ahead in the queue and this one would put the older code back. Either
+way the later commit's own deploy ships the older one's changes too. Otherwise the commit deploys,
+even with later merges still in CI, so merges that keep coming never hold every deploy back.
 The boundary check fails the build if a workflow that runs in
 the production environment is outside that queue.
 
@@ -58,15 +61,15 @@ the production environment is outside that queue.
 - Good, because the running version of each Worker names its commit, in Cloudflare's own list of
   versions, so rolling back to a known build is choosing a tag.
 - Bad, because a merge takes as long as CI to go live, the browser flows included.
-- Bad, because a commit merged just before another goes live only with that later commit, and not at
-  all while the later commit's CI fails; its deploy steps could not be trusted to match it anyway.
+- Bad, because a commit merged just before a change to the deploy workflow, or overtaken by a later
+  commit's CI, goes live only with that later commit, and not at all while the later commit's CI fails.
 - Neutral, because a run by hand skips the wait on CI, which is what it is for.
 
 ### Confirmation
 
 The workflow's trigger and its job's condition: `workflow_run` on CI, for `main`, going ahead only on
-`success` of a `push` run, or on `workflow_dispatch`; a deploy of a commit `main` has moved past is
-skipped, which `scripts/test/deploy-hosted.test.ts` runs the step itself to show. Every Worker version's tag is the first twelve
+`success` of a `push` run, or on `workflow_dispatch`; when a deploy is skipped, and that one `main`
+has moved past still deploys otherwise, `scripts/test/deploy-hosted.test.ts` runs the step itself to show. Every Worker version's tag is the first twelve
 characters of the commit it was built from.
 
 ## Pros and Cons of the Options
@@ -77,7 +80,7 @@ characters of the commit it was built from.
   concurrency.
 - Bad, because GitHub runs a `workflow_run` trigger from the default branch's copy of the workflow, so a
   change to the deploy workflow takes effect only once merged, and it runs that newest copy against
-  whichever commit it deploys; skipping commits `main` has moved past keeps the two matched.
+  whichever commit it deploys; skipping a commit when the workflow changed after it keeps the two matched.
 
 ### Deploy on every push to `main`, alongside CI
 
