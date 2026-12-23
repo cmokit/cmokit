@@ -18,7 +18,7 @@
 
 import { undeletable } from './brand-deletion.ts';
 import { fileSize } from './size.ts';
-import { connectionRows } from './connection-rows.ts';
+import { connectionRows, connectPath, type Connects } from './connection-rows.ts';
 import { Refusal, SECTIONS } from './customer.ts';
 import type { InstagramApp } from './instagram.ts';
 import type { Uploads } from './make.ts';
@@ -208,8 +208,7 @@ const CONNECT = '__Host-cmokit-connect';
  * The connections that have a page of their own, where a link from Claude connects or disconnects one:
  * the event platform, Instagram and the brand's Meta ad accounts (ADR-0019, ADR-0045, ADR-0054).
  */
-const CONNECTS = ['events', 'instagram', 'meta'] as const;
-type Connects = (typeof CONNECTS)[number];
+const CONNECTS: readonly Connects[] = ['events', 'instagram', 'meta'];
 const PATHS = new Set([
   '/portal.js',
   '/',
@@ -920,21 +919,15 @@ async function serveAccount(
       connections: connectionRows({
         ...(brandInstagram !== undefined
           ? {
-              instagram: {
-                handle: brandInstagram?.username ?? null,
-                link: connectPath('instagram', slug),
-              },
+              instagram: { handle: brandInstagram?.username ?? null },
             }
           : {}),
         ...(ads !== undefined
           ? {
-              meta: {
-                adAccounts: ads ? ads.adAccounts.map((a) => a.name) : null,
-                link: connectPath('meta', slug),
-              },
+              meta: { adAccounts: ads ? ads.adAccounts.map((a) => a.name) : null },
             }
           : {}),
-        events: { label: events.label, name: events.name, link: connectPath('events', slug) },
+        events: { label: events.label, name: events.name },
       }),
       brand: {
         version: brand.version,
@@ -1093,10 +1086,6 @@ function notice(url: URL): AccountView['notice'] {
 }
 
 /** Whether a value names a brand and an invite's token, as an invite link carries them. */
-/** The account page's path for a connect step: the link account_status gives for that connection. */
-export function connectPath(vendor: Connects, slug: string): string {
-  return `/${vendor}/connect?b=${slug}`;
-}
 
 /** The account page's path for a piece's upload page: the link piece_make gives (ADR-0059). */
 function uploadPath(slug: string, piece: string): string {

@@ -16,8 +16,8 @@
 // waitlist at /join/<slug>, with no Worker of the site's own (ADR-0043). Handlers use the web-standard Request and Response only (ADR-0003); the Worker that
 // wires the customer's Durable Object, the vault and the event platform's adapter is worker.ts.
 
+import { connectPath } from './connection-rows.ts';
 import {
-  connectPath,
   handleAccount,
   isAccountPath,
   STARTED_DONE,

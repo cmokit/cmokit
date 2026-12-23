@@ -8,6 +8,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { SHOWN, type AccountTab, type AccountView } from '../../src/pages.ts';
 import type { WaitlistEntry } from '../../src/customer.ts';
 import { goesWithIt } from '../../src/brand-deletion.ts';
+import { connectPath } from '../../src/connection-rows.ts';
 import { Badge } from '../ui/badge.tsx';
 import { Button, buttonVariants } from '../ui/button.tsx';
 import { CopyBlock } from '../ui/copy-block.tsx';
@@ -616,7 +617,7 @@ function HomeTab({ c, name, email }: { c: Customer; name: string; email: string 
               key={x.vendor}
               end={
                 <a
-                  href={x.link}
+                  href={connectPath(x.vendor, c.slug)}
                   className={buttonVariants({
                     variant: x.connected ? 'outline' : 'primary',
                     size: 'md',
