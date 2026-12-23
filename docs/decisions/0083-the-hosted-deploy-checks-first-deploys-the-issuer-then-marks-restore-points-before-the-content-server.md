@@ -36,6 +36,11 @@ Nothing recorded that order or why.
 Chosen option: **a fixed order**, because each step needs what the one before it made, and every
 check that can stop the deploy runs before the step it protects.
 
+> A run deploys a commit only while it is still the newest commit of `main`. When CI on an older
+> commit finishes after a newer one was pushed, that run is skipped: the newer commit's own run deploys
+> both, so the Workers never go back to the older commit, and the workflow, which GitHub reads from
+> `main`'s newest commit, always runs against the files it was written for.
+>
 > The `deploy-hosted` workflow runs these steps in this order, and stops at the first that fails:
 >
 > 1. **Checks, with no credentials:** the content server's configuration keeps the `Customer` class,

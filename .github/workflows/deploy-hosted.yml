@@ -31,13 +31,17 @@ concurrency:
 jobs:
   deploy:
     # Only after CI succeeded on a push to main, or when a maintainer runs it from main. The
-    # environment's branch rule refuses any other branch; this check says so before it starts.
+    # environment's branch rule refuses any other branch; this check says so before it starts. A
+    # commit deploys only while it is still main's newest (github.sha, for a workflow_run): when CI on
+    # an older commit finishes after a newer one was pushed, the newer one's own run deploys both, so
+    # the Workers never go back to the older commit, and this file always runs with its own commit.
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.head_branch == 'main' &&
-        github.event.workflow_run.head_repository.full_name == github.repository))
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.head_sha == github.sha))
     runs-on: ubuntu-latest
     environment: production
     # The Cloudflare token goes only to the steps that call Cloudflare, never to installing or building,
