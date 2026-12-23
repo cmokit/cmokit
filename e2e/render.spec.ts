@@ -40,6 +40,11 @@ test('CMOKit makes a Reel from its uploaded clips', async ({ page, request }) =>
     await expect(card.getByRole('button', { name: 'Upload it' })).toHaveCount(0);
     // Each uploaded clip plays right here, in place of what the beat shows.
     await playIt(card.getByRole('region', { name: 'Beat 1' }), 'hands on wet clay, close');
+    await expect(
+      card
+        .getByRole('region', { name: 'Beat 1' })
+        .getByRole('button', { name: 'Upload a new one' }),
+    ).toBeVisible();
     await settle(page);
     return card;
   });
