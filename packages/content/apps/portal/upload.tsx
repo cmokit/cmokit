@@ -47,6 +47,7 @@ import {
   tapped,
 } from './teleprompter.ts';
 import { FAILED, outcome, recordingType } from './recording.ts';
+import { fileSize } from '../../src/size.ts';
 
 type Uploads = Pick<UploadView, 'piece' | 'beats' | 'voice' | 'left'>;
 type Target = { beat: number } | { voice: true };
@@ -66,11 +67,6 @@ const BY_ENDING: Record<string, string> = {
 };
 /** How many times a part is sent before the upload stops. */
 const TRIES = 3;
-
-const size = (bytes: number): string =>
-  bytes >= 1024 ** 3
-    ? `${(bytes / 1024 ** 3).toFixed(1)} GB`
-    : `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
 
 /** Why an upload stopped, as the person reads it. */
 class Stopped extends Error {}
@@ -174,7 +170,7 @@ function useSender(view: UploadView, target: Target, landed: (uploads: Uploads) 
     const max = 'voice' in target ? view.maxVoice : view.maxClip;
     const refused =
       file.size > max
-        ? `That file is ${size(file.size)}; the most it takes is ${size(max)}. Trim it on your phone and choose it again.`
+        ? `That file is ${fileSize(file.size)}; the most it takes is ${fileSize(max)}. Trim it on your phone and choose it again.`
         : file.size < 1
           ? 'That file is empty.'
           : null;
@@ -730,7 +726,7 @@ function Progress({ sending }: { sending: Sending }) {
         />
       </div>
       <p className="mt-1.5 text-sm text-muted">
-        Sending {size(sending.sent)} of {size(sending.total)}. Keep this page open.
+        Sending {fileSize(sending.sent)} of {fileSize(sending.total)}. Keep this page open.
       </p>
     </div>
   );
