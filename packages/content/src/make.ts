@@ -6,6 +6,7 @@
 // A Reel is put together by CMOKit or by the person in Edits (CNT-39, ADR-0060): CMOKit's way, the
 // clips are uploaded and CMOKit renders the video; the person's way, they put it together in Edits.
 
+import { testPieces } from './split.ts';
 import { beatsNamed } from './changes.ts';
 import type { Piece } from './customer.ts';
 import { isUploadLink } from './media.ts';
@@ -177,6 +178,11 @@ export interface Making {
    * posted until they are approved, and the card says so and opens the brief.
    */
   paused?: { waiting: number };
+  /**
+   * The paid test the piece is one of, whose pieces are boosted together once all are posted (ADR-0090):
+   * its experiment, how many of its pieces are posted, and the title of the next to post, if any.
+   */
+  test?: { experiment: string; posted: number; of: number; next: string | null };
   steps: MakeStep[];
   next: MakeStepId | null;
 }
@@ -735,6 +741,28 @@ const KIND_NAMES: Record<Piece['kind'], string> = {
 
 /** A piece's name on its cards: its brief's title, or its kind and ID. */
 const titleOf = (piece: Piece) => piece.brief?.title ?? `${KIND_NAMES[piece.kind]} ${piece.id}`;
+
+/**
+ * The paid test a piece is one of, as its make card shows it (ADR-0090), from the brand's pieces and the
+ * piece's experiment's vehicle: none unless the experiment is a paid test of two pieces or more.
+ */
+export function testOf(
+  piece: Piece,
+  pieces: readonly Piece[],
+  vehicle: string | undefined,
+): Making['test'] {
+  if (!piece.experiment || vehicle !== 'paid') return undefined;
+  const mine = pieces.filter((p) => p.experiment === piece.experiment);
+  const { pieces: planned, posted } = testPieces(mine);
+  if (planned.length < 2 || !planned.includes(piece.id)) return undefined;
+  const next = mine.find((p) => planned.includes(p.id) && !posted.includes(p.id));
+  return {
+    experiment: piece.experiment,
+    posted: posted.length,
+    of: planned.length,
+    next: next ? titleOf(next) : null,
+  };
+}
 
 /**
  * What Change shows for a Reel CMOKit makes: each beat with its on-screen text and the clip kept for it,

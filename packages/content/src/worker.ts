@@ -359,6 +359,7 @@ const CALLS = [
   'metaDisconnect',
   'setupCheck',
   'boostPropose',
+  'boostProposeTest',
   'boostOptions',
   'boostApprove',
   'boostChange',

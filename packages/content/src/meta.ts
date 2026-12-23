@@ -217,6 +217,16 @@ export interface MetaBoostPlan {
   messages?: boolean;
   /** The creator's partnership ad code, for a partnership ad of their post; `media` is then unused. */
   code?: string;
+  /** One of a paid test's boosts: its campaign stays paused, to start once Meta's A/B test holds every one. */
+  hold?: boolean;
+}
+
+/** A paid test's boosts as one of Meta's A/B tests (ADR-0090): each campaign a cell of its own share. */
+export interface MetaTestPlan {
+  name: string;
+  start: string;
+  end: string;
+  cells: { name: string; campaign: string; share: number }[];
 }
 
 /** What a running boost has done, as Meta reports it; spend in the currency itself, such as 4.2 for $4.20. */
@@ -265,13 +275,19 @@ export interface MetaAdsApp {
   spendCap(token: string, account: string, limit: number): Promise<void>;
   /**
    * Runs the plan: a paused campaign, its ad set, the post's creative and its ad, then starts the
-   * campaign. `made` hears each ID as it is made, so a failure partway still says what exists.
+   * campaign, unless the plan holds it for a test. `made` hears each ID as it is made, so a failure
+   * partway still says what exists.
    */
   boost(
     token: string,
     plan: MetaBoostPlan,
     made: (ids: { campaign?: string; ad_set?: string; creative?: string; ad?: string }) => void,
   ): Promise<void>;
+  /**
+   * Makes Meta's A/B test of the campaigns, in the brand's business portfolio, so each person is in one
+   * cell only, and answers its ID. It starts no campaign.
+   */
+  test(token: string, business: string, plan: MetaTestPlan): Promise<string>;
   /** What the ad has done since it started. */
   results(token: string, ad: string): Promise<BoostNumbers>;
   /**
@@ -565,7 +581,26 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
         ).id,
       );
       made({ ad });
-      await send(`/${campaign}`, { status: 'ACTIVE', access_token: token });
+      if (!plan.hold) await send(`/${campaign}`, { status: 'ACTIVE', access_token: token });
+    },
+    async test(token: string, business: string, plan: MetaTestPlan) {
+      // Meta's split test: one cell for each campaign, each a share of the audience, so no one sees two.
+      return String(
+        (
+          await send(`/${business}/ad_studies`, {
+            name: plan.name,
+            type: 'SPLIT_TEST',
+            start_time: unixSeconds(plan.start),
+            end_time: unixSeconds(plan.end),
+            cells: plan.cells.map((c) => ({
+              name: c.name,
+              treatment_percentage: c.share,
+              campaigns: [c.campaign],
+            })),
+            access_token: token,
+          })
+        ).id,
+      );
     },
     async results(token: string, ad: string) {
       const status = await graph(`/${ad}`, { fields: 'effective_status', access_token: token });
@@ -616,3 +651,6 @@ export function metaAdsApp(options: MetaAdsOptions): MetaAdsApp {
     },
   };
 }
+
+/** An ISO time as Meta's whole Unix seconds. */
+const unixSeconds = (at: string): number => Math.floor(Date.parse(at) / 1000);

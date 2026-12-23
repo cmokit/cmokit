@@ -105,8 +105,18 @@ skill's step 1 designs one: a hypothesis with its evidence, one variable changed
 metric (the result of the offer's goal per dollar for a direct piece) and the win bar, saved with
 `experiment_save`; CMOKit reads it the day after its last boost ends. Only the person starts it, on
 its plan card (`experiment_show`). Call `experiments_list` first, so an old test isn't run again
-for no reason. A plain boost, with no experiment, is allowed: say that it tests nothing, and the card
-labels it so.
+for no reason, and `work_status` with the experiment's id, so you propose from where it stands, never
+from what you remember. A plain boost, with no experiment, is allowed: say that it tests nothing, and
+the card labels it so.
+
+**A paid test's pieces are boosted together**, as one A/B test, the way Meta runs its own: each
+piece gets the same budget, dates, audience and goal, and Meta shows each person only one of them,
+so only the piece differs. Never boost one piece of a paid test alone: `boost_propose` refuses it and
+says how many of its pieces are posted. Once every piece is posted, call `boost_propose` with the
+experiment and no post or piece; the card shows each piece with its budget, the most they can spend
+together, and one **Approve and run** that starts them all. A test runs 2 to 10 pieces, and needs the
+ad account in a business portfolio (guide MG-2). One of a test's boosts can be paused or stopped on its
+own, but its budget and end change only by proposing the test again.
 
 1. Ask about special ad categories when the post is about housing, employment, credit, financial
    products, social issues, elections or politics: they are declared on every such ad and limit its
@@ -150,7 +160,8 @@ labels it so.
    inbox. Say which goal and why in a line.
 8. Call `boost_propose` with the platform (`meta`), the `goal`, the `audience`, the post's Instagram link, its `piece` where the
    post is a saved piece, and the `experiment` it tests; a piece planned for an experiment carries it
-   already. It reads the setup and the post again, and refuses with the reason when a piece is
+   already. For a paid test of more than one piece, give the `experiment` alone, with no post or piece,
+   and the budget is each piece's. It reads the setup and the post again, and refuses with the reason when a piece is
    missing, the post can't be boosted (copyrighted music, filters and IGTV can't be), or there is no
    spend limit. Fix what it names and propose again.
 9. The card shows the goal, the post, budget, the most it can spend, dates, audience, spend limit, who

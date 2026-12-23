@@ -7,6 +7,7 @@
 import { useState, type ReactNode } from 'react';
 import { Button } from '../ui/button.tsx';
 import { Input, Label, Select } from '../ui/input.tsx';
+import { money } from '../boost/view.ts';
 import {
   AUDIENCE_NAMES,
   CATEGORIES,
@@ -14,6 +15,7 @@ import {
   boostFormOf,
   earliestEnd,
   goalName,
+  testMost,
   type BoostForm as Form,
   type BoostOptions,
 } from './view.ts';
@@ -37,18 +39,21 @@ export function BoostForm({
   const set = <K extends keyof Form>(key: K, value: Form[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
   const checked = boostArgs(options, form);
+  const most = testMost(options, form);
   const label = 'text-xs font-medium text-muted';
 
   return (
     <form
-      aria-label="Boost this post"
+      aria-label={options.test ? 'Boost the test' : 'Boost this post'}
       className="flex flex-col gap-3 rounded-md border border-line bg-surface p-3"
       onSubmit={(event) => {
         event.preventDefault();
         if ('args' in checked) propose(checked.args);
       }}
     >
-      <h3 className="m-0 text-base font-semibold">Boost this post</h3>
+      <h3 className="m-0 text-base font-semibold">
+        {options.test ? `Boost the test's ${options.test.of} posts` : 'Boost this post'}
+      </h3>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="boost-goal" className={label}>
           Goal
@@ -74,7 +79,9 @@ export function BoostForm({
       <div className="grid grid-cols-2 gap-2">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="boost-budget" className={label}>
-            Budget ({options.currency})
+            {options.test
+              ? `Budget for each (${options.currency})`
+              : `Budget (${options.currency})`}
           </Label>
           <Input
             id="boost-budget"
@@ -181,6 +188,12 @@ export function BoostForm({
           ))}
         </Select>
       )}
+      {options.test && most !== null && (
+        <p className="m-0 text-xs text-muted">
+          All {options.test.of} together can spend at most {money(most, options.currency)}. A test
+          runs at least 7 days.
+        </p>
+      )}
       {said}
       {'missing' in checked && form.budget.trim() !== '' && (
         <p className="m-0 text-xs text-muted">{checked.missing}</p>
@@ -193,7 +206,7 @@ export function BoostForm({
           className="flex-1"
           disabled={busy || 'missing' in checked || (about && !form.category)}
         >
-          {busy ? 'Proposing…' : 'Propose'}
+          {busy ? 'Proposing…' : options.test ? 'Propose the test' : 'Propose'}
         </Button>
         <Button variant="outline" size="md" disabled={busy} onClick={cancel}>
           Cancel

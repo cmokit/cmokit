@@ -61,14 +61,24 @@ export interface Boost {
   };
   /** A change that can raise spend, waiting for the person's approval. */
   change?: { restart?: true; budget?: number; end?: string; most: number; expires_at: string };
+  /** The paid test it is one of, whose boosts run together as one A/B test (ADR-0090). */
+  test?: { id: string; boosts: string[]; study?: string };
+}
+
+/** A paid test's boosts, approved as one (ADR-0090), and the most they can spend together. */
+export interface Test {
+  id: string;
+  boosts: Boost[];
+  most: number;
 }
 
 /** What boost_propose, boost_approve and boost_change answer, and what boost_results answers. */
-export type Shown = { boost: Boost } | { boosts: Boost[] };
+export type Shown = { boost: Boost } | { boosts: Boost[] } | { test: Test };
 
 export const shownOf = (data: unknown): Shown | undefined => {
-  const value = data as Partial<{ boost: Boost; boosts: Boost[] }> | undefined;
+  const value = data as Partial<{ boost: Boost; boosts: Boost[]; test: Test }> | undefined;
   if (value?.boost?.id) return { boost: value.boost };
+  if (value?.test?.id && Array.isArray(value.test.boosts)) return { test: value.test };
   if (Array.isArray(value?.boosts)) return { boosts: value.boosts };
   return undefined;
 };
@@ -250,5 +260,46 @@ export function numbers(boost: Boost): { label: string; value: string }[] {
             },
           ]
         : [{ label: 'Clicks', value: r.clicks.toLocaleString('en') }]),
+  ];
+}
+
+/** A paid test's boosts, as its card's title counts them: Reels when each is one, posts otherwise. */
+export function counted(t: Test): string {
+  const kinds = new Set(t.boosts.map((b) => b.post.kind.toLowerCase()));
+  const kind = kinds.size === 1 && kinds.has('reel') ? 'Reels' : 'posts';
+  return `${t.boosts.length} ${kind}`;
+}
+
+/** Each of a paid test's boosts in a line: its post, and its budget. */
+export function variants(t: Test): { id: string; link: string; post: string; budget: string }[] {
+  return t.boosts.map((b) => ({
+    id: b.id,
+    link: b.post.link,
+    post: b.post.caption
+      ? `${b.post.caption.slice(0, 60)}${b.post.caption.length > 60 ? '…' : ''}`
+      : (b.piece ?? b.post.link),
+    budget: `${money(b.budget.amount, b.ad_account.currency)} ${b.budget.per === 'day' ? 'a day' : 'in all'}`,
+  }));
+}
+
+/**
+ * The lines the person approves for a paid test (ADR-0090): what its boosts share, how Meta splits its
+ * audience among them, the most they can spend together, and what it tests.
+ */
+export function testTerms(t: Test): { label: string; value: string }[] {
+  const [first] = t.boosts;
+  if (!first) return [];
+  const { currency } = first.ad_account;
+  const share = Math.floor(100 / t.boosts.length);
+  const shared = details(first).filter((line) =>
+    ['Dates', 'Audience', 'Spend limit', 'Paid for by', 'Special category'].includes(line.label),
+  );
+  return [
+    ...aim(first).slice(0, 1),
+    ...shared.slice(0, 2),
+    { label: 'Split', value: `Each person sees one of them, ${share}% of the audience each` },
+    { label: 'Most it can spend', value: `${money(t.most, currency)} in all` },
+    ...shared.slice(2),
+    ...test(first),
   ];
 }

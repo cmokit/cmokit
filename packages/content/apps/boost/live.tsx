@@ -35,7 +35,12 @@ export function BoostLive({
       const fresh = shownOf(result.structuredContent);
       if (fresh) setShown(fresh);
       if (result.isError) return { tone: 'error', text: textOf(result) };
-      const now = fresh && 'boost' in fresh ? fresh.boost : undefined;
+      const now =
+        fresh && 'boost' in fresh
+          ? fresh.boost
+          : fresh && 'test' in fresh
+            ? fresh.test.boosts[0]
+            : undefined;
       if (boost.change)
         return {
           tone: 'info',
@@ -44,7 +49,9 @@ export function BoostLive({
       return now?.status === 'running'
         ? {
             tone: 'info',
-            text: 'Approved. The boost is running on Meta, which reviews the ad before it delivers.',
+            text: now.test
+              ? 'Approved. The test is running on Meta, which reviews each ad before it delivers.'
+              : 'Approved. The boost is running on Meta, which reviews the ad before it delivers.',
           }
         : { tone: 'error', text: now?.failure ?? 'The boost did not start.' };
     } catch (failed) {

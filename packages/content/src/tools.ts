@@ -47,6 +47,7 @@ export type CustomerCalls = {
       | 'status'
       | 'setupCheck'
       | 'boostPropose'
+      | 'boostProposeTest'
       | 'boostOptions'
       | 'boostApprove'
       | 'boostChange'
@@ -407,7 +408,10 @@ export const TOOLS: Tool[] = [
       "spend, and only their tap on Approve there runs it; otherwise it cannot run. Ask the person for each value first, and propose again whenever one changes. Before the brand's " +
       'first boost, suggest a spend limit and give the one the person names. Ask whether the post is about housing, ' +
       'employment, credit or financial products, or social issues, elections or politics, and declare it. The card shows the ' +
-      'experiment it tests, with its hypothesis, metric, win bar and read date, or labels it a plain boost.',
+      'experiment it tests, with its hypothesis, metric, win bar and read date, or labels it a plain boost. ' +
+      "A paid test's pieces are boosted together: once all are posted, give its experiment with no post, piece or ad_code, " +
+      'and it proposes each of them with the same budget, dates and audience, for one Approve that runs them as one A/B test, ' +
+      'where each person sees one piece. It refuses a single post of a paid test with more than one piece.',
     inputSchema: object(
       {
         platform: choice(PAID_PLATFORMS, 'The ad platform: meta for Instagram and Facebook.'),
@@ -423,7 +427,7 @@ export const TOOLS: Tool[] = [
         ),
         piece: string("The piece it promotes, so its results are read with the piece's."),
         experiment: string(
-          "The designed experiment it is a test for, such as EXP-002; the piece's experiment when absent. Leave out only for a plain boost that tests nothing, which the card labels as such.",
+          "The designed experiment it is a test for, such as EXP-002; the piece's experiment when absent. Leave out only for a plain boost that tests nothing, which the card labels as such. Alone, with no post, piece or ad_code, a paid test's: all its pieces, boosted together.",
         ),
         budget: {
           type: 'number',
@@ -485,8 +489,13 @@ export const TOOLS: Tool[] = [
       openWorldHint: true,
     },
     card: 'boost',
-    call: (args, { customer, person, meta }) =>
-      customer.boostPropose(person, args as BoostInput, meta),
+    // A paid test, named alone, is proposed whole: each of its pieces boosted alike (ADR-0090).
+    call: (args, { customer, person, meta }) => {
+      const input = args as BoostInput;
+      return input.experiment && !input.post && !input.piece && !input.ad_code
+        ? customer.boostProposeTest(person, input, meta)
+        : customer.boostPropose(person, input, meta);
+    },
   },
   {
     name: 'boost_options',
@@ -509,9 +518,11 @@ export const TOOLS: Tool[] = [
     title: 'Approve a boost',
     description:
       'Runs a proposed boost on its ad platform, exactly as proposed, or makes a change to a running boost waiting ' +
-      "for approval, by its id. Only the boost card calls it, when the person taps Approve there: it can set the ad account's " +
+      "for approval, by its id; a paid test's boosts all at once, as one A/B test, by the test's id or any of theirs. Only the boost card calls it, when the person taps Approve there: it can set the ad account's " +
       'spend limit and start or raise spending.',
-    inputSchema: object({ id: string('The boost, as boost_propose gave it.') }, ['id']),
+    inputSchema: object({ id: string('The boost, or the paid test, as boost_propose gave it.') }, [
+      'id',
+    ]),
     annotations: {
       title: 'Approve a boost',
       readOnlyHint: false,
@@ -573,9 +584,11 @@ export const TOOLS: Tool[] = [
     name: 'boost_show',
     title: 'Show a boost',
     description:
-      'One boost as CMOKit keeps it now, by its id. Only the boost card calls it, to show the boost as it stands ' +
+      "One boost, or a paid test's boosts, as CMOKit keeps them now, by its id. Only the boost card calls it, to show them as they stand " +
       'whenever the card is seen again.',
-    inputSchema: object({ id: string('The boost, as boost_propose gave it.') }, ['id']),
+    inputSchema: object({ id: string('The boost, or the paid test, as boost_propose gave it.') }, [
+      'id',
+    ]),
     annotations: readOnly('Show a boost'),
     card: 'boost',
     cardOnly: true,

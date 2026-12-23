@@ -256,10 +256,15 @@ export function boostArgs(
   return {
     args: {
       platform: 'meta',
-      piece: options.piece,
-      post: options.post,
+      // A paid test is proposed whole, by its experiment alone, so each of its posts is boosted alike (ADR-0090).
+      ...(options.test
+        ? { experiment: options.test.experiment }
+        : {
+            piece: options.piece,
+            post: options.post,
+            ...(options.experiment ? { experiment: options.experiment } : {}),
+          }),
       goal: form.goal,
-      ...(options.experiment ? { experiment: options.experiment } : {}),
       budget,
       per: form.per,
       end: form.end,
@@ -268,4 +273,44 @@ export function boostArgs(
       ...(options.spend_limit === null ? { spend_limit: limit } : {}),
     },
   };
+}
+
+/**
+ * What the post step says of a paid test's piece (ADR-0090): that its posts are boosted together, and
+ * how many are posted, or that all are and the test can be proposed.
+ */
+export function testSaid(
+  test: NonNullable<Making['test']>,
+  kind: Making['piece']['kind'],
+): { title: string; text: string; next: string | null; ready: boolean } {
+  const posts = kind === 'reel' ? 'Reels' : 'posts';
+  const ready = test.posted >= test.of;
+  return ready
+    ? {
+        title: `All ${test.of} ${posts} in ${test.experiment} are posted`,
+        text: `Boost them together as one test. Each gets the budget and dates you set, and Meta shows each person only one of them.`,
+        next: null,
+        ready,
+      }
+    : {
+        title: `Part of the paid test ${test.experiment}`,
+        text: `Its ${test.of} ${posts} are boosted together, with the same budget and dates, once all ${test.of} are posted. ${test.posted} of ${test.of} ${test.posted === 1 ? 'is' : 'are'} posted.`,
+        next: test.next ? `Next: post ${test.next}.` : null,
+        ready,
+      };
+}
+
+/** The most a paid test's boosts can spend together, as the form has them, or null before it has a budget and end. */
+export function testMost(
+  options: Extract<BoostOptions, { ready: true }>,
+  form: BoostForm,
+  today: Date = new Date(),
+): number | null {
+  const budget = Number(form.budget);
+  const end = Date.parse(`${form.end}T00:00:00Z`);
+  if (!options.test || !(budget > 0) || Number.isNaN(end)) return null;
+  const days = Math.ceil((end - today.getTime()) / 86_400_000);
+  if (days < 1) return null;
+  const each = form.per === 'day' ? budget * days : budget;
+  return Math.round(each * options.test.of * 100) / 100;
 }

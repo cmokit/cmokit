@@ -5,6 +5,7 @@
 // event platform when a plan is made or results are read (ADR-0032). Written against the SQL
 // interface, so it runs on the Durable Object's storage and on Node's SQLite alike.
 
+import { cellShares, TEST_MOST, testPieces } from './split.ts';
 import type { EventSummary, Events, Tally } from './events.ts';
 import {
   shortcode,
@@ -20,6 +21,7 @@ import {
   type MetaAdAccount,
   type MetaAdsApp,
   type MetaAssets,
+  type MetaBoostPlan,
   type MetaPage,
 } from './meta.ts';
 import { PLATFORMS, destinationProblem, trackedLink, type Platform } from './links.ts';
@@ -27,6 +29,7 @@ import {
   MAKERS,
   MAKE_STEPS,
   making,
+  testOf,
   reasonOf,
   uploads,
   type Maker,
@@ -1398,6 +1401,8 @@ export type BoostOptions = { piece: string } & (
       audiences: (typeof AUDIENCES)[number][];
       /** The end the form starts with, a week out, as YYYY-MM-DD. */
       end: string;
+      /** For the last piece of a paid test to be posted, the test the form proposes (ADR-0090): its pieces boosted alike. */
+      test?: { experiment: string; of: number };
     }
   | { ready: false; chat: string }
 );
@@ -1470,6 +1475,20 @@ interface BoostTest {
   reads?: string;
 }
 
+/** The paid test a boost is one of (ADR-0090): its id, its boosts in order, and Meta's A/B test once made. */
+interface BoostSet {
+  id: string;
+  boosts: string[];
+  study?: string;
+}
+
+/** A paid test's boosts as its card shows them: each of them, and the most they can spend together. */
+export interface BoostTestShown {
+  id: string;
+  boosts: Boost[];
+  most: number;
+}
+
 /** A boost of one of the brand's Instagram posts, from its proposal to its results (ADR-0054). */
 export interface Boost {
   id: string;
@@ -1529,6 +1548,8 @@ export interface Boost {
   };
   /** When a change last took effect, and who asked for it or approved it. */
   changed?: { by: string; at: string };
+  /** The paid test it is one of, run with the others as one A/B test; absent for a boost of its own. */
+  test?: BoostSet;
 }
 
 /** One message in a conversation on the messages card, oldest first. */
@@ -2791,6 +2812,15 @@ export class Customer {
 
   /** The make card's view of a piece: who makes it, shown only where the person can switch it, and what a render would be made from now. */
   #making(piece: Piece, upload?: string): Making {
+    const made = this.#made(piece, upload);
+    // A piece of a paid test says so on its card, with how many of the test's pieces are posted (ADR-0090).
+    const test = piece.experiment
+      ? testOf(piece, this.#allPieces(), this.#experiment(piece.experiment).design?.vehicle)
+      : undefined;
+    return test ? { ...made, test } : made;
+  }
+
+  #made(piece: Piece, upload?: string): Making {
     if (piece.kind !== 'reel' || !this.#rendering()) return making(piece, upload);
     const maker = this.#makerOf(piece);
     const made = making(piece, upload, maker, maker === 'cmokit' ? renderPrint(piece) : null);
@@ -3590,15 +3620,20 @@ export class Customer {
     } = {},
   ): Promise<Piece[]> {
     if (filter.week !== undefined) filter = { ...filter, week: this.#week(filter.week) };
-    return this.#sql
-      .all('SELECT record FROM pieces')
-      .map((row) => JSON.parse(row.record as string) as Piece)
+    return this.#allPieces()
       .filter((p) =>
         Object.entries(filter).every(
           ([name, value]) => value === undefined || p[name as keyof typeof filter] === value,
         ),
       )
       .sort((a, b) => a.created_at.localeCompare(b.created_at));
+  }
+
+  /** Every piece, as kept. */
+  #allPieces(): Piece[] {
+    return this.#sql
+      .all('SELECT record FROM pieces')
+      .map((row) => JSON.parse(row.record as string) as Piece);
   }
 
   async signals(
@@ -4662,7 +4697,13 @@ export class Customer {
    * Checks the setup, the post and what the person asked for, and keeps it as a proposal for the boost
    * card to show with its Approve button. Nothing changes at Meta.
    */
-  async boostPropose(person: string, input: BoostInput, link?: string): Promise<{ boost: Boost }> {
+  async boostPropose(
+    person: string,
+    input: BoostInput,
+    link?: string,
+    /** True for one of a paid test's boosts, proposed with the others by boostProposeTest (ADR-0090). */
+    together = false,
+  ): Promise<{ boost: Boost }> {
     const now = this.#now();
     const platform = oneOf(input.platform, PAID_PLATFORMS, 'platform');
     const budget = Number(input.budget);
@@ -4723,6 +4764,16 @@ export class Customer {
       throw new Refusal(
         `${experiment.id} has no design yet. Save its design with experiment_save first.`,
       );
+    // A paid test's pieces are boosted together, as one A/B test, never one on its own (ADR-0090).
+    if (experiment?.design?.vehicle === 'paid' && !together) {
+      const { pieces: planned, posted } = testPieces(
+        await this.piecesList({ experiment: experiment.id }),
+      );
+      if (planned.length > 1)
+        throw new Refusal(
+          `${experiment.id} is a paid test of ${planned.length} pieces, boosted together as one A/B test once all are posted (${posted.length} of ${planned.length} are). Then call boost_propose with experiment ${experiment.id} and no post or piece.`,
+        );
+    }
 
     const { pieces, ready } = await this.#paidSetup(link);
     const missing = pieces.find((p) => !p.ready && p.piece !== 'spend limit');
@@ -4854,6 +4905,93 @@ export class Customer {
   }
 
   /**
+   * Proposes a paid test's boosts together (ADR-0090): one for each of its pieces, once all are posted,
+   * each with the same budget, dates, audience and goal, for the person to approve as one on the boost
+   * card. Approving runs them as one of Meta's A/B tests, so each person sees one piece. It changes
+   * nothing at Meta.
+   */
+  async boostProposeTest(
+    person: string,
+    input: BoostInput,
+    link?: string,
+  ): Promise<{ test: BoostTestShown }> {
+    const experiment = this.#experiment(text(input.experiment, 'experiment'));
+    if (experiment.design?.vehicle !== 'paid')
+      throw new Refusal(
+        `${experiment.id} isn't a paid test. Boost one of its posts with post or piece.`,
+      );
+    if (input.post || input.piece || input.ad_code)
+      throw new Refusal(
+        `A paid test boosts all its pieces: give experiment ${experiment.id} alone, with no post, piece or ad code.`,
+      );
+    const { pieces, posted } = testPieces(await this.piecesList({ experiment: experiment.id }));
+    if (pieces.length < 2)
+      throw new Refusal(
+        `${experiment.id} has ${pieces.length === 1 ? 'one piece' : 'no piece'}, so there is nothing to test it against. Boost a post with post or piece.`,
+      );
+    if (pieces.length > TEST_MOST)
+      throw new Refusal(
+        `${experiment.id} has ${pieces.length} pieces, and a paid test runs at most ${TEST_MOST}.`,
+      );
+    const waiting = pieces.filter((p) => !posted.includes(p));
+    if (waiting.length)
+      throw new Refusal(
+        `${experiment.id}'s pieces are boosted together once all are posted, and ${waiting.join(', ')} ${waiting.length === 1 ? "isn't" : "aren't"} yet.`,
+      );
+    const { ready } = await this.#paidSetup(link);
+    if (ready && !ready.account.business)
+      throw new Refusal(
+        `${ready.account.name} belongs to no business portfolio, which Meta's A/B test needs. The paid skill's guide MG-2 fixes it.`,
+      );
+    // One start for all of them, so each boost runs the same dates.
+    const start = iso(
+      input.start ? Math.max(Date.parse(isoDate(input.start)), this.#now()) : this.#now(),
+    );
+    const id = `t${randomToken()
+      .replace(/[^a-z0-9]/g, '')
+      .slice(0, 9)}`;
+    const boosts: Boost[] = [];
+    for (const piece of pieces)
+      boosts.push(
+        (
+          await this.boostPropose(
+            person,
+            { ...input, piece, experiment: experiment.id, start },
+            link,
+            true,
+          )
+        ).boost,
+      );
+    for (const boost of boosts) {
+      boost.test = { id, boosts: boosts.map((b) => b.id) };
+      this.#boostSave(boost);
+    }
+    return { test: this.#testShown(id) };
+  }
+
+  /** A paid test's boosts, as its card shows them, by the test's id. */
+  #testShown(id: string): BoostTestShown {
+    const { boosts, first } = this.#testBoosts(id);
+    return {
+      id,
+      boosts,
+      most: round(
+        boosts.reduce((sum, b) => sum + b.most, 0),
+        first.ad_account.currency,
+      ),
+    };
+  }
+
+  /** A paid test's boosts, in the order it holds them. */
+  #testBoosts(id: string): { boosts: Boost[]; first: Boost } {
+    const all = this.#boosts().filter((b) => b.test?.id === id);
+    const [first] = all;
+    if (!first?.test) throw new Refusal(`There is no paid test ${id || '(no id given)'}.`);
+    // Its first boost holds the order; the boosts share the dates, account and expiry the callers read.
+    const order = first.test.boosts;
+    return { boosts: all.toSorted((a, b) => order.indexOf(a.id) - order.indexOf(b.id)), first };
+  }
+  /**
    * What the boost form on the make card offers for a posted piece (ADR-0049, ADR-0054), worked out the
    * way boostPropose checks it, so the form asks only for what can be proposed: the audiences with their
    * targeting saved, the goals the post can be boosted for with the one its offer is judged by first,
@@ -4862,6 +5000,13 @@ export class Customer {
    */
   async boostOptions(id: string, link?: string): Promise<BoostOptions> {
     const piece = this.#piece(id);
+    const { test } = this.#making(piece);
+    if (test && test.posted < test.of)
+      return {
+        piece: piece.id,
+        ready: false,
+        chat: `boost ${test.experiment} once all ${test.of} of its pieces are posted`,
+      };
     const post = piece.posts.find((p) => p.platform === 'instagram' && p.url)?.url ?? null;
     if (!post) return { piece: piece.id, ready: false, chat: 'record this post on Instagram' };
     const tested = piece.experiment ? this.#experiment(piece.experiment) : null;
@@ -4911,6 +5056,9 @@ export class Customer {
       spend_limit: limit,
       audiences,
       end: iso(this.#now() + 7 * DAY).slice(0, 10),
+      ...(test && test.posted === test.of
+        ? { test: { experiment: test.experiment, of: test.of } }
+        : {}),
     };
   }
 
@@ -4919,8 +5067,95 @@ export class Customer {
    * limit where it changes, then makes the campaign, ad set, creative and ad at Meta. The campaign is
    * made paused and started last, so a boost that fails partway spends nothing.
    */
-  async boostApprove(person: string, id: string): Promise<{ boost: Boost }> {
+  async boostApprove(
+    person: string,
+    id: string,
+  ): Promise<{ boost: Boost } | { test: BoostTestShown }> {
+    // A paid test is approved as one, by its own id or any of its boosts' (ADR-0090).
+    const test = id.startsWith('t') ? id : this.#boost(id).test?.id;
+    if (test) return this.#exclusive(test, () => this.#approveTest(person, test));
     return this.#exclusive(id, () => this.#approve(person, id));
+  }
+
+  /**
+   * Runs a paid test's boosts as the person approved them on the boost card (ADR-0090): sets the spend
+   * limit where it changes, makes each boost's campaign paused, makes Meta's A/B test of them in the
+   * brand's business portfolio, so each person sees one, and only then starts them. A refusal before
+   * they all start pauses any that did, so nothing spends.
+   */
+  async #approveTest(person: string, id: string): Promise<{ test: BoostTestShown }> {
+    const { boosts, first, ready, ads, business } = await this.#testReady(id);
+    const { token, account } = ready;
+    const shares = cellShares(boosts.length);
+    const started: Boost[] = [];
+    for (const boost of boosts) {
+      boost.approved_by = person;
+      boost.approved_at = iso(this.#now());
+      boost.made = {};
+    }
+    const campaign = (boost: Boost) => ({
+      campaign: boost.made?.campaign ?? '',
+      ad_set: boost.made?.ad_set ?? '',
+    });
+    try {
+      const limit = minor(first.spend_limit.amount, first.ad_account.currency);
+      if (String(limit) !== account.spendCap)
+        await ads.spendCap(token, account.id, first.spend_limit.amount);
+      for (const boost of boosts)
+        await ads.boost(token, { ...this.#metaPlan(boost, ready), hold: true }, (made) => {
+          Object.assign(boost.made ?? {}, made);
+        });
+      const study = await ads.test(token, business, {
+        name: `CMOKit test ${id}${first.experiment ? ` (${first.experiment.id})` : ''}`,
+        start: first.start,
+        end: first.end,
+        cells: boosts.map((b, i) => ({
+          name: b.piece ?? b.id,
+          campaign: campaign(b).campaign,
+          share: shares[i] ?? 0,
+        })),
+      });
+      for (const boost of boosts) boost.test = { id, boosts: boosts.map((b) => b.id), study };
+      for (const boost of boosts) {
+        await ads.change(token, campaign(boost), { status: 'ACTIVE' });
+        started.push(boost);
+      }
+      for (const boost of boosts) boost.status = 'running';
+    } catch (error) {
+      if (!(error instanceof MetaError)) throw error;
+      // The test runs whole or not at all: any that started is paused again, so nothing spends.
+      for (const boost of started)
+        await ads.change(token, campaign(boost), { status: 'PAUSED' }).catch(() => undefined);
+      for (const boost of boosts) {
+        boost.status = 'failed';
+        boost.failure = `Meta refused: ${error.message} The campaigns made for the test are paused, so nothing spends.`;
+      }
+    }
+    for (const boost of boosts) this.#boostSaveAfter(boost);
+    return { test: this.#testShown(id) };
+  }
+
+  /** A paid test's boosts, checked as ready to run as approved: all proposed, unexpired, on the setup they were proposed for. */
+  async #testReady(id: string) {
+    const { boosts, first } = this.#testBoosts(id);
+    const waiting = boosts.find((b) => b.status !== 'proposed');
+    if (waiting)
+      throw new Refusal(`That test's boosts are ${waiting.status}, not waiting for approval.`);
+    if (Date.parse(first.expires_at) <= this.#now()) {
+      for (const boost of boosts) this.#boostSave({ ...boost, status: 'expired' });
+      throw new Refusal(
+        'That proposal expired. Propose the test again, so its numbers are read afresh.',
+      );
+    }
+    const { pieces, ready } = await this.#paidSetup();
+    const missing = pieces.find((p) => !p.ready && p.piece !== 'spend limit');
+    const ads = this.#deps.meta;
+    if (!ads || missing || ready?.account.id !== first.ad_account.id || !ready.account.business) {
+      throw new Refusal(
+        `The setup changed since the test was proposed${missing ? `: ${missing.piece}: ${missing.detail}` : ''}. Run setup_check, then propose it again.`,
+      );
+    }
+    return { boosts, first, ready, ads, business: ready.account.business };
   }
 
   async #approve(person: string, id: string): Promise<{ boost: Boost }> {
@@ -4943,7 +5178,7 @@ export class Customer {
       );
     }
     const ads = this.#deps.meta!;
-    const { token, account, page } = ready;
+    const { token, account } = ready;
     boost.approved_by = person;
     boost.approved_at = iso(this.#now());
     boost.made = {};
@@ -4952,37 +5187,9 @@ export class Customer {
       const limit = minor(boost.spend_limit.amount, boost.ad_account.currency);
       if (String(limit) !== account.spendCap)
         await ads.spendCap(token, account.id, boost.spend_limit.amount);
-      await ads.boost(
-        token,
-        {
-          account: account.id,
-          page: page.id,
-          instagram: page.instagram.id,
-          media: boost.post.id,
-          name: `CMOKit boost ${boost.id}${boost.piece ? ` (${boost.piece})` : ''}`,
-          budget: minor(boost.budget.amount, boost.ad_account.currency),
-          per: boost.budget.per,
-          start: boost.start,
-          end: boost.end,
-          audience: {
-            countries: boost.audience.countries,
-            place: boost.audience.place
-              ? { address: boost.audience.place.address, radius_km: boost.audience.place.radius_km }
-              : null,
-            age_min: boost.audience.age_min,
-            age_max: boost.audience.age_max,
-            locales: boost.audience.languages.map((l) => l.key),
-          },
-          ...(boost.dsa ? { dsa: boost.dsa } : {}),
-          special_ad_categories: boost.special_ad_categories,
-          ...(boost.goal === 'visits' && boost.link ? { link: boost.link } : {}),
-          ...(boost.goal === 'messages' ? { messages: true } : {}),
-          ...(boost.partnership ? { code: boost.partnership.code } : {}),
-        },
-        (made) => {
-          Object.assign(boost.made!, made);
-        },
-      );
+      await ads.boost(token, this.#metaPlan(boost, ready), (made) => {
+        Object.assign(boost.made!, made);
+      });
       boost.status = 'running';
     } catch (error) {
       if (!(error instanceof MetaError)) throw error;
@@ -4993,8 +5200,42 @@ export class Customer {
     return { boost };
   }
 
-  /** One boost as CMOKit keeps it now, by its id: what its card shows when it is seen again (ADR-0049). */
-  async boostShow(id: string): Promise<{ boost: Boost }> {
+  /** A boost in Meta's own terms, for the brand's setup as it reads now. */
+  #metaPlan(
+    boost: Boost,
+    ready: { account: MetaAdAccount; page: MetaPage & { instagram: { id: string } } },
+  ): MetaBoostPlan {
+    const { account, page } = ready;
+    return {
+      account: account.id,
+      page: page.id,
+      instagram: page.instagram.id,
+      media: boost.post.id,
+      name: `CMOKit boost ${boost.id}${boost.piece ? ` (${boost.piece})` : ''}`,
+      budget: minor(boost.budget.amount, boost.ad_account.currency),
+      per: boost.budget.per,
+      start: boost.start,
+      end: boost.end,
+      audience: {
+        countries: boost.audience.countries,
+        place: boost.audience.place
+          ? { address: boost.audience.place.address, radius_km: boost.audience.place.radius_km }
+          : null,
+        age_min: boost.audience.age_min,
+        age_max: boost.audience.age_max,
+        locales: boost.audience.languages.map((l) => l.key),
+      },
+      ...(boost.dsa ? { dsa: boost.dsa } : {}),
+      special_ad_categories: boost.special_ad_categories,
+      ...(boost.goal === 'visits' && boost.link ? { link: boost.link } : {}),
+      ...(boost.goal === 'messages' ? { messages: true } : {}),
+      ...(boost.partnership ? { code: boost.partnership.code } : {}),
+    };
+  }
+
+  /** One boost, or a paid test's boosts, as CMOKit keeps them now, by id: what the card shows when seen again (ADR-0049). */
+  async boostShow(id: string): Promise<{ boost: Boost } | { test: BoostTestShown }> {
+    if (id.startsWith('t')) return { test: this.#testShown(id) };
     return { boost: this.#boost(id) };
   }
 
@@ -5066,6 +5307,11 @@ export class Customer {
     if (!action && !asked)
       throw new Refusal(
         'Say what to change: pause, restart or stop the boost, or give a new budget or end.',
+      );
+    // One of a test's boosts is paused or stopped alone, but never given more to spend than the others (ADR-0090).
+    if (boost.test && (action === 'restart' || asked))
+      throw new Refusal(
+        `${boost.id} is one of the paid test ${boost.test.id}'s boosts, which run alike. Pause or stop it, or propose the test again.`,
       );
     const made = { campaign: boost.made.campaign, ad_set: boost.made.ad_set };
     const { currency } = boost.ad_account;

@@ -31,7 +31,11 @@ const SHOWN: Record<string, { args?: Record<string, unknown>; data: unknown }[]>
     { args: { week: 'next' }, data: { week: { id: '2026-W51' }, experiments: [], pieces: [] } },
     { data: { week: null, experiments: [{ id: 'EXP-004' }], pieces: [] } },
   ],
-  boost: [{ data: { boost: { id: 'b3' } } }, { args: { piece: 'p9' }, data: { boosts: [] } }],
+  boost: [
+    { data: { boost: { id: 'b3' } } },
+    { args: { piece: 'p9' }, data: { boosts: [] } },
+    { args: { experiment: 'EXP-002' }, data: { test: { id: 't4', boosts: [], most: 0 } } },
+  ],
   brand: [{ data: { proposal: { id: 'c5' }, before: {}, after: {} } }],
   status: [{ args: { experiment: 'EXP-006' }, data: { sections: [] } }, { data: { sections: [] } }],
   messages: [{ args: { drafts: [{ conversation: 't1', text: 'Hi' }] }, data: { threads: [] } }],
@@ -91,6 +95,11 @@ test('the read names the same thing the answer showed, never what a relative arg
     name: 'boost_results',
     arguments: { piece: 'p9' },
   });
+  assert.deepEqual(
+    freshOf('boost', { experiment: 'EXP-002' }, SHOWN.boost![2]!.data),
+    { name: 'boost_show', arguments: { id: 't4' } },
+    "a paid test's boosts read again by the test's id",
+  );
   assert.deepEqual(freshOf('brand', {}, SHOWN.brand![0]!.data), {
     name: 'brand_proposal_show',
     arguments: { id: 'c5' },

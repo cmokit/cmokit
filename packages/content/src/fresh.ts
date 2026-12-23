@@ -69,13 +69,8 @@ export function freshOf(
       const id = Array.isArray(experiments) ? text(at(experiments[0], 'id')) : undefined;
       return id ? call('experiment_show', { id }) : undefined;
     }
-    case 'boost': {
-      const id = text(at(data, 'boost', 'id'));
-      if (id) return call('boost_show', { id });
-      if (!Array.isArray(at(data, 'boosts'))) return undefined;
-      const piece = text(args.piece);
-      return call('boost_results', piece ? { piece } : {});
-    }
+    case 'boost':
+      return boostFresh(args, data, call);
     case 'brand': {
       const id = text(at(data, 'proposal', 'id'));
       return id ? call('brand_proposal_show', { id }) : undefined;
@@ -94,4 +89,20 @@ export function freshOf(
     default:
       return undefined;
   }
+}
+
+/**
+ * The boost card's read: a boost by its id, a paid test by its own, so its card shows all of its boosts
+ * (ADR-0090), or a piece's boosts with their results.
+ */
+function boostFresh(
+  args: Record<string, unknown>,
+  data: unknown,
+  call: (name: string, given?: Record<string, unknown>) => Call,
+): Call | undefined {
+  const id = text(at(data, 'boost', 'id')) ?? text(at(data, 'test', 'id'));
+  if (id) return call('boost_show', { id });
+  if (!Array.isArray(at(data, 'boosts'))) return undefined;
+  const piece = text(args.piece);
+  return call('boost_results', piece ? { piece } : {});
 }

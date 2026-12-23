@@ -139,6 +139,7 @@ export {
   type BoostNumbers,
   type MetaBoostChange,
   type MetaBoostPlan,
+  type MetaTestPlan,
   type MetaAdAccount,
   type MetaAdsApp,
   type MetaAdsOptions,
