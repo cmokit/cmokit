@@ -629,6 +629,44 @@ test('offers come with upcoming events, and past ones when asked', async () => {
   assert.deepEqual(await bare.offersList(), { offers: [], upcoming: [], past: [], calendar: null });
 });
 
+test('results count nothing as 0 that was never read or reported', async () => {
+  const { customer } = newCustomer();
+  await customer.addUser('ada');
+  await brandSave(customer, 'ada', {
+    base_version: 0,
+    reason: 'First version',
+    sections: { positioning: 'A tool for makers.' },
+    offers: [{ id: 'waitlist', name: 'Waitlist', pattern: 'series' }],
+  });
+  await customer.pieceSave('ada', {
+    signal: 'planned',
+    week: '2026-W46',
+    offer: 'waitlist',
+    kind: 'reel',
+    format: 'teaser',
+    destination: 'https://example.com/',
+  });
+  await customer.pieceSave('ada', { id: 'p1', signal: 'drafted', brief: brief('b') });
+  await approvePiece(customer, 'ada', 'p1');
+  await customer.pieceSave('ada', { id: 'p1', signal: 'posted', posted_at: '2026-11-10' });
+
+  const results = await customer.resultsRead({ from: '2026-11-09', to: '2026-11-15' });
+  assert.equal(results.event_platform, 'not connected');
+  assert.deepEqual(results.by_kind, {
+    reel: {
+      pieces: 1,
+      registrations: null,
+      check_ins: null,
+      views: null,
+      reported_conversions: null,
+    },
+  });
+
+  await customer.pieceSave('ada', { id: 'p1', signal: 'reported', numbers: { views: 0 } });
+  const reported = await customer.resultsRead({ from: '2026-11-09', to: '2026-11-15' });
+  assert.equal(reported.by_kind.reel!.views, 0, 'a reported 0 is a 0');
+});
+
 test('results join each piece to its registrations, beside what the person reported', async () => {
   const { customer } = await readyCustomer({
     'evt-1': [
@@ -670,11 +708,22 @@ test('results join each piece to its registrations, beside what the person repor
       ['p2', 1, 0, { amount: 0, currency: 'USD' }],
     ],
   );
+  // A total sums the pieces that have the number; where none does, it is unknown, never 0.
   assert.deepEqual(results.by_format, {
-    teaser: { pieces: 1, registrations: 3, check_ins: 1, views: 900, reported_conversions: 0 },
-    spotlight: { pieces: 1, registrations: 1, check_ins: 0, views: 0, reported_conversions: 0 },
+    teaser: { pieces: 1, registrations: 3, check_ins: 1, views: 900, reported_conversions: null },
+    spotlight: {
+      pieces: 1,
+      registrations: 1,
+      check_ins: 0,
+      views: null,
+      reported_conversions: null,
+    },
   });
-  assert.equal(results.by_offer.supper!.pieces, 2);
+  assert.deepEqual(
+    results.by_offer.supper,
+    { pieces: 2, registrations: 4, check_ins: 1, views: 900, reported_conversions: null },
+    'a group sums only the pieces that have each number',
+  );
   assert.deepEqual(results.unattributed, { registrations: 2, check_ins: 0, revenue: null });
   assert.equal(
     (await customer.piecesList())[0]!.results?.registrations,

@@ -1913,7 +1913,8 @@ export const TOOLS: Tool[] = [
     description:
       'Results for the pieces posted in a period: registrations, check-ins and revenue read from the ' +
       'event platform per piece, beside the numbers the person reported and sends per reach, and totals by format, audience, kind ' +
-      "and offer with each group's count of pieces. It also lists the running experiments whose read date has come, each " +
+      "and offer with each group's count of pieces. A total sums the pieces that have that number, and is null where none " +
+      'in the group was read or reported, which is not a result of 0. It also lists the running experiments whose read date has come, each ' +
       "with its goal's result per piece and CMOKit's read of its win bar, with the label that follows, to analyze. Never a guest's name or address.",
     inputSchema: object(
       {
