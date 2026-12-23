@@ -207,6 +207,43 @@ test("the command line's entry imports nothing local, however it imports it", ()
   );
 });
 
+test("no package's modules import each other in a cycle, by the imports that run", () => {
+  assert.deepEqual(
+    boundaryProblems(
+      repository({
+        'packages/content/src/index.ts':
+          "import { page } from './account.ts';\nexport const a = 1;\n",
+        'packages/content/src/account.ts':
+          'import { a } from "./index.ts";\nexport const page = a;\n',
+      }),
+    ),
+    ['packages/content/src has an import cycle: index.ts → account.ts → index.ts'],
+  );
+  assert.deepEqual(
+    boundaryProblems(
+      repository({
+        'packages/lifecycle/src/a.ts': "export * from './deep/b.ts';\n",
+        'packages/lifecycle/src/deep/b.ts': "const c = await import('./c.ts');\n",
+        'packages/lifecycle/src/deep/c.ts': "import '../a.ts';\n",
+      }),
+    ),
+    ['packages/lifecycle/src has an import cycle: a.ts → deep/b.ts → deep/c.ts → a.ts'],
+    'through subfolders, re-exports and import()',
+  );
+  assert.deepEqual(
+    boundaryProblems(
+      repository({
+        'packages/content/src/index.ts':
+          "import type { Page } from './account.ts';\nexport type A = Page;\n",
+        'packages/content/src/account.ts':
+          "import { a } from './index.ts';\nexport type Page = 1;\n",
+      }),
+    ),
+    [],
+    'a type-only import is erased, so it makes no cycle',
+  );
+});
+
 test('the plugin declares no local MCP server and pins no version', () => {
   const local = { mcpServers: { tool: { command: 'node' } } };
   assert.deepEqual(
