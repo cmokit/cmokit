@@ -833,6 +833,88 @@ function InviteLink({ invite }: { invite: NonNullable<AccountView['invite']> }) 
   );
 }
 
+/** The person's email addresses, their primary marked, each of the others made primary or removed (ADR-0082). */
+function EmailAddresses({
+  view,
+  emails,
+}: {
+  view: AccountView;
+  emails: NonNullable<AccountView['emails']>;
+}) {
+  return (
+    <Section title="Email addresses">
+      <p>
+        {emails.length > 0
+          ? 'Each address signs you in to this account. Your primary address is the one people on your brands see.'
+          : "You don't need an email address. Add one to sign in with a code."}
+      </p>
+      {emails.length > 0 && (
+        <Rows label="Email addresses">
+          {emails.map((e) => (
+            <Row
+              key={e.address}
+              end={
+                e.primary ? (
+                  <Badge>Primary</Badge>
+                ) : view.editEmails ? (
+                  <div className="flex gap-2">
+                    <Post action="/emails/primary" className="space-y-0">
+                      <input type="hidden" name="address" value={e.address} />
+                      <Button type="submit" variant="outline" size="md">
+                        Make primary
+                      </Button>
+                    </Post>
+                    <Post action="/emails/remove" className="space-y-0">
+                      <input type="hidden" name="address" value={e.address} />
+                      <Button type="submit" variant="outline" size="md">
+                        Remove
+                      </Button>
+                    </Post>
+                  </div>
+                ) : null
+              }
+            >
+              <span>{e.address}</span>
+            </Row>
+          ))}
+        </Rows>
+      )}
+      {view.addWay && (
+        <Post action="/ways">
+          <input type="hidden" name="kind" value="email" />
+          <Wide>Add an email address</Wide>
+        </Post>
+      )}
+    </Section>
+  );
+}
+
+/** The other ways in, and, for an account with only one, a suggestion to add a second (ADR-0082). */
+function WaysIn({ view, ways }: { view: AccountView; ways: string[] }) {
+  return (
+    <Section title="Ways in">
+      {ways.length > 0 && (
+        <>
+          <p>Each of these signs you in to this same account.</p>
+          <ul className="list-disc space-y-2 pl-5">
+            {ways.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      {view.addWay && view.alone && (
+        <Note>{`Add a second way in, so you can still sign in if you can't use ${view.alone}.`}</Note>
+      )}
+      {view.addWay && (
+        <Post action="/ways">
+          <Wide>Add a way in</Wide>
+        </Post>
+      )}
+    </Section>
+  );
+}
+
 function AccountTabView({ c, name, view }: { c: Customer; name: string; view: AccountView }) {
   const others = c.brands.filter((b) => b.slug !== c.slug);
   const current = c.brands.find((b) => b.slug === c.slug)?.name ?? '';
@@ -840,21 +922,8 @@ function AccountTabView({ c, name, view }: { c: Customer; name: string; view: Ac
     <div className="space-y-4">
       <H1>Account</H1>
       <SignedIn view={view} />
-      {view.ways && (
-        <Section title="Ways in">
-          <p>Each of these signs you in to this same account.</p>
-          <ul className="list-disc space-y-2 pl-5">
-            {view.ways.map((w) => (
-              <li key={w}>{w}</li>
-            ))}
-          </ul>
-          {view.addWay && (
-            <Post action="/ways">
-              <Wide>Add a way in</Wide>
-            </Post>
-          )}
-        </Section>
-      )}
+      {view.emails && <EmailAddresses view={view} emails={view.emails} />}
+      {view.ways && <WaysIn view={view} ways={view.ways} />}
       <p>Brand: {name}.</p>
       {(c.addBrand || c.rename || c.invite || others.length > 0) && (
         <Section title="Brands">

@@ -22,9 +22,17 @@
 // account page, which joins the two accounts only once it knows the browser is the one that asked.
 
 import { oauthProviderAuthServerMetadata } from '@better-auth/oauth-provider';
-import { addresses, holder, mirror, moveAddresses } from './addresses.ts';
+import {
+  addresses,
+  holder,
+  makePrimary,
+  mirror,
+  moveAddresses,
+  removeAddress,
+} from './addresses.ts';
 import { allowCode, createAuth, sha256, type Adapter, type AuthOptions } from './auth.ts';
 import {
+  addEmailPage,
   choosePage,
   codePage,
   newPage,
@@ -135,6 +143,8 @@ const JOIN_COOKIE = '__Host-cmokit-join';
  * sign-in ends at the account page, which alone holds the link that names the person.
  */
 export const ADD_WAY = 'add_way';
+/** With ADD_WAY, marks a sign-in the account page started to add an email address (ADR-0082). */
+export const ADD_EMAIL = 'add_email';
 
 /**
  * What adding a way in came to: joined into the account that asked; joined the other way, so the
@@ -382,6 +392,8 @@ export function createIssuer(options: IssuerOptions) {
     const client = await clientFacts(query);
     if (!client) return problemPage('This page expired.', 400, headers);
     const own = redirects.includes(query.get('redirect_uri') ?? '');
+    if (addingEmail(query) && options.mail)
+      return addEmailPage({ query: query.toString(), problem, headers });
     return signInPage({
       client: client.facts,
       own,
@@ -393,6 +405,15 @@ export function createIssuer(options: IssuerOptions) {
       ...(joining ? { joining: true } : {}),
       headers,
     });
+  }
+
+  /** Whether a sign-in is the account page's, adding an email address to its person's account. */
+  function addingEmail(query: URLSearchParams): boolean {
+    return (
+      redirects.includes(query.get('redirect_uri') ?? '') &&
+      Boolean(query.get(ADD_WAY)) &&
+      Boolean(query.get(ADD_EMAIL))
+    );
   }
 
   async function chooseWay(request: Request): Promise<Response> {
@@ -468,7 +489,7 @@ export function createIssuer(options: IssuerOptions) {
     } catch {
       return problemPage("The code couldn't be sent. Try again, or use another way in.", 502);
     }
-    return codePage({ address, query: query.toString() });
+    return codePage({ address, query: query.toString(), adding: addingEmail(query) });
   }
 
   /** The value Better Auth knows the account holding an address by, or the address itself when no account does. */
@@ -495,6 +516,7 @@ export function createIssuer(options: IssuerOptions) {
         address,
         query: signed,
         problem: "That code doesn't match. Check it and try again.",
+        adding: addingEmail(new URLSearchParams(signed)),
       });
     return signIn(
       request,
@@ -998,6 +1020,16 @@ export function createIssuer(options: IssuerOptions) {
     /** Every email address a person has proven, the primary first, for activation without a checkout (CUS-03). */
     async emails(person: string): Promise<string[]> {
       return addresses(await adapter(), person);
+    },
+
+    /** Makes one of a person's addresses their primary, for the account page; false when it is not theirs (ADR-0082). */
+    async makePrimary(person: string, address: string): Promise<boolean> {
+      return makePrimary(await adapter(), person, address);
+    },
+
+    /** Removes one of a person's addresses but their primary, for the account page (ADR-0082). */
+    async removeAddress(person: string, address: string): Promise<boolean> {
+      return removeAddress(await adapter(), person, address);
     },
 
     /** The Instagram account a person last signed in with, for activation by a proven handle (ADR-0048). */

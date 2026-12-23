@@ -1477,6 +1477,76 @@ test('a way in added from the account page reaches the same account, and an empt
   }
 });
 
+test('the account page adds an email address with a code, and its person makes it primary or removes it', async () => {
+  const { worker } = setup({ APP_URL: APP });
+  const net = outside();
+  try {
+    const first = await emailSignIn(worker, 'ada@example.com', net.mail);
+    const ada = (await worker.validateToken(
+      AUDIENCE,
+      await tokenFor(worker, first.done.headers.get('location')!, first.clientId, first.verifier),
+    ))!.userId;
+
+    // The page asks for the address alone, and the code page adds it rather than signing in.
+    const opened = await open(worker, undefined, `${APP}/callback`, {
+      add_way: '1',
+      add_email: '1',
+    });
+    assert.match(opened.html, /<title>Add an email address/);
+    assert.doesNotMatch(opened.html, /Continue with/);
+    const asked = await (
+      await opened.go('/sign-in', {
+        form: { oauth_query: hidden(opened.html, 'oauth_query'), way: 'email', address: 'bad' },
+      })
+    ).text();
+    assert.match(asked, /That email address does not look right\./);
+    assert.match(asked, /<title>Add an email address/);
+    const codePage = await (
+      await opened.go('/sign-in', {
+        form: {
+          oauth_query: hidden(opened.html, 'oauth_query'),
+          way: 'email',
+          address: 'ada@work.example',
+        },
+      })
+    ).text();
+    assert.match(codePage, />Add this address</);
+    const wrong = await (
+      await opened.go('/code', {
+        form: {
+          oauth_query: hidden(codePage, 'oauth_query'),
+          address: 'ada@work.example',
+          code: '000000' === net.mail.at(-1).subject.slice(0, 6) ? '111111' : '000000',
+        },
+      })
+    ).text();
+    assert.match(wrong, /That code doesn(&#39;|')t match/);
+    assert.match(wrong, />Add this address</);
+    const done = await opened.go('/code', {
+      form: {
+        oauth_query: hidden(codePage, 'oauth_query'),
+        address: 'ada@work.example',
+        code: net.mail.at(-1).subject.slice(0, 6),
+      },
+    });
+    const way = new URL(done.headers.get('location')!).searchParams.get('way')!;
+    assert.deepEqual(await worker.joinWay(await worker.startLink(ada), way), { done: 'joined' });
+    assert.deepEqual(await worker.emails(ada), ['ada@example.com', 'ada@work.example']);
+
+    assert.equal(await worker.makePrimary(ada, 'ada@work.example'), true);
+    assert.equal(await worker.email(ada), 'ada@work.example');
+    assert.equal(await worker.removeAddress(ada, 'ada@work.example'), false, 'not the primary');
+    assert.equal(await worker.removeAddress(ada, 'ada@example.com'), true);
+    assert.deepEqual(await worker.emails(ada), ['ada@work.example']);
+
+    // A sign-in for Claude is never an address being added, whatever it carries.
+    const claude = await open(worker, undefined, CLAUDE, { add_way: '1', add_email: '1' });
+    assert.match(claude.html, /<title>Sign in to CMOKit/);
+  } finally {
+    net.restore();
+  }
+});
+
 test('signing in with Google at any address an account holds reaches that account', async () => {
   const { worker } = setup({
     GOOGLE_CLIENT_ID: 'g-id',

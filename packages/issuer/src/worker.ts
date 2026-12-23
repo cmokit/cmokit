@@ -11,8 +11,10 @@
 // their account. `Issuer` serves the sign-in pages and the OAuth endpoints, and gives the content
 // server's Worker `validateToken`, `customers`, `brands`, `addCustomer`, `nameCustomer` and
 // `removeCustomer` over a service binding (ADR-0029, ADR-0017), `email`, `emails` and `instagram`
-// for activation without a checkout and what a person is shown as (CUS-03, ADR-0048, ADR-0082), `waysIn`, `startLink` and `joinWay` for the ways in a person
-// has and adds on the account page (ADR-0018), `deletePerson` when a person deletes their account
+// for activation without a checkout and what a person is shown as (CUS-03, ADR-0048, ADR-0082),
+// `waysIn`, `startLink` and `joinWay` for the ways in a person has and adds on the account page
+// (ADR-0018), `makePrimary` and `removeAddress` for the addresses they keep there (ADR-0082),
+// `deletePerson` when a person deletes their account
 // (ADR-0053), and `backup` for the nightly backup (NFR-07). Every variable and secret it reads is in
 // the deployment reference. The only host-specific code in the issuer lives here.
 
@@ -122,6 +124,8 @@ export interface IssuerEntrypoint {
     removeCustomer(person: string, customer: string): Promise<void>;
     email(person: string): Promise<string | null>;
     emails(person: string): Promise<string[]>;
+    makePrimary(person: string, address: string): Promise<boolean>;
+    removeAddress(person: string, address: string): Promise<boolean>;
     instagram(person: string): Promise<InstagramAccount | null>;
     waysIn(person: string): Promise<string[]>;
     startLink(person: string): Promise<string>;
@@ -383,6 +387,16 @@ export function createIssuerWorker(options: { fonts?: Fonts } = {}): {
     /** Every email address a person has proven, for activation without a checkout (CUS-03). */
     async emails(person: string): Promise<string[]> {
       return (await issuerFor(this.env)).emails(person);
+    }
+
+    /** Makes one of a person's addresses their primary, for the account page (ADR-0082). */
+    async makePrimary(person: string, address: string): Promise<boolean> {
+      return (await issuerFor(this.env)).makePrimary(person, address);
+    }
+
+    /** Removes one of a person's addresses but their primary, for the account page (ADR-0082). */
+    async removeAddress(person: string, address: string): Promise<boolean> {
+      return (await issuerFor(this.env)).removeAddress(person, address);
     }
 
     /** The Instagram account a person last signed in with, for activation by a proven handle (ADR-0048). */

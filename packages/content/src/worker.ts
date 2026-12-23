@@ -160,6 +160,10 @@ export interface IssuerBinding {
     link: string,
     way: string,
   ): Promise<{ done: 'joined' | 'signedIn' } | { problem: string }>;
+  /** Makes one of a person's addresses their primary; false when it is not theirs (ADR-0082). */
+  makePrimary?(person: string, address: string): Promise<boolean>;
+  /** Removes one of a person's addresses but their primary; false when it is not theirs (ADR-0082). */
+  removeAddress?(person: string, address: string): Promise<boolean>;
 }
 
 // The lifecycle's own routes, as @cmokit/cli names them; the content server does not depend on it.
@@ -492,6 +496,14 @@ export function accountFor(env: ContentEnv): AccountOptions | undefined {
       ? {
           addWay: (person: string) => issuer.startLink!(person),
           joinWay: (link: string, way: string) => issuer.joinWay!(link, way),
+        }
+      : {}),
+    ...(issuer.makePrimary && issuer.removeAddress
+      ? {
+          makePrimary: async (person: string, address: string) =>
+            (await issuer.makePrimary?.(person, address)) ?? false,
+          removeAddress: async (person: string, address: string) =>
+            (await issuer.removeAddress?.(person, address)) ?? false,
         }
       : {}),
   };

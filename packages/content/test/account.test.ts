@@ -39,6 +39,7 @@ async function server(
   const deleted: string[] = [];
   const links: string[] = [];
   const ways: [string, string][] = [];
+  const addressChanges: string[] = [];
   const names: Record<string, string> = { 'cfo-kit-0a1b2c': 'CFO Kit' };
   const handle = createContentServer({
     issuer: ISSUER,
@@ -98,7 +99,24 @@ async function server(
         ? {
             handle: async (person: string) => (person === 'ada' ? 'ada.makes' : null),
             waysIn: async (person: string) =>
-              person === 'ada' ? ['email:ada@example.com', 'github:42', 'instagram:meta-ada'] : [],
+              person === 'ada'
+                ? [
+                    'email:ada@example.com',
+                    'email:ada@work.example',
+                    'github:42',
+                    'instagram:meta-ada',
+                  ]
+                : person === 'bob'
+                  ? ['instagram:meta-bob']
+                  : [],
+            makePrimary: async (person: string, address: string) => {
+              addressChanges.push(`primary ${person} ${address}`);
+              return true;
+            },
+            removeAddress: async (person: string, address: string) => {
+              addressChanges.push(`remove ${person} ${address}`);
+              return true;
+            },
             addWay: async (person: string) => {
               links.push(person);
               return `1.link-for-${person}`;
@@ -154,6 +172,7 @@ async function server(
     deleted,
     links,
     ways,
+    addressChanges,
     joined,
     dropped,
     acme: acme.customer,
@@ -706,8 +725,9 @@ test('Account lists the ways in to this account, and adding one goes to the sign
   const account = words(await (await get('/account', session('ada-token'))).text());
   assert.match(
     account,
-    /Ways in Each of these signs you in to this same account\. ada@example\.com GitHub Instagram \(@ada\.makes\) Add a way in/,
+    /Email addresses Each address signs you in to this account\. Your primary address is the one people on your brands see\. ada@example\.com Primary ada@work\.example Make primary Remove Add an email address Ways in Each of these signs you in to this same account\. GitHub Instagram \(@ada\.makes\) Add a way in/,
   );
+  assert.doesNotMatch(account, /Add a second way in/, 'she has four');
 
   assert.equal((await post('/ways', {}, session('ada-token'), 'https://evil.example')).status, 403);
   assert.equal(
@@ -733,6 +753,51 @@ test('Account lists the ways in to this account, and adding one goes to the sign
   );
   assert.match(sent(away, '__Host-cmokit-signin'), /^__Host-cmokit-signin=/);
   assert.deepEqual(links, ['ada']);
+});
+
+test('Account adds an email address through the sign-in, makes one primary and removes one, and asks a person with one way in for a second', async () => {
+  const { get, post, addressChanges, acme } = await server({ ways: true });
+  await acme.addUser('bob');
+  const away = await post('/ways', { kind: 'email' }, session('ada-token'));
+  const authorize = new URL(away.headers.get('location')!);
+  assert.equal(authorize.searchParams.get('add_way'), '1');
+  assert.equal(authorize.searchParams.get('add_email'), '1');
+  const plain = new URL((await post('/ways', {}, session('ada-token'))).headers.get('location')!);
+  assert.equal(plain.searchParams.get('add_email'), null, 'a way in is any way');
+
+  const primary = await post(
+    '/emails/primary',
+    { address: 'ada@work.example' },
+    session('ada-token'),
+  );
+  assert.equal(primary.headers.get('location'), '/account');
+  const removed = await post(
+    '/emails/remove',
+    { address: 'ada@work.example' },
+    session('ada-token'),
+  );
+  assert.equal(removed.headers.get('location'), '/account');
+  assert.equal(
+    (await post('/emails/remove', { address: 'x' }, session('ada-token'), 'https://evil.example'))
+      .status,
+    403,
+  );
+  assert.deepEqual(addressChanges, ['primary ada ada@work.example', 'remove ada ada@work.example']);
+
+  // Bob signs in with Instagram alone.
+  assert.match(
+    words(await (await get('/account', session('bob-token'))).text()),
+    /Email addresses You don't need an email address\. Add one to sign in with a code\. Add an email address Ways in Each of these signs you in to this same account\. Instagram Add a second way in, so you can still sign in if you can't use Instagram\. Add a way in/,
+  );
+});
+
+test('without the issuer to change them, addresses are listed with no way to change them', async () => {
+  const { get, post } = await server({});
+  assert.equal((await post('/emails/primary', { address: 'a' }, session('ada-token'))).status, 404);
+  assert.doesNotMatch(
+    words(await (await get('/account', session('ada-token'))).text()),
+    /Make primary/,
+  );
 });
 
 test('the sign-in that adds a way in finishes only in the browser that asked, and goes where joining leads', async () => {
