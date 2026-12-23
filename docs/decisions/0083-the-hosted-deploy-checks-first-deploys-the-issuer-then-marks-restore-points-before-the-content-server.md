@@ -27,7 +27,7 @@ Nothing recorded that order or why.
 ## Considered Options
 
 * A fixed order: checks, the issuer, the buckets, a restore point per brand, the content server, then
-  the copy of people
+  the cleanup of what no Worker binds
 * Both Workers in one step, in any order
 * The content server first, then the issuer
 
@@ -51,8 +51,8 @@ check that can stop the deploy runs before the step it protects.
 >    Its LIFECYCLE binding is left out only when Cloudflare answers that the lifecycle Worker does not
 >    exist; any other failure to ask stops the deploy. Running the workflow again once the lifecycle
 >    exists adds the binding.
-> 6. **The copy of people** from the issuer's old records into Better Auth's tables (ADR-0035), which
->    copies a person once, so every deploy runs it.
+> 6. **The cleanup** of what no Worker binds any longer: the issuer's old grants' namespace, from
+>    before Better Auth (ADR-0035), deleted if it is still there.
 >
 > Each step that makes something makes it only when it is missing, so a first deploy and every later
 > one run the same steps.

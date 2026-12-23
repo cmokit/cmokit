@@ -1,14 +1,10 @@
 // The Cloudflare Worker adapter. An issuer's Worker is:
 //
-//   const { Issuer, Identity, Person } = createIssuerWorker();
-//   export { Identity, Person };
+//   const { Issuer } = createIssuerWorker();
 //   export default Issuer;
 //
 // with a D1 database bound as DB, where Better Auth keeps people, their ways in, sign-in sessions and
-// the OAuth server's clients and hashed tokens (ADR-0035). `Identity` (IDENTITIES), `Person` (PEOPLE)
-// and the old OAuth library's namespace OAUTH_KV hold the records people were kept in before Better
-// Auth; the issuer only reads them, to copy people across once, and erases them when a person deletes
-// their account. `Issuer` serves the sign-in pages and the OAuth endpoints, and gives the content
+// the OAuth server's clients and hashed tokens (ADR-0035). `Issuer` serves the sign-in pages and the OAuth endpoints, and gives the content
 // server's Worker `validateToken`, `customers`, `brands`, `addCustomer`, `nameCustomer` and
 // `removeCustomer` over a service binding (ADR-0029, ADR-0017), `email`, `emails` and `instagram`
 // for activation without a checkout and what a person is shown as (CUS-03, ADR-0048, ADR-0082),
@@ -20,8 +16,6 @@
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { issuerBackup } from './backup.ts';
-import { Identity as IdentityLogic, Person as PersonLogic } from './accounts.ts';
-import { copyPeople, type OldPerson } from './copy.ts';
 import {
   createIssuer,
   type Brand,
@@ -34,7 +28,6 @@ import { fontResponse, type Fonts } from './look.ts';
 import type { ProviderSettings } from './providers.ts';
 import { emailCodes, type SendEmail } from './cloudflare-email.ts';
 import { publishedTerms } from './terms.ts';
-import type { Sql } from './sql.ts';
 
 export type { ValidatedToken } from './index.ts';
 
@@ -43,13 +36,9 @@ export interface IssuerEnv {
   DB: unknown;
   /**
    * The content server's key, from which the issuer derives the secret Better Auth signs its cookies
-   * and steps with, and the token that runs the copy of people. A secret.
+   * and steps with. A secret.
    */
   CREDENTIAL_KEY: string;
-  /** The old OAuth library's grants, read once to find the people to copy. */
-  OAUTH_KV: KvNamespace;
-  IDENTITIES: DurableObjectNamespace;
-  PEOPLE: DurableObjectNamespace;
   /** The issuer's own address. A variable. */
   ISSUER_URL: string;
   /** The content server's address, the one audience the issuer issues tokens for. A variable. */
@@ -80,35 +69,6 @@ export interface IssuerEnv {
   TERMS_URL?: string;
 }
 
-export interface KvNamespace {
-  list(options: {
-    prefix?: string;
-    cursor?: string;
-  }): Promise<{ keys: { name: string }[]; list_complete: boolean; cursor?: string }>;
-  delete(key: string): Promise<void>;
-}
-
-export interface DurableObjectNamespace {
-  idFromName(name: string): unknown;
-  get(id: unknown): { fetch(input: string, init?: RequestInit): Promise<Response> };
-}
-
-export interface DurableObjectState {
-  storage: {
-    sql: {
-      exec(
-        query: string,
-        ...params: unknown[]
-      ): { toArray(): Record<string, string | number | null>[] };
-    };
-  };
-}
-
-/** A Durable Object class, as the runtime constructs it. */
-export interface ObjectClass {
-  new (ctx: DurableObjectState, env: unknown): { fetch(request: Request): Promise<Response> };
-}
-
 /** The issuer's Worker entrypoint, as the runtime constructs it. */
 export interface IssuerEntrypoint {
   new (
@@ -133,67 +93,6 @@ export interface IssuerEntrypoint {
     deletePerson(person: string): Promise<void>;
     pruneSessions(): Promise<void>;
   };
-}
-
-const IDENTITY_CALLS = ['person', 'claim', 'allow', 'issueCode', 'checkCode', 'erase'] as const;
-const PERSON_CALLS = [
-  'addIdentity',
-  'identities',
-  'email',
-  'instagram',
-  'customers',
-  'brands',
-  'addCustomer',
-  'nameCustomer',
-  'erase',
-] as const;
-
-/** A Durable Object class that runs one logic class's calls, each a POST of its arguments as JSON. */
-function objectClass<L>(Logic: new (sql: Sql) => L, calls: readonly string[]): ObjectClass {
-  return class {
-    readonly #logic: L;
-
-    constructor(ctx: DurableObjectState, _env: unknown) {
-      this.#logic = new Logic({
-        all: (query, ...params) => ctx.storage.sql.exec(query, ...params).toArray(),
-      });
-    }
-
-    async fetch(request: Request): Promise<Response> {
-      const call = new URL(request.url).pathname.slice(1);
-      if (!calls.includes(call)) return new Response(null, { status: 404 });
-      const args = (await request.json()) as unknown[];
-      const result = await (
-        this.#logic[call as keyof L] as (...a: unknown[]) => Promise<unknown>
-      ).apply(this.#logic, args);
-      return Response.json({ result: result ?? null });
-    }
-  };
-}
-
-function stub<T>(namespace: DurableObjectNamespace, name: string, calls: readonly string[]): T {
-  const object = namespace.get(namespace.idFromName(name));
-  return Object.fromEntries(
-    calls.map((call) => [
-      call,
-      async (...args: unknown[]) => {
-        const response = await object.fetch(`https://object/${call}`, {
-          method: 'POST',
-          body: JSON.stringify(args),
-        });
-        if (!response.ok) throw new Error(`${call} answered ${response.status}`);
-        return ((await response.json()) as { result: unknown }).result ?? undefined;
-      },
-    ]),
-  ) as T;
-}
-
-interface OldPersonRecords {
-  identities(): Promise<string[]>;
-  email(): Promise<string | null>;
-  instagram(): Promise<InstagramAccount | null>;
-  brands(): Promise<Brand[]>;
-  erase(): Promise<string[]>;
 }
 
 function providersFor(env: IssuerEnv): ProviderSettings {
@@ -278,74 +177,12 @@ async function issuerFor(env: IssuerEnv): Promise<IssuerLogic> {
   return made;
 }
 
-/** The people the old records know: each one the old OAuth library ever granted a token to. */
-async function oldPeople(env: IssuerEnv): Promise<Set<string>> {
-  const people = new Set<string>();
-  let cursor: string | undefined;
-  do {
-    const page = await env.OAUTH_KV.list({ prefix: 'grant:', ...(cursor ? { cursor } : {}) });
-    for (const { name } of page.keys) people.add(name.split(':')[1]!);
-    cursor = page.list_complete ? undefined : page.cursor;
-  } while (cursor);
-  return people;
-}
-
-async function readOld(env: IssuerEnv, person: string): Promise<OldPerson> {
-  const old = stub<OldPersonRecords>(env.PEOPLE, person, PERSON_CALLS);
-  return {
-    identities: (await old.identities()) ?? [],
-    email: (await old.email()) ?? null,
-    instagram: (await old.instagram()) ?? null,
-    brands: (await old.brands()) ?? [],
-  };
-}
-
-/**
- * Copies people from the old records, answering what it copied by person id alone. It runs once the
- * deploy that brings Better Auth is done, with a token derived from the content server's key, and
- * again safely: people already copied are left alone. A body may name more people by id.
- */
-async function copy(request: Request, env: IssuerEnv): Promise<Response> {
-  const expected = `Bearer ${await derivedKey(env.CREDENTIAL_KEY, 'cmokit copy')}`;
-  if (request.headers.get('authorization') !== expected)
-    return new Response('Not found', { status: 404 });
-  const body = (await request.json().catch(() => ({}))) as { people?: unknown };
-  const people = await oldPeople(env);
-  if (Array.isArray(body.people))
-    for (const id of body.people) if (typeof id === 'string' && id) people.add(id);
-  const report = await copyPeople(await issuerFor(env), people, (person) => readOld(env, person));
-  return Response.json(report);
-}
-
-/** Forgets a person's sign-in records, old and new, and every token issued to them (ADR-0053). Safe to repeat. */
-export async function deletePerson(env: IssuerEnv, person: string): Promise<void> {
-  await (await issuerFor(env)).deletePerson(person);
-  const identities = await stub<OldPersonRecords>(env.PEOPLE, person, PERSON_CALLS).erase();
-  for (const name of identities ?? [])
-    await stub<{ erase(): Promise<void> }>(env.IDENTITIES, name, IDENTITY_CALLS).erase();
-  let cursor: string | undefined;
-  do {
-    const page = await env.OAUTH_KV.list({
-      prefix: `grant:${person}:`,
-      ...(cursor ? { cursor } : {}),
-    });
-    for (const { name } of page.keys) await env.OAUTH_KV.delete(name);
-    cursor = page.list_complete ? undefined : page.cursor;
-  } while (cursor);
-}
-
 /** `fonts` are the sign-in pages' two fonts, served at `/fonts/`; without them the pages use the system font (ADR-0046). */
-export function createIssuerWorker(options: { fonts?: Fonts } = {}): {
-  Issuer: IssuerEntrypoint;
-  Identity: ObjectClass;
-  Person: ObjectClass;
-} {
+export function createIssuerWorker(options: { fonts?: Fonts } = {}): { Issuer: IssuerEntrypoint } {
   class Issuer extends WorkerEntrypoint<IssuerEnv> {
     async fetch(request: Request): Promise<Response> {
       const font = fontResponse(request, options.fonts);
       if (font) return font;
-      const url = new URL(request.url);
-      if (request.method === 'POST' && url.pathname === '/copy') return copy(request, this.env);
       return (await issuerFor(this.env)).fetch(request);
     }
 
@@ -421,10 +258,10 @@ export function createIssuerWorker(options: { fonts?: Fonts } = {}): {
 
     /**
      * What the content server calls when a person deletes their account (ADR-0053): forgets their
-     * sign-in records, old and new, and every token issued to them. Safe to repeat.
+     * sign-in records and every token issued to them. Safe to repeat.
      */
     async deletePerson(person: string): Promise<void> {
-      await deletePerson(this.env, person);
+      await (await issuerFor(this.env)).deletePerson(person);
     }
 
     /** What the content server's nightly run calls to delete sign-in sessions that ended more than 90 days ago. */
@@ -439,9 +276,5 @@ export function createIssuerWorker(options: { fonts?: Fonts } = {}): {
     }
   }
 
-  return {
-    Issuer,
-    Identity: objectClass(IdentityLogic, IDENTITY_CALLS),
-    Person: objectClass(PersonLogic, PERSON_CALLS),
-  };
+  return { Issuer };
 }

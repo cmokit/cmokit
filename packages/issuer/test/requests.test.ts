@@ -87,19 +87,9 @@ function d1() {
 test('a request that ends while the issuer is being set up leaves nothing for later requests to wait on', async () => {
   const { Issuer } = createIssuerWorker();
   const { database, state } = d1();
-  const unused = {
-    idFromName: (name: string) => name,
-    get: () => ({ fetch: () => Promise.resolve(new Response(null, { status: 404 })) }),
-  };
   const env: Env = {
     DB: database,
     CREDENTIAL_KEY: 'test-credential-key-of-the-content-server',
-    OAUTH_KV: {
-      list: () => Promise.resolve({ keys: [], list_complete: true }),
-      delete: () => Promise.resolve(),
-    },
-    IDENTITIES: unused,
-    PEOPLE: unused,
     ISSUER_URL: 'https://auth.example',
     AUDIENCE,
   };

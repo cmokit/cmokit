@@ -1,6 +1,5 @@
-// The issuer's Worker on Node, with Better Auth itself on Node's SQLite in place of D1, stand-ins for
-// the old records' KV namespace and Durable Object namespaces, and stand-ins for each provider and
-// for the send_email binding. Every sign-in goes from Claude's authorization request to a token the content
+// The issuer's Worker on Node, with Better Auth itself on Node's SQLite in place of D1, and stand-ins
+// for each provider and for the send_email binding. Every sign-in goes from Claude's authorization request to a token the content
 // server's check accepts, as ADR-0018's confirmation lists.
 
 import assert from 'node:assert/strict';
@@ -30,69 +29,6 @@ const ISSUER = 'https://auth.example';
 const AUDIENCE = 'https://content.example/mcp';
 const CLAUDE = 'https://claude.ai/api/mcp/auth_callback';
 const KEY = 'test-credential-key-of-the-content-server';
-
-function kv() {
-  const store = new Map<string, string>();
-  return {
-    store,
-    async list(options: { prefix?: string } = {}) {
-      return {
-        keys: [...store.keys()]
-          .filter((k) => k.startsWith(options.prefix ?? ''))
-          .map((name) => ({ name })),
-        list_complete: true,
-      };
-    },
-    async delete(key: string) {
-      store.delete(key);
-    },
-  };
-}
-
-function namespace(
-  Class: new (ctx: any, env: unknown) => { fetch(r: Request): Promise<Response> },
-) {
-  const objects = new Map<string, { fetch(r: Request): Promise<Response> }>();
-  return {
-    idFromName: (name: string) => name,
-    get: (id: unknown) => ({
-      fetch: (input: string, init?: RequestInit) => {
-        let object = objects.get(id as string);
-        if (!object) {
-          const db = new DatabaseSync(':memory:');
-          object = new Class(
-            {
-              storage: {
-                sql: {
-                  exec: (q: string, ...p: unknown[]) => ({
-                    toArray: () => db.prepare(q).all(...(p as never[])),
-                  }),
-                },
-              },
-            },
-            {},
-          );
-          objects.set(id as string, object);
-        }
-        return object.fetch(new Request(input, init));
-      },
-    }),
-  };
-}
-
-const call = async (
-  ns: ReturnType<typeof namespace>,
-  name: string,
-  method: string,
-  ...args: unknown[]
-) =>
-  (
-    (await (
-      await ns
-        .get(name)
-        .fetch(`https://object/${method}`, { method: 'POST', body: JSON.stringify(args) })
-    ).json()) as { result: unknown }
-  ).result;
 
 /**
  * A browser: keeps the issuer's cookies, posts forms from the issuer's pages, and follows redirects
@@ -170,17 +106,11 @@ async function s256(verifier: string) {
 }
 
 function setup(extra: Partial<Env> = {}) {
-  const { Issuer, Identity, Person } = createIssuerWorker();
-  const people = namespace(Person);
-  const identities = namespace(Identity);
+  const { Issuer } = createIssuerWorker();
   const db = new DatabaseSync(':memory:');
-  const grants = kv();
   const env = {
     DB: db,
     CREDENTIAL_KEY: KEY,
-    OAUTH_KV: grants,
-    IDENTITIES: identities,
-    PEOPLE: people,
     ISSUER_URL: ISSUER,
     AUDIENCE,
     EMAIL: { send: async (message: unknown) => (mailbox.push(message), { messageId: 'm1' }) },
@@ -194,7 +124,7 @@ function setup(extra: Partial<Env> = {}) {
   const personBy = (email: string) =>
     (db.prepare('SELECT id FROM "user" WHERE email = ?').get(email) as { id: string } | undefined)
       ?.id ?? null;
-  return { worker, env, db, people, identities, grants, personBy };
+  return { worker, env, db, personBy };
 }
 
 /** The mail the send_email binding was given, since outside() last emptied it. */
@@ -2003,8 +1933,8 @@ test('the nightly cleanup deletes sign-in sessions that ended more than 90 days 
   }
 });
 
-test('deleting a person erases their records, old and new, and every token issued to them', async () => {
-  const { worker, personBy, people, identities, grants, db } = setup();
+test('deleting a person erases their records and every token issued to them', async () => {
+  const { worker, personBy, db } = setup();
   const net = outside();
   try {
     const signedIn = await emailSignIn(worker, 'ada@example.com', net.mail);
@@ -2016,10 +1946,6 @@ test('deleting a person erases their records, old and new, and every token issue
     );
     const person = (await worker.validateToken(AUDIENCE, tokens.access_token))!.userId;
     await worker.addCustomer(person, 'acme');
-    // Records of the same person from before Better Auth.
-    await call(identities, 'email:ada@example.com', 'claim', person);
-    await call(people, person, 'addIdentity', 'email:ada@example.com', 'ada@example.com', 0);
-    grants.store.set(`grant:${person}:g1`, '{}');
 
     await worker.deletePerson(person);
     assert.equal(
@@ -2043,13 +1969,6 @@ test('deleting a person erases their records, old and new, and every token issue
     assert.equal(await worker.email(person), null);
     assert.equal(personBy('ada@example.com'), null);
     assert.deepEqual(db.prepare('SELECT * FROM "emailAddress"').all(), [], 'and their addresses');
-    assert.equal(
-      await call(identities, 'email:ada@example.com', 'person'),
-      null,
-      'the old record names no one',
-    );
-    assert.deepEqual(await call(people, person, 'identities'), []);
-    assert.equal(grants.store.size, 0);
     await worker.deletePerson(person);
 
     // Signing in again at the same address makes a new person, with no brands.
@@ -2063,130 +1982,6 @@ test('deleting a person erases their records, old and new, and every token issue
   } finally {
     net.restore();
   }
-});
-
-test('people are copied from the old records once, with their ids, ways in, address, brands and Instagram account', async () => {
-  const { worker, people, grants } = setup({ ...META_APP });
-  // Ada signed in with an email code and then GitHub; Cy with Instagram; Dee deleted her account.
-  await call(people, 'ada-id', 'addIdentity', 'email:ada@example.com', 'ada@example.com', 1);
-  await call(people, 'ada-id', 'addIdentity', 'github:4242', null, 2);
-  await call(people, 'ada-id', 'addCustomer', 'acme', 1, 'Acme');
-  await call(people, 'ada-id', 'addCustomer', 'globex', 2);
-  await call(people, 'cy-id', 'addIdentity', 'instagram:meta-cy', null, 1, {
-    id: '17841400000000009',
-    handle: 'cy.makes',
-  });
-  await call(people, 'cy-id', 'addCustomer', 'cyco', 1);
-  for (const key of ['grant:ada-id:g1', 'grant:ada-id:g2', 'grant:cy-id:g3', 'grant:dee-id:g4'])
-    grants.store.set(key, '{}');
-
-  const copy = (token: string, body: unknown = {}) =>
-    worker.fetch(
-      new Request(`${ISSUER}/copy`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      }),
-    );
-  assert.equal(
-    (await copy('wrong')).status,
-    404,
-    'only the deploy, holding the derived token, runs it',
-  );
-  const token = await derivedKey(KEY, 'cmokit copy');
-  const first = await copy(token);
-  assert.equal(first.status, 200);
-  const report = (await first.json()) as Record<string, unknown>;
-  assert.deepEqual(report, {
-    copied: ['ada-id', 'cy-id'],
-    alreadyCopied: [],
-    empty: ['dee-id'],
-    failed: [],
-    skipped: [],
-  });
-  assert.ok(!JSON.stringify(report).includes('@'), 'the report names no address');
-
-  assert.equal(await worker.email('ada-id'), 'ada@example.com');
-  assert.deepEqual(await worker.waysIn('ada-id'), ['email:ada@example.com', 'github:4242']);
-  assert.deepEqual(await worker.brands('ada-id'), [
-    { slug: 'acme', name: 'Acme' },
-    { slug: 'globex', name: null },
-  ]);
-  assert.deepEqual(await worker.waysIn('cy-id'), ['instagram:meta-cy']);
-  assert.deepEqual(await worker.instagram('cy-id'), {
-    id: '17841400000000009',
-    handle: 'cy.makes',
-  });
-  assert.equal(await worker.email('cy-id'), null);
-
-  // Running it again changes nothing.
-  assert.deepEqual(await (await copy(token, { people: ['cy-id'] })).json(), {
-    copied: [],
-    alreadyCopied: ['ada-id', 'cy-id'],
-    empty: ['dee-id'],
-    failed: [],
-    skipped: [],
-  });
-
-  // A copied person signs in to their own account, with their own id and brand.
-  const signedIn = await instagramSignIn(
-    worker,
-    { id: '17841400000000009', username: 'cy.makes' },
-    'meta-cy',
-  );
-  const props = (await worker.validateToken(
-    AUDIENCE,
-    await tokenFor(
-      worker,
-      signedIn.back.headers.get('location')!,
-      signedIn.clientId,
-      signedIn.verifier,
-    ),
-  ))!.props;
-  assert.deepEqual(props, { person: 'cy-id', customer: null });
-});
-
-test('the copy keeps the first person who proved an address, and reports what it could not copy', async () => {
-  const { worker, people, grants, db } = setup();
-  await call(people, 'one', 'addIdentity', 'email:ada@example.com', 'ada@example.com', 1);
-  await call(people, 'two', 'addIdentity', 'google:g-1', 'ada@example.com', 1);
-  await call(people, 'two', 'addIdentity', 'email:ada@example.com', null, 2);
-  // An address an account already holds, though not as its primary, is that account's. A first call
-  // brings the database to the latest migration.
-  await worker.emails('nobody');
-  db.prepare(
-    'INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 1, ?, ?)',
-  ).run('held', 'held', 'held@example.com', '2026-11-01', '2026-11-01');
-  const keep = db.prepare(
-    'INSERT INTO "emailAddress" (id, person, address, "primary", addedAt) VALUES (?, ?, ?, ?, ?)',
-  );
-  keep.run('h1', 'held', 'held@example.com', 1, 1);
-  keep.run('h2', 'held', 'cy@example.com', 0, 2);
-  await call(people, 'three', 'addIdentity', 'github:3', 'cy@example.com', 1);
-  for (const key of ['grant:one:a', 'grant:two:b', 'grant:three:c']) grants.store.set(key, '{}');
-  const response = await worker.fetch(
-    new Request(`${ISSUER}/copy`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${await derivedKey(KEY, 'cmokit copy')}` },
-    }),
-  );
-  assert.deepEqual(await response.json(), {
-    copied: ['one', 'two', 'three'],
-    alreadyCopied: [],
-    empty: [],
-    failed: [],
-    skipped: [{ person: 'two', identity: 'email', reason: 'an address another person has' }],
-  });
-  assert.equal(await worker.email('one'), 'ada@example.com');
-  assert.equal(
-    db.prepare('SELECT "primary" FROM "emailAddress" WHERE person = ?').get('one')!.primary,
-    1,
-    'the address copied is its primary',
-  );
-  assert.equal(await worker.email('two'), null);
-  assert.deepEqual(await worker.waysIn('two'), ['google:g-1']);
-  assert.deepEqual(await worker.waysIn('three'), ['github:3']);
-  assert.deepEqual(await worker.emails('held'), ['held@example.com', 'cy@example.com']);
 });
 
 test("the account page's own client signs a person in, with a refresh token that keeps them signed in", async () => {
