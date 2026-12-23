@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   MIGRATIONS,
+  backUp,
   drill,
   markPoint,
   recordDeletion,
@@ -49,6 +50,40 @@ test('a brand rebuilt from its copy holds exactly what was copied, at the latest
     ['lin@example.com'],
   );
   assert.equal(schemaVersion(sql), MIGRATIONS.length);
+});
+
+test("a brand's billing, who pays and whether its subscription is paid, is in its nightly copy and comes back from it", async () => {
+  const { customer } = newCustomer();
+  await customer.provision('ada', 'cus_paid_by_ada');
+  await customer.setAccess('trial');
+  const night = bucket();
+  await backUp({
+    bucket: night,
+    issuer: async () => ({ tables: { brand: [{ person: 'ada', slug: 'acme' }] } }),
+    brand: async () => customer.backup(),
+    mark: async () => undefined,
+    at: new Date('2026-12-23T03:00:00Z'),
+  });
+
+  await customer.provision('bo', 'cus_someone_else');
+  await customer.setAccess('lapsed');
+  const store: BrandStore = {
+    pointInTime: async () => 'undo',
+    bookmark: async () => 'now',
+    restart: async () => {},
+    restore: async (copy) => customer.restore(copy),
+    backup: async () => customer.backup(),
+    forgetAgain: async () => {},
+  };
+  const { rows } = await restoreFromCopy(
+    { bucket: night, brand: () => store },
+    'acme',
+    '2026-12-23',
+  );
+  assert.equal(rows.settings, 2);
+  assert.equal(await customer.billing(), 'cus_paid_by_ada');
+  assert.equal(await customer.access(), 'trial');
+  assert.deepEqual(await customer.users(), ['ada']);
 });
 
 test('a copy made at an older schema version is rebuilt, then brought up to date', async () => {
