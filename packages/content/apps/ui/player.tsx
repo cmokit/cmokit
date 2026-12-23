@@ -8,6 +8,7 @@ import { type App } from '@modelcontextprotocol/ext-apps';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { withBrand } from './brand.ts';
 import { callTool } from './call.ts';
+import { clock } from './clock.ts';
 import { Button } from './button.tsx';
 
 /** A kept video's signed links: one the card plays, one that opens it on a page of its own. */
@@ -61,12 +62,6 @@ export function usePlays(app: App | null | undefined, links: (string | null | un
       return play ? [[l, play]] : [];
     }),
   );
-}
-
-/** Seconds as a clock, such as 0:14. */
-function clock(seconds: number): string {
-  const whole = Math.round(seconds);
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
 /**
