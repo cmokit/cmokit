@@ -109,7 +109,8 @@ already relies on, and keeps the least.
 > point's bookmark, which undoes it. Each restore then deletes again every account deleted since the restore
 > point, from the deletion records ADR-0053 writes to the same bucket. A drill, quarterly and on
 > demand, restores a store of its own to a point, undoes it and rebuilds the latest copy of CMOKit's
-> own brand into it, checks each step, then empties it; its result is kept with the workflow run.
+> own brand into it, checks each step, then empties it; its result is kept with the workflow run and
+> in the bucket `cmokit-evidence`, whose lock keeps it for 400 days.
 > Every call's whole record, who called, what was asked and what came of it, brands named, is kept
 > in the locked bucket at `operator/<at>-<action>.json`; the answer the workflow prints, keeps and
 > summarizes names no brand and counts failures, since the run's log is public, and the workflow

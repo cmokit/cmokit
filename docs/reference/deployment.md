@@ -140,7 +140,10 @@ exists, the workflow deploys the content server without `LIFECYCLE`, and running
 site is deployed adds it.
 
 The content server's Worker is `cmokit`, and every customer's records are its Durable Object class
-`Customer`. Before each deploy the workflow saves a snapshot of the class's namespace and objects from
+`Customer`. Before either Worker deploys, the workflow reads the content server's configuration as
+Wrangler reads it, and stops if deploying it would delete, rename or move `Customer`, change its
+storage, rename the Worker or bind the class elsewhere (`scripts/customers-snapshot.ts before`). Before
+each deploy the workflow saves a snapshot of the class's namespace and objects from
 Cloudflare's API, and after it checks that the namespace is the same one and that every object is
 still there with its data, and stops if not. The API token's Workers permission covers reading them.
 
@@ -154,6 +157,9 @@ server's restore path lets in only a bearer of the operator token, which it deri
 (`scripts/operator-token.ts`), so the token is never stored anywhere. The deploy also makes the private R2 bucket `cmokit-media` if it is missing, with no lock or
 lifecycle rule, and the content server binds it as `MEDIA`: it holds the marketing clips the
 `record-clips` workflow records (ADR-0058), which the account page serves only to the brand's users.
+It makes the R2 bucket `cmokit-evidence` the same way, with a lock rule, `drills-locked`, that keeps
+every object for 400 days, and a lifecycle rule, `drills-expire`, that deletes each after 401; the
+content server binds it as `EVIDENCE`, and keeps each restore drill's result there (`NFR-07`).
 The `restore` and `record-clips` workflows run in the same `production` environment, and give
 `CREDENTIAL_KEY` only to the step that derives the operator token; how to run it is in `docs/how-to/restore-a-brand.md`. Before the content server deploys,
 the deploy takes a restore point of every brand through the same path, with the operator token it

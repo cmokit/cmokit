@@ -132,6 +132,18 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
+      # The bucket that keeps each restore drill's result as evidence it ran (NFR-07): its lock keeps
+      # every object from being changed or deleted for 400 days, past a 12-month audit window and the
+      # quarter before it, and its expiry deletes each the day after. Made only where missing.
+      - name: Make the locked evidence bucket
+        run: |
+          bucket=cmokit-evidence
+          npx wrangler r2 bucket info "$bucket" > /dev/null 2>&1 || npx wrangler r2 bucket create "$bucket"
+          npx wrangler r2 bucket lock list "$bucket" | grep -qw drills-locked || npx wrangler r2 bucket lock add "$bucket" drills-locked "" --retention-days 400 --force
+          npx wrangler r2 bucket lifecycle list "$bucket" | grep -q drills-expire || npx wrangler r2 bucket lifecycle add "$bucket" drills-expire "" --expire-days 401 --force
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
       # The private bucket that keeps brands' marketing clips, served only to their users (ADR-0058).
       - name: Make the media bucket
         run: npx wrangler r2 bucket info cmokit-media > /dev/null 2>&1 || npx wrangler r2 bucket create cmokit-media
