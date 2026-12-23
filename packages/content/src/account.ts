@@ -18,6 +18,7 @@
 
 import { undeletable } from './brand-deletion.ts';
 import { fileSize } from './size.ts';
+import { connectionRows, connectPath, type Connects } from './connection-rows.ts';
 import { Refusal, SECTIONS } from './customer.ts';
 import type { InstagramApp } from './instagram.ts';
 import type { Uploads } from './make.ts';
@@ -207,8 +208,7 @@ const CONNECT = '__Host-cmokit-connect';
  * The connections that have a page of their own, where a link from Claude connects or disconnects one:
  * the event platform, Instagram and the brand's Meta ad accounts (ADR-0019, ADR-0045, ADR-0054).
  */
-const CONNECTS = ['events', 'instagram', 'meta'] as const;
-type Connects = (typeof CONNECTS)[number];
+const CONNECTS: readonly Connects[] = ['events', 'instagram', 'meta'];
 const PATHS = new Set([
   '/portal.js',
   '/',
@@ -846,7 +846,7 @@ async function serveAccount(
   if (route === 'POST /instagram/disconnect') {
     if (!customer || !context.instagram) return new Response('Not found', { status: 404 });
     await customer.instagramDisconnect();
-    return seeOther('/waitlist?instagram=disconnected');
+    return seeOther('/?instagram=disconnected');
   }
 
   if (route === 'POST /meta/connect') {
@@ -909,28 +909,26 @@ async function serveAccount(
   }
   if (customer && slug !== undefined) {
     const base = `${account.origin}/customers/${slug}`;
-    const status = await customer.status(checked.person, base, {
-      events: `${account.origin}${connectPath('events', slug)}`,
-      ...(context.instagram
-        ? { instagram: `${account.origin}${connectPath('instagram', slug)}` }
-        : {}),
-      ...(context.meta ? { meta: `${account.origin}${connectPath('meta', slug)}` } : {}),
-    });
     const brand = await customer.brandRead();
     const today = new Date().toISOString().slice(0, 10);
+    const events = await customer.connection('events');
+    const brandInstagram = context.instagram ? await customer.instagramAccount() : undefined;
+    const ads = context.meta ? await customer.metaAds() : undefined;
     const customerView: NonNullable<AccountView['customer']> = {
-      access: status.access,
-      connections: status.connections.map((c) => ({
-        vendor: c.vendor,
-        label: c.label,
-        name: c.calendar,
-      })),
-      // Meta ads has a section of its own on Home, with its Connect button, so it is not listed twice.
-      missing: (
-        status.missing as { vendor?: string; label: string; link: string; optional?: boolean }[]
-      )
-        .filter((m) => m.vendor !== 'meta')
-        .map((m) => ({ label: m.label, link: m.link, optional: m.optional === true })),
+      access: await customer.access(),
+      connections: connectionRows({
+        ...(brandInstagram !== undefined
+          ? {
+              instagram: { handle: brandInstagram?.username ?? null },
+            }
+          : {}),
+        ...(ads !== undefined
+          ? {
+              meta: { adAccounts: ads ? ads.adAccounts.map((a) => a.name) : null },
+            }
+          : {}),
+        events: { label: events.label, name: events.name },
+      }),
       brand: {
         version: brand.version,
         at: brand.at,
@@ -978,14 +976,13 @@ async function serveAccount(
         })),
       };
     }
-    if (context.meta) customerView.meta = await customer.metaAds();
     view.customer = customerView;
     customerView.waitlist = {
       people: await customer.waitlistList(),
       sites: await customer.waitlistSites(),
       snippet: joinSnippet(`${account.origin}/join/${slug}`),
       grantsCmokit: slug === account.cmokitWaitlist,
-      ...(context.instagram ? { instagram: await customer.instagramAccount() } : {}),
+      ...(brandInstagram !== undefined ? { instagram: brandInstagram } : {}),
     };
     customerView.setup = {
       claude: await customer.claudeConnected(checked.person),
@@ -1067,8 +1064,8 @@ function notice(url: URL): AccountView['notice'] {
   if (meta === 'failed')
     return error('Meta could not share your ad accounts. Connect Meta ads again.');
   const instagram = url.searchParams.get('instagram');
-  if (instagram === 'connected')
-    return info('Instagram connected. Count comments on your Reels whenever you like.');
+  if (instagram === 'connected') return info('Instagram connected.');
+  if (instagram === 'disconnected') return info('Instagram disconnected.');
   if (instagram === 'counted') return info('Comments counted, and the waitlist is ranked again.');
   if (instagram === 'failed')
     return error(
@@ -1089,10 +1086,6 @@ function notice(url: URL): AccountView['notice'] {
 }
 
 /** Whether a value names a brand and an invite's token, as an invite link carries them. */
-/** The account page's path for a connect step: the link account_status gives for that connection. */
-export function connectPath(vendor: Connects, slug: string): string {
-  return `/${vendor}/connect?b=${slug}`;
-}
 
 /** The account page's path for a piece's upload page: the link piece_make gives (ADR-0059). */
 function uploadPath(slug: string, piece: string): string {

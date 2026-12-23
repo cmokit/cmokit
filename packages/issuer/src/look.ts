@@ -125,6 +125,7 @@ transition:background-color 120ms ease,border-color 120ms ease}
 button:hover{border-color:var(--muted)}
 button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 button.primary:hover{background:var(--accent-strong);border-color:var(--accent-strong)}
+button.danger{background:var(--problem);border-color:var(--problem);color:var(--bg)}
 li button{width:auto;min-height:2.75rem;display:inline-flex}
 [role=status],[role=alert],.problem{padding:var(--space-3) var(--space-4);border-radius:var(--radius-md);border:1px solid var(--line);background:var(--surface)}
 [role=alert],.problem{color:var(--problem);background:var(--problem-bg);border-color:transparent}

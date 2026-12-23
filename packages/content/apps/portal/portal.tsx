@@ -8,6 +8,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { SHOWN, type AccountTab, type AccountView } from '../../src/pages.ts';
 import type { WaitlistEntry } from '../../src/customer.ts';
 import { goesWithIt } from '../../src/brand-deletion.ts';
+import { connectPath } from '../../src/connection-rows.ts';
 import { Badge } from '../ui/badge.tsx';
 import { Button, buttonVariants } from '../ui/button.tsx';
 import { CopyBlock } from '../ui/copy-block.tsx';
@@ -610,36 +611,28 @@ function HomeTab({ c, name, email }: { c: Customer; name: string; email: string 
         </Section>
       )}
       <Section title="Connections">
-        {c.connections.length ? (
-          <ul className="list-disc space-y-2 pl-5">
-            {c.connections.map((x) => (
-              <li key={`${x.vendor}:${x.name}`}>
-                {x.vendor}: {x.name}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>Nothing connected yet.</p>
-        )}
-        {c.missing.length > 0 && (
-          <>
-            <p>Not connected yet:</p>
-            <ul className="list-disc space-y-2 pl-5">
-              {c.missing.map((m) => (
-                <li key={m.label}>
-                  {m.label}
-                  {m.optional ? ' (optional)' : ''}: <Link href={m.link}>connect</Link>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
+        <Rows label="Connections">
+          {c.connections.map((x) => (
+            <Row
+              key={x.vendor}
+              end={
+                <a
+                  href={connectPath(x.vendor, c.slug)}
+                  className={buttonVariants({
+                    variant: x.connected ? 'outline' : 'primary',
+                    size: 'md',
+                  })}
+                >
+                  {x.connected ? 'Disconnect' : 'Connect'}
+                </a>
+              }
+            >
+              <strong className="font-semibold">{x.label}</strong>
+              <span className="text-sm text-muted">{x.state}</span>
+            </Row>
+          ))}
+        </Rows>
       </Section>
-      {c.meta !== undefined && (
-        <Section title="Meta ads">
-          <MetaAds ads={c.meta} />
-        </Section>
-      )}
       <Section title="Brand context">
         {version === 0 ? (
           <p>No brand context yet. Ask Claude to build it with you.</p>
@@ -733,9 +726,9 @@ function WaitlistTab({ w }: { w: Waitlist }) {
       ) : (
         <p>Nobody is on the waitlist yet.</p>
       )}
-      {w.instagram !== undefined && (
-        <Section title="Instagram">
-          <Instagram account={w.instagram} />
+      {w.instagram && (
+        <Section title="Comments on your Reels">
+          <ReelComments account={w.instagram} />
         </Section>
       )}
       <Section title="Your site">
@@ -761,79 +754,16 @@ function WaitlistTab({ w }: { w: Waitlist }) {
   );
 }
 
-/** The brand's Meta ad accounts, for promoting its posts: connect them, or disconnect them. */
-function MetaAds({ ads }: { ads: Customer['meta'] }) {
-  if (!ads) {
-    return (
-      <>
-        <p>
-          Connect Meta to promote your posts on Instagram and Facebook. Meta asks you to pick your
-          business portfolio, its ad accounts, Pages and Instagram accounts. No ad runs without your
-          approval.
-        </p>
-        <p>
-          Use a computer: Meta connects ad accounts only in a computer's web browser, and on a phone
-          it answers that you don't have access.
-        </p>
-        <Post action="/meta/connect">
-          <Wide primary>Connect Meta ads</Wide>
-        </Post>
-      </>
-    );
-  }
-  return (
-    <>
-      {ads.adAccounts.length ? (
-        <ul className="list-disc space-y-2 pl-5">
-          {ads.adAccounts.map((a) => (
-            <li key={a.id}>
-              {a.name}: {a.status}
-              {a.currency ? `, ${a.currency}` : ''}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p>
-          Connected, but Meta shared no ad account. Connect again and pick one, or ask Claude to set
-          one up.
-        </p>
-      )}
-      <Post action="/meta/connect">
-        <Wide>Connect again</Wide>
-      </Post>
-      <Post action="/meta/disconnect">
-        <Wide>Disconnect Meta ads</Wide>
-      </Post>
-    </>
-  );
-}
-
-/** The brand's Instagram account: connect it, count comments on its Reels, or disconnect it. */
-function Instagram({ account }: { account: Waitlist['instagram'] }) {
-  if (!account) {
-    return (
-      <>
-        <p>
-          Connect your brand's Instagram business or creator account. People on your waitlist then
-          comment their code on your Reels, and each Reel they comment on moves them up.
-        </p>
-        <Post action="/instagram/connect">
-          <Wide primary>Connect Instagram</Wide>
-        </Post>
-      </>
-    );
-  }
+/** The comments on the brand's Reels, which rank the waitlist: when they were last counted, and Count. */
+function ReelComments({ account }: { account: NonNullable<Waitlist['instagram']> }) {
   const counted = account.counted
-    ? `Last counted ${account.counted.at.slice(0, 16).replace('T', ' ')} UTC: ${plural(account.counted.people, 'person', 'people')} on your waitlist commented on your last ${plural(account.counted.reels, 'Reel')}.`
+    ? `Last counted ${day(account.counted.at)}: ${plural(account.counted.people, 'person', 'people')} commented on your last ${plural(account.counted.reels, 'Reel')}.`
     : 'Not counted yet.';
   return (
     <>
-      <p>{`Connected: @${account.username}. ${counted}`}</p>
+      <p>{`Reels from @${account.username}. ${counted}`}</p>
       <Post action="/instagram/count">
         <Wide primary>Count comments on your Reels</Wide>
-      </Post>
-      <Post action="/instagram/disconnect">
-        <Wide>Disconnect Instagram</Wide>
       </Post>
     </>
   );
@@ -1111,7 +1041,7 @@ function DeleteBrandStep({
       </div>
     );
   }
-  const connected = [...new Set(c.connections.map((k) => k.label))];
+  const connected = c.connections.filter((k) => k.connected).map((k) => k.label);
   const others = (c.people?.users ?? []).filter((u) => !u.you).map((u) => u.label);
   return (
     <div className="space-y-4">

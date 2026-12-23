@@ -1,5 +1,5 @@
-// The account page (ADR-0041, ADR-0051): signing in, the brand's home with its connections, the
-// Instagram connection page, the waitlist, the account and an invite link, as a creator sees them on a phone.
+// The account page (ADR-0041, ADR-0051): signing in, the brand's home with a row for each connection,
+// Instagram's disconnect step, the waitlist, the account and an invite link, as a creator sees them on a phone.
 
 import { expect, test } from './fixtures.ts';
 import { APP_ORIGIN, seed, settle, signIn } from './flow.ts';
@@ -15,24 +15,35 @@ test('a creator signs in to the account page and looks around', async ({ page, r
     await settle(page);
   });
 
-  await test.step("See the brand's connections", async () => {
-    const connections = page.getByRole('heading', { name: 'Connections' });
+  await test.step("See the brand's connections, one row each", async () => {
+    const connections = page.getByRole('list', { name: 'Connections' });
     await connections.scrollIntoViewIfNeeded();
-    await expect(page.getByText('Brightwater events')).toBeVisible();
+    await expect(connections.getByText('Connected as @brightwater.studio')).toBeVisible();
+    await expect(connections.getByText('Connected as Brightwater events')).toBeVisible();
     await settle(page);
   });
 
-  await test.step('Open the Instagram connection', async () => {
-    await page.goto(`${APP_ORIGIN}/instagram/connect?b=${brand.slug}`);
-    await expect(page.getByText('@brightwater.studio').first()).toBeVisible();
+  await test.step('Tap Disconnect on Instagram, and keep it connected', async () => {
+    await page
+      .getByRole('listitem')
+      .filter({ hasText: 'Connected as @brightwater.studio' })
+      .getByRole('link', { name: 'Disconnect' })
+      .click();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Disconnect Instagram from CMOKit?' }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Disconnect Instagram' })).toBeVisible();
     await settle(page);
-    await page.goto(`${APP_ORIGIN}/`);
+    await page.getByRole('link', { name: 'Keep it connected' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Brightwater Studio' })).toBeVisible();
   });
 
   await test.step('See the waitlist', async () => {
     await tab('Waitlist').click();
     await expect(page.getByRole('heading', { level: 1, name: 'Waitlist' })).toBeVisible();
     await expect(page.getByText('5 on the waitlist', { exact: false })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Count comments on your Reels' })).toBeVisible();
+    await expect(page.getByText('Connect Instagram')).toHaveCount(0);
     await settle(page);
   });
 

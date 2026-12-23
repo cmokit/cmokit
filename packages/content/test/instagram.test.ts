@@ -171,7 +171,7 @@ function setup(withApp = true) {
 }
 
 test("the brand connects its Instagram through Meta's login, and its account and token are kept", async () => {
-  const { post, back, customer, read } = setup();
+  const { post, back, customer, read, handle } = setup();
   await customer.addUser('ada');
   assert.equal(
     (await post('/instagram/count')).headers.get('location'),
@@ -185,7 +185,17 @@ test("the brand connects its Instagram through Meta's login, and its account and
   assert.match(login.searchParams.get('state')!, /^acme\.[A-Za-z0-9_-]{32}$/);
   assert.equal(
     (await back(login.toString(), 'brand-code')).headers.get('location'),
-    `${APP}/waitlist?instagram=connected`,
+    `${APP}/?instagram=connected`,
+  );
+  assert.match(
+    await (
+      await handle(
+        new Request(`${APP}/?instagram=connected`, {
+          headers: { cookie: '__Host-cmokit-session=ada-token' },
+        }),
+      )
+    ).text(),
+    /Instagram connected\./,
   );
   const nonce = `${STARTED}=${login.searchParams.get('state')!.split('.')[1]}`;
   assert.equal(
@@ -198,6 +208,22 @@ test("the brand connects its Instagram through Meta's login, and its account and
     (await post('/instagram/count')).headers.get('location'),
     '/waitlist?instagram=counted',
   );
+  // Waitlist says when the comments were last counted, and what the count found.
+  const { counted } = (await customer.instagramAccount())!;
+  const waitlist = (
+    await (
+      await handle(
+        new Request(`${APP}/waitlist`, { headers: { cookie: '__Host-cmokit-session=ada-token' } }),
+      )
+    ).text()
+  ).replaceAll('<!-- -->', '');
+  const people = counted!.people === 1 ? '1 person' : `${counted!.people} people`;
+  const reels = counted!.reels === 1 ? '1 Reel' : `${counted!.reels} Reels`;
+  assert.ok(
+    waitlist.includes(
+      `Reels from @acmebrand. Last counted ${counted!.at.slice(0, 10)}: ${people} commented on your last ${reels}.`,
+    ),
+  );
   assert.deepEqual(
     read,
     ['portfolio-token 999'],
@@ -205,23 +231,30 @@ test("the brand connects its Instagram through Meta's login, and its account and
   );
 });
 
-test('the brand disconnects its Instagram: the account and its token are forgotten, and it can connect again', async () => {
+test('the brand disconnects its Instagram: the account and its token are forgotten, Home says so, and it can connect again', async () => {
   const { post, customer, connectBrand, handle } = setup();
   await customer.addUser('ada');
-  const waitlist = async () =>
+  const page = async (path: string) =>
     (
       await handle(
-        new Request(`${APP}/waitlist`, { headers: { cookie: '__Host-cmokit-session=ada-token' } }),
+        new Request(`${APP}${path}`, { headers: { cookie: '__Host-cmokit-session=ada-token' } }),
       )
-    ).text();
+    )
+      .text()
+      // What the page shows, without the data the page's script reads.
+      .then((html) => html.split('<script type="application/json"')[0]!.replaceAll('<!-- -->', ''));
   await connectBrand();
-  const connected = await waitlist();
-  assert.match(connected, /Connected: @acmebrand\./);
-  assert.match(connected, /<button type="submit"[^>]*>Disconnect Instagram<\/button>/);
-  assert.doesNotMatch(connected, />Connect Instagram<\/button>/);
+  // Waitlist keeps only its own work with Instagram: counting the comments on the brand's Reels.
+  const waitlist = await page('/waitlist');
+  assert.match(waitlist, /Comments on your Reels/);
+  assert.match(waitlist, /Reels from @acmebrand\. Not counted yet\./);
+  assert.match(waitlist, /action="\/instagram\/count"/);
+  assert.doesNotMatch(waitlist, /\/instagram\/(connect|disconnect)/);
+  assert.doesNotMatch(waitlist, /Connect Instagram|Disconnect Instagram/);
+  assert.match(await page('/'), /Instagram<\/strong><span[^>]*>Connected as @acmebrand</);
   assert.equal(
     (await post('/instagram/disconnect')).headers.get('location'),
-    '/waitlist?instagram=disconnected',
+    '/?instagram=disconnected',
   );
   assert.equal(await customer.instagramAccount(), null);
   assert.equal(
@@ -229,7 +262,13 @@ test('the brand disconnects its Instagram: the account and its token are forgott
     '/waitlist?instagram=failed',
     'nothing to count once disconnected',
   );
-  assert.match(await waitlist(), /<button type="submit"[^>]*>Connect Instagram<\/button>/);
+  const home = await page('/?instagram=disconnected');
+  assert.match(home, /Instagram disconnected\./);
+  assert.match(
+    home,
+    /Instagram<\/strong><span[^>]*>Not connected<\/span><\/div><a href="\/instagram\/connect\?b=acme"[^>]*>Connect<\/a>/,
+  );
+  assert.doesNotMatch(await page('/waitlist'), /Comments on your Reels/, 'nothing to count');
   await connectBrand();
   assert.equal((await customer.instagramAccount())!.username, 'acmebrand');
 });
@@ -241,13 +280,13 @@ test('Meta saying no sends the brand back to its account page, and an unknown st
     (await back((await post('/instagram/connect')).headers.get('location')!, null)).headers.get(
       'location',
     ),
-    `${APP}/waitlist?instagram=failed`,
+    `${APP}/?instagram=failed`,
   );
   assert.equal(
     (
       await back((await post('/instagram/connect')).headers.get('location')!, 'not-a-code')
     ).headers.get('location'),
-    `${APP}/waitlist?instagram=failed`,
+    `${APP}/?instagram=failed`,
   );
   assert.equal(
     (await back('https://www.facebook.com/dialog/oauth?state=acme.' + 'x'.repeat(32), 'brand-code'))
@@ -261,7 +300,7 @@ test('only the browser that started a connection can finish it', async () => {
   const { post, back, customer } = setup();
   await customer.addUser('ada');
   for (const [path, code, done] of [
-    ['/instagram/connect', 'brand-code', `${APP}/waitlist?instagram=connected`],
+    ['/instagram/connect', 'brand-code', `${APP}/?instagram=connected`],
     ['/meta/connect', 'ads-code', `${APP}/?meta=connected`],
   ] as const) {
     const started = await post(path);
@@ -415,7 +454,7 @@ test("the brand connects its Meta ad accounts through Meta's login with the ads 
   assert.equal(await customer.metaAds(), null);
 });
 
-test('the Meta ads link opens its connect step for the brand, after signing in, and Home lists Meta ads once', async () => {
+test('the Meta ads link opens its connect step for the brand, after signing in, and Home has one row for each connection', async () => {
   const { handle, customer } = setup();
   await customer.addUser('ada');
   const get = (path: string, cookie?: string) =>
@@ -457,15 +496,36 @@ test('the Meta ads link opens its connect step for the brand, after signing in, 
     /action="\/instagram\/connect"/,
   );
 
-  // Home offers Meta ads in its own section, not again under Not connected yet, while Instagram links to its step.
+  // Home has one row for each connection, with its status and one button that opens its page.
   const home = (await (await get('/', '__Host-cmokit-session=ada-token')).text()).replace(
     /<!-- -->/g,
     '',
   );
-  assert.equal(home.match(/Connect Meta ads/g)?.length, 1);
+  const connections = home.match(/<ul aria-label="Connections".*?<\/ul>/)?.[0] ?? '';
+  assert.deepEqual(
+    [
+      ...connections.matchAll(
+        /<strong[^>]*>([^<]+)<\/strong><span[^>]*>([^<]+)<\/span><\/div><a href="([^"]+)"[^>]*>([^<]+)<\/a>/g,
+      ),
+    ].map((m) => m.slice(1)),
+    [
+      ['Instagram', 'Not connected', '/instagram/connect?b=acme', 'Connect'],
+      ['Meta ads', 'Not connected', '/meta/connect?b=acme', 'Connect'],
+      [
+        'Stand-in Events',
+        'Not connected. Only for brands that sell events.',
+        '/events/connect?b=acme',
+        'Connect',
+      ],
+    ],
+  );
+  assert.doesNotMatch(home, /<form/, 'Home changes nothing');
+  await customer.metaSave('ada', 'su-1', 'system-token', [
+    { id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active' },
+  ]);
   assert.match(
-    home,
-    /Instagram \(optional\): <a[^>]*href="https:\/\/app\.example\/instagram\/connect\?b=acme"/,
+    (await (await get('/', '__Host-cmokit-session=ada-token')).text()).replace(/<!-- -->/g, ''),
+    /Meta ads<\/strong><span[^>]*>Connected, ad account Acme ads<\/span><\/div><a href="\/meta\/connect\?b=acme"[^>]*>Disconnect<\/a>/,
   );
 });
 
@@ -491,22 +551,24 @@ test("each connection's page connects it, and once it is there shows what it is 
   assert.equal(`${link.origin}${link.pathname}`, `${APP}/customers/acme/connect`);
   assert.equal((await customer.connect(link.searchParams.get('t')!, CALENDAR_KEY)).ok, true);
   const events = await page('/events/connect?b=acme');
-  assert.match(events, /Connected: Supper calendar\./);
+  assert.match(events, /<h1>Disconnect Stand-in Events from CMOKit\?<\/h1>/);
   assert.match(events, /<form method="post" action="\/events\/disconnect">/);
+  assert.match(events, /<a href="\/">Keep it connected<\/a>/);
   assert.equal((await post('/events/disconnect')).headers.get('location'), '/?events=disconnected');
   assert.deepEqual(await customer.connection('events'), { label: 'Stand-in Events', name: null });
 
   // Instagram and Meta ads: their page disconnects them once they are there.
   await connectBrand();
   const instagram = await page('/instagram/connect?b=acme');
-  assert.match(instagram, /Connected: @acmebrand\./);
+  assert.match(instagram, /<h1>Disconnect Instagram from CMOKit\?<\/h1>/);
   assert.match(instagram, /action="\/instagram\/disconnect"/);
+  assert.match(instagram, /<button type="submit" class="danger">Disconnect Instagram<\/button>/);
   await customer.metaSave('ada', 'su-1', 'system-token', [
     { id: 'act_1', name: 'Acme ads', currency: 'USD', status: 'active' },
   ]);
   assert.match(
     await page('/meta/connect?b=acme'),
-    /Connected: Acme ads\.[\s\S]*action="\/meta\/disconnect"/,
+    /Disconnect Meta ads from CMOKit\?[\s\S]*action="\/meta\/disconnect"/,
   );
 
   // Messages come with Instagram: its page connects or disconnects them with it, and offers nothing else.
@@ -603,6 +665,12 @@ test('without the ads configuration, Meta ads are not offered', async () => {
     }),
   );
   assert.equal(started.status, 404);
+  const home = await (
+    await handle(new Request(`${APP}/`, { headers: { cookie: '__Host-cmokit-session=ada-token' } }))
+  ).text();
+  const rows = home.match(/<ul aria-label="Connections".*?<\/ul>/)?.[0] ?? '';
+  assert.match(rows, />Instagram</);
+  assert.doesNotMatch(rows, /Meta ads/, 'Home has no Meta ads row');
 });
 
 test("the ads client logs in with the ads configuration and reads the ad accounts the portfolio's system user was given", async () => {
