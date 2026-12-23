@@ -44,8 +44,6 @@ Chosen option: **knip, configured with the repository's real entry points.**
 - Good, because dead code and stray dependencies fail the pull request that would add them.
 - Good, because each package lists what it uses, so a package installs alone.
 - Bad, because a new kind of entry point, such as a new card or Worker, needs a line in `knip.json`.
-- Neutral, because three modules of the published packages stay entries for now, since their
-  declarations are in the contracts though no user can import them.
 
 ### Confirmation
 
