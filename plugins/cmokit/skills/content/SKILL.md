@@ -296,7 +296,8 @@ Steps for a Reel; a carousel or photo post works the same with slides in place o
    `film` is only for footage shot with the camera. For each beat the person records or films, save
    its recording steps as `shot` with its media: the one instruction the upload page shows on that
    beat's card, in a sentence or two of plain words, with any text to type quoted exactly, such as
-   "Type this, then hold on the cursor for two seconds: my notes are a mess". It keeps the approval. Then they open the Edits template for that structure and drop the
+   "Type this, then hold on the cursor for two seconds: my notes are a mess". For a screen recording,
+   write only what to do while it records: the page starts and stops the recording around it. It keeps the approval. Then they open the Edits template for that structure and drop the
    picks into its slots in beat order. The first time a structure is used, they set each clip to its
    beat's seconds and save the result as the template.
 5. **Finishing.** Write the Edits checklist from `references/reels.md`. Ask Claude Design, with the

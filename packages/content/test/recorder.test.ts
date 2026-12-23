@@ -436,10 +436,13 @@ test("the recorder's actions answer only a Cloudflare token that can manage the 
 test('the account page serves a clip only to a signed-in user of its brand, as a download', async () => {
   const { worker, env, media } = await hosted();
   await media.store.put('acme/p1/2-brief_p1.mp4', MP4.buffer);
-  const get = (token: string | null, path = '/media/acme/p1/2-brief_p1.mp4') =>
+  const get = (token: string | null, path = '/media/acme/p1/2-brief_p1.mp4', range?: string) =>
     worker.fetch(
       new Request(`https://app.example${path}`, {
-        headers: token ? { cookie: `__Host-cmokit-session=${token}` } : {},
+        headers: {
+          ...(token ? { cookie: `__Host-cmokit-session=${token}` } : {}),
+          ...(range ? { range } : {}),
+        },
       }),
       env,
     );
@@ -454,6 +457,20 @@ test('the account page serves a clip only to a signed-in user of its brand, as a
   assert.equal((await get('tb')).status, 404, 'not to a user of another brand');
   assert.equal((await get(null)).status, 302, 'not to someone signed out');
   assert.equal((await get('ta', '/media/acme/p1/9-status.mp4')).status, 404);
+  assert.equal(served.headers.get('cache-control'), 'private, no-store');
+  assert.equal(served.headers.get('cross-origin-resource-policy'), null, "no other site's page");
+
+  // Asked to play, as the upload page does, it answers inline and a range at a time, as a phone asks.
+  const played = await get('ta', '/media/acme/p1/2-brief_p1.mp4?play=1', 'bytes=1-2');
+  assert.equal(played.status, 206);
+  assert.match(played.headers.get('content-disposition')!, /^inline; /);
+  assert.equal(played.headers.get('content-range'), `bytes 1-2/${MP4.byteLength}`);
+  assert.deepEqual(new Uint8Array(await played.arrayBuffer()), MP4.slice(1, 3));
+  assert.equal(
+    (await get('tb', '/media/acme/p1/2-brief_p1.mp4?play=1')).status,
+    404,
+    'and to no user of another brand',
+  );
 });
 
 test("deleting the account of a brand's only user deletes the brand's clips too", async () => {

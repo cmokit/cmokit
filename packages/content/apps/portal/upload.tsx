@@ -48,6 +48,8 @@ import {
 } from './teleprompter.ts';
 import { FAILED, outcome, recordingType } from './recording.ts';
 import { fileSize } from '../../src/size.ts';
+import { BeatNav, Frame, Strip, Tag } from '../ui/beat-row.tsx';
+import { beatOf, onTo, playable, stepsOf, stripOf } from '../ui/beats.ts';
 
 type Uploads = Pick<UploadView, 'piece' | 'beats' | 'voice' | 'left'>;
 type Target = { beat: number } | { voice: true };
@@ -251,10 +253,11 @@ export function UploadPage({ view }: { view: UploadView }) {
 
   return (
     <>
-      <p className="mb-1 text-sm text-muted">{view.brand.name ?? view.brand.slug}</p>
-      <h1 className="mb-4 font-display text-[1.625rem] leading-tight font-semibold tracking-tight text-balance">
-        {shown.piece.title}
-      </h1>
+      <div className="mb-4 flex flex-wrap items-baseline gap-x-1.5 text-sm text-muted">
+        <span>{view.brand.name ?? view.brand.slug}</span>
+        <span aria-hidden="true">·</span>
+        <h1 className="m-0 text-sm font-normal [overflow-wrap:anywhere]">{shown.piece.title}</h1>
+      </div>
       {done && (
         <Notice className="mb-4">
           All set. Go back to Claude to{' '}
@@ -269,33 +272,22 @@ export function UploadPage({ view }: { view: UploadView }) {
 
       {cards > 0 && (
         <>
-          <p className="text-sm font-medium">
-            {at < shown.beats.length ? `Beat ${at + 1} of ${shown.beats.length}` : 'Voiceover'}
-          </p>
-          <ol aria-label="Steps" className="m-0 mt-1 flex list-none gap-1 p-0">
-            {Array.from({ length: cards }, (_, i) => {
-              const name = i < shown.beats.length ? `Beat ${i + 1}` : 'Voiceover';
-              return (
-                <li key={name} className="flex-1">
-                  <button
-                    type="button"
-                    onClick={() => go(i)}
-                    aria-current={i === at ? 'step' : undefined}
-                    aria-label={`${name}${ready(i) ? ', ready' : ''}`}
-                    className="block w-full cursor-pointer py-2.5"
-                  >
-                    <span
-                      className={cn(
-                        'block h-1.5 rounded-full',
-                        ready(i) ? 'bg-accent' : 'bg-sunk',
-                        i === at && 'outline-2 outline-offset-2 outline-ink',
-                      )}
-                    />
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
+          <div className="flex flex-col gap-3.5">
+            <BeatNav
+              at={at}
+              count={cards}
+              line={at < shown.beats.length ? beatOf(at, shown.beats.length) : 'Voiceover'}
+              go={go}
+            />
+            <Strip
+              thumbs={stripOf(
+                Array.from({ length: cards }, (_, i) => ready(i)),
+                at,
+                !!shown.voice,
+              )}
+              go={go}
+            />
+          </div>
 
           <div
             ref={track}
@@ -307,6 +299,10 @@ export function UploadPage({ view }: { view: UploadView }) {
                 key={b.beat}
                 view={view}
                 beat={b}
+                index={i}
+                count={shown.beats.length}
+                voice={!!shown.voice}
+                go={go}
                 first={i === 0 && screen && !done}
                 hidden={i !== at}
                 left={shown.left?.step === b.beat ? shown.left : null}
@@ -322,27 +318,6 @@ export function UploadPage({ view }: { view: UploadView }) {
                 landed={setShown}
               />
             )}
-          </div>
-
-          <div className="mt-6 flex gap-3">
-            <Button
-              variant="outline"
-              size="md"
-              className="flex-1"
-              disabled={at === 0}
-              onClick={() => go(at - 1)}
-            >
-              Back
-            </Button>
-            <Button
-              variant="outline"
-              size="md"
-              className="flex-1"
-              disabled={at >= cards - 1}
-              onClick={() => go(at + 1)}
-            >
-              Next
-            </Button>
           </div>
         </>
       )}
@@ -388,13 +363,19 @@ function AskClaude({
   target,
   left,
   landed,
+  shown,
+  close,
 }: {
   view: UploadView;
   target: Target;
   left: Left;
   landed: (uploads: Uploads) => void;
+  /** Whether its box is open, where a row of links opens it; it shows its own link otherwise. */
+  shown?: boolean;
+  close?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [opened, setOpen] = useState(false);
+  const open = shown ?? opened;
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -403,6 +384,7 @@ function AskClaude({
       <Notice className="mt-6">Saved. Go back to Claude, and it will pick up from here.</Notice>
     );
   }
+  if (!open && shown !== undefined) return null;
   if (!open) {
     return (
       <p className="mt-6 text-sm">
@@ -427,6 +409,7 @@ function AskClaude({
       });
       landed(saved.uploads);
       setOpen(false);
+      close?.();
       setText('');
     } catch (stopped) {
       setError(
@@ -481,19 +464,36 @@ function EditText({
   target,
   text,
   landed,
+  shown,
+  close,
 }: {
   view: UploadView;
   target: Target;
   text: string | null;
   landed: (uploads: Uploads) => void;
+  /** Whether its box is open, where a row of links opens it; it shows its own link otherwise. */
+  shown?: boolean;
+  close?: () => void;
 }) {
   const voice = 'voice' in target;
-  const [open, setOpen] = useState(false);
+  const [opened, setOpen] = useState(false);
+  const open = shown ?? opened;
   const [draft, setDraft] = useState(text ?? '');
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const id = `text-${'voice' in target ? 'voice' : target.beat}`;
+  // Opened from a row of links, it starts from the text as it is now.
+  const [was, setWas] = useState(shown);
+  if (shown !== was) {
+    setWas(shown);
+    if (shown) {
+      setDraft(text ?? '');
+      setSaved(false);
+    }
+  }
+  if (!open && shown !== undefined)
+    return saved ? <p className="mt-3 text-center text-sm text-muted">Saved.</p> : null;
   if (!open) {
     return (
       <p className="mt-6 text-sm">
@@ -524,6 +524,7 @@ function EditText({
       landed(done.uploads);
       setSaved(true);
       setOpen(false);
+      close?.();
     } catch (stopped) {
       setError(
         stopped instanceof Stopped
@@ -555,6 +556,7 @@ function EditText({
           disabled={busy}
           onClick={() => {
             setOpen(false);
+            close?.();
             setError(null);
           }}
         >
@@ -579,14 +581,11 @@ function EditText({
   );
 }
 
-/** How to screen record on an iPhone, opened in place. */
+/** How to screen record on an iPhone, opened in place from the row of links. */
 function HowToRecord() {
   return (
-    <details className="mt-4 text-sm">
-      <summary className="cursor-pointer text-accent underline decoration-1 underline-offset-[.18em]">
-        How do I screen record?
-      </summary>
-      <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted">
+    <section className="mt-3 text-sm" aria-label="How to record">
+      <ol className="list-decimal space-y-1 pl-5 text-muted">
         <li>Swipe down from the top right corner to open Control Center.</li>
         <li>Tap Screen Recording, the dot in a circle, and wait for the countdown.</li>
         <li>Do the beat, then tap the red bar at the top and Stop. It is saved to Photos.</li>
@@ -595,13 +594,60 @@ function HowToRecord() {
         Not in Control Center? Touch and hold an empty space there, tap Add a Control, and add
         Screen Recording.
       </p>
-    </details>
+    </section>
   );
 }
 
+/** A link in the row under a beat's button, which opens what it names below the row. */
+function RowLink({
+  open,
+  onClick,
+  children,
+}: {
+  open: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={onClick}
+      className="cursor-pointer text-accent underline decoration-1 underline-offset-[.18em]"
+    >
+      {children}
+    </button>
+  );
+}
+
+/** The quiet row of links under a beat's button, a dot between each. */
+function Row({ children }: { children: ReactNode[] }) {
+  const links = children.filter(Boolean);
+  return (
+    <p className="mt-4 text-center text-sm text-muted">
+      {links.map((link, i) => (
+        <span key={i}>
+          {i > 0 && <span aria-hidden="true"> · </span>}
+          {link}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+/**
+ * One beat's card, as the person records it: a tag for how its clip is got, the frame with what it
+ * shows in large type, the steps, and Upload the recording; once its clip is in, the clip in the frame,
+ * what comes next and its button, and Record it again. How to record, Edit text and Ask Claude are one
+ * quiet row of links, each opening below it.
+ */
 function BeatCard({
   view,
   beat,
+  index,
+  count,
+  voice,
+  go,
   first,
   hidden,
   left,
@@ -609,13 +655,18 @@ function BeatCard({
 }: {
   view: UploadView;
   beat: UploadView['beats'][number];
+  /** Where the card is in the row, from 0, of how many beats, and whether the voiceover comes after. */
+  index: number;
+  count: number;
+  voice: boolean;
+  go: (to: number) => void;
   first: boolean;
   hidden: boolean;
   left: Left;
   landed: (uploads: Uploads) => void;
 }) {
   const { sending, error, start } = useSender(view, { beat: beat.beat }, landed);
-  // The clip just sent, to watch back; one sent before shows as a link to it.
+  // The clip just sent, to watch back; one sent before plays from its link.
   const [preview, setPreview] = useState<string | null>(null);
   useEffect(
     () => () => {
@@ -626,49 +677,156 @@ function BeatCard({
   const upload = async (file: File) => {
     if (await start(file)) setPreview(URL.createObjectURL(file));
   };
+  const uploaded = !!beat.how || !!preview;
+  const clip = preview ?? (beat.open ? playable(beat.open) : null);
+  const next = onTo(index, count, voice);
+  const button = sending ? (
+    <Progress sending={sending} />
+  ) : uploaded ? (
+    next && (
+      <Button variant="primary" size="md" className="w-full" onClick={() => go(index + 1)}>
+        {next.button}
+      </Button>
+    )
+  ) : (
+    <Choose accept="video/*" onFile={upload} primary>
+      Upload the recording
+    </Choose>
+  );
   return (
     <Card label={`Beat ${beat.beat}`} hidden={hidden}>
-      {first && <p className="mb-3 text-sm font-medium">Turn on Do Not Disturb first.</p>}
-      <h2 className="font-display text-lg leading-tight font-semibold tracking-tight [overflow-wrap:anywhere] first-letter:uppercase">
-        {beat.need}
-      </h2>
-      <p className="mt-2 whitespace-pre-line [overflow-wrap:anywhere]">{beat.does}</p>
-      {preview && !sending && (
-        <video
-          src={preview}
-          controls
-          playsInline
-          className="mt-4 max-h-80 w-full rounded-md bg-sunk"
-        />
-      )}
-      {beat.open && !preview && !sending && (
-        <p className="mt-4 text-sm">
-          <a
-            href={beat.open}
-            className="text-accent underline decoration-1 underline-offset-[.18em]"
-          >
-            Download the clip
-          </a>
-        </p>
-      )}
-      <div className="mt-4">
-        {sending ? (
-          <Progress sending={sending} />
+      <div className="flex flex-col gap-3.5">
+        {uploaded ? (
+          <Got need={beat.need} clip={clip} line={sending ? null : (next?.line ?? null)} />
         ) : (
-          <Choose accept="video/*" onFile={upload} primary={!beat.how}>
-            {beat.how ? 'Upload a new one' : 'Upload the recording'}
-          </Choose>
+          <ToGet beat={beat} first={first} />
         )}
+        {button}
       </div>
       {error && (
         <Notice tone="error" className="mt-3">
           {error}
         </Notice>
       )}
-      {beat.screen && <HowToRecord />}
-      <EditText view={view} target={{ beat: beat.beat }} text={beat.text} landed={landed} />
-      <AskClaude view={view} target={{ beat: beat.beat }} left={left} landed={landed} />
+      <BeatLinks
+        view={view}
+        beat={beat}
+        left={left}
+        landed={landed}
+        again={
+          uploaded &&
+          !sending && (
+            <Choose accept="video/*" onFile={upload} link>
+              Record it again
+            </Choose>
+          )
+        }
+      />
     </Card>
+  );
+}
+
+/** A beat still to record: Do Not Disturb on the first, how it is got, what it shows, and its steps. */
+function ToGet({ beat, first }: { beat: UploadView['beats'][number]; first: boolean }) {
+  const steps = stepsOf(beat.does, beat.screen);
+  return (
+    <>
+      {first && (
+        <p className="m-0 text-center text-sm font-medium">Turn on Do Not Disturb first.</p>
+      )}
+      {beat.screen && <Tag kind="screen" />}
+      <Frame need={beat.need} big />
+      {steps.length > 1 ? (
+        <ol className="m-0 flex list-decimal flex-col gap-1.5 pl-[22px] leading-snug [overflow-wrap:anywhere]">
+          {steps.map((step, i) => (
+            <li key={i}>{step}</li>
+          ))}
+        </ol>
+      ) : (
+        steps[0] && <p className="m-0 leading-snug [overflow-wrap:anywhere]">{steps[0]}</p>
+      )}
+    </>
+  );
+}
+
+/** A beat whose clip is in: Uploaded, the clip playing in the frame, and what comes next. */
+function Got({ need, clip, line }: { need: string; clip: string | null; line: string | null }) {
+  return (
+    <>
+      <Tag kind="ready" done="Uploaded" />
+      <Frame need={need} big>
+        {clip ? (
+          <video
+            src={clip}
+            controls
+            playsInline
+            preload="metadata"
+            aria-label={`Your clip of ${need}`}
+            className="h-full w-full bg-ink object-contain"
+          />
+        ) : undefined}
+      </Frame>
+      {line && <p className="m-0 text-center">{line}</p>}
+    </>
+  );
+}
+
+/** The quiet row of links under a beat's button, and what each opens below it. */
+function BeatLinks({
+  view,
+  beat,
+  left,
+  landed,
+  again,
+}: {
+  view: UploadView;
+  beat: UploadView['beats'][number];
+  left: Left;
+  landed: (uploads: Uploads) => void;
+  /** Record it again, once the beat's clip is in. */
+  again: ReactNode;
+}) {
+  const [panel, setPanel] = useState<'how' | 'edit' | 'ask' | null>(null);
+  const toggle = (to: 'how' | 'edit' | 'ask') => setPanel(panel === to ? null : to);
+  const close = () => setPanel(null);
+  return (
+    <>
+      <Row>
+        {[
+          again,
+          !again && beat.screen && (
+            <RowLink key="how" open={panel === 'how'} onClick={() => toggle('how')}>
+              How to record
+            </RowLink>
+          ),
+          <RowLink key="edit" open={panel === 'edit'} onClick={() => toggle('edit')}>
+            Edit text
+          </RowLink>,
+          !left && (
+            <RowLink key="ask" open={panel === 'ask'} onClick={() => toggle('ask')}>
+              Ask Claude
+            </RowLink>
+          ),
+        ]}
+      </Row>
+      {panel === 'how' && <HowToRecord />}
+      <EditText
+        view={view}
+        target={{ beat: beat.beat }}
+        text={beat.text}
+        landed={landed}
+        shown={panel === 'edit'}
+        close={close}
+      />
+      <AskClaude
+        view={view}
+        target={{ beat: beat.beat }}
+        left={left}
+        landed={landed}
+        shown={panel === 'ask'}
+        close={close}
+      />
+    </>
   );
 }
 

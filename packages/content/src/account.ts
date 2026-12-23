@@ -348,7 +348,13 @@ async function serveAccount(
         `${account.origin}/play/${playing.key}?e=${url.searchParams.get('e')}&s=${url.searchParams.get('s')}`,
       );
     if (playing)
-      return playMedia(request, context.media!, playing.key, url.searchParams.get('dl') === '1');
+      return playMedia(
+        request,
+        context.media!,
+        playing.key,
+        url.searchParams.get('dl') === '1',
+        SHARED.signed,
+      );
     if (url.pathname.startsWith('/watch/')) return watchPage(undefined);
     return new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } });
   }
@@ -567,21 +573,10 @@ async function serveAccount(
 
   // A clip goes only to a user of its brand, as a download, so a phone saves it to Photos or Files.
   if (clip) {
-    const found =
-      context.media && (await context.customer(clip.brand).isUser(checked.person))
-        ? await context.media.get(clip.key)
-        : null;
-    if (!found)
+    if (!context.media || !(await context.customer(clip.brand).isUser(checked.person)))
       return new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } });
-    return new Response(found.body, {
-      headers: {
-        'content-type': found.httpMetadata?.contentType ?? mediaType(clip.key),
-        'content-length': String(found.size),
-        'content-disposition': `attachment; filename="${clip.key.split('/').slice(1).join('-')}"`,
-        'cache-control': 'private, no-store',
-        'x-content-type-options': 'nosniff',
-      },
-    });
+    // A download unless the link asks to play it, as the upload page does to show a clip sent before.
+    return playMedia(request, context.media, clip.key, !url.searchParams.has('play'), SHARED.own);
   }
 
   // A piece's upload page, and its script's calls, for a user of the brand alone (ADR-0059).
@@ -1386,16 +1381,27 @@ async function uploadCall(
 }
 
 /** An answer to the upload page's script that something was refused, for it to show. */
+/** How a kept video may be kept and shown: by a signed link, on another site's card; by the account page's own, on its pages alone. */
+const SHARED = {
+  signed: {
+    'cache-control': 'private, max-age=3600',
+    'cross-origin-resource-policy': 'cross-origin',
+  },
+  own: { 'cache-control': 'private, no-store' },
+};
+
 /**
  * A kept video for a phone's player: the bytes a Range header asks for, as Safari asks before it plays
- * anything, or all of them; inline, or as a download with `save`. Another site's card plays it, so its
- * resource policy allows that.
+ * anything, or all of them; inline, or as a download with `save`. By a signed link another site's card
+ * plays it, so its resource policy allows that; by the account page's own link it is the person's
+ * alone, kept by no cache and played only on CMOKit's own pages.
  */
 async function playMedia(
   request: Request,
   media: MediaStore,
   key: string,
   save: boolean,
+  shared: Record<string, string>,
 ): Promise<Response> {
   // A Range header that cannot be read is ignored, and the whole file sent.
   const asked = rangeOf(request.headers.get('range')) ?? undefined;
@@ -1412,9 +1418,8 @@ async function playMedia(
     'content-type': whole.httpMetadata?.contentType ?? mediaType(key),
     'content-disposition': `${save ? 'attachment' : 'inline'}; filename="${key.split('/').slice(1).join('-')}"`,
     'accept-ranges': 'bytes',
-    'cache-control': 'private, max-age=3600',
     'x-content-type-options': 'nosniff',
-    'cross-origin-resource-policy': 'cross-origin',
+    ...shared,
   };
   if (asked !== undefined && (!found || !bytes)) {
     await whole.body.cancel();

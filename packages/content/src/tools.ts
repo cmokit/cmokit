@@ -999,7 +999,7 @@ export const TOOLS: Tool[] = [
                   line: string('What is said over it, if anything.'),
                   need: string('Its shot need, in a line.'),
                   shot: string(
-                    'For a clip the person records: the one instruction the upload page shows for it, in a sentence or two, such as "Type this, then hold on the cursor: …".',
+                    'For a clip the person records: the one instruction the upload page shows for it, in a sentence or two, such as "Type this, then hold on the cursor: …". For a screen recording, only what to do while it records: the page starts and stops the recording around it.',
                   ),
                 },
                 ['beat'],
@@ -1058,7 +1058,7 @@ export const TOOLS: Tool[] = [
               beat: { type: 'integer', minimum: 1, description: 'Its number, counting from 1.' },
               need: string('Its shot need, in a line.'),
               shot: string(
-                'For a clip the person records: the one instruction the upload page shows for it. Saving it keeps the brief approved.',
+                'For a clip the person records: the one instruction the upload page shows for it; for a screen recording, only what to do while it records. Saving it keeps the brief approved.',
               ),
               chat: object(
                 {
