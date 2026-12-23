@@ -60,18 +60,16 @@ it scales to zero.
 > address and browser it was made from, as the privacy policy says.
 
 The records from before Better Auth, one Durable Object per person and per way in and the old OAuth
-library's grants in the Workers KV namespace `OAUTH_KV`, are copied into the database once, keeping
-every person's id, so the brands' records, which name people by id, stay as they are. The copy runs
-in the deploy, is safe to repeat, and leaves the old records as they were. Erasing a person erases
-their old records too. Nothing writes to the old records.
+library's grants in a Workers KV namespace, were copied into the database once, keeping every
+person's id, so the brands' records, which name people by id, stayed as they were. Once every person
+was in the database, the old records were deleted: their classes by a migration in the issuer's
+configuration, and the namespace by the deploy. Nothing reads or keeps them.
 
 **Backups.** The issuer gives the content server's nightly backup every table in the database but
 `session` and `verification`, whose values last minutes or days, sign in whoever holds them, and are
 made again by signing in, and `codeSend`, which only counts the last hour's sends; a restore signs
 everyone out. The backup is written beside every brand's to
-the locked bucket (ADR-0030). D1's Time Travel, 30 days, stays the first way back from a mistake. The
-records from before Better Auth are not backed up: every deploy copies what they hold into the
-database, which is.
+the locked bucket (ADR-0030). D1's Time Travel, 30 days, stays the first way back from a mistake.
 
 ### Consequences
 
@@ -82,7 +80,6 @@ database, which is.
 - Good, because a person with many ways in and many brands is a few rows joined by their id.
 - Neutral, because the rule that Durable Objects are the only store becomes "Durable Objects for every
   customer's records, D1 for the issuer's".
-- Bad, because the old records stay bound to the issuer until they are deleted.
 
 ### Confirmation
 
@@ -120,14 +117,12 @@ Sources: the source of Better Auth 1.7.28 and of its `@better-auth/oauth-provide
 [pricing](https://developers.cloudflare.com/d1/platform/pricing/) and
 [limits](https://developers.cloudflare.com/d1/platform/limits/), to check before launch.
 
-**Follow-on obligations.** The `DB` binding is listed in the deployment reference, beside `OAUTH_KV`
-and the old Durable Objects while they remain.
+**Follow-on obligations.** The `DB` binding is listed in the deployment reference.
 
 **Reversal cost.** Medium: the tables are Better Auth's, so another store is another of its adapters
 and a copy of the rows.
 
 ## Revisit when
 
-- The old records have been copied and checked, so their bindings can be deleted.
 - The issuer's D1 writes approach the free plan's daily limit.
 - Better Auth supports a Durable Object store of its own.

@@ -25,15 +25,11 @@
   "d1_databases": [{ "binding": "DB", "database_name": "cmokit-issuer" }],
   // Sign-in codes, through Cloudflare Email Sending, from the code address alone (ADR-0080).
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["signin@cmokit.ai"] }],
-  // The old records, from before Better Auth: the old OAuth library's grants, which list the people
-  // to copy, and one object per person and per way in. The copy reads them and leaves them as they are.
-  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
-  "durable_objects": {
-    "bindings": [
-      { "name": "IDENTITIES", "class_name": "Identity" },
-      { "name": "PEOPLE", "class_name": "Person" }
-    ]
-  },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Identity", "Person"] }],
+  // The records from before Better Auth, one object per person and per way in, were copied into the
+  // database and are deleted with their classes (ADR-0035).
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Identity", "Person"] },
+    { "tag": "v2", "deleted_classes": ["Identity", "Person"] }
+  ],
   "observability": { "enabled": true }
 }

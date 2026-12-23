@@ -117,20 +117,12 @@ function readImports(path: string, text: string): (string | null)[] | string {
   }
 }
 
-/** Only the issuer names a KV namespace, the old OAuth library's; only its Worker lists and deletes its grants (ADR-0035). */
+/** No package names a KV namespace: Durable Objects and the issuer's D1 database are the stores (ADR-0003, ADR-0035). */
 function namespaceProblems(tree: Tree, dir: string): string[] {
   const problems: string[] = [];
   for (const [file, text] of sources(tree, dir)) {
-    if (dir !== 'issuer' && /OAUTH_KV|KVNamespace/.test(text))
+    if (/KVNamespace|KvNamespace|OAUTH_KV/.test(text))
       problems.push(`packages/${dir}/src/${file} names a KV namespace`);
-    const reads =
-      dir === 'issuer' && file === 'worker.ts'
-        ? /OAUTH_KV\s*\.\s*(get|put|getWithMetadata)\b/
-        : /OAUTH_KV\s*\.\s*(get|put|list|delete|getWithMetadata)\b/;
-    if (reads.test(text))
-      problems.push(
-        `packages/${dir}/src/${file} reads or writes the old OAuth library's namespace`,
-      );
   }
   return problems;
 }

@@ -51,7 +51,7 @@ function repository(changes: Files = {}): Tree {
     'packages/content/package.json': manifest('@cmokit/content'),
     'packages/content/src/server.ts': 'export {};\n',
     'packages/issuer/package.json': manifest('@cmokit/issuer'),
-    'packages/issuer/src/worker.ts': 'await env.OAUTH_KV.list(); await env.OAUTH_KV.delete(key);\n',
+    'packages/issuer/src/worker.ts': 'export {};\n',
     'plugins/cmokit/.claude-plugin/plugin.json': JSON.stringify({
       name: 'cmokit',
       mcpServers: { cmokit: { url: 'https://mcp.example/mcp' } },
@@ -105,18 +105,18 @@ test('only adapters and Workers name a bought tool', () => {
   );
 });
 
-test("only the issuer names a KV namespace, and only its Worker lists and deletes the old library's grants", () => {
+test('no package names a KV namespace, the issuer included', () => {
   assert.deepEqual(
     boundaryProblems(repository({ 'packages/content/src/store.ts': 'type A = KVNamespace;\n' })),
     ['packages/content/src/store.ts names a KV namespace'],
   );
   assert.deepEqual(
-    boundaryProblems(repository({ 'packages/issuer/src/worker.ts': 'env.OAUTH_KV.put(k, v);\n' })),
-    ["packages/issuer/src/worker.ts reads or writes the old OAuth library's namespace"],
+    boundaryProblems(repository({ 'packages/issuer/src/worker.ts': 'env.OAUTH_KV.list();\n' })),
+    ['packages/issuer/src/worker.ts names a KV namespace'],
   );
   assert.deepEqual(
-    boundaryProblems(repository({ 'packages/issuer/src/grants.ts': 'env.OAUTH_KV.list();\n' })),
-    ["packages/issuer/src/grants.ts reads or writes the old OAuth library's namespace"],
+    boundaryProblems(repository({ 'packages/issuer/src/grants.ts': 'interface KvNamespace {}\n' })),
+    ['packages/issuer/src/grants.ts names a KV namespace'],
   );
 });
 

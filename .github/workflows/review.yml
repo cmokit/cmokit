@@ -247,7 +247,6 @@ jobs:
           name: verdict-${{ matrix.pr }}
           path: ${{ runner.temp }}/verdict/
 
-
   report:
     name: 'Report #${{ matrix.pr }}'
     needs: [select, review]

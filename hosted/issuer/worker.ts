@@ -3,7 +3,6 @@
 import { createIssuerWorker } from '@cmokit/issuer/worker';
 import { fonts } from '../fonts/fonts.ts';
 
-const { Issuer, Identity, Person } = createIssuerWorker({ fonts });
+const { Issuer } = createIssuerWorker({ fonts });
 
-export { Identity, Person };
 export default Issuer;

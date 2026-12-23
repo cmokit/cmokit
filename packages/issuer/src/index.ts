@@ -1093,7 +1093,7 @@ export function createIssuer(options: IssuerOptions) {
       });
     },
 
-    /** Better Auth's database adapter, for the one-time copy of people from the old records. */
+    /** Better Auth's database adapter, for reading and writing its tables directly. */
     adapter,
   };
 }

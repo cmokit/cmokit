@@ -18,7 +18,7 @@ on:
         description: The brand's slug (points, restore, undo, rebuild)
         type: string
       at:
-        description: "restore: the restore point, as points lists it, like 2026-12-04T07:00:00.000Z. rebuild: the night, as 2026-12-04. forget-again: the moment the issuer was restored to. undo: the bookmark the restore returned"
+        description: 'restore: the restore point, as points lists it, like 2026-12-04T07:00:00.000Z. rebuild: the night, as 2026-12-04. forget-again: the moment the issuer was restored to. undo: the bookmark the restore returned'
         type: string
   schedule:
     # The quarterly drill: 12:00 UTC on the first of January, April, July and October.

@@ -75,10 +75,7 @@ back to `<ISSUER_URL>/callback`; a provider whose two values are not set is not 
 | Name | Kind | Required | What it is |
 |---|---|---|---|
 | `DB` | D1 database | Yes | Better Auth's people, ways in, sessions, clients, consents and hashed tokens, and each person's brands (ADR-0035). The issuer makes its tables on first use. |
-| `CREDENTIAL_KEY` | Worker secret | Yes | The content server's secret of the same name. Better Auth's secret, which signs its cookies and each sign-in's steps, and the token that runs the copy of people, are derived from it, so changing it signs everyone out of a sign-in under way. |
-| `OAUTH_KV` | KV namespace | Until the copy is checked | The old OAuth library's grants, from before Better Auth, which list the people to copy. Read only to copy people and to erase a person; nothing writes to it. |
-| `IDENTITIES` | Durable Object binding | Until the copy is checked | The old record of each way in and the person it belonged to, from before Better Auth. |
-| `PEOPLE` | Durable Object binding | Until the copy is checked | The old record of each person's ways in and customers, from before Better Auth. |
+| `CREDENTIAL_KEY` | Worker secret | Yes | The content server's secret of the same name. Better Auth's secret, which signs its cookies and each sign-in's steps, is derived from it, so changing it signs everyone out of a sign-in under way. |
 | `ISSUER_URL` | Worker variable | Yes | The issuer's own address. |
 | `AUDIENCE` | Worker variable | Yes | The content server's `AUDIENCE`, the one audience the issuer issues tokens for. |
 | `EMAIL` | Send email binding | For email codes | Cloudflare Email Sending, allowed to send only from `MAIL_FROM` (ADR-0080). |
@@ -130,10 +127,10 @@ up hosted CMOKit](../how-to/set-up-hosted-cmokit.md) says how to get each one.
 | `GH_CLIENT_ID`, `GH_CLIENT_SECRET` | Variable, secret | For GitHub | Deployed as the issuer's `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`, since GitHub reserves names that start with `GITHUB_`. |
 | `META_APP_ID`, `META_APP_SECRET` | Variable, secret | For Meta | Deployed as the issuer's of the same names. |
 
-After both deploys, the workflow copies people from the issuer's old records into Better Auth's
-tables, with a token derived from `CREDENTIAL_KEY`, and prints a report that names people by id only.
-A person already copied is left alone, so every deploy runs it and only the first copies anyone; the
-step fails if anyone failed to copy, and running the workflow again copies them.
+The issuer's records from before Better Auth were copied into its database and are gone: its
+`Identity` and `Person` classes are deleted by its configuration's second migration, and after both
+deploys the workflow deletes the old OAuth library's namespace, `cmokit-issuer-oauth-kv`, if it is
+still there (ADR-0035).
 
 The issuer's `ISSUER_URL`, `AUDIENCE`, `MAIL_FROM` and `APP_URL`, and the content server's
 `ISSUER_URL`, `AUDIENCE` and `APP_URL`, are in their `wrangler.jsonc`. The content server's `LIFECYCLE` binding names

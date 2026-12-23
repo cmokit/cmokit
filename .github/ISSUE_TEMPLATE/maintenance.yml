@@ -39,8 +39,8 @@ body:
       label: Could it be automated?
       description: If yes, open a systems improvement issue to automate it, and link it here.
       options:
-        - "Yes"
-        - "No"
+        - 'Yes'
+        - 'No'
         - Not sure
     validations:
       required: true
