@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { createContentServer, TOOLS, type Tokens } from '../src/index.ts';
+import { toolsContract } from '../../../scripts/contracts.ts';
+import { createContentServer, listTools, TOOLS, type Tokens } from '../src/index.ts';
 import { brandSave, CALENDAR_KEY, newCustomer, readyCustomer } from './fixtures.ts';
 
 const ORIGIN = 'https://content.example';
@@ -489,6 +492,79 @@ test('every tool has a title and read-only and destructive hints, and no input t
     for (const name of names(tool.inputSchema))
       assert.doesNotMatch(name, /key|token|secret|password|credential/i, `${tool.name}.${name}`);
   }
+});
+
+/** A tool input's JSON Schema, as far as descriptions go. */
+interface PropertySchema {
+  description?: string;
+  properties?: Record<string, PropertySchema>;
+  items?: PropertySchema;
+  anyOf?: PropertySchema[];
+  oneOf?: PropertySchema[];
+  additionalProperties?: PropertySchema | boolean;
+}
+
+/** Where in a schema a property has no description, as tool.property.inner paths, however deep. */
+function undescribed(schema: PropertySchema, path: string): string[] {
+  const extra = schema.additionalProperties;
+  return [
+    ...Object.entries(schema.properties ?? {}).flatMap(([name, property]) => [
+      ...(property.description?.trim() ? [] : [`${path}.${name}`]),
+      ...undescribed(property, `${path}.${name}`),
+    ]),
+    ...(schema.items ? undescribed(schema.items, `${path}[]`) : []),
+    ...[...(schema.anyOf ?? []), ...(schema.oneOf ?? [])].flatMap((option) =>
+      undescribed(option, path),
+    ),
+    ...(extra && typeof extra === 'object' ? undescribed(extra, `${path}{}`) : []),
+  ];
+}
+
+test('every tool takes exactly the input its published contract records, prose aside', () => {
+  // Every card built, as hosted CMOKit runs and as scripts/contracts.ts writes the contract.
+  const apps = {
+    waitlist: '',
+    setup: '',
+    boost: '',
+    make: '',
+    status: '',
+    brief: '',
+    brand: '',
+    plan: '',
+    messages: '',
+    probe: '',
+  };
+  const committed = readFileSync(
+    join(import.meta.dirname, '..', '..', '..', 'docs', 'contracts', 'mcp-tools.json'),
+    'utf8',
+  );
+  assert.equal(toolsContract(listTools(apps) as { name: string }[]), committed);
+  for (const tool of TOOLS)
+    assert.ok(
+      !('description' in tool.inputSchema),
+      `${tool.name}'s input object adds no description of its own`,
+    );
+});
+
+test('every property of every tool input says what it is, however deep it sits', () => {
+  assert.deepEqual(
+    undescribed(
+      {
+        properties: {
+          a: { description: 'A.', properties: { b: {} } },
+          c: { description: ' ', items: { properties: { d: { description: 'D.' }, e: {} } } },
+          f: { description: 'F.', anyOf: [{ properties: { g: {} } }] },
+        },
+      },
+      'sample',
+    ),
+    ['sample.a.b', 'sample.c', 'sample.c[].e', 'sample.f.g'],
+    'the check finds a property missing a description at any depth',
+  );
+  assert.deepEqual(
+    TOOLS.flatMap((tool) => undescribed(tool.inputSchema as PropertySchema, tool.name)),
+    [],
+  );
 });
 
 test("an experiment's metrics each say what they are", () => {
