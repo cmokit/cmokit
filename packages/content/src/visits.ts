@@ -34,10 +34,11 @@ export function sourceKey(source: Record<string, string>): string {
   );
 }
 
-/** The first adapter: the counts in the brand's own SQLite records, one row per day, page and source. */
+/**
+ * The first adapter: the counts in the brand's own SQLite records, one row per day, page and source, in
+ * the table the brand's migrations make.
+ */
 export function recordVisits(sql: Sql): VisitStore {
-  sql.all(`CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, page TEXT NOT NULL, source TEXT NOT NULL,
-    count INTEGER NOT NULL, PRIMARY KEY (day, page, source))`);
   return {
     async add({ day, page, source }) {
       sql.all(

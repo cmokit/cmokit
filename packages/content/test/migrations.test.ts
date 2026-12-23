@@ -28,6 +28,35 @@ test('a new store reaches the latest version and records each migration once', (
   );
 });
 
+// The last schema version before the migrations made the visit counts' table, which its adapter made
+// itself until then.
+const BEFORE_VISITS = MIGRATIONS.findIndex((m) => m.name.includes('visit counts'));
+
+test("a new store's visits table is made by its migrations, with no adapter", () => {
+  assert.ok(BEFORE_VISITS > 0, 'a migration makes the visit counts table');
+  const sql = sqlite();
+  const tables = () =>
+    sql.all("SELECT name FROM sqlite_master WHERE type = 'table'").map(({ name }) => String(name));
+  migrate(sql, MIGRATIONS.slice(0, BEFORE_VISITS));
+  assert.ok(!tables().includes('visits'));
+  migrate(sql, MIGRATIONS);
+  assert.ok(tables().includes('visits'));
+});
+
+test('a store whose visits table its adapter made keeps every count when the migrations take it over', () => {
+  const sql = sqlite();
+  migrate(sql, MIGRATIONS.slice(0, BEFORE_VISITS));
+  sql.all(`CREATE TABLE visits (day TEXT NOT NULL, page TEXT NOT NULL, source TEXT NOT NULL,
+    count INTEGER NOT NULL, PRIMARY KEY (day, page, source))`);
+  sql.all("INSERT INTO visits VALUES ('2026-12-01', '/join', '{}', 5)");
+  migrate(sql, MIGRATIONS);
+  assert.equal(schemaVersion(sql), MIGRATIONS.length);
+  assert.deepEqual(
+    sql.all('SELECT day, page, source, count FROM visits').map((r) => ({ ...r })),
+    [{ day: '2026-12-01', page: '/join', source: '{}', count: 5 }],
+  );
+});
+
 test('a store made before migrations were recorded upgrades and keeps every record', () => {
   const sql = sqlite();
   // The waitlist as it was first made, before the columns migration 2 adds.

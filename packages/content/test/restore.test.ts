@@ -85,6 +85,49 @@ test('a copy with a row the brand cannot hold leaves the brand as it was', async
   assert.equal(schemaVersion(sql), MIGRATIONS.length);
 });
 
+// The last schema version before the brand's migrations made the visit counts' table; until then
+// the visit counts' adapter made it itself.
+const BEFORE_VISITS = MIGRATIONS.findIndex((m) => m.name.includes('visit counts'));
+const OLD_VISITS_TABLE = `CREATE TABLE IF NOT EXISTS visits (day TEXT NOT NULL, page TEXT NOT NULL,
+  source TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY (day, page, source))`;
+
+test('a copy from before the migrations made the visits table gets its visit counts back', async () => {
+  assert.ok(BEFORE_VISITS > 0, 'a migration makes the visit counts table');
+  const old = newCustomer();
+  for (const { name } of old.sql.all("SELECT name FROM sqlite_master WHERE type = 'table'"))
+    old.sql.all(`DROP TABLE "${name}"`);
+  migrate(old.sql, MIGRATIONS.slice(0, BEFORE_VISITS));
+  old.sql.all(OLD_VISITS_TABLE);
+  const counted = [
+    { day: '2026-12-01', page: '/join', source: '{}', count: 3 },
+    { day: '2026-12-02', page: '/join', source: '{"utm_source":"reel"}', count: 1 },
+  ];
+  for (const v of counted)
+    old.sql.all('INSERT INTO visits VALUES (?, ?, ?, ?)', v.day, v.page, v.source, v.count);
+  const copy = await old.customer.backup();
+  assert.equal(copy.version, BEFORE_VISITS);
+  const { customer, sql } = newCustomer();
+  const { rows } = await customer.restore(copy);
+  assert.equal(rows.visits, counted.length);
+  assert.deepEqual(
+    sql.all('SELECT day, page, source, count FROM visits ORDER BY day').map((r) => ({ ...r })),
+    counted,
+  );
+  assert.equal(schemaVersion(sql), MIGRATIONS.length);
+});
+
+test('a copy holding a table no version of the records keeps is refused, and the brand stays as it was', async () => {
+  const { customer, sql } = newCustomer();
+  await customer.addUser('ada');
+  const copy = await customer.backup();
+  await assert.rejects(
+    customer.restore({ ...copy, tables: { ...copy.tables, scratch: [{ note: 'x' }] } }),
+    /scratch/,
+  );
+  assert.deepEqual(await customer.users(), ['ada']);
+  assert.equal(schemaVersion(sql), MIGRATIONS.length);
+});
+
 test('a copy from code newer than this is refused', async () => {
   const { customer } = newCustomer();
   await assert.rejects(
