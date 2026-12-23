@@ -390,8 +390,15 @@ export function createIssuer(options: IssuerOptions) {
     joining = false,
   ): Promise<Response> {
     const client = await clientFacts(query);
-    if (!client) return problemPage('This page expired.', 400, headers);
     const own = redirects.includes(query.get('redirect_uri') ?? '');
+    if (!client) {
+      // A sign-in page with no sign-in to go on with, as a reload, a bookmark or Back opens, or one
+      // the account page started, starts again at the account page's own sign-in rather than ending
+      // there (ADR-0078). Another app's sign-in is started again from that app.
+      if (options.appUrl && (own || !query.get('client_id')))
+        return redirect(`${new URL(options.appUrl).origin}/signin`, headers);
+      return problemPage('This page expired.', 400, headers);
+    }
     if (addingEmail(query) && options.mail)
       return addEmailPage({ query: query.toString(), problem, headers });
     return signInPage({
