@@ -17,16 +17,16 @@ merging unnoticed.
 
 ## Decision Drivers
 
-- A change to an interface someone depends on is seen and reviewed as such.
-- Wording that only a model or a person reads (a tool's description, a comment) changes freely.
-- A breaking change to a package's types carries the version bump that says so (ADR-0070).
-- The check runs in CI with the tools CMOKit already has.
+* A change to an interface someone depends on is seen and reviewed as such.
+* Wording that only a model or a person reads (a tool's description, a comment) changes freely.
+* A breaking change to a package's types carries the version bump that says so (ADR-0070).
+* The check runs in CI with the tools CMOKit already has.
 
 ## Considered Options
 
-- Generated contract files in `docs/contracts/`, checked against the code and owned by a code owner
-- An API report tool, such as API Extractor
-- No contract, with review left to read the code
+* Generated contract files in `docs/contracts/`, checked against the code and owned by a code owner
+* An API report tool, such as API Extractor
+* No contract, with review left to read the code
 
 ## Decision Outcome
 
@@ -41,12 +41,12 @@ a code owner.**
 
 ### Consequences
 
-- Good, because a pull request that changes an interface shows it in one file, which names what
+* Good, because a pull request that changes an interface shows it in one file, which names what
   changed.
-- Good, because rewording a tool's description or a comment changes no contract.
-- Bad, because a contributor who changes an interface runs `npm run build && npm run contracts` and
+* Good, because rewording a tool's description or a comment changes no contract.
+* Bad, because a contributor who changes an interface runs `npm run build && npm run contracts` and
   commits the result.
-- Neutral, because a package's contract holds every declaration file its exports reach, so an
+* Neutral, because a package's contract holds every declaration file its exports reach, so an
   internal type that a public one refers to shows up too, and a module no export reaches never does.
 
 ### Confirmation
@@ -59,23 +59,23 @@ contract loses a declaration and its changeset is not minor or major.
 
 ### Generated contract files in `docs/contracts/`, checked against the code and owned by a code owner
 
-- Good, because it needs no tool beyond the compiler's own declaration output.
-- Good, because CFOKit guards its published interfaces the same way.
-- Bad, because a declaration file is a rough contract: a moved line reads as a removed one.
+* Good, because it needs no tool beyond the compiler's own declaration output.
+* Good, because CFOKit guards its published interfaces the same way.
+* Bad, because a declaration file is a rough contract: a moved line reads as a removed one.
 
 ### An API report tool, such as API Extractor
 
-- Good, because it reports the exported surface alone, sorted and normalized.
-- Bad, because it is built on the TypeScript compiler's classic JavaScript interface, which TypeScript
+* Good, because it reports the exported surface alone, sorted and normalized.
+* Bad, because it is built on the TypeScript compiler's classic JavaScript interface, which TypeScript
   7, the compiler CMOKit builds with (ADR-0007), replaces with a different one it marks unstable.
-- Bad, because it does nothing for MCP tools.
+* Bad, because it does nothing for MCP tools.
 
 ### No contract, with review left to read the code
 
-- Good, because it costs nothing.
-- Bad, because an interface change is easy to miss in a diff, and a missed one reaches users first.
+* Good, because it costs nothing.
+* Bad, because an interface change is easy to miss in a diff, and a missed one reaches users first.
 
 ## Revisit when
 
-- TypeScript 7's JavaScript interface is stable, and an API report tool uses it.
-- Contract diffs are mostly moved lines, not changes, so the files cost more review than they save.
+* TypeScript 7's JavaScript interface is stable, and an API report tool uses it.
+* Contract diffs are mostly moved lines, not changes, so the files cost more review than they save.

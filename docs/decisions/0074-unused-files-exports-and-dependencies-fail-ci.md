@@ -17,16 +17,16 @@ wrong package, and three used without being listed.
 
 ## Decision Drivers
 
-- Code nothing uses goes, or is never added.
-- Every dependency is listed where it is used, and only there.
-- One check for files, exports and dependencies, run on every pull request.
-- No change to what a published package offers its users.
+* Code nothing uses goes, or is never added.
+* Every dependency is listed where it is used, and only there.
+* One check for files, exports and dependencies, run on every pull request.
+* No change to what a published package offers its users.
 
 ## Considered Options
 
-- knip, configured with the repository's real entry points
-- The compiler's own unused checks alone
-- depcheck for dependencies, and nothing for exports
+* knip, configured with the repository's real entry points
+* The compiler's own unused checks alone
+* depcheck for dependencies, and nothing for exports
 
 ## Decision Outcome
 
@@ -41,9 +41,9 @@ Chosen option: **knip, configured with the repository's real entry points.**
 
 ### Consequences
 
-- Good, because dead code and stray dependencies fail the pull request that would add them.
-- Good, because each package lists what it uses, so a package installs alone.
-- Bad, because a new kind of entry point, such as a new card or Worker, needs a line in `knip.json`.
+* Good, because dead code and stray dependencies fail the pull request that would add them.
+* Good, because each package lists what it uses, so a package installs alone.
+* Bad, because a new kind of entry point, such as a new card or Worker, needs a line in `knip.json`.
 
 ### Confirmation
 
@@ -53,19 +53,19 @@ Chosen option: **knip, configured with the repository's real entry points.**
 
 ### knip, configured with the repository's real entry points
 
-- Good, because it covers files, exports, types and dependencies in one run, across workspaces.
-- Bad, because it is one more development dependency.
+* Good, because it covers files, exports, types and dependencies in one run, across workspaces.
+* Bad, because it is one more development dependency.
 
 ### The compiler's own unused checks alone
 
-- Good, because nothing to add.
-- Bad, because it sees one file at a time, so an unused export or file passes.
+* Good, because nothing to add.
+* Bad, because it sees one file at a time, so an unused export or file passes.
 
 ### depcheck for dependencies, and nothing for exports
 
-- Good, because it is small.
-- Bad, because it leaves unused exports and files, which are most of what is found.
+* Good, because it is small.
+* Bad, because it leaves unused exports and files, which are most of what is found.
 
 ## Revisit when
 
-- The compiler reports unused exports itself.
+* The compiler reports unused exports itself.
