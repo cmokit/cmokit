@@ -161,6 +161,27 @@ export const NUMBERS = [
   'non_follower_reach',
 ] as const;
 
+/** What each of a piece's reported numbers counts, as the platform's insights show it, for the agent saving them. */
+export const NUMBER_MEANINGS: Record<(typeof NUMBERS)[number], string> = {
+  views: 'How many times it was viewed.',
+  reach: 'How many accounts saw it.',
+  likes: 'How many likes it got.',
+  comments: 'How many comments it got.',
+  shares: 'How many times it was shared or sent.',
+  saves: 'How many times it was saved.',
+  follows: 'How many follows it brought.',
+  profile_visits: "How many visits to the brand's profile it brought.",
+  link_clicks: 'How many taps on its link it brought.',
+  sticker_taps: "How many taps on a Story's link sticker it brought.",
+  skip_rate:
+    'The share of views skipped in the first 3 seconds, as a fraction such as 0.4 or a percent such as 40.',
+  average_watch_seconds: 'How long a view lasted on average, in seconds.',
+  conversions:
+    'How many people bought or booked, as the person reports them from a checkout or booking tool.',
+  revenue: 'What those conversions brought in, in the currency given.',
+  non_follower_reach: "How many of the accounts it reached don't follow the brand.",
+};
+
 /**
  * The result an offer's pieces are judged by (CNT-32, ADR-0056): joins to the brand's waitlist,
  * registrations or ticket revenue on the event platform, conversions or revenue from a checkout or

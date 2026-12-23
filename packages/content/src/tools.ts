@@ -13,6 +13,7 @@ import {
   GOAL_RESULTS,
   KINDS,
   NUMBERS,
+  NUMBER_MEANINGS,
   RESULT_LABELS,
   PATTERNS,
   REJECTIONS,
@@ -244,8 +245,13 @@ const choice = (values: readonly string[], description: string) => ({
   enum: [...values],
   description,
 });
-const object = (properties: Record<string, unknown>, required: string[] = []) => ({
+const object = (
+  properties: Record<string, unknown>,
+  required: string[] = [],
+  description?: string,
+) => ({
   type: 'object',
+  ...(description === undefined ? {} : { description }),
   properties,
   ...(required.length ? { required } : {}),
   additionalProperties: false,
@@ -311,6 +317,7 @@ const offer = object(
         by: string('The date the target is for, as YYYY-MM-DD.'),
       },
       ['result'],
+      "What the offer's pieces are judged by, and the number aimed for, if any.",
     ),
   },
   ['id', 'name', 'pattern'],
@@ -746,6 +753,8 @@ export const TOOLS: Tool[] = [
           Object.fromEntries(
             SECTIONS.map((s) => [s, string(`The new text of ${s}, in Markdown.`)]),
           ),
+          [],
+          'The sections to change, each with its whole new text; an empty string clears one, and sections left out stay as they are.',
         ),
         offers: { type: 'array', items: offer, description: 'The whole new list of offers.' },
         targeting: object(
@@ -775,6 +784,7 @@ export const TOOLS: Tool[] = [
                       },
                     },
                     ['address', 'country', 'radius_km'],
+                    'An address and the distance around it, in place of countries.',
                   ),
                   age_min: {
                     type: 'integer',
@@ -799,6 +809,8 @@ export const TOOLS: Tool[] = [
               },
             ]),
           ),
+          [],
+          "Each audience's targeting for the brand's ads; an audience given replaces its own, and one left out stays as it is.",
         ),
         restore: {
           type: 'integer',
@@ -954,6 +966,7 @@ export const TOOLS: Tool[] = [
                 ),
               },
               ['level'],
+              'How much of it AI made, and what each platform it targets requires for that.',
             ),
             flags: {
               type: 'array',
@@ -969,7 +982,11 @@ export const TOOLS: Tool[] = [
                 'The beat sheet: each beat (or slide, frame or image), by its number, with its seconds, on-screen text, spoken line and shot need. A beat left out keeps only its media.',
               items: object(
                 {
-                  beat: { type: 'integer', minimum: 1 },
+                  beat: {
+                    type: 'integer',
+                    minimum: 1,
+                    description: 'Its number, counting from 1.',
+                  },
                   from: {
                     type: 'number',
                     minimum: 0,
@@ -988,40 +1005,48 @@ export const TOOLS: Tool[] = [
             },
           },
           ['title'],
+          'drafted or edited: the whole brief, every field as it now stands.',
         ),
-        handoff: object({
-          hooks: {
-            type: 'array',
-            description:
-              'The hook of each version to make, the chosen one first; one unless the experiment tests the hook.',
-            items: object(
+        handoff: object(
+          {
+            hooks: {
+              type: 'array',
+              description:
+                'The hook of each version to make, the chosen one first; one unless the experiment tests the hook.',
+              items: object(
+                {
+                  text: string('Its on-screen text.'),
+                  line: string('Its spoken line, if any.'),
+                  frame: string('Its first frame, as a shot need.'),
+                },
+                ['text'],
+              ),
+            },
+            script: string('The voiceover, as it is read.'),
+            cover: string("The cover's text."),
+            caption: string('The whole caption, with its call to action.'),
+            alt_text: {
+              type: 'array',
+              items: { type: 'string', maxLength: 100 },
+              description: 'Alt text for each photo or slide, in order, under 100 characters each.',
+            },
+            story: string("The text on the same-day Story's link sticker."),
+            comment_word: string(
+              'The word people comment to get a message, if the person uses one.',
+            ),
+            music: object(
               {
-                text: string('Its on-screen text.'),
-                line: string('Its spoken line, if any.'),
-                frame: string('Its first frame, as a shot need.'),
+                search: string("The search words for Instagram's audio."),
+                title: string("The track's title, once one is picked."),
+                artist: string("The track's artist, once one is picked."),
               },
-              ['text'],
+              ['search'],
+              'The track to add in Instagram: what to search for, and the one picked once there is one.',
             ),
           },
-          script: string('The voiceover, as it is read.'),
-          cover: string("The cover's text."),
-          caption: string('The whole caption, with its call to action.'),
-          alt_text: {
-            type: 'array',
-            items: { type: 'string', maxLength: 100 },
-            description: 'Alt text for each photo or slide, in order, under 100 characters each.',
-          },
-          story: string("The text on the same-day Story's link sticker."),
-          comment_word: string('The word people comment to get a message, if the person uses one.'),
-          music: object(
-            {
-              search: string("The search words for Instagram's audio."),
-              title: string("The track's title, once one is picked."),
-              artist: string("The track's artist, once one is picked."),
-            },
-            ['search'],
-          ),
-        }),
+          [],
+          'drafted or edited: every value the person pastes while making and posting it, which the make card shows step by step.',
+        ),
         beats: {
           type: 'array',
           description:
@@ -1045,6 +1070,7 @@ export const TOOLS: Tool[] = [
                   tap: string('The choice under the answer that was tapped, as it read.'),
                 },
                 ['asked'],
+                'For a beat that shows a conversation with Claude on screen: the conversation it shows.',
               ),
               example: object(
                 {
@@ -1076,12 +1102,30 @@ export const TOOLS: Tool[] = [
                         ),
                         results: object(
                           {
-                            spend: { type: 'number', minimum: 0 },
-                            reach: { type: 'integer', minimum: 0 },
-                            impressions: { type: 'integer', minimum: 0 },
-                            link_clicks: { type: 'integer', minimum: 0 },
+                            spend: {
+                              type: 'number',
+                              minimum: 0,
+                              description:
+                                "What it has spent so far, in the ad account's currency.",
+                            },
+                            reach: {
+                              type: 'integer',
+                              minimum: 0,
+                              description: 'How many people it has reached.',
+                            },
+                            impressions: {
+                              type: 'integer',
+                              minimum: 0,
+                              description: 'How many times it has been shown.',
+                            },
+                            link_clicks: {
+                              type: 'integer',
+                              minimum: 0,
+                              description: "How many taps on the piece's tracked link it brought.",
+                            },
                           },
                           ['spend', 'reach', 'impressions', 'link_clicks'],
+                          'running: its results so far.',
                         ),
                         change: {
                           type: 'number',
@@ -1097,6 +1141,7 @@ export const TOOLS: Tool[] = [
                   },
                 },
                 ['boosts'],
+                "Made-up boosts its boosts moment shows, labeled Example on screen; only by the person's choice.",
               ),
               options: {
                 type: 'array',
@@ -1138,7 +1183,14 @@ export const TOOLS: Tool[] = [
             "posted: true when it ran as a trial reel, shown first to people who don't follow the account.",
         },
         numbers: object(
-          Object.fromEntries(NUMBERS.map((n) => [n, { type: 'number', minimum: 0 }])),
+          Object.fromEntries(
+            NUMBERS.map((n) => [
+              n,
+              { type: 'number', minimum: 0, description: NUMBER_MEANINGS[n] },
+            ]),
+          ),
+          [],
+          "reported: the numbers the person reads off the platform's insights, each as reported; any left out stay as they were.",
         ),
         currency: string('reported: the currency of reported revenue, such as USD.'),
       },
@@ -1602,10 +1654,13 @@ export const TOOLS: Tool[] = [
       'Pieces by week, status, format, kind, audience, offer or experiment, oldest first, each with its beats and the media considered for each.',
     inputSchema: object({
       week,
-      status: choice(['planned', 'drafted', 'approved', 'rejected', 'posted'], ''),
-      format: choice(FORMATS, ''),
-      kind: choice(KINDS, ''),
-      audience: choice(AUDIENCES, ''),
+      status: choice(
+        ['planned', 'drafted', 'approved', 'rejected', 'posted'],
+        'Only pieces at this stage.',
+      ),
+      format: choice(FORMATS, 'Only pieces in this format.'),
+      kind: choice(KINDS, 'Only pieces of this kind.'),
+      audience: choice(AUDIENCES, 'Only pieces for this audience.'),
       offer: string("An offer's id."),
       experiment: string("An experiment's id, such as EXP-001."),
     }),
@@ -1674,6 +1729,7 @@ export const TOOLS: Tool[] = [
                 },
               },
               ['at_least', 'times'],
+              'What the leading piece needs to win: at least this many of the count, and this many times the next piece.',
             ),
             tiebreakers: {
               type: 'array',
@@ -1696,6 +1752,7 @@ export const TOOLS: Tool[] = [
             'win_bar',
             'certainty',
           ],
+          'designed: the design, fixed once it starts.',
         ),
         against_prediction: string(
           'analyzed: the result against the prediction, as rates at the same age.',
@@ -1726,7 +1783,10 @@ export const TOOLS: Tool[] = [
       'win bar once it runs. Read it before proposing an experiment: one ' +
       "already tested or passed over is proposed again only with new evidence, named in the new one's why.",
     inputSchema: object({
-      status: choice(['proposed', 'running', 'concluded', 'abandoned'], ''),
+      status: choice(
+        ['proposed', 'running', 'concluded', 'abandoned'],
+        'Only experiments at this stage.',
+      ),
       offer: string("An offer's id."),
       variable: string('Words in the variable changed, such as hook.'),
       metric: string('Words in the primary metric, such as joins.'),
