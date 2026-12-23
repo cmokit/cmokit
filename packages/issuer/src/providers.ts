@@ -55,12 +55,56 @@ async function json(response: Response, what: string): Promise<any> {
   return response.json();
 }
 
+/** The value at `key` of an object Meta sent, read without trusting its shape. */
+function field(value: unknown, key: string): unknown {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const found: unknown = Reflect.get(value, key);
+  return found;
+}
+
+/** A Page a person shared, with its own token where Meta gave one. */
+export interface SharedPage {
+  id: string;
+  name: string;
+  token: string | null;
+}
+
 /**
- * Instagram through the Meta app's Facebook Login for Business configuration made under API setup
- * with Unified login (ADR-0048): the configuration, not a scope list, says what Meta asks for. The
- * person's own Meta login names the account, not a business account they manage, which others may
- * manage too; the Instagram account it shared comes with it, by its ID and handle, and is passed to
- * `shared`.
+ * The first Instagram professional account linked to one of the Pages a person shared, as Meta lists
+ * them at /me/accounts, with its handle without the @ and in lower case, and that Page; null when no
+ * Page has one (ADR-0090).
+ */
+export function instagramOf(pages: unknown): (InstagramAccount & { page: SharedPage }) | null {
+  const data = field(pages, 'data');
+  for (const page of Array.isArray(data) ? data : []) {
+    const ig = field(page, 'instagram_business_account');
+    const raw = field(ig, 'id');
+    const id = typeof raw === 'number' ? String(raw) : raw;
+    const username = field(ig, 'username');
+    const handle = typeof username === 'string' ? username.replace(/^@/, '').toLowerCase() : '';
+    if (typeof id !== 'string' || !id || !handle) continue;
+    const pageId = field(page, 'id');
+    const name = field(page, 'name');
+    const token = field(page, 'access_token');
+    return {
+      id,
+      handle,
+      page: {
+        id: typeof pageId === 'string' ? pageId : '',
+        name: typeof name === 'string' ? name : '',
+        token: typeof token === 'string' && token ? token : null,
+      },
+    };
+  }
+  return null;
+}
+
+/**
+ * Instagram through the Meta app's Facebook Login for Business configuration (ADR-0048): the
+ * configuration, not a scope list, says what Meta asks for. It gives a user access token, the one
+ * kind Meta supports on phones (ADR-0090). The person's own Meta login names the account, not a
+ * business account they manage, which others may manage too; the Instagram account comes from the
+ * Pages they shared, by its ID and handle, and is passed to `shared`.
  */
 export function instagramProvider(
   client: ProviderClient & { config: string },
@@ -96,23 +140,18 @@ export function instagramProvider(
       const user = await json(await send(`${GRAPH}/me?fields=id`, { headers }), 'Meta user');
       if ((typeof user.id !== 'string' && typeof user.id !== 'number') || !user.id)
         throw new Error('Meta sent no user id');
-      const accounts = await json(
-        await send(`${GRAPH}/me/assigned_instagram_accounts?fields=id,username`, { headers }),
-        'Instagram accounts',
+      const pages = await json(
+        await send(
+          `${GRAPH}/me/accounts?fields=${encodeURIComponent('instagram_business_account{id,username}')}&limit=100`,
+          { headers },
+        ),
+        'Pages',
       );
-      const account = ((accounts.data ?? []) as { id?: unknown; username?: unknown }[])[0];
-      if (
-        !account ||
-        (typeof account.id !== 'string' && typeof account.id !== 'number') ||
-        typeof account.username !== 'string' ||
-        !account.username
-      ) {
-        throw new Error('No Instagram account was shared');
-      }
+      const account = instagramOf(pages);
+      if (!account) throw new Error('No Instagram account was shared');
       const id = String(user.id);
-      const handle = account.username.replace(/^@/, '').toLowerCase();
-      await shared(id, { id: String(account.id), handle });
-      return { id, email: standIn('instagram', id), emailVerified: false, name: handle };
+      await shared(id, { id: account.id, handle: account.handle });
+      return { id, email: standIn('instagram', id), emailVerified: false, name: account.handle };
     },
   };
 }

@@ -54,7 +54,9 @@ export {
 } from './auth.ts';
 export {
   NO_EMAIL,
+  instagramOf,
   standIn,
+  type SharedPage,
   type InstagramAccount,
   type ProviderClient,
   type ProviderSettings,

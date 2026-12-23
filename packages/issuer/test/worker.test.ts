@@ -1248,7 +1248,10 @@ function meta(account: { id: string; username: string }, user: string) {
   return {
     'https://graph.facebook.com/v27.0/oauth/access_token': { access_token: 'ig-access' },
     'https://graph.facebook.com/v27.0/me?': { id: user },
-    'https://graph.facebook.com/v27.0/me/assigned_instagram_accounts': { data: [account] },
+    // The person's Pages, one with no Instagram account linked, then the one linked to theirs.
+    'https://graph.facebook.com/v27.0/me/accounts': {
+      data: [{ id: 'page-0' }, { id: 'page-1', instagram_business_account: account }],
+    },
   };
 }
 
@@ -1310,6 +1313,15 @@ test('Instagram leads the sign-in screen, goes through the Unified Login configu
     )!.url,
   );
   assert.equal(exchange.searchParams.get('code'), 'ig-code');
+  const pages = new URL(
+    first.calls.find((c) => c.url.startsWith('https://graph.facebook.com/v27.0/me/accounts'))!.url,
+  );
+  assert.equal(
+    pages.searchParams.get('fields'),
+    'instagram_business_account{id,username}',
+    'the account is read from the Pages the person shared, as a user token reaches it (ADR-0090)',
+  );
+  assert.equal(pages.searchParams.get('limit'), '100');
   assert.equal(first.back.status, 302, await first.back.clone().text());
   const token = await tokenFor(
     worker,

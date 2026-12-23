@@ -51,7 +51,7 @@ nothing without a tap, keeps no one's messages, and needs no published app.
 
 > The Meta app's Instagram login configuration (ADR-0045) also asks for `instagram_manage_messages`,
 > `pages_manage_metadata`, `pages_show_list` and `business_management`, and connecting reads the Pages
-> the portfolio shared with their tokens; CMOKit keeps the Page linked to the brand's account, with its
+> the person shared with their tokens; CMOKit keeps the Page linked to the brand's account, with its
 > token sealed. Messages are on
 > while that Page is kept and Meta answers a read of its conversations. They are not a connection of
 > their own, and the setup card adds nothing for them: Instagram's one row shows Connect, or the

@@ -655,15 +655,19 @@ test("the ads client logs in with the ads configuration and reads the ad account
   assert.equal(new URL(asked[2]!).searchParams.get('fields'), 'id,name,currency,account_status');
 });
 
-test('the Instagram client logs in with the configuration, trades the code on the Graph API, and reads Reel comments', async () => {
+test('the Instagram client logs in with the configuration, trades the code for a long-lived user token, finds the account through its Page, and reads Reel comments', async () => {
   const asked: string[] = [];
   const answers: Record<string, unknown> = {
-    'https://graph.facebook.com/v27.0/oauth/access_token': {
-      access_token: 'portfolio',
-      token_type: 'bearer',
-    },
-    'https://graph.facebook.com/v27.0/me/assigned_instagram_accounts': {
-      data: [{ id: '17841', username: 'AcmeBrand' }],
+    'https://graph.facebook.com/v27.0/me/accounts': {
+      data: [
+        { id: 'p-none', name: 'No Instagram', access_token: 'none-token' },
+        {
+          id: 'p-acme',
+          name: 'Acme',
+          access_token: 'page-token',
+          instagram_business_account: { id: '17841', username: 'AcmeBrand' },
+        },
+      ],
     },
     'https://graph.facebook.com/v27.0/17841/media': {
       data: [
@@ -685,6 +689,12 @@ test('the Instagram client logs in with the configuration, trades the code on th
     fetch: (async (input: string) => {
       const url = new URL(input);
       asked.push(input);
+      // Meta's one address for both trades: the code for a short-lived token, then that for a long-lived one.
+      if (url.pathname.endsWith('/oauth/access_token'))
+        return Response.json({
+          access_token:
+            url.searchParams.get('grant_type') === 'fb_exchange_token' ? 'long' : 'short',
+        });
       const answer = answers[`${url.origin}${url.pathname}`];
       return Response.json(answer ?? { error: { message: 'unknown' } }, {
         status: answer ? 200 : 400,
@@ -698,18 +708,44 @@ test('the Instagram client logs in with the configuration, trades the code on th
   assert.equal(login.searchParams.get('redirect_uri'), `${APP}/instagram/callback`);
   assert.equal(login.searchParams.get('response_type'), 'code');
   assert.equal(login.searchParams.get('state'), 'acme.state');
+  assert.equal(
+    login.searchParams.get('override_default_response_type'),
+    null,
+    "a user-token login keeps Meta's default response type",
+  );
 
   assert.deepEqual(await app.connect('the-code'), {
-    token: 'portfolio',
+    token: 'long',
     id: '17841',
     username: 'acmebrand',
-    page: null,
+    page: { id: 'p-acme', name: 'Acme', token: 'page-token' },
   });
-  const exchange = new URL(asked[0]!);
-  assert.equal(exchange.searchParams.get('code'), 'the-code');
-  assert.equal(exchange.searchParams.get('client_secret'), 'secret');
-  assert.equal(exchange.searchParams.get('redirect_uri'), `${APP}/instagram/callback`);
-  assert.deepEqual(await app.reelComments('portfolio', '17841'), {
+  const [exchange, longLived, pages] = asked.map((a) => new URL(a));
+  assert.equal(exchange!.searchParams.get('code'), 'the-code');
+  assert.equal(exchange!.searchParams.get('client_secret'), 'secret');
+  assert.equal(exchange!.searchParams.get('redirect_uri'), `${APP}/instagram/callback`);
+  assert.equal(longLived!.searchParams.get('grant_type'), 'fb_exchange_token');
+  assert.equal(
+    longLived!.searchParams.get('fb_exchange_token'),
+    'short',
+    "the code's token is traded",
+  );
+  assert.equal(longLived!.searchParams.get('client_secret'), 'secret');
+  assert.equal(pages!.searchParams.get('access_token'), 'long', 'the Pages are read as the person');
+  assert.equal(
+    pages!.searchParams.get('fields'),
+    'id,name,access_token,instagram_business_account{id,username}',
+  );
+  assert.equal(
+    pages!.searchParams.get('limit'),
+    '100',
+    'every Page the person shared, in one read',
+  );
+
+  assert.equal(await app.renew!('long'), 'long');
+  assert.equal(new URL(asked.at(-1)!).searchParams.get('fb_exchange_token'), 'long');
+
+  assert.deepEqual(await app.reelComments('long', '17841'), {
     reels: 2,
     comments: [
       { reel: 'r1', username: 'a', text: 'code1' },
@@ -717,7 +753,66 @@ test('the Instagram client logs in with the configuration, trades the code on th
       { reel: 'r2', username: 'a', text: 'again' },
     ],
   });
-  await assert.rejects(app.reelComments('portfolio', 'nobody'), { name: 'MetaError' });
+  await assert.rejects(app.reelComments('long', 'nobody'), { name: 'MetaError' });
+});
+
+test('a login that shared no Page linked to an Instagram account connects nothing, and says why', async () => {
+  const app = instagramApp({
+    appId: 'app',
+    appSecret: 'secret',
+    configId: 'cfg',
+    redirectUri: `${APP}/instagram/callback`,
+    fetch: (async (input: string) => {
+      const url = new URL(input);
+      if (url.pathname.endsWith('/oauth/access_token')) return Response.json({ access_token: 't' });
+      return Response.json({
+        data: [
+          { id: 'p1', access_token: 'a' },
+          { id: 'p3', access_token: 'c', instagram_business_account: { id: '2' } },
+        ],
+      });
+    }) as typeof fetch,
+  });
+  await assert.rejects(app.connect('code'), {
+    name: 'MetaError',
+    message: /No Instagram professional account linked to a Facebook Page/,
+  });
+});
+
+test('a Page linked to the account that Meta gave no token for connects nothing', async () => {
+  const app = instagramApp({
+    appId: 'app',
+    appSecret: 'secret',
+    configId: 'cfg',
+    redirectUri: `${APP}/instagram/callback`,
+    fetch: (async (input: string) =>
+      new URL(input).pathname.endsWith('/oauth/access_token')
+        ? Response.json({ access_token: 't' })
+        : Response.json({
+            data: [{ id: 'p2', instagram_business_account: { id: '1', username: 'x' } }],
+          })) as typeof fetch,
+  });
+  await assert.rejects(app.connect('code'), {
+    name: 'MetaError',
+    message: /no token for the linked Page/,
+  });
+});
+
+test('Meta giving no token in a trade is a refusal, not a connection', async () => {
+  const app = instagramApp({
+    appId: 'app',
+    appSecret: 'secret',
+    configId: 'cfg',
+    redirectUri: `${APP}/instagram/callback`,
+    fetch: (async (input: string) =>
+      Response.json(
+        new URL(input).searchParams.get('grant_type') === 'fb_exchange_token'
+          ? {}
+          : { access_token: 'short' },
+      )) as typeof fetch,
+  });
+  await assert.rejects(app.connect('code'), { name: 'MetaError', message: 'Meta gave no token' });
+  await assert.rejects(app.renew!('long'), { name: 'MetaError', message: 'Meta gave no token' });
 });
 
 test('an activated person who proved their handle is let in by the Instagram account that signs in with it, which keeps their place by its ID', async () => {

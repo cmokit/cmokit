@@ -72,8 +72,8 @@ what Meta grants is the configuration's to say, and CMOKit uses it for that one 
 * Good, because a creator signs in with the account they use every day, and the waitlist's proof is
   what lets them in.
 * Good, because a handle given up and taken by someone else lets nobody new in.
-* Bad, because Unified Login asks for a Facebook login and a business portfolio holding the creator's
-  account, which a creator who never set one up has to make first.
+* Bad, because Unified Login asks for a Facebook login and a Facebook Page linked to the creator's
+  account, which a creator who never linked one has to do first (ADR-0090).
 * Bad, because Unified Login's screens are the ones a business uses to share its accounts, so the sign-in
   looks like connecting Meta. The sign-in page says so above the Instagram button, and that CMOKit reads
   only the shared account's handle.
@@ -98,7 +98,8 @@ place by its ID, and that another account with the same handle is not let in.
 ### Instagram through a Unified Login configuration of the sign-in's own, with activation by the proved handle, kept by the Instagram account's ID
 
 * Good, because it meets every driver.
-* Bad, because creators need a business portfolio, and testers until App Review passes.
+* Bad, because creators need a Facebook Page linked to their account, and testers until App Review
+  passes.
 
 ### Keep Facebook Login and email codes only, as ADR-0018 has it
 
@@ -123,5 +124,5 @@ when a person first signs in through them.
 
 ## Revisit when
 
-* Meta offers Instagram Login to new apps again, which needs no business portfolio.
+* Meta offers Instagram Login to new apps again, which needs no Facebook login.
 * App Review passes, and the tester step can go.
