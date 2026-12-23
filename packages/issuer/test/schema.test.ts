@@ -133,6 +133,17 @@ test("a person's brand kept twice is kept once, the first added, and can't be ad
   assert.deepEqual(recorded(db)[3], { version: 4, name: 'one brand row per person', at: T0 + 5 });
 });
 
+/** A statement as Better Auth's migrations write it: lower case, and run only when needed. */
+const asBetterAuth = (statement: string) =>
+  statement.toLowerCase().replace(' if not exists', '').replace(/\s+/g, ' ');
+
+test("the email addresses table is the one Better Auth's schema for the issuer asks for", async () => {
+  assert.deepEqual(
+    (await stillNeeded(MIGRATIONS.slice(0, 4))).map(asBetterAuth),
+    MIGRATIONS[4]!.statements.slice(0, 2).map(asBetterAuth),
+  );
+});
+
 test('each address an account had proven becomes its primary, and no stand-in or unproven address does', async () => {
   const db = new DatabaseSync(':memory:');
   await migrateIssuer(db, MIGRATIONS.slice(0, 4), () => T0);

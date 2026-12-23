@@ -680,10 +680,13 @@ export function createContentWorker(options: {
     return async (person: string): Promise<string | undefined> => {
       let byEmail = false;
       for (const email of await issuer.emails(person)) {
-        byEmail =
+        if (
           activated.has(email.toLowerCase()) ||
-          Boolean(owner && (await customerFor(env, owner).waitlistActivated(email)));
-        if (byEmail) break;
+          (owner && (await customerFor(env, owner).waitlistActivated(email)))
+        ) {
+          byEmail = true;
+          break;
+        }
       }
       if (!byEmail) {
         const instagram = owner && issuer.instagram ? await issuer.instagram(person) : null;

@@ -125,10 +125,10 @@ export function instagramProvider(
 export function socialProviders(
   settings: ProviderSettings,
   redirectURI: string,
-  known: (address: string) => Promise<string | undefined> = async () => undefined,
+  known: (address: string) => Promise<string | undefined>,
 ) {
   const reach = async (address: unknown) => {
-    const key = typeof address === 'string' && address ? await known(address) : undefined;
+    const key = typeof address === 'string' ? await known(address) : undefined;
     return key ? { email: key } : {};
   };
   return {

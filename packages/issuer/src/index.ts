@@ -1018,7 +1018,6 @@ export function createIssuer(options: IssuerOptions) {
 
     /** The ways in a person signs in to their account with, by the identity each names, for the account page. */
     async waysIn(person: string): Promise<string[]> {
-      if (!(await user(person))) return [];
       return [
         ...(await addresses(await adapter(), person)).map((address) => `email:${address}`),
         ...(await accounts(person)).map(

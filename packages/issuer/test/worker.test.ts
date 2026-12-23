@@ -827,6 +827,134 @@ function googleIdToken(claims: Record<string, unknown>): string {
   return `${part({ alg: 'none' })}.${part({ iss: 'https://accounts.google.com', aud: 'g-id', exp: Math.floor(Date.now() / 1000) + 600, ...claims })}.`;
 }
 
+/** Signs in with Google, as the stand-in for Google's token endpoint says, and returns the person reached. */
+async function googleSignIn(worker: ReturnType<typeof setup>['worker']) {
+  const { html: signIn, go, clientId, verifier } = await open(worker);
+  const away = await go('/sign-in', {
+    form: { oauth_query: hidden(signIn, 'oauth_query'), way: 'google' },
+  });
+  const state = new URL(away.headers.get('location')!).searchParams.get('state')!;
+  const back = await go(`/callback?${new URLSearchParams({ state, code: 'google-code' })}`);
+  assert.equal(back.status, 302, await back.clone().text());
+  const token = await tokenFor(worker, back.headers.get('location')!, clientId, verifier);
+  return (await worker.validateToken(AUDIENCE, token))!.userId;
+}
+
+/** Stands in for Google's token endpoint, answering with an ID token of these claims. */
+const googleAnswers = (claims: Record<string, unknown>) =>
+  outside({
+    'https://oauth2.googleapis.com/token': {
+      access_token: 'google-access',
+      id_token: googleIdToken(claims),
+    },
+  });
+
+test('an account Google makes starts with the address Google says is verified, and one it does not vouch for is proved by a code', async () => {
+  const google = { GOOGLE_CLIENT_ID: 'g-id', GOOGLE_CLIENT_SECRET: 'g-secret' };
+  {
+    const { worker } = setup(google);
+    const net = googleAnswers({ sub: 'g-1', email: 'ada@example.com', email_verified: true });
+    try {
+      const ada = await googleSignIn(worker);
+      assert.deepEqual(await worker.emails(ada), ['ada@example.com']);
+      assert.equal(await worker.email(ada), 'ada@example.com');
+    } finally {
+      net.restore();
+    }
+  }
+  {
+    const { worker } = setup(google);
+    const net = googleAnswers({ sub: 'g-2', email: 'bo@example.com', email_verified: false });
+    try {
+      const bo = await googleSignIn(worker);
+      assert.deepEqual(await worker.emails(bo), [], 'Google did not vouch for it');
+      const coded = await emailSignIn(worker, 'bo@example.com', net.mail);
+      assert.equal(
+        (await worker.validateToken(
+          AUDIENCE,
+          await tokenFor(
+            worker,
+            coded.done.headers.get('location')!,
+            coded.clientId,
+            coded.verifier,
+          ),
+        ))!.userId,
+        bo,
+      );
+      assert.deepEqual(await worker.emails(bo), ['bo@example.com'], 'the code proved it');
+    } finally {
+      net.restore();
+    }
+  }
+});
+
+test('the sign-in takes an address as typed in any case, and sends no code to one that is not an address', async () => {
+  const { worker, personBy } = setup();
+  const net = outside();
+  try {
+    const typed = await emailSignIn(worker, '  Ada@Example.COM ', net.mail);
+    assert.equal(typed.sent.to, 'ada@example.com');
+    assert.equal(hidden(typed.codePage, 'address'), 'ada@example.com');
+    assert.ok(personBy('ada@example.com'));
+
+    const sent = net.mail.length;
+    for (const address of [
+      'not an address',
+      `${'a'.repeat(250)}@example.com`,
+      'x@no-email.cmokit.invalid',
+    ]) {
+      const opened = await open(worker);
+      const page = await opened.go('/sign-in', {
+        form: { oauth_query: hidden(opened.html, 'oauth_query'), way: 'email', address },
+      });
+      assert.match(await page.text(), /That email address does not look right\./);
+    }
+    const opened = await open(worker);
+    const none = await opened.go('/sign-in', {
+      form: { oauth_query: hidden(opened.html, 'oauth_query'), way: 'pigeon' },
+    });
+    assert.match(await none.text(), /Choose a way to sign in\./);
+    assert.equal(net.mail.length, sent, 'no code was sent');
+  } finally {
+    net.restore();
+  }
+});
+
+test('a code that could not be sent says so, and email is not a way in without a sender', async () => {
+  const failing = setup({
+    EMAIL: { send: async () => Promise.reject(new Error('down')) },
+  });
+  const net = outside();
+  try {
+    const opened = await open(failing.worker);
+    const page = await opened.go('/sign-in', {
+      form: {
+        oauth_query: hidden(opened.html, 'oauth_query'),
+        way: 'email',
+        address: 'ada@example.com',
+      },
+    });
+    assert.equal(page.status, 502);
+    assert.match(
+      await page.text(),
+      /The code couldn(&#39;|')t be sent\. Try again, or use another way in\./,
+    );
+
+    const mute = setup({ EMAIL: undefined });
+    const quiet = await open(mute.worker);
+    const asked = await quiet.go('/sign-in', {
+      form: {
+        oauth_query: hidden(quiet.html, 'oauth_query'),
+        way: 'email',
+        address: 'ada@example.com',
+      },
+    });
+    assert.match(await asked.text(), /Choose a way to sign in\./);
+  } finally {
+    net.restore();
+  }
+});
+
 test('a provider that sends the person back with an error says the sign-in did not go on', async () => {
   const { worker } = setup({ GITHUB_CLIENT_ID: 'h-id', GITHUB_CLIENT_SECRET: 'h-secret' });
   const { html: signIn, go } = await open(worker);
@@ -1318,6 +1446,13 @@ test('a way in added from the account page reaches the same account, and an empt
       'instagram:meta-ada',
     ]);
     assert.deepEqual(await worker.emails(other), [], 'the account that held it is gone');
+
+    // Adding a way in the account already has changes nothing.
+    const already = await addEmail(worker, 'ada@work.example', net.mail);
+    assert.deepEqual(await worker.joinWay(await worker.startLink(ada), already.way), {
+      done: 'joined',
+    });
+    assert.deepEqual(await worker.emails(ada), ['ada@example.com', 'ada@work.example']);
 
     // A code at either address goes to that address and signs in to the creator's account.
     for (const address of ['ada@example.com', 'ada@work.example']) {
@@ -1941,11 +2076,23 @@ test('people are copied from the old records once, with their ids, ways in, addr
 });
 
 test('the copy keeps the first person who proved an address, and reports what it could not copy', async () => {
-  const { worker, people, grants } = setup();
+  const { worker, people, grants, db } = setup();
   await call(people, 'one', 'addIdentity', 'email:ada@example.com', 'ada@example.com', 1);
   await call(people, 'two', 'addIdentity', 'google:g-1', 'ada@example.com', 1);
   await call(people, 'two', 'addIdentity', 'email:ada@example.com', null, 2);
-  for (const key of ['grant:one:a', 'grant:two:b']) grants.store.set(key, '{}');
+  // An address an account already holds, though not as its primary, is that account's. A first call
+  // brings the database to the latest migration.
+  await worker.emails('nobody');
+  db.prepare(
+    'INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 1, ?, ?)',
+  ).run('held', 'held', 'held@example.com', '2026-11-01', '2026-11-01');
+  const keep = db.prepare(
+    'INSERT INTO "emailAddress" (id, person, address, "primary", addedAt) VALUES (?, ?, ?, ?, ?)',
+  );
+  keep.run('h1', 'held', 'held@example.com', 1, 1);
+  keep.run('h2', 'held', 'cy@example.com', 0, 2);
+  await call(people, 'three', 'addIdentity', 'github:3', 'cy@example.com', 1);
+  for (const key of ['grant:one:a', 'grant:two:b', 'grant:three:c']) grants.store.set(key, '{}');
   const response = await worker.fetch(
     new Request(`${ISSUER}/copy`, {
       method: 'POST',
@@ -1953,15 +2100,22 @@ test('the copy keeps the first person who proved an address, and reports what it
     }),
   );
   assert.deepEqual(await response.json(), {
-    copied: ['one', 'two'],
+    copied: ['one', 'two', 'three'],
     alreadyCopied: [],
     empty: [],
     failed: [],
     skipped: [{ person: 'two', identity: 'email', reason: 'an address another person has' }],
   });
   assert.equal(await worker.email('one'), 'ada@example.com');
+  assert.equal(
+    db.prepare('SELECT "primary" FROM "emailAddress" WHERE person = ?').get('one')!.primary,
+    1,
+    'the address copied is its primary',
+  );
   assert.equal(await worker.email('two'), null);
   assert.deepEqual(await worker.waysIn('two'), ['google:g-1']);
+  assert.deepEqual(await worker.waysIn('three'), ['github:3']);
+  assert.deepEqual(await worker.emails('held'), ['held@example.com', 'cy@example.com']);
 });
 
 test("the account page's own client signs a person in, with a refresh token that keeps them signed in", async () => {

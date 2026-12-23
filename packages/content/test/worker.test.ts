@@ -509,12 +509,18 @@ test("deleting an account on the account page erases the brands only its person 
   const objects = new Map<string, { object: InstanceType<typeof Customer>; db: DatabaseSync }>();
   const theirs: Record<string, string[]> = { ada: ['solo', 'shared'], owner: ['cmokit-own'] };
   const deleted: string[] = [];
+  const kept = new Map<string, string>();
   const env = {
     ISSUER_URL: 'https://auth.example',
     AUDIENCE: 'aud',
     CREDENTIAL_KEY: KEY,
     APP_URL: 'https://app.example',
     WAITLIST_CUSTOMER: 'cmokit-own',
+    BACKUPS: {
+      put: async (key: string, value: string) => void kept.set(key, value),
+      get: async () => null,
+      list: async () => ({ objects: [], truncated: false }),
+    },
     ISSUER: {
       fetch: async () => new Response(null, { status: 404 }),
       validateToken: async () => null,
@@ -558,6 +564,12 @@ test("deleting an account on the account page erases the brands only its person 
   await call('cmokit-own', 'waitlistJoin', 'ada@example.com');
   await call('cmokit-own', 'waitlistJoin', 'ada@work.example');
   await call('cmokit-own', 'waitlistJoin', 'bob@example.com');
+  // An entry whose Instagram handle Ada proved.
+  await call('cmokit-own', 'waitlistJoin', 'ada.makes@example.com');
+  objects
+    .get('cmokit-own')!
+    .db.prepare("UPDATE waitlist SET instagram_user = 'ig-ada' WHERE email = ?")
+    .run('ada.makes@example.com');
   await call('solo', 'addUser', 'ada');
   await call('shared', 'addUser', 'ada');
   await call('shared', 'addUser', 'bob');
@@ -578,6 +590,12 @@ test("deleting an account on the account page erases the brands only its person 
   const done = await remove('ta');
   assert.equal(done.status, 200);
   assert.deepEqual(deleted, ['ada']);
+  const [record] = [...kept].filter(([key]) => key.startsWith('deletions/'));
+  assert.match(
+    record![1],
+    /"forgotten":\["[^"]+","[^"]+","[^"]+"\]/,
+    'both addresses and the Instagram account are recorded, as hashes, for a restore to forget again',
+  );
   assert.deepEqual(
     objects.get('solo')!.db.prepare('SELECT * FROM users').all(),
     [],

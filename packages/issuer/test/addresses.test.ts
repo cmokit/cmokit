@@ -5,23 +5,19 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { addresses, holder, mirror, moveAddresses, prove, standsIn } from '../src/addresses.ts';
-import { createAuth, type Adapter } from '../src/auth.ts';
-import { migrateIssuer } from '../src/migrations.ts';
+import { createIssuer } from '../src/index.ts';
 import { standIn } from '../src/providers.ts';
 
 const T0 = 1_700_000_000_000;
 
 async function records() {
-  const database = new DatabaseSync(':memory:');
-  await migrateIssuer(database);
-  const auth = createAuth({
+  const db = await createIssuer({
     issuer: 'https://auth.example',
     audience: 'https://content.example/mcp',
     secret: 'a'.repeat(32),
-    database,
+    database: new DatabaseSync(':memory:'),
     providers: {},
-  });
-  const db = (await auth.$context).adapter as unknown as Adapter;
+  }).adapter();
   const person = async (id: string, email = standIn('instagram', id)) => {
     await db.create({
       model: 'user',
@@ -54,7 +50,10 @@ test('the first address an account proves is its primary, and user.email follows
   assert.deepEqual(await addresses(db, ada), ['ada@example.com', 'ada@work.example']);
   assert.equal((await userEmail(ada)).email, 'ada@example.com');
   assert.equal((await userEmail(ada)).emailVerified, true);
-  assert.deepEqual(await holder(db, 'ADA@work.example'), { person: ada, key: 'ada@example.com' });
+  assert.deepEqual(await holder(db, ' ADA@work.example '), {
+    person: ada,
+    key: 'ada@example.com',
+  });
   assert.equal(await holder(db, 'nobody@example.com'), undefined);
 });
 
@@ -75,9 +74,11 @@ test('joining keeps the primary of the account joined, and an account with none 
   const { db, person, userEmail } = await records();
   const ada = await person('ada');
   const old = await person('old');
-  await prove(db, ada, 'ada@example.com', T0);
-  await prove(db, old, 'ada@work.example', T0 + 1);
+  // The joined account's primary was proved after the joining account's addresses: it stays first.
   await prove(db, old, 'ada@home.example', T0 + 2);
+  await prove(db, old, 'ada@work.example', T0 + 1);
+  await prove(db, ada, 'ada@example.com', T0 + 3);
+  assert.deepEqual(await addresses(db, old), ['ada@home.example', 'ada@work.example']);
   assert.equal(await moveAddresses(db, old, ada), false);
   assert.deepEqual(await addresses(db, ada), [
     'ada@example.com',

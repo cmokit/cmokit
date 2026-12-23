@@ -5,15 +5,17 @@
 import { DatabaseSync } from 'node:sqlite';
 import { getMigrations } from 'better-auth/db/migration';
 import { createAuth } from '../src/auth.ts';
-import { migrateIssuer } from '../src/migrations.ts';
+import { MIGRATIONS, migrateIssuer, type IssuerMigration } from '../src/migrations.ts';
 
 /**
  * The statements Better Auth would still run, with every plugin the issuer can turn on, on a database
- * brought to the latest migration: what the next migration needs, or none.
+ * brought to the latest migration, or to the last of those given: what the next migration needs.
  */
-export async function stillNeeded(): Promise<string[]> {
+export async function stillNeeded(
+  migrations: readonly IssuerMigration[] = MIGRATIONS,
+): Promise<string[]> {
   const database = new DatabaseSync(':memory:');
-  await migrateIssuer(database);
+  await migrateIssuer(database, migrations);
   const auth = createAuth({
     issuer: 'https://auth.example',
     audience: 'https://content.example/mcp',
