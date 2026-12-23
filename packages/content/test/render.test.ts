@@ -25,8 +25,10 @@ import {
   TAIL,
 } from '../src/pace.ts';
 import {
+  causeOf,
   COVERED,
   ffmpegArgs,
+  fileOf,
   paced,
   HEIGHT,
   httpRenderer,
@@ -41,7 +43,7 @@ import {
   type Renderer,
 } from '../src/render.ts';
 import { onward } from '../apps/make/view.ts';
-import { reread } from '../src/make.ts';
+import { reasonOf, reread, type RenderCause } from '../src/make.ts';
 import { startRenderer } from '../renderer/server.ts';
 import { TOOLS } from '../src/tools.ts';
 import { approvePiece, mediaStore, readyCustomer } from './fixtures.ts';
@@ -68,7 +70,7 @@ const font = (() => {
 })();
 
 /** A renderer that measures nothing, answers the bytes of every file it was sent, joined, and counts its jobs. */
-function standIn(fail?: string) {
+function standIn(fail?: string | ((names: string[]) => Error)) {
   const jobs: { id: string; names: string[]; args: string[] }[] = [];
   const sent = new Map<string, RenderFile[]>();
   const renderer: Renderer = {
@@ -77,8 +79,8 @@ function standIn(fail?: string) {
       return { lengths: {}, silence: '' };
     },
     async render({ id, files: more, args }) {
-      if (fail) throw new Error(fail);
       const files = [...(sent.get(id) ?? []), ...more];
+      if (fail) throw typeof fail === 'string' ? new Error(fail) : fail(files.map((f) => f.name));
       const bytes: Uint8Array[] = [];
       for (const file of files)
         bytes.push(new Uint8Array(await new Response(await file.open()).arrayBuffer()));
@@ -691,11 +693,9 @@ test('a render that fails says so on the make card, and one that stopped partway
   await customer.renderRun();
   const render = (await customer.pieceMake('p1')).steps.find((s) => s.step === 'render')!;
   assert.equal(render.render!.status, 'failed');
-  assert.equal(render.render!.error, 'Something went wrong while making it.');
-  assert.match(
-    render.does,
-    /^It did not render\. Something went wrong while making it\. Make it again/,
-  );
+  assert.equal(render.render!.error, reasonOf({ of: 'other' }));
+  assert.equal(render.does, `It did not render. ${reasonOf({ of: 'other' })}`);
+  assert.equal(render.render!.redo, null, 'nothing to redo but making it again');
   assert.equal(
     render.render!.detail,
     'the container is gone',
@@ -720,6 +720,127 @@ test('a render that fails says so on the make card, and one that stopped partway
   later(21 * 60_000);
   await customer.pieceMake('p1');
   assert.equal(made.scheduled(), asked + 1);
+});
+
+/** FFmpeg's failure as the renderer passes it on, saying it could not read the named file. */
+const unread = (name: string) =>
+  new RenderFailure('ffmpeg', `The renderer did not render it: 422 ${name}: Invalid data found.`);
+
+test('a render that failed names its cause: the clip or voiceover FFmpeg could not read, or what else stopped it', () => {
+  const inputs = ['b1.mp4', 'b3.mov', 'b12.mp4', 'voice.m4a'].map((name) => ({
+    name,
+    key: `acme/p1/${name}`,
+  }));
+  for (const { name } of inputs) {
+    const file = fileOf(name);
+    const expected: RenderCause =
+      file === 'voice' ? { of: 'voice' } : { of: 'clip', beat: file!.beat };
+    assert.deepEqual(causeOf(unread(name), inputs), expected, name);
+  }
+  // A name inside another one, or a file the job did not send, is no input of its own.
+  const ffmpegSaid = (detail: string) => causeOf(new RenderFailure('ffmpeg', detail), inputs);
+  for (const around of ['xb1.mp4', '_b1.mp4', '-b1.mp4', 'b1.mp4.part', 'b1.mp4_2', 'b1.mp4-old'])
+    assert.deepEqual(ffmpegSaid(`${around}: Invalid data found`), { of: 'other' }, around);
+  assert.deepEqual(causeOf(unread('b2.mp4'), inputs), { of: 'other' });
+  // A name stands alone at the start, at a sentence's end, in any case, or after the same name in another.
+  const first: RenderCause = { of: 'clip', beat: 1 };
+  assert.deepEqual(ffmpegSaid('b1.mp4: Invalid data found'), first);
+  assert.deepEqual(ffmpegSaid('Could not read b1.mp4.'), first);
+  assert.deepEqual(ffmpegSaid('Could not read B1.MP4 at all'), first);
+  assert.deepEqual(ffmpegSaid('xb1.mp4 is fine, but b1.mp4 is not'), first);
+  assert.deepEqual(causeOf(new RenderFailure('unreachable', 'fetch failed'), inputs), {
+    of: 'maker',
+  });
+  assert.deepEqual(causeOf(new RenderFailure('timeout', '504'), inputs), { of: 'time' });
+  assert.deepEqual(causeOf(new Error('anything else'), inputs), { of: 'other' });
+
+  // Each cause is told its own way, a clip by its beat, and each says what to do next.
+  const causes: RenderCause[] = [
+    { of: 'clip', beat: 3 },
+    { of: 'clip', beat: 12 },
+    { of: 'voice' },
+    { of: 'maker' },
+    { of: 'time' },
+    { of: 'other' },
+  ];
+  const reasons = causes.map(reasonOf);
+  assert.equal(new Set(reasons).size, causes.length);
+  for (const [i, cause] of causes.entries()) {
+    const reason = reasons[i]!;
+    if (cause.of === 'clip') assert.ok(reason.startsWith(`Beat ${cause.beat}'s clip`), reason);
+    assert.match(reason, /again|Claude/, reason);
+  }
+});
+
+test('a render FFmpeg could not make from one clip or the voiceover offers the button that redoes it', async () => {
+  const PAGE = `${ORIGIN}/account/upload?piece=p1`;
+  const cases: [string, string][] = [
+    ['b3.', 'Upload a new one'],
+    ['voice.', 'Record again'],
+  ];
+  for (const [unreadable, label] of cases) {
+    let named = '';
+    const made = await reel({
+      renderer: standIn((names) => {
+        named = names.find((n) => n.startsWith(unreadable))!;
+        return new RenderFailure(
+          'ffmpeg',
+          `422 ${named}: Invalid data found when processing input`,
+        );
+      }).renderer,
+    });
+    const { customer } = made;
+    await upload(made, 1, 'aaaaaaaa');
+    await upload(made, 3, 'cccccccc');
+    await made.media.store.put(
+      'acme/p1/voice-vvvvvvvv.m4a',
+      await new Response('voice').arrayBuffer(),
+    );
+    await customer.pieceVoice('ada', 'p1', `${ORIGIN}/media/acme/p1/voice-vvvvvvvv.m4a`);
+    await customer.pieceRender('ada', 'p1', WHERE);
+    await customer.renderRun();
+    const making = await customer.pieceMake('p1', PAGE);
+    const step = making.steps.find((s) => s.step === 'render')!;
+    const file = fileOf(named);
+    const cause: RenderCause =
+      file === 'voice' ? { of: 'voice' } : { of: 'clip', beat: file!.beat };
+    assert.equal(step.render!.status, 'failed');
+    assert.equal(step.render!.error, reasonOf(cause));
+    assert.equal(step.does, `It did not render. ${reasonOf(cause)}`);
+    // The button opens the same card as Change does for that clip or the voiceover.
+    const open =
+      cause.of === 'clip'
+        ? making.change!.beats.find((b) => b.beat === cause.beat)!.change
+        : making.change!.voice!.change;
+    assert.ok(open);
+    assert.deepEqual(step.render!.redo, { label, open });
+    assert.match(step.render!.detail!, new RegExp(named.replace('.', '\\.')), 'kept for Claude');
+    assert.equal(onward(step), false, 'Next stays off while there is no video');
+  }
+});
+
+test('a clip on CMOKit and a recorded voiceover can each be redone from their steps, from the cards Change opens', async () => {
+  const PAGE = `${ORIGIN}/account/upload?piece=p1`;
+  const made = await reel();
+  const { customer } = made;
+  await upload(made, 1, 'aaaaaaaa');
+  const before = await customer.pieceMake('p1', PAGE);
+  const clips = before.steps.find((s) => s.step === 'clips')!.beats!;
+  for (const beat of clips) {
+    const changed = before.change!.beats.find((b) => b.beat === beat.beat);
+    // Only a clip that is on CMOKit is redone; one still to upload, or a text card, has no Upload a new one.
+    assert.equal(beat.change, changed?.clip ? changed.change : undefined, `beat ${beat.beat}`);
+  }
+  assert.ok(clips.some((b) => b.change) && clips.some((b) => !b.change));
+  assert.equal(before.steps.find((s) => s.step === 'voice')!.again, undefined, 'nothing recorded');
+
+  await made.media.store.put(
+    'acme/p1/voice-vvvvvvvv.m4a',
+    await new Response('voice').arrayBuffer(),
+  );
+  await customer.pieceVoice('ada', 'p1', `${ORIGIN}/media/acme/p1/voice-vvvvvvvv.m4a`);
+  const after = await customer.pieceMake('p1', PAGE);
+  assert.equal(after.steps.find((s) => s.step === 'voice')!.again, after.change!.voice!.change);
 });
 
 test("a brand's render never reads a file another brand keeps, when asked for or when it runs", async () => {

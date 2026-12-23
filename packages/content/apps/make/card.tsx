@@ -259,12 +259,18 @@ export function MakeCard({
                 className="flex flex-col gap-2 rounded-md border border-line bg-surface px-3 py-3"
               >
                 <h3 className="sr-only">{s.title}</h3>
-                {!here && <p className="m-0 text-sm">{s.does}</p>}
+                {!here &&
+                  (s.render?.status === 'failed' ? (
+                    <Notice tone="error">{s.does}</Notice>
+                  ) : (
+                    <p className="m-0 text-sm">{s.does}</p>
+                  ))}
                 {said}
                 {!here &&
                   s.items.map((item, k) => (
                     <Item key={`${item.label}-${k}`} item={item} open={opens} />
                   ))}
+                {s.again && !here && <Again open={() => opens(s.again ?? '')} />}
                 {s.beats && (
                   <ul aria-label="Clips" className="m-0 flex list-none flex-col gap-2 p-0">
                     {s.beats.map((beat) => (
@@ -470,10 +476,13 @@ function Clip({
         <p className="m-0 text-sm [overflow-wrap:anywhere]">{beat.need}</p>
       )}
       <p className="m-0 text-xs text-muted">{beat.does}</p>
-      {(beat.open || !beat.ready) && (
+      {(beat.open || !beat.ready || beat.change) && (
         <div className="flex flex-wrap gap-2">
           {beat.open && (
             <Button onClick={() => open(beat.open!)}>{plays ? 'Save video' : 'Open'}</Button>
+          )}
+          {beat.ready && beat.change && (
+            <Button onClick={() => open(beat.change ?? '')}>Upload a new one</Button>
           )}
           {beat.upload && upload && (
             <Button variant="primary" onClick={() => open(upload)}>
@@ -491,9 +500,19 @@ function Clip({
   );
 }
 
+/** Record again, on the voiceover step once it is recorded: the upload page's voiceover card. */
+function Again({ open }: { open: () => void }) {
+  return (
+    <div>
+      <Button onClick={open}>Record again</Button>
+    </div>
+  );
+}
+
 /**
  * The render step: Make it while there is no video, or Make it again once the clips, text or voice
- * changed or it failed; while it is being made, that the person can leave and what comes next; once it
+ * changed or it failed, after the button that redoes the clip or voiceover that failed it; while it
+ * is being made, that the person can leave and what comes next; once it
  * is made, nothing more, as the post step shows the video.
  */
 function Render({
@@ -501,12 +520,13 @@ function Render({
   busy,
   then,
   make,
+  open,
 }: {
   render: MakeRender;
   busy: boolean;
   then: string[];
   make(): void;
-  open(url: string): void;
+  open: (url: string) => void;
 }) {
   if (render.status === 'queued' || render.status === 'rendering') {
     return (
@@ -535,10 +555,21 @@ function Render({
     );
   }
   if (render.status === 'ready') return null;
-  return (
+  const again = (
     <Button variant="primary" size="md" disabled={busy || !render.can} onClick={make}>
       {render.status === 'none' ? 'Make it' : 'Make it again'}
     </Button>
+  );
+  // A clip or the voiceover that could not be read is redone first, on its own card.
+  const { redo } = render;
+  if (!redo) return again;
+  return (
+    <div className="flex flex-col gap-2">
+      <Button size="md" disabled={busy} onClick={() => open(redo.open)}>
+        {redo.label}
+      </Button>
+      {again}
+    </div>
   );
 }
 

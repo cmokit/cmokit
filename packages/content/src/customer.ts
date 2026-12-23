@@ -27,6 +27,7 @@ import {
   MAKERS,
   MAKE_STEPS,
   making,
+  reasonOf,
   uploads,
   type Maker,
   type MakeStepId,
@@ -44,6 +45,7 @@ import {
 } from './media.ts';
 import { changes, type Approved, type Change } from './changes.ts';
 import {
+  causeOf,
   othersFile,
   paced,
   renderJobs,
@@ -51,6 +53,7 @@ import {
   textFile,
   type RenderFile,
   type Renderer,
+  type RenderJob,
   type RenderState,
 } from './render.ts';
 import { CUT, CUTS, type Cut } from './pace.ts';
@@ -2988,6 +2991,7 @@ export class Customer {
     };
     save({ ...asked, status: 'rendering', started });
     const made: { hook: number; link: string; bytes: number; key: string }[] = [];
+    let sent: RenderJob['inputs'] = [];
     try {
       const jobs = renderJobs(piece);
       if (!Array.isArray(jobs)) throw new Refusal(jobs.problem);
@@ -2995,6 +2999,7 @@ export class Customer {
       const theirs = othersFile(jobs, asked.where.brand);
       if (theirs) throw new Refusal(theirs);
       const print = renderPrint(piece)!;
+      sent = jobs.flatMap((j) => j.inputs);
       for (const job of jobs) {
         const files: RenderFile[] = [
           ...job.inputs.map((input) => ({
@@ -3042,12 +3047,16 @@ export class Customer {
     } catch (error) {
       if (!(error instanceof Refusal)) console.error(`Rendering piece ${piece.id} failed:`, error);
       if (made.length) await media.delete(made.map((m) => m.key)).catch(() => undefined);
+      // A refusal says itself what to do; anything else is told by its cause, which the card acts on.
+      const refused = error instanceof Refusal ? error.message : null;
+      const cause = refused === null ? causeOf(error, sent) : null;
       save({
         ...asked,
         status: 'failed',
         started,
         finished: iso(this.#now()),
-        error: error instanceof Refusal ? error.message : 'Something went wrong while making it.',
+        error: cause ? reasonOf(cause) : refused,
+        cause,
         detail:
           error instanceof Refusal
             ? null

@@ -61,6 +61,35 @@ export interface MakeBeat {
   ready: boolean;
   /** When CMOKit makes the Reel: the clip is ready only once it is on CMOKit, so the person uploads it rather than marking it Got it. */
   upload?: true;
+  /** Once its clip is on CMOKit, the upload page's card for the beat, where Upload a new one replaces it. */
+  change?: string;
+}
+
+/**
+ * Why a render failed, as the make card tells it: one beat's clip or the voiceover could not be read,
+ * the video maker did not answer, it ran too long, or anything else.
+ */
+export type RenderCause =
+  | { of: 'clip'; beat: number }
+  | { of: 'voice' }
+  | { of: 'maker' }
+  | { of: 'time' }
+  | { of: 'other' };
+
+/** What the make card says a cause was, and what to do about it. */
+export function reasonOf(cause: RenderCause): string {
+  switch (cause.of) {
+    case 'clip':
+      return `Beat ${cause.beat}'s clip couldn't be read. Upload a new one, then make it again.`;
+    case 'voice':
+      return "Your voiceover couldn't be read. Record it again, then make it again.";
+    case 'maker':
+      return "CMOKit's video maker didn't respond. Make it again in a few minutes.";
+    case 'time':
+      return 'It took too long to make. Make it again.';
+    default:
+      return "CMOKit couldn't put it together. Ask Claude in the chat, who can see what went wrong.";
+  }
 }
 
 /** What the render step shows (ADR-0060): where the render stands, and each hook's video once made. */
@@ -77,6 +106,8 @@ export interface MakeRender {
   error: string | null;
   /** What the renderer said when it failed, for Claude to look into; the card never shows it. */
   detail: string | null;
+  /** When a clip or the voiceover caused the failure, the button that redoes it, to the upload page's card. */
+  redo: { label: 'Upload a new one' | 'Record again'; open: string } | null;
   /** The three steps to finish it in Edits instead of posting it as it is. */
   edits: string[];
   /** What to paste when finishing it in Edits: the track to add, if the brief has one, and the caption. */
@@ -104,6 +135,8 @@ export interface MakeStep {
   render?: MakeRender;
   /** On the voiceover step, the beats whose spoken lines changed since it was recorded, to record again. */
   reread?: number[];
+  /** On the voiceover step once it is recorded, the upload page's card where Record again records it anew. */
+  again?: string;
   /** A step the person may skip, which Skip finishes as Done does. */
   optional?: true;
   /** When the person marked it done, or null; on the clips step, when its last beat was ready. */
@@ -293,8 +326,37 @@ const FINISH_IN_EDITS = [
   'Tap Done on the post step once it is up. CMOKit finds the post by its caption.',
 ];
 
+/** Why a render failed, what the renderer said, and the button that redoes the cause; none while it hasn't failed. */
+function failure(
+  render: RenderState | null,
+  change: MakeChange | null,
+): Pick<MakeRender, 'error' | 'detail' | 'redo'> {
+  if (render?.status !== 'failed') return { error: null, detail: null, redo: null };
+  return {
+    error: render.error,
+    detail: render.detail ?? null,
+    redo: redoOf(render.cause ?? null, change),
+  };
+}
+
+/** The button that redoes what caused a render to fail, where it was a clip or the voiceover and the upload page has its card. */
+function redoOf(cause: RenderCause | null, change: MakeChange | null): MakeRender['redo'] {
+  if (cause?.of === 'clip') {
+    const open = change?.beats.find((b) => b.beat === cause.beat)?.change;
+    return open ? { label: 'Upload a new one', open } : null;
+  }
+  if (cause?.of === 'voice' && change?.voice?.change)
+    return { label: 'Record again', open: change.voice.change };
+  return null;
+}
+
 /** The render step's view, from the render kept on the piece and what it would be made from now. */
-function renderView(piece: Piece, can: boolean, print: string | null): MakeRender {
+function renderView(
+  piece: Piece,
+  can: boolean,
+  print: string | null,
+  change: MakeChange | null,
+): MakeRender {
   const render: RenderState | null = piece.render;
   const hooks = piece.handoff?.hooks ?? [];
   const videos =
@@ -312,8 +374,7 @@ function renderView(piece: Piece, can: boolean, print: string | null): MakeRende
     status: stale ? 'stale' : (render?.status ?? 'none'),
     can,
     videos,
-    error: render?.status === 'failed' ? render.error : null,
-    detail: render?.status === 'failed' ? (render.detail ?? null) : null,
+    ...failure(render, change),
     edits: FINISH_IN_EDITS,
     items: [
       ...(music
@@ -340,7 +401,7 @@ function renderDoes(view: MakeRender, versions: number): string {
     case 'stale':
       return 'Your clips, text or voice changed since it was made. Make it again.';
     case 'failed':
-      return `It did not render. ${view.error ?? 'Something went wrong while making it.'} Make it again, or tell Claude.`;
+      return `It did not render. ${view.error ?? reasonOf({ of: 'other' })}`;
     default:
       return view.can
         ? `CMOKit puts your clips, on-screen text and voice together${each}.`
@@ -368,7 +429,12 @@ export function makeSteps(
 
   // Every beat with media chosen for it, so the person sees which are ready and which are still to get.
   // A piece whose beats are all text cards has nothing to get.
-  const clips = clipBeats(piece, cmokit ? 'cmokit' : 'edits');
+  // On CMOKit's way, the upload page's card for each kept clip and the voiceover, which redo them.
+  const change = cmokit ? changeOf(piece, upload) : null;
+  const clips = clipBeats(piece, cmokit ? 'cmokit' : 'edits').map((b) => {
+    const onCard = change?.beats.find((c) => c.beat === b.beat);
+    return onCard?.clip && onCard.change ? { ...b, change: onCard.change } : b;
+  });
   if (clips.some((b) => b.how !== 'card')) {
     const items: MakeItem[] = upload
       ? [{ label: 'Upload page', text: 'Upload clips from your phone, any size', open: upload }]
@@ -415,6 +481,9 @@ export function makeSteps(
           ? 'Your recording is in. CMOKit puts it under the clips.'
           : `Record it${upload ? ' on the upload page' : ''} while you read the script. Or tap Done to make it without a voiceover.`,
       ...(again.length ? { reread: again } : {}),
+      ...(piece.voice && !again.length && change?.voice?.change
+        ? { again: change.voice.change }
+        : {}),
       items: [
         { label: 'Script', copy: handoff.script },
         ...(piece.voice && !again.length
@@ -470,7 +539,7 @@ export function makeSteps(
   if (cmokit) {
     // Made once every clip is in and the voiceover is recorded, or done without one.
     const voiced = !handoff?.script || !!stepDone(piece, 'voice', true);
-    const view = renderView(piece, clips.every((b) => b.ready) && voiced, print);
+    const view = renderView(piece, clips.every((b) => b.ready) && voiced, print, change);
     steps.push({
       step: 'render',
       title: versions > 1 ? 'Make the videos' : 'Make the video',

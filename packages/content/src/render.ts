@@ -8,7 +8,7 @@
 // them on the FFmpeg it has; a renderer runs them on files sent to it.
 
 import type { Piece } from './customer.ts';
-import { chosen } from './make.ts';
+import { chosen, type RenderCause } from './make.ts';
 import { keyOfLink } from './media.ts';
 import {
   CUT,
@@ -367,6 +367,18 @@ export function paced(
 
 const ending = (key: string) => key.slice(key.lastIndexOf('.') + 1);
 
+/** A beat's clip by its name in a job's folder, as it ends in the media store. */
+const clipFile = (beat: number, key: string) => `b${beat}.${ending(key)}`;
+/** The voiceover by its name in a job's folder. */
+const voiceFile = (key: string) => `voice.${ending(key)}`;
+
+/** What a file in a job's folder is: a beat's clip, by its number, or the voiceover; null for any other file. */
+export function fileOf(name: string): { beat: number } | 'voice' | null {
+  const beat = /^b(\d+)\.[a-z0-9]+$/i.exec(name);
+  if (beat) return { beat: Number(beat[1]) };
+  return /^voice\.[a-z0-9]+$/i.test(name) ? 'voice' : null;
+}
+
 /**
  * The jobs to render a Reel, one for each hook, or why it cannot be rendered yet: every beat needs
  * media chosen, and every beat but a text card a clip kept by CMOKit, uploaded or recorded.
@@ -392,7 +404,7 @@ export function renderJobs(piece: Piece): RenderJob[] | { problem: string } {
         missing.push(beat.beat);
         continue;
       }
-      clip = `b${beat.beat}.${ending(key)}`;
+      clip = clipFile(beat.beat, key);
       inputs.push({ name: clip, key });
     }
     // A text card with no on-screen text of its own shows what its media says.
@@ -414,7 +426,7 @@ export function renderJobs(piece: Piece): RenderJob[] | { problem: string } {
       problem: `Piece ${piece.id} runs ${seconds} seconds; CMOKit renders Reels of up to ${MOST_REEL}.`,
     };
   const voiceKey = piece.voice ? keyOfLink(piece.voice.link) : undefined;
-  const voice = voiceKey ? `voice.${ending(voiceKey)}` : null;
+  const voice = voiceKey ? voiceFile(voiceKey) : null;
   if (voiceKey) inputs.push({ name: voice!, key: voiceKey });
   const hooks = piece.handoff?.hooks.length ? piece.handoff.hooks.map((h) => h.text) : [null];
   const cut = piece.brief?.cut ?? CUT;
@@ -477,6 +489,36 @@ export class RenderFailure extends Error {
     this.kind = kind;
     this.detail = detail;
   }
+}
+
+/**
+ * Whether name stands alone somewhere in text: not part of a longer name before or after it, though a
+ * sentence's full stop may follow it.
+ */
+function standsIn(name: string, text: string): boolean {
+  for (let at = text.indexOf(name); at !== -1; at = text.indexOf(name, at + 1)) {
+    const before = text.slice(Math.max(0, at - 1), at);
+    const after = text.slice(at + name.length, at + name.length + 2);
+    if (!/[a-z0-9._-]/.test(before) && !/^([a-z0-9_-]|\.[a-z0-9])/.test(after)) return true;
+  }
+  return false;
+}
+
+/**
+ * The cause of a failed render, from what went wrong and the files the job sent: when FFmpeg names one
+ * of the job's clips or its voiceover as what it could not read, that one. A file's name counts only
+ * where it stands alone, not inside another name, though a full stop may end a sentence after it.
+ */
+export function causeOf(error: unknown, inputs: RenderJob['inputs']): RenderCause {
+  if (!(error instanceof RenderFailure)) return { of: 'other' };
+  if (error.kind === 'unreachable') return { of: 'maker' };
+  if (error.kind === 'timeout') return { of: 'time' };
+  const said = error.detail.toLowerCase();
+  const input = inputs.find((i) => standsIn(i.name.toLowerCase(), said));
+  const file = input ? fileOf(input.name) : null;
+  if (file === 'voice') return { of: 'voice' };
+  if (file) return { of: 'clip', beat: file.beat };
+  return { of: 'other' };
 }
 
 /**
@@ -567,6 +609,8 @@ export interface RenderState {
   videos: { hook: number; link: string; bytes: number }[];
   /** Why it failed, in plain words for the make card. */
   error: string | null;
+  /** What caused it to fail, where CMOKit could tell, so the card offers the step that fixes it. */
+  cause?: RenderCause | null;
   /** What the renderer said when it failed, for Claude. */
   detail?: string | null;
   /** The brand and the account's address its videos are kept under. */
