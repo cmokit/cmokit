@@ -12,17 +12,12 @@ import { replaced } from '../ui/fresh.ts';
 import { Replaced } from '../ui/replaced.tsx';
 import { keepBrand, withBrand } from '../ui/brand.ts';
 import { shownNow, textOf, unread } from '../ui/host.ts';
-import { callTool, keepTap } from '../ui/call.ts';
+import { callTool, keepTap, type Result } from '../ui/call.ts';
 import { WaitlistCard, type Change, type Outcome } from './card.tsx';
 import type { Person } from './list.ts';
 
-type Result = {
-  structuredContent?: { people?: Person[] };
-  content?: { type: string; text?: string }[];
-  isError?: boolean;
-};
-
-const peopleOf = (result: Result): Person[] | undefined => result.structuredContent?.people;
+const peopleOf = (result: Result<{ people?: Person[] }>): Person[] | undefined =>
+  result.structuredContent?.people;
 
 function Root() {
   const [unreadable, setUnreadable] = useState<string | null>(null);
@@ -44,7 +39,7 @@ function Root() {
           setUnreadable(failed);
           if (failed) return;
           setGone(replaced(handed, result));
-          const listed = peopleOf(result as Result);
+          const listed = peopleOf(result as Result<{ people?: Person[] }>);
           if (listed) setPeople(listed);
         });
       };
@@ -85,7 +80,7 @@ function Root() {
           name: c.tool,
           arguments: c.restore ? { email: c.email, restore: true } : { email: c.email },
         }),
-      )) as Result;
+      )) as Result<{ people?: Person[] }>;
       if (result.isError) return { tone: 'error', text: textOf(result) };
       const listed = peopleOf(result);
       if (listed) setPeople(listed);

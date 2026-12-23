@@ -15,7 +15,7 @@ import { type App } from '@modelcontextprotocol/ext-apps';
 import { useEffect, useState } from 'react';
 import { withBrand } from '../ui/brand.ts';
 import { callTool } from '../ui/call.ts';
-import { openCard, openHost, NOT_YET, textOf, type Result } from '../ui/host.ts';
+import { openCard, openHost, NOT_YET, textOf } from '../ui/host.ts';
 import { trace } from '../ui/trace.ts';
 import { BoostLive } from '../boost/live.tsx';
 import { shownOf, type Shown } from '../boost/view.ts';
@@ -54,7 +54,7 @@ export function MakeLive({
     callTool(app, withBrand({ name: 'piece_make', arguments: { id: from.piece.id } }))
       .then((result) => {
         keepPlays(result);
-        const fresh = makingOf((result as Result).structuredContent);
+        const fresh = makingOf(result.structuredContent);
         setMaking(fresh ?? { ...from });
       })
       .catch(() => setMaking({ ...from }));
@@ -96,10 +96,7 @@ export function MakeLive({
     if (!app || !making) return NOT_YET;
     try {
       const args = { id: making.piece.id, step: step.step, ...(beat ? { beat } : {}) };
-      const result = (await callTool(
-        app,
-        withBrand({ name: 'piece_step', arguments: args }),
-      )) as Result;
+      const result = await callTool(app, withBrand({ name: 'piece_step', arguments: args }));
       if (result.isError) return { tone: 'error', text: textOf(result) };
       keepPlays(result);
       const fresh = makingOf(result.structuredContent);
@@ -135,7 +132,7 @@ export function MakeLive({
                 : 'render',
         connected: true,
       });
-      const result = (await callTool(app, withBrand(call))) as Result;
+      const result = await callTool(app, withBrand(call));
       if (result.isError) return { tone: 'error', text: textOf(result) };
       keepPlays(result);
       const fresh = makingOf(result.structuredContent);
@@ -155,10 +152,10 @@ export function MakeLive({
       if (!app || !making) return NOT_YET;
       trace('click', { button: 'boost-options', connected: true });
       try {
-        const result = (await callTool(
+        const result = await callTool(
           app,
           withBrand({ name: 'boost_options', arguments: { piece: making.piece.id } }),
-        )) as Result;
+        );
         if (result.isError) return { tone: 'error', text: textOf(result) };
         return boostOptionsOf(result.structuredContent) ?? { tone: 'error', text: textOf(result) };
       } catch (failed) {

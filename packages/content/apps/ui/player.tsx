@@ -7,7 +7,7 @@
 import { type App } from '@modelcontextprotocol/ext-apps';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { withBrand } from './brand.ts';
-import { callTool } from './call.ts';
+import { callTool, type Result } from './call.ts';
 import { clock } from './clock.ts';
 import { Button } from './button.tsx';
 
@@ -19,14 +19,12 @@ export type Plays = Record<string, Play>;
 /** The signed links a card got, for the players inside it. */
 export const PlaysContext = createContext<Plays>({});
 
-type Result = { structuredContent?: { plays?: unknown }; isError?: boolean };
-
 /** The signed links CMOKit's answers to this card carried, by the link to the kept file each plays. */
 const kept: Plays = {};
 
 /** Keeps the signed links an answer carries, for the players on the card that got it. */
 export function keepPlays(result: unknown): void {
-  const got = (result as Result | null)?.structuredContent?.plays;
+  const got = (result as Result<{ plays?: unknown }> | null)?.structuredContent?.plays;
   if (got && typeof got === 'object' && !Array.isArray(got)) Object.assign(kept, got);
 }
 
@@ -47,8 +45,13 @@ export function usePlays(app: App | null | undefined, links: (string | null | un
     let current = true;
     callTool(app, withBrand({ name: 'media_play', arguments: { links: missing } }))
       .then((result) => {
-        const got = (result as Result).structuredContent?.plays;
-        if (current && !(result as Result).isError && got && typeof got === 'object')
+        const got = (result as Result<{ plays?: unknown }>).structuredContent?.plays;
+        if (
+          current &&
+          !(result as Result<{ plays?: unknown }>).isError &&
+          got &&
+          typeof got === 'object'
+        )
           setAsked(got as Plays);
       })
       .catch(() => undefined);

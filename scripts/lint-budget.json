@@ -29,7 +29,7 @@
     "typescript(no-misused-spread)": 1,
     "typescript(no-non-null-assertion)": 51,
     "typescript(no-unnecessary-template-expression)": 2,
-    "typescript(no-unnecessary-type-assertion)": 15,
+    "typescript(no-unnecessary-type-assertion)": 7,
     "typescript(no-unsafe-type-assertion)": 64,
     "typescript(unbound-method)": 62,
     "unicorn(consistent-function-scoping)": 1,
