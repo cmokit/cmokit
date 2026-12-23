@@ -34,6 +34,7 @@ import {
 } from './restore.ts';
 import { activatedEmails, activation, isSlug, newBrand } from './brands.ts';
 import { deleteAccount } from './account-deletion.ts';
+import { deleteBrand } from './brand-deletion.ts';
 import { operatorPath, type OperatorDeps } from './operator-path.ts';
 import { Customer as CustomerLogic, Refusal } from './customer.ts';
 import { copyUploads, eraseClips, type FileBucket, type MediaStore } from './media.ts';
@@ -663,7 +664,31 @@ export function createContentWorker(options: {
       ...(issuer.deletePerson
         ? { deleteAccount: (person: string) => deleteAccountOf(env, issuer, person) }
         : {}),
+      ...(issuer.removeCustomer
+        ? {
+            deleteBrand: (person: string, slug: string) => deleteBrandOf(env, issuer, person, slug),
+          }
+        : {}),
     };
+  };
+
+  /** Deletes a brand for everyone on it, through the issuer, the brand's store and the media bucket. */
+  const deleteBrandOf = (env: ContentEnv, issuer: IssuerBinding, person: string, slug: string) => {
+    const owner = env.WAITLIST_CUSTOMER?.trim();
+    const media = env.MEDIA;
+    return deleteBrand(
+      {
+        ...(owner ? { owner } : {}),
+        brand: (s) => customerFor(env, s),
+        brands: async (p) => (await issuer.brands(p)).map((b) => b.slug),
+        dropBrand: async (p, s) => {
+          await issuer.removeCustomer?.(p, s);
+        },
+        ...(media ? { eraseClips: (s: string) => eraseClips(media, s) } : {}),
+      },
+      person,
+      slug,
+    );
   };
 
   /** Deletes a person's CMOKit account (ADR-0053), through the issuer, the brands' stores and the buckets. */

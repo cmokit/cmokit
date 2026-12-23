@@ -7,8 +7,9 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { SHOWN, type AccountTab, type AccountView } from '../../src/pages.ts';
 import type { WaitlistEntry } from '../../src/customer.ts';
+import { goesWithIt } from '../../src/brand-deletion.ts';
 import { Badge } from '../ui/badge.tsx';
-import { Button } from '../ui/button.tsx';
+import { Button, buttonVariants } from '../ui/button.tsx';
 import { CopyBlock } from '../ui/copy-block.tsx';
 import { Input, Label, Textarea } from '../ui/input.tsx';
 import { MarkdownText } from '../ui/markdown.tsx';
@@ -97,7 +98,36 @@ export function Portal({ view, tab }: { view: AccountView; tab: AccountTab }) {
       </Shell>
     );
   }
+  // The page after a brand is deleted stands alone, on the brand the person is on now.
+  if (tab === 'deleted') {
+    return (
+      <Shell>
+        {view.deleted ? (
+          <BrandDeleted deleted={view.deleted} />
+        ) : (
+          <Note>
+            <Link href="/">Your account</Link>
+          </Note>
+        )}
+      </Shell>
+    );
+  }
   const c = view.customer;
+  // Deleting a brand takes two pages of its own: what goes with it, then the typed confirmation.
+  if (tab === 'delete' && c && view.deleting) {
+    return (
+      <Shown.Provider value={c.slug}>
+        <Shell>
+          {shownNotice}
+          <DeleteBrandStep
+            c={c}
+            name={brandName(c.brands.find((b) => b.slug === c.slug)?.name ?? null)}
+            step={view.deleting}
+          />
+        </Shell>
+      </Shown.Provider>
+    );
+  }
   if (!c) {
     return (
       <Shell>
@@ -1014,7 +1044,124 @@ function AccountTabView({ c, name, view }: { c: Customer; name: string; view: Ac
         </p>
         <SignOut />
       </Section>
+      {c.deletable && (
+        <Section title="Delete this brand">
+          <p>Deletes {name} for everyone on it.</p>
+          <ButtonLink href="/brands/delete" variant="danger">
+            Delete {name}
+          </ButtonLink>
+        </Section>
+      )}
       {view.deletable && <DeleteAccount from="account" />}
+    </div>
+  );
+}
+
+/** A link that looks like one of the page's buttons, for a step that opens a page rather than changes anything. */
+function ButtonLink({
+  href,
+  variant,
+  children,
+}: {
+  href: string;
+  variant: 'primary' | 'outline' | 'ghost' | 'danger';
+  children: ReactNode;
+}) {
+  return (
+    <a href={href} className={cn(buttonVariants({ variant, size: 'md' }), 'w-full')}>
+      {children}
+    </a>
+  );
+}
+
+/**
+ * Deleting a brand (HST-13, HST-21): first what goes with it, its connections and the other people who
+ * lose it named, then the word delete typed, so no tap alone deletes anything.
+ */
+function DeleteBrandStep({
+  c,
+  name,
+  step,
+}: {
+  c: Customer;
+  name: string;
+  step: 'ask' | 'confirm';
+}) {
+  if (step === 'confirm') {
+    return (
+      <div className="space-y-4">
+        <H1>This can't be undone</H1>
+        <Post action="/brands/delete">
+          <Label htmlFor="brand-delete-confirm">Type delete to confirm.</Label>
+          <Input
+            id="brand-delete-confirm"
+            name="confirm"
+            required
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+          />
+          <Button type="submit" variant="destructive" size="md" className="w-full">
+            Delete brand
+          </Button>
+        </Post>
+        <ButtonLink href="/account" variant="ghost">
+          Cancel
+        </ButtonLink>
+      </div>
+    );
+  }
+  const connected = [...new Set(c.connections.map((k) => k.label))];
+  const others = (c.people?.users ?? []).filter((u) => !u.you).map((u) => u.label);
+  return (
+    <div className="space-y-4">
+      <H1>Delete {name}?</H1>
+      <ul className="list-disc space-y-2 pl-5">
+        {goesWithIt(connected, others).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+      <Note>Your other brands and your sign-in stay.</Note>
+      <ButtonLink href="/export" variant="outline">
+        Download its data first
+      </ButtonLink>
+      <ButtonLink href="/brands/delete?step=confirm" variant="danger">
+        Continue
+      </ButtonLink>
+      <ButtonLink href="/account" variant="ghost">
+        Cancel
+      </ButtonLink>
+    </div>
+  );
+}
+
+/** The page after a brand is deleted: which one, and the brand the person is on now. */
+function BrandDeleted({ deleted }: { deleted: NonNullable<AccountView['deleted']> }) {
+  const next = brandName(deleted.next);
+  return (
+    <div className="space-y-4">
+      <div
+        aria-hidden="true"
+        className="mt-6 grid h-14 w-14 place-items-center rounded-full bg-sunk text-ink"
+      >
+        <svg
+          width="26"
+          height="26"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </svg>
+      </div>
+      <H1>{brandName(deleted.name)} is deleted</H1>
+      <Note>You're on {next} now.</Note>
+      <ButtonLink href="/" variant="primary">
+        Go to {next}
+      </ButtonLink>
     </div>
   );
 }

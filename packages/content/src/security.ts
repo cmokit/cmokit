@@ -1,5 +1,5 @@
 // The security events the content server logs (SOC 2): a brand invite made, accepted or cancelled, a
-// user taken off a brand, a boost approved and an account deleted. Each is one structured line in the
+// user taken off a brand, a boost approved, a brand deleted and an account deleted. Each is one structured line in the
 // Worker's logs, naming the event and the ids that trace it: the brand's slug, the people by the
 // issuer's ids, and the boost by its id. No line holds an address, a name, a token or an invite's
 // link, so the logs keep no personal data.
@@ -12,6 +12,7 @@ export interface SecurityEvent {
     | 'invite_cancelled'
     | 'user_removed'
     | 'boost_approved'
+    | 'brand_deleted'
     | 'account_deleted';
   brand?: string;
   brands?: string[];
@@ -21,6 +22,8 @@ export interface SecurityEvent {
   person?: string;
   boost?: string;
   invite?: string;
+  /** The people a deleted brand was taken from. */
+  users?: string[];
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
