@@ -6533,33 +6533,41 @@ function metricOf(given: unknown, name: string, goal: Goal | null): Metric {
   return { count, per };
 }
 
+/** The totals one group of pieces is given: each number summed over the pieces that have it. */
+interface Totals {
+  pieces: number;
+  registrations: number | null;
+  check_ins: number | null;
+  views: number | null;
+  reported_conversions: number | null;
+}
+
+/** A sum that stays unknown (null) until a piece gives a number, so nothing counted never reads as 0. */
+const plus = (total: number | null, value: number | undefined): number | null =>
+  value === undefined ? total : (total ?? 0) + value;
+
+/**
+ * The pieces' totals by format, audience, kind or offer. A number is the sum over the pieces that have
+ * it, read from the event platform or reported by the person, and null where none in the group does.
+ */
 function group(
   rows: { [key: string]: unknown; events: Piece['results']; reported: Piece['reported'] }[],
   by: 'format' | 'audience' | 'kind' | 'offer',
-) {
-  const groups: Record<
-    string,
-    {
-      pieces: number;
-      registrations: number;
-      check_ins: number;
-      views: number;
-      reported_conversions: number;
-    }
-  > = {};
+): Record<string, Totals> {
+  const groups: Record<string, Totals> = {};
   for (const row of rows) {
     const into = (groups[row[by] as string] ??= {
       pieces: 0,
-      registrations: 0,
-      check_ins: 0,
-      views: 0,
-      reported_conversions: 0,
+      registrations: null,
+      check_ins: null,
+      views: null,
+      reported_conversions: null,
     });
     into.pieces += 1;
-    into.registrations += row.events?.registrations ?? 0;
-    into.check_ins += row.events?.check_ins ?? 0;
-    into.views += row.reported.views ?? 0;
-    into.reported_conversions += row.reported.conversions ?? 0;
+    into.registrations = plus(into.registrations, row.events?.registrations);
+    into.check_ins = plus(into.check_ins, row.events?.check_ins);
+    into.views = plus(into.views, row.reported.views);
+    into.reported_conversions = plus(into.reported_conversions, row.reported.conversions);
   }
   return groups;
 }
