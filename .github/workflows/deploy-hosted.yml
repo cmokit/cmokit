@@ -29,9 +29,9 @@ concurrency:
   queue: max
 
 jobs:
-  # GitHub runs this file as it is on main now, so its steps are the newest commit's, not
-  # necessarily those of the commit CI passed on. A commit that main has already moved past is
-  # skipped: the newer commit's own deploy ships it too, with steps that match its code (ADR-0066).
+  # GitHub runs this file as it is on main when the run starts, not as it was at the commit CI passed
+  # on. Where the two copies differ, that commit's deploy would run steps that don't match its code,
+  # so it is skipped: the commit that changed this file, or a later one, ships it too (ADR-0066).
   newest:
     # Only after CI succeeded on a push to main, or when a maintainer runs it from main. The
     # environment's branch rule refuses any other branch; this check says so before it starts.
@@ -48,23 +48,25 @@ jobs:
       deploy: ${{ steps.newest.outputs.deploy }}
     steps:
       - id: newest
-        name: Skip a commit that main has moved past
+        name: Skip a commit whose deploy steps have changed since
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$EVENT" = workflow_dispatch ] || [ "$head" = "$DEPLOY_SHA" ]; then
+          file=.github/workflows/deploy-hosted.yml
+          running=$(gh api "repos/$GITHUB_REPOSITORY/contents/$file?ref=$GITHUB_SHA" --jq .sha)
+          own=$(gh api "repos/$GITHUB_REPOSITORY/contents/$file?ref=$DEPLOY_SHA" --jq .sha)
+          if [ "$EVENT" = workflow_dispatch ] || [ "$running" = "$own" ]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::Skipped $DEPLOY_SHA: main is at $head now, and that commit's own deploy ships this one too."
+            echo "::notice::Skipped $DEPLOY_SHA: the deploy steps changed after it, by $GITHUB_SHA, and a deploy from that change ships this commit too."
             echo "deploy=false" >> "$GITHUB_OUTPUT"
           fi
 
   deploy:
     needs: newest
-    # Only for a commit that passed the conditions above and that main is still at.
+    # Only for a commit that passed the conditions above and whose own deploy steps these are.
     if: needs.newest.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     environment: production

@@ -109,8 +109,8 @@ The `deploy-hosted` workflow in this repository deploys hosted CMOKit's issuer a
 from `hosted/` once CI passes on a push to `main`, or when a maintainer runs it. It deploys the watch
 first, the tail Worker both send their events to, which keeps a year of logs in the locked bucket
 `cmokit-logs` (ADR-0084). Each Worker version is
-tagged with the commit it was built from. A commit that `main` has moved past by the time its deploy's
-turn comes is skipped, since the newer commit's deploy ships it too (ADR-0066). Each Worker has a custom
+tagged with the commit it was built from. A commit whose deploy workflow a later commit changed is skipped,
+since a deploy from that change ships it too (ADR-0066). Each Worker has a custom
 domain, `auth.cmokit.ai` and `mcp.cmokit.ai`, and the content server also serves the account page at
 `app.cmokit.ai`, so the first deploy creates their DNS records. It
 reads these from the repository's `production` environment, which only `main` can deploy from; [Set

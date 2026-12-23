@@ -38,8 +38,8 @@ check that can stop the deploy runs before the step it protects.
 
 > The `deploy-hosted` workflow runs these steps in this order, and stops at the first that fails:
 >
-> 1. **Checks, with no credentials:** that `main` is still at the commit being deployed, or the deploy
->    is skipped (ADR-0066); the content server's configuration keeps the `Customer` class,
+> 1. **Checks, with no credentials:** that the workflow running is the deployed commit's own copy, or the
+>    deploy is skipped (ADR-0066); the content server's configuration keeps the `Customer` class,
 >    its storage and its Worker's name (`scripts/customers-snapshot.ts before`), and every required
 >    variable and secret is set.
 > 2. **The issuer,** since the content server's ISSUER binding names it.

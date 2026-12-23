@@ -5,13 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-// GitHub runs deploy-hosted as it is on main now, against the commit CI passed on, so a commit main
-// has moved past is skipped rather than deployed with steps that may not match it (ADR-0066).
+// GitHub runs deploy-hosted as it is on main when the run starts, against the commit CI passed on, so a
+// commit whose own copy of the workflow differs is skipped rather than deployed with steps that don't
+// match it, and every other commit deploys, however far main has moved on (ADR-0066).
 
 const root = join(import.meta.dirname, '..', '..');
 const workflow = readFileSync(join(root, '.github/workflows/deploy-hosted.yml'), 'utf8');
 const lines = workflow.split('\n');
-const STEP = 'Skip a commit that main has moved past';
+const STEP = 'Skip a commit whose deploy steps have changed since';
 
 /** The shell of the step that decides, as the runner gets it: the `run: |` block under that step. */
 function decider(): string {
@@ -27,15 +28,21 @@ function decider(): string {
   return body.join('\n');
 }
 
-/** Runs the step with main at `head`, for a deploy of `sha`, and returns what it set and noted. */
-function decide(event: string, sha: string, head: string) {
+/**
+ * Runs the step for a deploy of `sha` from the workflow as it is at `running`, where `steps` gives each
+ * commit's copy of the workflow, and returns what it set and noted.
+ */
+function decide(event: string, sha: string, running: string, steps: Record<string, string>) {
   const dir = mkdtempSync(join(tmpdir(), 'deploy-newest-'));
   try {
     const gh = join(dir, 'gh');
-    writeFileSync(
-      gh,
-      `#!/bin/sh\n[ "$*" = "api repos/owner/repo/commits/main --jq .sha" ] && echo ${head}\n`,
-    );
+    const answers = Object.entries(steps)
+      .map(
+        ([ref, blob]) =>
+          `[ "$*" = "api repos/owner/repo/contents/.github/workflows/deploy-hosted.yml?ref=${ref} --jq .sha" ] && echo ${blob}`,
+      )
+      .join('\n');
+    writeFileSync(gh, `#!/bin/sh\n${answers}\nexit 0\n`);
     chmodSync(gh, 0o755);
     const output = join(dir, 'output');
     writeFileSync(output, '');
@@ -45,6 +52,7 @@ function decide(event: string, sha: string, head: string) {
         PATH: `${dir}:${process.env.PATH ?? ''}`,
         GITHUB_REPOSITORY: 'owner/repo',
         GITHUB_OUTPUT: output,
+        GITHUB_SHA: running,
         EVENT: event,
         DEPLOY_SHA: sha,
       },
@@ -58,20 +66,32 @@ function decide(event: string, sha: string, head: string) {
 
 const older = 'a'.repeat(40);
 const newer = 'b'.repeat(40);
+const same = { [older]: 'blob1', [newer]: 'blob1' };
+const changed = { [older]: 'blob1', [newer]: 'blob2' };
 
-test('a commit main is still at is deployed', () => {
-  assert.deepEqual(decide('workflow_run', newer, newer), { output: 'deploy=true', notice: '' });
+test('the commit main is at deploys', () => {
+  assert.deepEqual(decide('workflow_run', newer, newer, same), {
+    output: 'deploy=true',
+    notice: '',
+  });
 });
 
-test('a commit main has moved past is skipped, and the run says which commit will ship it', () => {
-  const { output, notice } = decide('workflow_run', older, newer);
+test('a commit main has moved past still deploys while its deploy steps are the same', () => {
+  assert.deepEqual(decide('workflow_run', older, newer, same), {
+    output: 'deploy=true',
+    notice: '',
+  });
+});
+
+test('a commit whose deploy steps changed after it is skipped, and the run says by which commit', () => {
+  const { output, notice } = decide('workflow_run', older, newer, changed);
   assert.equal(output, 'deploy=false');
   assert.ok(notice.startsWith('::notice::'), notice);
   assert.ok(notice.includes(older) && notice.includes(newer), notice);
 });
 
 test('a run by hand deploys main as it is', () => {
-  assert.equal(decide('workflow_dispatch', older, newer).output, 'deploy=true');
+  assert.equal(decide('workflow_dispatch', older, newer, changed).output, 'deploy=true');
 });
 
 test('the deploy job waits on that step and runs only when it says to', () => {
