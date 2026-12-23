@@ -128,6 +128,30 @@ test('a copy holding a table no version of the records keeps is refused, and the
   assert.equal(schemaVersion(sql), MIGRATIONS.length);
 });
 
+test("the runtime's own tables in a brand's store are never copied, and a restore leaves them as they were", async () => {
+  const { customer, sql } = newCustomer();
+  // The runtime keeps tables of its own in an object's store: the platform's, and in local development
+  // the object's name.
+  const runtime = { _cf_KV: 'kept by the platform', __miniflare_do_name: 'acme' };
+  for (const [table, value] of Object.entries(runtime)) {
+    sql.all(`CREATE TABLE "${table}" (value TEXT)`);
+    sql.all(`INSERT INTO "${table}" (value) VALUES (?)`, value);
+  }
+  await customer.addUser('ada');
+  const copy = await customer.backup();
+  for (const table of Object.keys(runtime))
+    assert.equal(copy.tables[table], undefined, `${table} is not copied`);
+  await customer.addUser('bo');
+  await customer.restore(copy);
+  assert.deepEqual(await customer.users(), ['ada']);
+  for (const [table, value] of Object.entries(runtime))
+    assert.deepEqual(
+      sql.all(`SELECT value FROM "${table}"`).map((row) => row.value),
+      [value],
+      `${table} is left as it was`,
+    );
+});
+
 test('a copy from code newer than this is refused', async () => {
   const { customer } = newCustomer();
   await assert.rejects(

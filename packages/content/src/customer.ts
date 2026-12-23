@@ -1245,11 +1245,15 @@ function fillTables(sql: Sql, waiting: Map<string, Row[]>, rows: Record<string, 
     waiting.delete(table);
   }
 }
-/** Every table a brand's store keeps, its schema versions included, in name order. */
+/**
+ * Every table a brand's store keeps, its schema versions included, in name order. The runtime keeps
+ * tables of its own in the store, SQLite's and the platform's, whose names begin with an underscore,
+ * as no brand table's does; a backup never copies them and a restore never drops them.
+ */
 function storeTables(sql: Sql): string[] {
   return sql
     .all(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name",
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND substr(name, 1, 1) <> '_' ORDER BY name",
     )
     .map(({ name }) => String(name));
 }

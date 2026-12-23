@@ -1,7 +1,7 @@
 // Hosted CMOKit's content server, run in the local runtime from hosted/content/wrangler.jsonc: the
 // entry point wires the package's server, its cards, its fonts and its account page together, and
 // each answers at its address (ADR-0075). No terms are asked here, so no outside page is read. The
-// account page, which signs in through the issuer's binding, is tested at the package's level.
+// account page, which signs in through the issuer's binding, is tested with the issuer in hosted.test.ts.
 
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';

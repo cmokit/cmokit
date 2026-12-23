@@ -42,7 +42,11 @@ wrangler, from Node's test runner.**
 > would and runs it in workerd with the bindings it declares, local, with containers off. A variable
 > naming an outside service is replaced by a stand-in on this machine, or emptied. The tests reach
 > each Worker at its own addresses and check that its pieces are wired: its metadata, its refusals,
-> its fonts, its database and its objects. `npm run test:workers` runs them; CI runs it after the
+> its fonts, its database and its objects. Hosted CMOKit's two Workers also run together, in
+> `test/workers/hosted.test.ts`, sharing a local registry so the content server reaches the issuer
+> over its service binding as deployed, with a stand-in Worker for Email Sending: there the account
+> page's sign-in, activation, adding a brand, the nightly backup with a rebuild from it, and deleting
+> an account run across the binding. `npm run test:workers` runs them; CI runs it after the
 > build, which makes the pages the content server bundles. Code that runs only in Cloudflare's
 > runtime, the hosted entry points and the fonts they bundle, has no Node coverage area; everything
 > those entry points wire up keeps its unit tests and floors.
@@ -53,8 +57,8 @@ wrangler, from Node's test runner.**
 * Good, because the hosted entry points leave the list of untested files.
 * Bad, because the tests need the build first, so they run in the build job, not with `npm test`.
 * Bad, because `unstable_startWorker` is wrangler's own API and may change with a wrangler release.
-* Neutral, because a binding to another Worker (the content server's issuer) is not running beside
-  it, so what crosses it, such as the account page's sign-in, stays tested at the package's level.
+* Neutral, because the local runtime keeps no point-in-time history of an object's store, so a
+  restore to a restore point and its undo stay tested at the package's level.
 
 ### Confirmation
 

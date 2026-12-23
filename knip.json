@@ -8,7 +8,8 @@
         "hosted/*/worker.ts",
         "e2e/host/host.ts",
         "e2e/*.spec.ts",
-        "test/workers/*.test.ts"
+        "test/workers/*.test.ts",
+        "test/workers/*/worker.ts"
       ],
       "project": ["scripts/**/*.ts", "hosted/**/*.ts", "e2e/**/*.ts", "test/**/*.ts"]
     },
