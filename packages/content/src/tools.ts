@@ -90,6 +90,7 @@ export type CustomerCalls = {
       | 'traceAdd'
       | 'cardShown'
       | 'cardLatest'
+      | 'tapSpend'
       | 'cardCallBegin'
       | 'cardCallDone'
       | 'cardCallForget'

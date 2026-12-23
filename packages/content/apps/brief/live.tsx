@@ -181,7 +181,7 @@ function useAfter(app: App | null | undefined, shown: BriefShown | null): After 
       if (!app || !id || !saved) return;
       try {
         const result = await callTool(app, withBrand({ name: 'piece_make', arguments: { id } }), {
-          ownTap: false,
+          stay: true,
         });
         const next = makingOf(result.structuredContent);
         if (live && next) setAfter({ steps: stepsOf(next), next: nextOf(next) });

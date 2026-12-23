@@ -3,10 +3,14 @@
 // model reads, the address a tap on that card goes to. The address holds a token sealed with AES-GCM
 // that names the brand, the person and the card, and lapses on its own: a tap there runs one of that
 // card's own tools as that person, as if the host had made the call. Only the card holds it, so only
-// the person's tap uses it.
+// the person's tap uses it. An address works once (ADR-0089): each answer to a tap carries the card's
+// next one, so a card in use always holds a fresh address, and one used again is refused.
 
-/** How long a card's tap address lasts once its answer is shown. */
-export const TAP_SECONDS = 12 * 3600;
+/**
+ * How long a card's tap address lasts once it is given: an hour, the inactivity limit NIST SP 800-63B-4
+ * sets at AAL2. Each tap's answer gives the next address, so the hour runs from the card's last tap.
+ */
+export const TAP_SECONDS = 3600;
 
 /**
  * The status CMOKit answers a tap with when its address lapsed or was not sealed here, so the card makes
@@ -17,6 +21,11 @@ export const TAP_LAPSED = 401;
 export const TAP = /^\/tap\/([A-Za-z0-9_-]{40,600})$/;
 /** The key in an answer's _meta that carries the address, which hosts hand the card and not the model. */
 export const TAP_META = 'cmokit/tap';
+/**
+ * The key in a card's call's _meta that says the call reads for this card and opens no other, so its
+ * answer carries this card's next address and not the other card's (ADR-0089).
+ */
+export const TAP_STAY = 'cmokit/stay';
 
 /**
  * What a token is for: a card's taps, its reports to the trace, which act on nothing, or the upload
@@ -25,8 +34,12 @@ export const TAP_META = 'cmokit/tap';
  */
 export type TokenUse = 'tap' | 'trace' | 'probe';
 
-/** Who a tap acts as, on which brand, from which card, for which use, until when (seconds since 1970). */
+/**
+ * Who a tap acts as, on which brand, from which card, for which use, until when (seconds since 1970),
+ * and the address's own id, by which it is spent once and named in the audit log.
+ */
 export interface Tap {
+  id: string;
   brand: string;
   person: string;
   card: string;
@@ -75,11 +88,15 @@ const unbase64url = (text: string) =>
 
 /** The token for a card's taps, or its trace, as a person on a brand, lasting TAP_SECONDS from now. */
 export async function tapToken(
-  tap: Omit<Tap, 'expires'>,
+  tap: Omit<Tap, 'expires' | 'id'>,
   secret: string,
   now = Date.now(),
 ): Promise<string> {
-  const plain: Tap = { ...tap, expires: Math.floor(now / 1000) + TAP_SECONDS };
+  const plain: Tap = {
+    ...tap,
+    id: base64url(crypto.getRandomValues(new Uint8Array(16))),
+    expires: Math.floor(now / 1000) + TAP_SECONDS,
+  };
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const sealed = new Uint8Array(
     await crypto.subtle.encrypt(
@@ -111,6 +128,7 @@ export async function tapOf(
     );
     const tap = JSON.parse(new TextDecoder().decode(plain)) as Tap;
     if (
+      typeof tap.id !== 'string' ||
       typeof tap.brand !== 'string' ||
       typeof tap.person !== 'string' ||
       typeof tap.card !== 'string' ||

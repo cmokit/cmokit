@@ -59,6 +59,9 @@ errors or dead ends; plain words, only names users see. (ADR-0078)
 A card calls a tool only through `callTool` in `apps/ui/call.ts`, which gives each tap one key on every
 way it goes; the content server applies a key once and answers it again with the first answer.
 (ADR-0081)
+A card's tap address works once and lasts an hour: every answer to a tap carries the card's next
+address, `callTool` sends a card's calls one at a time, and each tap CMOKit receives is one audit log
+line that names the address by its id, never the token. (ADR-0089)
 Anything that calculates (a time, an amount, a choice, a layout) lives in a plain function with unit
 tests whose expectations are worked out from the inputs, never copied from one run. Browser, card and
 Worker code only wires those functions up. `npm test` measures coverage and fails when an area falls

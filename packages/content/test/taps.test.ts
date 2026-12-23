@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createContentServer, type Tokens } from '../src/index.ts';
-import { TAP_LAPSED, TAP_SECONDS, tapOf, tapToken } from '../src/taps.ts';
-import { KEY, newCustomer, readyCustomer } from './fixtures.ts';
+import { TAP_LAPSED, TAP_SECONDS, TAP_STAY, tapOf, tapToken } from '../src/taps.ts';
+import { KEY, newCustomer, readyCustomer, T0 } from './fixtures.ts';
 
 const ORIGIN = 'https://content.example';
 /** Where a call carries what the model is not handed. */
@@ -113,13 +113,21 @@ test('a tap token names its brand, person and card, lapses on its own, and is re
     KEY,
     now,
   );
-  assert.deepEqual(await tapOf(token, KEY, now), {
+  const { id, ...read } = (await tapOf(token, KEY, now))!;
+  assert.deepEqual(read, {
     brand: 'acme',
     person: 'ada',
     card: 'brief',
     use: 'tap',
     expires: now / 1000 + TAP_SECONDS,
   });
+  assert.match(id, /^[\w-]{22}$/, 'an id of its own, 16 random bytes');
+  const again = await tapToken(
+    { brand: 'acme', person: 'ada', card: 'brief', use: 'tap' },
+    KEY,
+    now,
+  );
+  assert.notEqual((await tapOf(again, KEY, now))?.id, id, 'each address its own id');
   assert.equal(
     await tapOf(token, KEY, now + TAP_SECONDS * 1000 + 1000),
     undefined,
@@ -272,13 +280,16 @@ test('a tap that names changes on a brief never approved approves it whole', asy
 test("a card opens the next card in place by a tap, and the opened card's answer carries its own address", async () => {
   const { rpc, tap } = await drafted();
   const shown = await rpc('piece_show', { id: 'p1' });
-  const brief: string = shown._meta['cmokit/tap'];
+  // Each address works once: each tap goes to the address the last answer gave (ADR-0089).
+  const brief0 = addressOf(shown);
   const step = { name: 'piece_step', arguments: { id: 'p1', step: 'clips' } };
+  const refusedStep: unknown = await (await tap(brief0, step)).json();
   assert.equal(
-    ((await (await tap(brief, step)).json()) as any).isError,
+    refusedStep && refusal(refusedStep),
     true,
     'the brief card does not mark make steps',
   );
+  let brief = addressOf(refusedStep) || brief0;
 
   const early = (await (
     await tap(brief, { name: 'piece_make', arguments: { id: 'p1' } })
@@ -289,6 +300,7 @@ test("a card opens the next card in place by a tap, and the opened card's answer
     'brief',
     "a refused open keeps the brief card's address",
   );
+  brief = addressOf(early);
   const approved = (await (
     await tap(brief, {
       name: 'piece_approve',
@@ -296,6 +308,7 @@ test("a card opens the next card in place by a tap, and the opened card's answer
     })
   ).json()) as any;
   assert.equal(approved.structuredContent.piece.status, 'approved');
+  brief = addressOf(approved);
 
   const made = (await (
     await tap(brief, { name: 'piece_make', arguments: { id: 'p1' } })
@@ -554,4 +567,227 @@ test('a call with a key that gives no answer keeps nothing under it, and its id 
   ).json();
   assert.equal(again.id, 9, 'the kept answer comes back under the new call id');
   assert.equal(again.jsonrpc, '2.0');
+});
+
+/** The address an answer carries for the card's next tap. */
+function addressOf(answer: unknown): string {
+  const meta: unknown =
+    answer && typeof answer === 'object' ? Reflect.get(answer, META) : undefined;
+  const to: unknown =
+    meta && typeof meta === 'object' ? Reflect.get(meta, 'cmokit/tap') : undefined;
+  return typeof to === 'string' ? to : '';
+}
+/** What an address's token says, as CMOKit reads it now. */
+const sealedOf = (address: string) => tapOf(address.split('/tap/')[1] ?? '', KEY);
+/** Whether an answer is a refusal. */
+const refusal = (answer: unknown): boolean =>
+  !!answer && typeof answer === 'object' && Reflect.get(answer, 'isError') === true;
+/** The words of a tap's answer. */
+async function text(response: Response): Promise<string> {
+  const body: unknown = await response.json();
+  const content: unknown = body && typeof body === 'object' ? Reflect.get(body, 'content') : [];
+  return Array.isArray(content) ? String(Reflect.get(content[0] ?? {}, 'text')) : '';
+}
+/** The audit lines a test's taps wrote, from the Worker's log. */
+function audited(t: {
+  mock: { method: (o: object, name: string, fn: (line: string) => void) => void };
+}) {
+  const lines: Record<string, unknown>[] = [];
+  t.mock.method(console, 'log', (line: string) => {
+    try {
+      const read: unknown = JSON.parse(line);
+      if (read && typeof read === 'object' && Reflect.get(read, 'audit') === 'tap')
+        lines.push(Object.fromEntries(Object.entries(read)));
+    } catch {
+      // A line that is not JSON is no audit line.
+    }
+  });
+  return lines;
+}
+
+test('a tap address works once: used again it is refused as lapsed, and every answer carries the next', async (t) => {
+  const lines = audited(t);
+  const { rpc, tap } = await drafted();
+  const first = addressOf(await rpc('piece_show', { id: 'p1' }));
+  const read = { name: 'piece_show', arguments: { id: 'p1' } };
+
+  const once = await tap(first, read);
+  assert.equal(once.status, 200);
+  const next = addressOf(await once.json());
+  assert.notEqual(next, first, 'the answer carries a new address');
+  assert.equal((await sealedOf(next))?.card, 'brief', "the card's own");
+
+  assert.equal((await tap(first, read)).status, TAP_LAPSED, 'the same address again is refused');
+  assert.equal((await tap(next, read)).status, 200, 'and the next one works');
+
+  // A tool that shows no card, as media_play, still answers with the card's next address.
+  const fresh = addressOf(await rpc('piece_show', { id: 'p1' }));
+  const media = await (await tap(fresh, { name: 'media_play', arguments: { links: [] } })).json();
+  assert.equal(
+    (await sealedOf(addressOf(media)))?.card,
+    'brief',
+    "media_play's answer carries the brief card's next address",
+  );
+
+  const id = async (address: string) => (await sealedOf(address))?.id;
+  assert.deepEqual(
+    lines.slice(0, 3).map((l) => [l.outcome, l.address]),
+    [
+      ['done', await id(first)],
+      ['used twice', await id(first)],
+      ['done', await id(next)],
+    ],
+    'each tap is one audit line, by its address',
+  );
+  assert.deepEqual(
+    { ...lines[0], address: undefined },
+    {
+      audit: 'tap',
+      outcome: 'done',
+      brand: 'acme',
+      person: 'ada',
+      card: 'brief',
+      address: undefined,
+      tool: 'piece_show',
+    },
+  );
+  for (const line of lines)
+    for (const address of [first, next, fresh])
+      assert.ok(
+        !JSON.stringify(line).includes(address.split('/tap/')[1] ?? address),
+        'no token is logged',
+      );
+});
+
+test('a lapsed tap is audited as whose it was, and one not sealed here as nobody', async (t) => {
+  const lines = audited(t);
+  const { tap } = await drafted();
+  const old = await tapToken(
+    { brand: 'acme', person: 'ada', card: 'brief', use: 'tap' },
+    KEY,
+    Date.now() - TAP_SECONDS * 1000 - 60_000,
+  );
+  const read = { name: 'piece_show', arguments: { id: 'p1' } };
+  assert.equal((await tap(`${ORIGIN}/tap/${old}`, read)).status, TAP_LAPSED);
+  const foreign = await tapToken(
+    { brand: 'acme', person: 'ada', card: 'brief', use: 'tap' },
+    OTHER_KEY,
+  );
+  assert.equal((await tap(`${ORIGIN}/tap/${foreign}`, read)).status, TAP_LAPSED);
+  assert.deepEqual(
+    lines.map((l) => [l.outcome, l.brand, l.person, l.why]),
+    [
+      ['lapsed', 'acme', 'ada', 'token lapsed'],
+      ['lapsed', undefined, undefined, 'token not sealed here'],
+    ],
+  );
+});
+
+test("a card's read that opens no card answers with the tapping card's next address", async () => {
+  const { customer, rpc, tap } = await drafted();
+  const shown = await customer.pieceShow('p1');
+  await customer.pieceApprove('ada', 'p1', shown.piece.updated_at);
+  const at = addressOf(await rpc('piece_show', { id: 'p1' }));
+  const make = { name: 'piece_make', arguments: { id: 'p1' } };
+  const stayed = await (await tap(at, { ...make, [META]: { [TAP_STAY]: true } })).json();
+  assert.equal(refusal(stayed), false);
+  assert.equal(
+    (await sealedOf(addressOf(stayed)))?.card,
+    'brief',
+    'the brief card keeps tapping as the brief card',
+  );
+  const opened = await (await tap(addressOf(stayed), make)).json();
+  assert.equal((await sealedOf(addressOf(opened)))?.card, 'make', 'and opening it takes its own');
+});
+
+test('a spent address is kept until it lapses, then forgotten', async () => {
+  const { customer, later } = newCustomer();
+  const until = Math.floor(T0 / 1000) + TAP_SECONDS;
+  assert.equal(await customer.tapSpend('a1', until), true, 'the first use');
+  assert.equal(await customer.tapSpend('a1', until), false, 'used again');
+  assert.equal(await customer.tapSpend('a2', until), true, 'another address is its own');
+  later(TAP_SECONDS * 1000 + 1000);
+  assert.equal(await customer.tapSpend('a1', until), true, 'forgotten once lapsed');
+});
+
+test('a tap refused before it runs keeps its address, and one that ran but failed still carries the next', async (t) => {
+  const lines = audited(t);
+  const { handle, rpc, tap, breakNext } = await drafted();
+  const first = addressOf(await rpc('piece_show', { id: 'p1' }));
+  const garbled = await handle(
+    new Request(first, {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+      body: '{not json',
+    }),
+  );
+  assert.equal(garbled.status, 400);
+  assert.equal(await text(garbled), 'Send the tool and its arguments as JSON.');
+  const other = await tap(first, { name: 'brand_approve', arguments: { id: 'x' } });
+  assert.equal(other.status, 403);
+  assert.equal(await text(other), 'That is not a tool this card calls.');
+
+  const read = { name: 'piece_show', arguments: { id: 'p1' } };
+  const ran = await tap(first, read);
+  assert.equal(ran.status, 200, 'a tap refused before it ran did not spend the address');
+  const spent = await tap(first, read);
+  assert.equal(
+    await text(spent),
+    'This card has been open too long for CMOKit to take its tap. Ask Claude to show it again.',
+  );
+
+  // A media_play with nothing it can play is refused by the tool, and still carries the next address.
+  const at = addressOf(await rpc('piece_show', { id: 'p1' }));
+  const refused = await (
+    await tap(at, { name: 'media_play', arguments: { links: 'none' } })
+  ).json();
+  assert.equal(refusal(refused), true);
+  assert.equal((await sealedOf(addressOf(refused)))?.card, 'brief');
+
+  // A call that breaks inside CMOKit is answered with why, and the card's next address.
+  const next = addressOf(await rpc('piece_show', { id: 'p1' }));
+  breakNext('pieceShow');
+  const broke = await tap(next, read);
+  assert.equal(
+    await text(broke.clone()),
+    'CMOKit did not take the tap: CMOKit hit a problem and saved nothing. It is logged for a fix.',
+  );
+  assert.equal((await sealedOf(addressOf(await broke.json())))?.card, 'brief');
+
+  assert.deepEqual(
+    lines.map((l) => [l.outcome, l.why, l.tool]),
+    [
+      ['refused', 'not JSON', undefined],
+      ['refused', "tool brand_approve is not this card's", 'brand_approve'],
+      ['done', undefined, 'piece_show'],
+      ['used twice', 'address used before', 'piece_show'],
+      ['refused', undefined, 'media_play'],
+      ['failed', 'CMOKit hit a problem and saved nothing. It is logged for a fix.', 'piece_show'],
+    ],
+  );
+});
+
+test('a server with no tap secret refuses every tap as lapsed, and audits why', async (t) => {
+  const lines = audited(t);
+  const { customer } = await drafted();
+  const handle = createContentServer({
+    issuer: 'https://auth.example',
+    audience: ORIGIN,
+    tokens,
+    apps,
+    customer: () => customer,
+  });
+  const token = await tapToken({ brand: 'acme', person: 'ada', card: 'brief', use: 'tap' }, KEY);
+  const response = await handle(
+    new Request(`${ORIGIN}/tap/${token}`, {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+      body: JSON.stringify({ name: 'piece_show', arguments: { id: 'p1' } }),
+    }),
+  );
+  assert.equal(response.status, TAP_LAPSED);
+  assert.deepEqual(
+    lines.map((l) => [l.outcome, l.why]),
+    [['lapsed', 'no tap secret on this server']],
+  );
 });

@@ -98,7 +98,8 @@ difference, and the host can load a card before the tool is called.
 > `tools/call` without making it. Each answer a card shows carries, in `_meta["cmokit/tap"]`, which a
 > host hands the card and not the model, an address on CMOKit's own origin, `/tap/<token>`, where the
 > token is sealed with a key derived from the deployment's credential key and names the brand, the
-> person and the card, for twelve hours. The card posts the tool's name and arguments there, and CMOKit
+> person and the card, for an hour, and works once: each answer to a tap carries the card's next
+> address (ADR-0089). The card posts the tool's name and arguments there, and CMOKit
 > runs it exactly as an MCP call from that person (the same sign-in, terms and lapse checks), but only a
 > tool that card calls or one that shows a card it opens. Each card's content security policy lets it connect to that origin alone. The
 > card asks the host instead only when it has no such address or cannot reach it, and an answer with no
@@ -112,8 +113,8 @@ difference, and the host can load a card before the tool is called.
 > `brand_proposal_show` for the brand card, `messages_inbox` for the messages card, which keeps the
 > drafts as they are, and `work_status`, `waitlist_list` and `account_status` for the status, waitlist
 > and setup cards. Each is a read, and the card's own, so its tap reaches it. The card makes that read
-> by its tap before it shows anything it can act on. A tap address lasts twelve hours, so a card drawn
-> again later is answered `401`, and makes the read through Claude, whose answer carries a new address.
+> by its tap before it shows anything it can act on. A tap address works once and lasts an hour, so a card drawn
+> again from the answer it was handed is answered `401`, and makes the read through Claude, whose answer carries a new address.
 > A card never shows the answer it was handed in place of a read that fails: it says it could not reach
 > CMOKit. `boost_show`, `brand_proposal_show` and `messages_inbox` are card-only reads.
 > A card follows Claude's design guidelines for MCP Apps: inline it fits its content with no scrolling

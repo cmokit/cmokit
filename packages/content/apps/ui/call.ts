@@ -5,7 +5,7 @@
 // and both ways carry the tap's one key, so a tap that reached CMOKit and lost its answer is not made twice.
 import { type App } from '@modelcontextprotocol/ext-apps';
 import { CARD_CALL_KEY, CARD_CALL_META } from '../../src/fresh.ts';
-import { TAP_LAPSED } from '../../src/taps.ts';
+import { TAP_LAPSED, TAP_STAY } from '../../src/taps.ts';
 import { trace, traceHost } from './trace.ts';
 
 /** A tool's result as a card reads it, with the shape a card expects its structured content to have. */
@@ -51,13 +51,24 @@ const failed = (text: string): Result => ({ content: [{ type: 'text', text }], i
  * the host only where the card has none or cannot reach CMOKit. A result with no record in it and no
  * error, as a host that made no call gives, comes back as an error that says so.
  */
-export async function callTool(
+export function callTool(
   app: App,
   call: Call,
-  // A read of another card's tool that opens no card, as the brief card's read of what comes next:
-  // its answer carries that other card's address, so this card keeps its own.
-  options: { ownTap?: boolean } = {},
+  // stay: a read of another card's tool that opens no card, as the brief card's read of what comes
+  // next, so the card keeps its own taps (ADR-0089).
+  options: { stay?: boolean } = {},
 ): Promise<Result> {
+  // A tap address works once, and each answer carries the next (ADR-0089), so a card's calls go one
+  // at a time, each with the address the last one's answer gave.
+  const turn = queue.then(() => send(app, call, options));
+  queue = turn.catch(() => undefined);
+  return turn;
+}
+
+/** The card's calls in flight, in order: each waits for the one before. */
+let queue: Promise<unknown> = Promise.resolve();
+
+async function send(app: App, call: Call, options: { stay?: boolean }): Promise<Result> {
   traceHost(app);
   const done = (result: Result): Result => {
     const said = result.isError ? result.content?.find((c) => c.type === 'text')?.text : undefined;
@@ -78,7 +89,10 @@ export async function callTool(
       const response = await fetch(tap, {
         method: 'POST',
         headers: { 'content-type': 'text/plain' },
-        body: JSON.stringify({ ...call, [META]: { [CARD_CALL_KEY]: key } }),
+        body: JSON.stringify({
+          ...call,
+          [META]: { [CARD_CALL_KEY]: key, ...(options.stay ? { [TAP_STAY]: true } : {}) },
+        }),
       });
       trace('answer', { tool: call.name, path: 'tap', status: response.status });
       if (lapsed(response.status)) {
@@ -86,7 +100,11 @@ export async function callTool(
         // through Claude instead, and its answer carries a new address.
         tap = undefined;
         trace('lapsed', { tool: call.name });
-      } else result = (await response.json()) as Result;
+      } else {
+        result = (await response.json()) as Result;
+        // CMOKit's own answer to a tap carries this card's next address, whatever it read.
+        keep(result);
+      }
     } catch (error) {
       unreached = `CMOKit could not be reached from the card (${(error as Error).message}), and `;
       trace('unreached', { tool: call.name, path: 'tap', detail: (error as Error).message });
@@ -108,8 +126,9 @@ export async function callTool(
     } catch (error) {
       return done(failed(`${unreached}Claude did not make the call: ${(error as Error).message}`));
     }
+    // Through Claude, the answer to a read that opens no card carries the other card's address.
+    if (!options.stay) keep(result);
   }
-  if (options.ownTap !== false) keep(result);
   if (
     !result.isError &&
     (result.structuredContent === undefined || result.structuredContent === null)
