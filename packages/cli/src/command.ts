@@ -23,8 +23,6 @@ import {
   type Io,
 } from './session.ts';
 
-export { KEY_VARIABLE } from './session.ts';
-
 const USAGE = `Usage: cmokit experiments sync [--dry-run] [--config <file>]
        cmokit experiments plan [<flag>] [--effect <percent>] [--json] [--config <file>]
        cmokit experiments results [<flag>] [--json] [--config <file>]

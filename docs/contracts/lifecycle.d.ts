@@ -74,12 +74,6 @@ export interface LifecycleOptions {
 }
 export declare function createLifecycle(options: LifecycleOptions): (request: Request) => Promise<Response>;
 
-// dist/keys.d.ts
-import type { Sql } from './sql.ts';
-export declare const KEYS = "keys";
-export declare function keySecret(sql: Sql, random?: () => Uint8Array): string;
-export declare function leadKey(secret: string, email: string): Promise<string>;
-
 // dist/lead.d.ts
 import { type Resolved } from '@cmokit/cli';
 import type { Sql } from './sql.ts';
@@ -125,15 +119,6 @@ export declare class Lead {
 }
 export {};
 
-// dist/posthog.d.ts
-import type { Analytics } from './index.ts';
-export interface PostHogOptions {
-    key: string;
-    host: string;
-    fetch?: typeof fetch;
-}
-export declare function posthog(options: PostHogOptions): Analytics;
-
 // dist/render.d.ts
 import { parseTemplate as parse } from '@cmokit/cli';
 export { parse };
@@ -149,32 +134,11 @@ export interface Footer {
 }
 export declare function render(template: string, footer: Footer): Rendered;
 
-// dist/sendgrid.d.ts
-import type { Messaging } from './index.ts';
-export interface SendGridOptions {
-    key: string;
-    webhookKey?: string;
-    fetch?: typeof fetch;
-}
-export declare function sendgrid(options: SendGridOptions): Messaging;
-export declare function verify(publicKey: string, signature: string, signed: string): Promise<boolean>;
-
 // dist/sql.d.ts
 export type Row = Record<string, string | number | null>;
 export interface Sql {
     all(query: string, ...params: (string | number | null)[]): Row[];
 }
-
-// dist/stripe.d.ts
-import type { Payments } from './subscriptions.ts';
-export interface StripeOptions {
-    key: string;
-    webhookSecret?: string;
-    fetch?: typeof fetch;
-    now?(): number;
-}
-export declare function stripe(options: StripeOptions): Payments;
-export declare function verify(secret: string, header: string, body: string, nowMs: number): Promise<boolean>;
 
 // dist/subscriptions.d.ts
 import type { Resolved } from '@cmokit/cli';

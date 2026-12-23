@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   contracts,
   declarations,
+  exportedTypes,
+  reachable,
+  typedPackages,
   shape,
   staleContracts,
   toolsContract,
@@ -121,4 +127,92 @@ test('a contract that differs, or a file that is no contract, is stale; the READ
     ),
     ['docs/contracts/cli.d.ts is not current', 'docs/contracts/old.d.ts is no contract'],
   );
+});
+
+test("a package's exports map names its entries' declaration files, however its conditions nest", () => {
+  assert.deepEqual(
+    exportedTypes({
+      '.': {
+        'cmokit-source': './src/index.ts',
+        types: './dist/index.d.ts',
+        default: './dist/index.js',
+      },
+      './worker': { node: { types: './dist/worker.d.ts' }, default: './dist/worker.js' },
+      './package.json': './package.json',
+    }),
+    ['dist/index.d.ts', 'dist/worker.d.ts'],
+  );
+  assert.deepEqual(exportedTypes(undefined), []);
+});
+
+/** A package's built declarations: an entry that imports a type, re-exports a module, and names one in import(). */
+const BUILT = [
+  {
+    path: 'dist/index.d.ts',
+    text: "import type { A } from './a.ts';\nexport * from './b.js';\nexport type C = typeof import('./c');\nexport declare const f: (a: A) => void;\n",
+  },
+  { path: 'dist/a.d.ts', text: "export type A = { d: import('./nested/d.ts').D };\n" },
+  { path: 'dist/b.d.ts', text: 'export declare const b = 1;\n' },
+  { path: 'dist/c/index.d.ts', text: 'export declare const c = 1;\n' },
+  { path: 'dist/nested/d.d.ts', text: "import type { Z } from '@x/other';\nexport type D = Z;\n" },
+  { path: 'dist/command.d.ts', text: 'export declare function run(): void;\n' },
+  { path: 'dist/bin.d.ts', text: "import './command.ts';\n" },
+];
+
+test('the contract holds what the entries reach, by import, re-export or import(), and nothing else', () => {
+  assert.deepEqual(
+    reachable(['dist/index.d.ts'], BUILT).map((file) => file.path),
+    ['dist/index.d.ts', 'dist/a.d.ts', 'dist/b.d.ts', 'dist/c/index.d.ts', 'dist/nested/d.d.ts'],
+  );
+});
+
+test('a change to a module no export reaches leaves the contract as it was; a reached one changes it', () => {
+  const contract = (files: typeof BUILT) =>
+    typesContract('@x/cli', reachable(['dist/index.d.ts'], files));
+  const changed = (path: string) =>
+    BUILT.map((file) =>
+      file.path === path ? { ...file, text: 'export declare function other(): number;\n' } : file,
+    );
+  assert.equal(contract(changed('dist/command.d.ts')), contract(BUILT));
+  assert.equal(contract(changed('dist/bin.d.ts')), contract(BUILT));
+  assert.notEqual(contract(changed('dist/nested/d.d.ts')), contract(BUILT));
+});
+
+test('the published packages are read from their manifests and built declarations; a private one is not', () => {
+  const root = mkdtempSync(join(tmpdir(), 'contracts-'));
+  const write = (path: string, text: string) => {
+    mkdirSync(join(root, path, '..'), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  try {
+    write(
+      'packages/cli/package.json',
+      JSON.stringify({ name: '@x/cli', exports: { '.': { types: './dist/index.d.ts' } } }),
+    );
+    write('packages/cli/dist/index.d.ts', "export * from './lib/a.ts';\n");
+    write('packages/cli/dist/lib/a.d.ts', 'export type A = 1;\n');
+    write('packages/cli/dist/bin.d.ts', 'export {};\n');
+    write('packages/cli/dist/index.js', '');
+    write(
+      'packages/server/package.json',
+      JSON.stringify({ name: '@x/server', private: true, exports: {} }),
+    );
+    write(
+      'packages/starter/package.json',
+      JSON.stringify({ name: 'create-x', bin: 'dist/index.js' }),
+    );
+    write(
+      'packages/unbuilt/package.json',
+      JSON.stringify({ name: '@x/unbuilt', exports: { '.': { types: './dist/index.d.ts' } } }),
+    );
+    assert.deepEqual(
+      typedPackages(root).map((p) => [p.dir, p.name, p.files.map((f) => f.path)]),
+      [
+        ['cli', '@x/cli', ['dist/index.d.ts', 'dist/lib/a.d.ts']],
+        ['unbuilt', '@x/unbuilt', []],
+      ],
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

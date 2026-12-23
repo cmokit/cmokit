@@ -5,7 +5,7 @@
 
 import type { Resolved } from './index.ts';
 
-export type ToolState = 'draft' | 'running' | 'ended';
+type ToolState = 'draft' | 'running' | 'ended';
 
 /** An experiment as the tool holds it, archived ones left out. */
 export interface ToolExperiment {
@@ -32,7 +32,7 @@ export interface Declared {
 }
 
 /** How long an experiment must run, from the page's recent traffic and the goal's baseline. */
-export interface Estimate {
+interface Estimate {
   /** The days of traffic read, ending now. */
   windowDays: number;
   /** Visitors who reached the page in the window. */
@@ -87,9 +87,9 @@ export interface ExperimentsAdmin {
   results(id: string, experiment: Declared): Promise<Results>;
 }
 
-export type Action = 'create' | 'update' | 'launch' | 'end' | 'archive' | 'remove';
+type Action = 'create' | 'update' | 'launch' | 'end' | 'archive' | 'remove';
 
-export interface Step {
+interface Step {
   action: Action;
   flag: string;
 }
@@ -162,7 +162,7 @@ export function plan(config: Resolved, held: ToolExperiment[]): Plan {
 }
 
 /** Applies a plan's steps in order. Refuses a plan with problems. */
-export async function apply(
+async function apply(
   config: Resolved,
   held: ToolExperiment[],
   { steps, problems }: Plan,
@@ -195,7 +195,7 @@ export async function sync(
   return planned;
 }
 
-export function declaration(e: Resolved['experiments'][number]): Declared {
+function declaration(e: Resolved['experiments'][number]): Declared {
   return { flag: e.flag, path: e.path, goal: e.goal, split: e.split };
 }
 

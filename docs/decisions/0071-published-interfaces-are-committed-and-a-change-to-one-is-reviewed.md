@@ -35,7 +35,8 @@ a code owner.**
 
 > `scripts/contracts.ts` writes `docs/contracts/mcp-tools.json`, each MCP tool's name, input shape and
 > hints as the content server lists them, and `docs/contracts/<package>.d.ts`, each published
-> package's declarations, with descriptions, titles and comments left out. CI fails when the committed
+> package's declarations that its exports map reaches (each entry's declaration file and every file
+> those import or re-export), with descriptions, titles and comments left out. CI fails when the committed
 > files are not what the script writes, and a changed contract is a diff a code owner reviews.
 
 ### Consequences
@@ -45,8 +46,8 @@ a code owner.**
 * Good, because rewording a tool's description or a comment changes no contract.
 * Bad, because a contributor who changes an interface runs `npm run build && npm run contracts` and
   commits the result.
-* Neutral, because a package's contract holds every declaration file it ships, so an internal type
-  that a public one refers to shows up too.
+* Neutral, because a package's contract holds every declaration file its exports reach, so an
+  internal type that a public one refers to shows up too, and a module no export reaches never does.
 
 ### Confirmation
 

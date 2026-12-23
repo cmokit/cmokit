@@ -18,7 +18,7 @@
       "project": ["src/**/*.ts", "test/**/*.ts"]
     },
     "packages/cli": {
-      "entry": ["src/bin.ts", "src/command.ts", "src/experiments.ts", "test/**/*.test.ts"],
+      "entry": ["src/bin.ts", "test/**/*.test.ts"],
       "project": ["src/**/*.ts", "test/**/*.ts"]
     },
     "packages/content": {
@@ -30,7 +30,7 @@
       "project": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts"]
     },
     "packages/lifecycle": {
-      "entry": ["src/sendgrid.ts", "test/**/*.test.ts"],
+      "entry": ["test/**/*.test.ts"],
       "project": ["src/**/*.ts", "test/**/*.ts"]
     },
     "packages/create-cmokit/template": {}

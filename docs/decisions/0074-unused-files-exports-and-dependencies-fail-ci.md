@@ -35,17 +35,15 @@ Chosen option: **knip, configured with the repository's real entry points.**
 > `knip.json` names each workspace's entry points: its package exports and command, its tests, the
 > cards' pages, the hosted Workers, the browser flows and the scripts. `npm run check:unused`, part of
 > `npm run check`, runs knip and fails on an unused file, export, type or dependency, an unlisted
-> dependency, or an unlisted command other than the system tools the recorder and renderer run. An
-> export kept only because a published contract names it (ADR-0071) is marked as an entry, or
-> `@public` with the reason, until the contracts cover only what a package's exports reach.
+> dependency, or an unlisted command other than the system tools the recorder and renderer run. The
+> published contracts cover only what a package's exports reach (ADR-0071), so no export is kept for
+> them alone.
 
 ### Consequences
 
 * Good, because dead code and stray dependencies fail the pull request that would add them.
 * Good, because each package lists what it uses, so a package installs alone.
 * Bad, because a new kind of entry point, such as a new card or Worker, needs a line in `knip.json`.
-* Neutral, because three modules of the published packages stay entries for now, since their
-  declarations are in the contracts though no user can import them.
 
 ### Confirmation
 
@@ -70,5 +68,4 @@ Chosen option: **knip, configured with the repository's real entry points.**
 
 ## Revisit when
 
-* The contracts cover only what a package's exports reach, so the entries kept for them can go.
 * The compiler reports unused exports itself.
