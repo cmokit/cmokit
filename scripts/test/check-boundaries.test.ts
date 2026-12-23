@@ -135,6 +135,78 @@ test("the edge takes only the command line's main entry, and that entry imports 
   );
 });
 
+test('the edge imports are parsed, so a subfolder, double quotes, a re-export or import() is caught', () => {
+  for (const [file, text] of [
+    ['admin/key.ts', "import { key } from '@cmokit/cli/experiments';\n"],
+    ['admin.ts', 'import { key } from "@cmokit/cli/experiments";\n'],
+    ['admin.ts', "export { key } from '@cmokit/cli/experiments';\n"],
+    ['admin.ts', "const { key } = await import('@cmokit/cli/experiments');\n"],
+    ['admin.ts', "import '@cmokit/cli/experiments';\n"],
+  ] as const) {
+    assert.deepEqual(
+      boundaryProblems(repository({ [`packages/edge/src/${file}`]: text })),
+      [`packages/edge/src/${file} imports @cmokit/cli/experiments`],
+      text,
+    );
+  }
+  assert.deepEqual(
+    boundaryProblems(
+      repository({ 'packages/edge/src/admin.ts': 'const m = await import(name);\n' }),
+    ),
+    ["packages/edge/src/admin.ts imports a module named at run time, which the check can't follow"],
+  );
+  assert.deepEqual(
+    boundaryProblems(
+      repository({
+        'packages/edge/src/routes.ts':
+          "import type { Config } from '@cmokit/cli';\nconst url = import.meta.url;\nexport const f = (c: Config) => c;\n",
+      }),
+    ),
+    [],
+    'the main entry, a type import and import.meta are allowed',
+  );
+  assert.deepEqual(
+    boundaryProblems(repository({ 'packages/edge/src/broken.ts': 'import { from;\n' })),
+    ["packages/edge/src/broken.ts can't be parsed, so its imports can't be checked"],
+  );
+});
+
+test('a subfolder of src is read like src itself', () => {
+  assert.deepEqual(
+    boundaryProblems(repository({ 'packages/lifecycle/src/mail/send.ts': '// SendGrid\n' })),
+    ['packages/lifecycle/src/mail/send.ts names a bought tool'],
+  );
+  assert.deepEqual(
+    boundaryProblems(repository({ 'packages/lifecycle/src/mail/sendgrid.ts': '// SendGrid\n' })),
+    [],
+    'an adapter in a subfolder is still an adapter',
+  );
+  assert.deepEqual(
+    boundaryProblems(repository({ 'packages/content/src/kv/store.ts': 'type A = KVNamespace;\n' })),
+    ['packages/content/src/kv/store.ts names a KV namespace'],
+  );
+});
+
+test("the command line's entry imports nothing local, however it imports it", () => {
+  for (const text of [
+    'export * from "./command";\n',
+    "export { run } from '../bin';\n",
+    "const m = await import('./command');\n",
+    'const m = await import(name);\n',
+  ]) {
+    assert.deepEqual(
+      boundaryProblems(repository({ 'packages/cli/src/index.ts': text })),
+      ['packages/cli/src/index.ts imports a module of its own, which the edge would bundle'],
+      text,
+    );
+  }
+  assert.deepEqual(
+    boundaryProblems(repository({ 'packages/cli/src/index.ts': "import { z } from 'zod';\n" })),
+    [],
+    'a package is not a module of its own',
+  );
+});
+
 test('the plugin declares no local MCP server and pins no version', () => {
   const local = { mcpServers: { tool: { command: 'node' } } };
   assert.deepEqual(
@@ -169,6 +241,19 @@ test("what the shipped migrations call imports nothing, so it can't change with 
       'packages/content/src/frozen.ts imports a module, which shipped migrations would then change with',
     ],
   );
+  for (const text of [
+    'import { RATES } from "./experiments.ts";\n',
+    "export { RATES } from './experiments.ts';\n",
+    "const { RATES } = await import('./experiments.ts');\n",
+  ]) {
+    assert.deepEqual(
+      boundaryProblems(repository({ 'packages/content/src/frozen.ts': text })),
+      [
+        'packages/content/src/frozen.ts imports a module, which shipped migrations would then change with',
+      ],
+      text,
+    );
+  }
 });
 
 test('every workflow in the production environment waits in the one production-data queue', () => {
