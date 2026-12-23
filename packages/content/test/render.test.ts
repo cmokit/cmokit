@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { nextOf, stepsOf } from '../apps/brief/summary.ts';
-import { putStream, UPLOAD_PART } from '../src/media.ts';
+import { PLAY_SECONDS, putStream, UPLOAD_PART } from '../src/media.ts';
 import {
   beatLengths,
   BREATH,
@@ -37,6 +37,7 @@ import {
   rendererOf,
   renderJobs,
   renderPrint,
+  sweepReplaced,
   WIDTH,
   wrap,
   type RenderFile,
@@ -615,7 +616,14 @@ test("CMOKit renders one video for each hook from the clips kept, and keeps it w
   assert.equal(making.next, 'post');
   await assert.rejects(customer.pieceStep('ada', 'p1', 'render'), /Tap Make it/);
 
-  // A new clip leaves the video out of date; made again, the old videos go.
+  // Asked again with nothing changed, as from a card that had not caught up, it is not made again.
+  const asked = made.scheduled();
+  await customer.pieceRender('ada', 'p1', WHERE);
+  assert.equal(made.scheduled(), asked, 'a video made from what is there now is not made again');
+  assert.equal((await customer.piecesList())[0]!.render!.status, 'ready');
+
+  // A new clip leaves the video out of date; made again, the old videos stay until every link given
+  // out to them has lapsed, and go at a render after that.
   const before = piece.render!.videos.map((v) => v.link.slice(`${ORIGIN}/media/`.length));
   await upload(made, 3, 'dddddddd');
   assert.equal(
@@ -624,7 +632,24 @@ test("CMOKit renders one video for each hook from the clips kept, and keeps it w
   );
   await customer.pieceRender('ada', 'p1', WHERE);
   await customer.renderRun();
-  for (const key of before) assert.equal(media.kept.has(key), false);
+  for (const key of before) assert.equal(media.kept.has(key), true, 'its links still play');
+  const second = (await customer.piecesList())[0]!.render!;
+  assert.deepEqual(
+    second.replaced!.map((r) => r.key),
+    before,
+  );
+  made.later(PLAY_SECONDS * 1000);
+  await upload(made, 3, 'eeeeeeee');
+  await customer.pieceRender('ada', 'p1', WHERE);
+  await customer.renderRun();
+  for (const key of before) assert.equal(media.kept.has(key), false, 'once every link has lapsed');
+  const third = (await customer.piecesList())[0]!.render!;
+  assert.deepEqual(
+    third.replaced!.map((r) => r.key),
+    second.videos.map((v) => v.link.slice(`${ORIGIN}/media/`.length)),
+    'the videos it replaced are kept in their turn',
+  );
+  for (const r of third.replaced!) assert.equal(media.kept.has(r.key), true);
   assert.equal(
     (await customer.pieceMake('p1')).steps.find((s) => s.step === 'render')!.render!.status,
     'ready',
@@ -1636,4 +1661,26 @@ test('a changed spoken line pauses the make card until approved, then asks for t
     [],
     'a recording that kept no script asks for nothing again',
   );
+});
+
+test('a replaced video is kept until every link given out to it has lapsed, then goes', () => {
+  const hour = 3600;
+  const now = Date.parse('2026-12-23T20:00:00Z');
+  const ago = (hours: number) => new Date(now - hours * hour * 1000).toISOString();
+  const swept = sweepReplaced(
+    [
+      { key: 'acme/p1/render-1-aaaaaaaa.mp4', at: ago(7) },
+      { key: 'acme/p1/render-1-bbbbbbbb.mp4', at: ago(6) },
+      { key: 'acme/p1/render-1-cccccccc.mp4', at: ago(5.9) },
+    ],
+    ['acme/p1/render-1-dddddddd.mp4'],
+    now,
+    6 * hour,
+  );
+  assert.deepEqual(swept.gone, ['acme/p1/render-1-aaaaaaaa.mp4', 'acme/p1/render-1-bbbbbbbb.mp4']);
+  assert.deepEqual(swept.kept, [
+    { key: 'acme/p1/render-1-cccccccc.mp4', at: ago(5.9) },
+    { key: 'acme/p1/render-1-dddddddd.mp4', at: new Date(now).toISOString() },
+  ]);
+  assert.deepEqual(sweepReplaced([], [], now, 6 * hour), { kept: [], gone: [] });
 });

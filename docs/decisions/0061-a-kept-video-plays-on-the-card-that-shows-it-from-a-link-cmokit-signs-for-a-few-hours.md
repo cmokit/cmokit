@@ -52,8 +52,9 @@ private to the brand, and needs nothing but the key CMOKit already has.
 > `CREDENTIAL_KEY`, with its own label, so no secret is added. `/play/` serves the file inline, in byte
 > ranges (206, and 416 for a range past its end), to any origin, and as a download with `dl=1`; a link
 > altered, expired, for another file or to a file deleted since is refused. `/watch/` is a page with no
-> script that plays the file at once, and a Save video link; once expired it says to open the card in
-> Claude again. Each card's resource policy lets it load media from the account page's origin. On the
+> script that plays the file at once, and a Save video link; once expired, or once the file is no
+> longer kept, it says to open the card in Claude again, rather than showing a player with nothing to
+> play. A video a later render replaced is kept until every link given out to it has lapsed. Each card's resource policy lets it load media from the account page's origin. On the
 > card each video is a 9:16 tile with a play button; a tap plays it inline, with the phone's own
 > controls, and its length is shown under it. On a brief, on the brief and plan cards, the beats' clips
 > sit in a row of smaller tiles right under the script, above Details, so the person sees them before they

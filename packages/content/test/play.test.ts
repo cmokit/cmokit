@@ -187,6 +187,16 @@ test('a signed link opens on a page of its own that plays it, with Save video', 
   const gone = await worker.fetch(new Request(lapsed.watch), env);
   assert.equal(gone.status, 410);
   assert.match(await gone.text(), /Open the card in Claude again/);
+
+  // A link that holds, to a video no longer kept, says so too, rather than a player with nothing to play,
+  // whatever else is kept under a name that starts the same.
+  await media.store.delete(VIDEO);
+  await media.store.put(`${VIDEO}.old`, BYTES.buffer);
+  const deleted = await worker.fetch(new Request(links.watch), env);
+  assert.equal(deleted.status, 410);
+  const said = await deleted.text();
+  assert.match(said, /Open the card in Claude again/);
+  assert.doesNotMatch(said, /<video/);
 });
 
 test("a card gets play links only for its brand's kept videos, in each answer that names them, and loads them from the account page", async () => {
