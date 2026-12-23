@@ -25,7 +25,9 @@ import {
   type AccountOptions,
 } from './account.ts';
 import { MAX_CLIP, playKey, playLinks, type MediaStore, type Play } from './media.ts';
+import { cardCallKey, earlierCall } from './card-calls.ts';
 import {
+  CARD_CALL_KEY,
   CARD_CALL_META,
   FRESH_META,
   freshOf,
@@ -582,6 +584,14 @@ export function createContentServer(options: ContentServerOptions) {
         ? async (card: string, refused = false, use: TokenUse = 'tap') =>
             `${url.origin}${use === 'trace' ? TRACE_PATH : '/tap'}/${await tapToken({ brand: chosen, person: checked.person, card: opens && !refused ? card : (tapping ?? card), use }, tapSecret)}`
         : undefined;
+      // A card's tap carries one key however it arrives (ADR-0081): the same key again gets the first
+      // answer, and the tap is applied once.
+      const keyed = cardCallKey(message);
+      const key = keyed?.key;
+      if (keyed) {
+        const earlier = await earlierCall(customer, checked.person, keyed);
+        if (earlier) return Response.json({ jsonrpc: '2.0', id: message.id ?? null, ...earlier });
+      }
       let answer: unknown;
       try {
         answer = await respond(
@@ -610,6 +620,7 @@ export function createContentServer(options: ContentServerOptions) {
           },
         );
       } catch (error) {
+        if (key) await customer.cardCallForget(checked.person, key);
         // A call that breaks is answered and traced like any other, so a card says what happened
         // and the trace shows where, never a bare server error a card's frame cannot read.
         const why = error instanceof Error ? error.message : String(error);
@@ -636,6 +647,12 @@ export function createContentServer(options: ContentServerOptions) {
             'CMOKit hit a problem and saved nothing. It is logged for a fix.',
           ),
         );
+      }
+      if (key) {
+        const result: unknown =
+          answer && typeof answer === 'object' && 'result' in answer ? answer.result : undefined;
+        if (result === undefined) await customer.cardCallForget(checked.person, key);
+        else await customer.cardCallDone(checked.person, key, result);
       }
       await traceServed(customer, chosen, message, answer, tapping);
       return Response.json(answer);
@@ -1311,9 +1328,9 @@ async function tapped(
       'This card has been open too long for CMOKit to take its tap. Ask Claude to show it again.',
       TAP_LAPSED,
     );
-  let call: { name?: unknown; arguments?: unknown };
+  let call: { name?: unknown; arguments?: unknown; [CALL_META]?: Record<string, unknown> };
   try {
-    call = JSON.parse(await request.text()) as typeof call;
+    call = JSON.parse(await request.text());
   } catch {
     return refuse('not JSON', 'Send the tool and its arguments as JSON.', 400);
   }
@@ -1337,7 +1354,13 @@ async function tapped(
         jsonrpc: '2.0',
         id: 0,
         method: 'tools/call',
-        params: { name: tool.name, arguments: { ...args, brand: tap.brand } },
+        params: {
+          name: tool.name,
+          arguments: { ...args, brand: tap.brand },
+          ...(typeof call[CALL_META]?.[CARD_CALL_KEY] === 'string'
+            ? { [CALL_META]: { [CARD_CALL_KEY]: call[CALL_META][CARD_CALL_KEY] } }
+            : {}),
+        },
       },
       tap.card,
     );

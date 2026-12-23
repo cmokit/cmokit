@@ -5,6 +5,8 @@ import { TAP_LAPSED, TAP_SECONDS, tapOf, tapToken } from '../src/taps.ts';
 import { KEY, newCustomer, readyCustomer } from './fixtures.ts';
 
 const ORIGIN = 'https://content.example';
+/** Where a call carries what the model is not handed. */
+const META = '_meta';
 const OTHER_KEY = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
 const tokens: Tokens = {
   async check(token) {
@@ -48,15 +50,32 @@ async function drafted() {
     handoff: { hooks: [{ text: 'Sit with us' }], caption: 'Join us Thursday.' },
   });
   const globex = newCustomer();
+  // How many times each of the brand's calls ran, and the next one to break.
+  const ran: Record<string, number> = {};
+  let broken: string | undefined;
+  const counted = new Proxy(customer, {
+    get(target, name, receiver) {
+      const value = Reflect.get(target, name, receiver);
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]) => {
+        ran[String(name)] = (ran[String(name)] ?? 0) + 1;
+        if (broken === name) {
+          broken = undefined;
+          throw new Error('the store went away');
+        }
+        return value.apply(target, args);
+      };
+    },
+  });
   const handle = createContentServer({
     issuer: 'https://auth.example',
     audience: ORIGIN,
     tokens,
     apps,
     tapSecret: KEY,
-    customer: (slug) => (slug === 'acme' ? customer : globex.customer),
+    customer: (slug) => (slug === 'acme' ? counted : globex.customer),
   });
-  const rpc = async (name: string, args: object) =>
+  const rpc = async (name: string, args: object, meta?: object) =>
     (
       (await (
         await handle(
@@ -67,7 +86,7 @@ async function drafted() {
               jsonrpc: '2.0',
               id: 1,
               method: 'tools/call',
-              params: { name, arguments: args },
+              params: { name, arguments: args, ...(meta ? { [META]: meta } : {}) },
             }),
           }),
         )
@@ -81,7 +100,10 @@ async function drafted() {
         body: JSON.stringify(call),
       }),
     );
-  return { customer, handle, rpc, tap };
+  const breakNext = (name: string) => {
+    broken = name;
+  };
+  return { customer, handle, rpc, tap, ran, breakNext };
 }
 
 test('a tap token names its brand, person and card, lapses on its own, and is refused altered or under another key', async () => {
@@ -431,4 +453,105 @@ test('a tap whose call breaks gets an answer the card can read, and the trace sa
     [last.fields.tool, last.fields.outcome, last.fields.detail],
     ['piece_approve', 'failed', 'boom'],
   );
+});
+
+test('a tap made again through Claude with the same key is applied once, and both get the first answer', async () => {
+  const { rpc, tap, ran } = await drafted();
+  const shown = await rpc('piece_show', { id: 'p1' });
+  const seen = shown.structuredContent.piece.updated_at;
+  const key = 'k-0123456789abcdef0123';
+  const approve = { name: 'piece_approve', arguments: { id: 'p1', seen } };
+
+  const first: { structuredContent: { piece: { status: string } } } = await (
+    await tap(shown[META]['cmokit/tap'], { ...approve, [META]: { 'cmokit/key': key } })
+  ).json();
+  assert.equal(first.structuredContent.piece.status, 'approved');
+  assert.equal(ran.pieceApprove, 1);
+
+  const again = await rpc('piece_approve', approve.arguments, {
+    'cmokit/card': true,
+    'cmokit/key': key,
+  });
+  assert.equal(ran.pieceApprove, 1, 'the approval is not made a second time');
+  assert.deepEqual(again.structuredContent, first.structuredContent, 'the first answer');
+
+  await rpc('piece_approve', approve.arguments, {
+    'cmokit/card': true,
+    'cmokit/key': 'k-other-0123456789ab',
+  });
+  assert.equal(ran.pieceApprove, 2, 'another key is another tap');
+  await rpc('piece_approve', approve.arguments);
+  assert.equal(ran.pieceApprove, 3, 'a call with no key runs as it always did');
+});
+
+test('a tap made again while the first still runs waits for its answer, and runs nothing', async () => {
+  const { customer, rpc, ran } = await drafted();
+  const key = 'k-running-0123456789ab';
+  await customer.cardCallBegin('ada', key, 'piece_approve');
+  setTimeout(
+    () => void customer.cardCallDone('ada', key, { structuredContent: { first: true } }),
+    300,
+  );
+  const again = await rpc('piece_approve', { id: 'p1' }, { 'cmokit/key': key });
+  assert.deepEqual(again.structuredContent, { first: true });
+  assert.equal(ran.pieceApprove, undefined);
+});
+
+test('a tap whose call broke is not kept, so the same key runs again', async () => {
+  const { rpc, ran, breakNext } = await drafted();
+  const shown = await rpc('piece_show', { id: 'p1' });
+  const args = { id: 'p1', seen: shown.structuredContent.piece.updated_at };
+  const key = 'k-broken-0123456789ab';
+  breakNext('pieceApprove');
+  const broke = await rpc('piece_approve', args, { 'cmokit/key': key });
+  assert.equal(broke, undefined, 'the call broke');
+  const again = await rpc('piece_approve', args, { 'cmokit/key': key });
+  assert.equal(again.structuredContent.piece.status, 'approved');
+  assert.equal(ran.pieceApprove, 2);
+});
+
+test('a call with a key that gives no answer keeps nothing under it, and its id comes back on a kept answer', async () => {
+  const { customer, handle, rpc } = await drafted();
+  const key = 'k-unknown-0123456789a';
+  const raw = async (id: number, name: string): Promise<{ result?: unknown }> =>
+    (
+      await handle(
+        new Request(`${ORIGIN}/customers/acme/mcp`, {
+          method: 'POST',
+          headers: { authorization: 'Bearer ada-token', 'content-type': 'application/json' },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id,
+            method: 'tools/call',
+            params: { name, arguments: {}, [META]: { 'cmokit/key': key } },
+          }),
+        }),
+      )
+    ).json();
+  const unknown = await raw(5, 'no_such_tool');
+  assert.equal(unknown.result, undefined);
+  assert.deepEqual(
+    await customer.cardCallBegin('ada', key, 'no_such_tool'),
+    { state: 'new' },
+    'forgotten',
+  );
+
+  const other = 'k-shown-0123456789abc';
+  await rpc('piece_show', { id: 'p1' }, { 'cmokit/key': other });
+  const again: { id: number; jsonrpc: string } = await (
+    await handle(
+      new Request(`${ORIGIN}/customers/acme/mcp`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer ada-token', 'content-type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 9,
+          method: 'tools/call',
+          params: { name: 'piece_show', arguments: { id: 'p1' }, [META]: { 'cmokit/key': other } },
+        }),
+      }),
+    )
+  ).json();
+  assert.equal(again.id, 9, 'the kept answer comes back under the new call id');
+  assert.equal(again.jsonrpc, '2.0');
 });

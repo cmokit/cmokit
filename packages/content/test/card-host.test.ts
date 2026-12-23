@@ -8,10 +8,14 @@ import { App } from '@modelcontextprotocol/ext-apps';
 import { keepBrand, withBrand } from '../apps/ui/brand.ts';
 import { NOT_YET, openCard, openHost, shownNow, textOf, type Result } from '../apps/ui/host.ts';
 import { FRESH_META } from '../apps/ui/fresh.ts';
-import { CARD_CALL_META } from '../src/fresh.ts';
+import { CARD_CALL_KEY, CARD_CALL_META } from '../src/fresh.ts';
 import { openLink } from '../apps/ui/open.ts';
 
-type Call = { name: string; arguments?: Record<string, unknown> | undefined };
+type Call = {
+  name: string;
+  arguments?: Record<string, unknown> | undefined;
+  _meta?: Record<string, unknown> | undefined;
+};
 /** What the stand-in host answers: the parts of a tool's result a card reads. */
 type Answer = Awaited<ReturnType<App['callServerTool']>>;
 
@@ -34,6 +38,13 @@ const answer = (structuredContent: Record<string, unknown>): Answer => ({
 /** Where a call carries what the model is not handed, and how a card marks its own. */
 const META = '_meta';
 const MARKED = { [CARD_CALL_META]: true };
+/** A card's call as these tests compare it: with its tap's key, which is new each time, set aside. */
+const unkeyed = (calls: Call[]) =>
+  calls.map((call) => {
+    const { [CARD_CALL_KEY]: key, ...meta } = call[META] ?? {};
+    assert.equal(typeof key, 'string', "each call carries its tap's key");
+    return { ...call, [META]: meta };
+  });
 
 test('a call names the brand the last answer named, and none before any did', () => {
   const call = { name: 'piece_show', arguments: { piece: 'p1' } };
@@ -56,7 +67,7 @@ test('the next card opens on the shown brand, keeping the videos its answer sign
   keepBrand({ structuredContent: { brand: { slug: 'acme' } } });
   const { app, calls } = host(() => answer({ piece: { id: 'p2' }, plays: {} }));
   const opened = await openCard(app, { name: 'piece_show', arguments: { piece: 'p2' } });
-  assert.deepEqual(calls, [
+  assert.deepEqual(unkeyed(calls), [
     { name: 'piece_show', arguments: { piece: 'p2', brand: 'acme' }, [META]: MARKED },
   ]);
   assert.ok('opened' in opened);
@@ -113,7 +124,7 @@ test('a handed answer that carries a read is shown as it stands now', async () =
   const { app, calls } = host(() => answer({ piece: { id: 'p3', state: 'new' } }));
   const now = await shownNow(app, handed);
   assert.deepEqual(now.structuredContent, { piece: { id: 'p3', state: 'new' } });
-  assert.deepEqual(calls, [
+  assert.deepEqual(unkeyed(calls), [
     { name: 'piece_show', arguments: { piece: 'p3', brand: 'acme' }, [META]: MARKED },
   ]);
 });
