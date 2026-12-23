@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { createContentServer, TOOLS, type Tokens } from '../src/index.ts';
+import { toolsContract } from '../../../scripts/contracts.ts';
+import { createContentServer, listTools, TOOLS, type Tokens } from '../src/index.ts';
 import { brandSave, CALENDAR_KEY, newCustomer, readyCustomer } from './fixtures.ts';
 
 const ORIGIN = 'https://content.example';
@@ -516,6 +519,32 @@ function undescribed(schema: PropertySchema, path: string): string[] {
     ...(extra && typeof extra === 'object' ? undescribed(extra, `${path}{}`) : []),
   ];
 }
+
+test('every tool takes exactly the input its published contract records, prose aside', () => {
+  // Every card built, as hosted CMOKit runs and as scripts/contracts.ts writes the contract.
+  const apps = {
+    waitlist: '',
+    setup: '',
+    boost: '',
+    make: '',
+    status: '',
+    brief: '',
+    brand: '',
+    plan: '',
+    messages: '',
+    probe: '',
+  };
+  const committed = readFileSync(
+    join(import.meta.dirname, '..', '..', '..', 'docs', 'contracts', 'mcp-tools.json'),
+    'utf8',
+  );
+  assert.equal(toolsContract(listTools(apps) as { name: string }[]), committed);
+  for (const tool of TOOLS)
+    assert.ok(
+      !('description' in tool.inputSchema),
+      `${tool.name}'s input object adds no description of its own`,
+    );
+});
 
 test('every property of every tool input says what it is, however deep it sits', () => {
   assert.deepEqual(
