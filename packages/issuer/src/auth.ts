@@ -18,6 +18,7 @@ import { emailOTP, genericOAuth } from 'better-auth/plugins';
 import { oauthProvider } from '@better-auth/oauth-provider';
 import { cimd } from '@better-auth/cimd';
 import { holder, prove } from './addresses.ts';
+import { signInLine, wayIn } from './security.ts';
 import {
   instagramProvider,
   socialProviders,
@@ -237,6 +238,14 @@ export function createAuth(options: AuthOptions) {
         update: {
           after: async (user) => {
             if (user.emailVerified) await prove(await records(), user.id, user.email, now());
+          },
+        },
+      },
+      // Each sign-in makes a session, and leaves one line in the logs naming who and how (SOC 2).
+      session: {
+        create: {
+          after: async (session, context) => {
+            console.log(signInLine(session.userId, wayIn(context?.path, context?.params), now()));
           },
         },
       },

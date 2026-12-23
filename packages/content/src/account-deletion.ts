@@ -4,6 +4,7 @@
 // is finished by deleting again.
 
 import { Refusal, type Customer } from './customer.ts';
+import { securityLine } from './security.ts';
 
 /** What deleting an account reads and writes. */
 export interface DeletionDeps {
@@ -59,4 +60,5 @@ export async function deleteAccount(deps: DeletionDeps, person: string): Promise
     for (const email of emails) await waitlist.waitlistForget(email, null);
   }
   await people.deletePerson(person);
+  console.log(securityLine({ security: 'account_deleted', by: person, brands }, Date.now()));
 }
