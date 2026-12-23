@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HEADER, LOOK } from '@cmokit/issuer/look';
+import { HEADER, ICON_LINK, LOOK } from '@cmokit/issuer/look';
 import { keyPage, portalPage, portalScript, termsPage, type AccountView } from '../src/pages.ts';
 import { renderPortal } from '../apps/portal/render.tsx';
 import { portal } from './fixtures.ts';
@@ -16,11 +16,12 @@ test('every one-time page carries the shared look under the wordmark, loads font
   for (const response of pages) {
     assert.equal(
       response.headers.get('content-security-policy'),
-      "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; form-action 'self' https://www.facebook.com; frame-ancestors 'none'",
+      "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; form-action 'self' https://www.facebook.com; frame-ancestors 'none'",
     );
     const body = await response.text();
     assert.ok(body.includes(`<style>${LOOK}</style>`));
     assert.ok(body.includes(HEADER));
+    assert.ok(body.includes(ICON_LINK), 'the tab shows the mark');
     assert.ok(!/ style="/.test(body));
   }
 });
@@ -44,10 +45,11 @@ test('the account page is rendered on the server, hands its view to its own scri
   const response = portalPage(portal, view, 'home');
   assert.equal(
     response.headers.get('content-security-policy'),
-    "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; connect-src 'self'; media-src blob:; form-action 'self' https://www.facebook.com; frame-ancestors 'none'; base-uri 'none'",
+    "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self'; media-src blob:; form-action 'self' https://www.facebook.com; frame-ancestors 'none'; base-uri 'none'",
   );
   assert.equal(response.headers.get('cache-control'), 'no-store');
   const body = await response.text();
+  assert.ok(body.includes(ICON_LINK), 'the tab shows the mark');
   assert.match(body, /<meta name="referrer" content="same-origin">/);
   assert.ok(
     body.includes(`<div id="root">${renderPortal(view, 'home')}</div>`),

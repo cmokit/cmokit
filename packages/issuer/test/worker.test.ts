@@ -7,6 +7,7 @@ import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { mock, test } from 'node:test';
 import { keptCode } from '../src/auth.ts';
+import { ICON } from '../src/look.ts';
 import { SENDS_PER_ADDRESS, SENDS_PER_NETWORK, sha256 } from '../src/index.ts';
 
 // The Worker imports the Workers runtime's entrypoint class; on Node it is a stand-in.
@@ -2086,4 +2087,15 @@ test("the account page's own client signs a person in, with a refresh token that
   } finally {
     net.restore();
   }
+});
+
+test("the issuer serves the tab icon, the header's mark, ahead of every other route", async () => {
+  const { worker } = setup();
+  const icon = await worker.fetch(new Request(`${ISSUER}/favicon.svg`));
+  assert.equal(icon.headers.get('content-type'), 'image/svg+xml');
+  assert.equal(await icon.text(), ICON);
+  assert.equal(
+    (await worker.fetch(new Request(`${ISSUER}/favicon.ico`))).headers.get('location'),
+    '/favicon.svg',
+  );
 });

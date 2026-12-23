@@ -24,7 +24,7 @@ import {
   type ValidatedToken,
   type WayJoined,
 } from './index.ts';
-import { fontResponse, type Fonts } from './look.ts';
+import { fontResponse, iconResponse, type Fonts } from './look.ts';
 import type { ProviderSettings } from './providers.ts';
 import { emailCodes, type SendEmail } from './cloudflare-email.ts';
 import { publishedTerms } from './terms.ts';
@@ -181,7 +181,7 @@ async function issuerFor(env: IssuerEnv): Promise<IssuerLogic> {
 export function createIssuerWorker(options: { fonts?: Fonts } = {}): { Issuer: IssuerEntrypoint } {
   class Issuer extends WorkerEntrypoint<IssuerEnv> {
     async fetch(request: Request): Promise<Response> {
-      const font = fontResponse(request, options.fonts);
+      const font = fontResponse(request, options.fonts) ?? iconResponse(request);
       if (font) return font;
       return (await issuerFor(this.env)).fetch(request);
     }

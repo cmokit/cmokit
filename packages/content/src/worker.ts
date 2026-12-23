@@ -23,7 +23,7 @@
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { publishedTerms } from '@cmokit/issuer';
-import { fontResponse, type Fonts } from '@cmokit/issuer/look';
+import { fontResponse, iconResponse, type Fonts } from '@cmokit/issuer/look';
 import { backUp } from './backup.ts';
 import {
   markPoint,
@@ -735,7 +735,7 @@ export function createContentWorker(options: {
       const path = new URL(request.url).pathname;
       if (path.startsWith('/operator/'))
         return operatorPath(request, path.slice('/operator/'.length), operatorDeps(env));
-      const font = fontResponse(request, options.fonts);
+      const font = fontResponse(request, options.fonts) ?? iconResponse(request);
       if (font) return font;
       const handle = createContentServer({
         issuer: env.ISSUER_URL,

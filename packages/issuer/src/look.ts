@@ -34,6 +34,34 @@ export function fontResponse(request: Request, fonts: Fonts | undefined): Respon
   });
 }
 
+/**
+ * The tab icon: the header's mark, the open ring in the accent color, light or dark as the browser is.
+ * Every page links it, and each Worker serves it at `/favicon.svg`; `/favicon.ico`, which browsers ask
+ * for on their own, redirects there.
+ */
+export const ICON =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><style>circle{stroke:#2d5a4a}@media (prefers-color-scheme:dark){circle{stroke:#86c2a9}}</style><circle cx="16" cy="16" r="10.5" fill="none" stroke-width="5" stroke-dasharray="52 14" stroke-linecap="round" transform="rotate(-50 16 16)"/></svg>';
+
+/** The link every page puts in its head for the tab icon. */
+export const ICON_LINK = '<link rel="icon" href="/favicon.svg" type="image/svg+xml">';
+
+/** Answers a request for the tab icon, or undefined for any other path. */
+export function iconResponse(request: Request): Response | undefined {
+  const path = new URL(request.url).pathname;
+  if (path === '/favicon.ico')
+    return new Response(null, { status: 301, headers: { location: '/favicon.svg' } });
+  if (path !== '/favicon.svg') return undefined;
+  if (request.method !== 'GET' && request.method !== 'HEAD')
+    return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
+  return new Response(request.method === 'HEAD' ? null : ICON, {
+    headers: {
+      'content-type': 'image/svg+xml',
+      'cache-control': 'public, max-age=604800',
+      'x-content-type-options': 'nosniff',
+    },
+  });
+}
+
 /** The open ring of the weekly loop, beside the wordmark, in the accent color. */
 const MARK =
   '<svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="10.5" fill="none" stroke="currentColor" stroke-width="5" stroke-dasharray="52 14" stroke-linecap="round" transform="rotate(-50 16 16)"/></svg>';

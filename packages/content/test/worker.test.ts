@@ -9,6 +9,7 @@ import type { ContentEnv } from '../src/worker.ts';
 import { operatorToken, publicResult, sameSecret } from '../src/operator.ts';
 import { activatedEmails, activatedSlug, brandSlug, newBrand } from '../src/brands.ts';
 import { KEY, objectState, portal } from './fixtures.ts';
+import { ICON } from '@cmokit/issuer/look';
 
 // The Worker imports the Workers runtime's entrypoint class; on Node it is a stand-in.
 registerHooks({
@@ -433,24 +434,27 @@ test('a new brand claims a slug no brand holds, tries another where one does, an
   assert.equal(next, 3, 'it tries three slugs');
 });
 
-test("the Worker serves the look's fonts from its own origin, ahead of every other route (ADR-0046)", async () => {
+test("the Worker serves the look's fonts and the tab icon from its own origin, ahead of every other route (ADR-0046)", async () => {
   const fonts = { display: new Uint8Array([1]).buffer, body: new Uint8Array([2]).buffer };
+  const env = {} as ContentEnv;
   const { worker } = createContentWorker({
     tokens: () => ({ check: async () => undefined }),
     fonts,
   });
-  const response = await worker.fetch(
-    new Request('https://app.example/fonts/body.woff2'),
-    {} as ContentEnv,
-  );
+  const response = await worker.fetch(new Request('https://app.example/fonts/body.woff2'), env);
   assert.equal(response.headers.get('content-type'), 'font/woff2');
   assert.deepEqual([...new Uint8Array(await response.arrayBuffer())], [2]);
   const bare = createContentWorker({ tokens: () => ({ check: async () => undefined }) });
   assert.equal(
-    (await bare.worker.fetch(new Request('https://app.example/fonts/body.woff2'), {} as ContentEnv))
-      .status,
+    (await bare.worker.fetch(new Request('https://app.example/fonts/body.woff2'), env)).status,
     404,
   );
+  // The tab icon is the header's mark, whether or not the fonts are bundled.
+  const icon = await bare.worker.fetch(new Request('https://app.example/favicon.svg'), env);
+  assert.equal(icon.headers.get('content-type'), 'image/svg+xml');
+  assert.equal(await icon.text(), ICON);
+  const old = await worker.fetch(new Request('https://app.example/favicon.ico'), env);
+  assert.equal(old.headers.get('location'), '/favicon.svg');
 });
 
 test('only what needs the beta terms waits on the page they are published on', async (t) => {
