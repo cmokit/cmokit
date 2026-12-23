@@ -1185,6 +1185,14 @@ export const MIGRATIONS: readonly Migration[] = [
         tool TEXT NOT NULL, answer TEXT, at INTEGER NOT NULL, PRIMARY KEY (person, key))`);
     },
   },
+  {
+    version: 17,
+    name: "a brand keeps who sent each reply from its Instagram inbox, by the reply's ID, and none of its words",
+    up(sql) {
+      sql.all(`CREATE TABLE IF NOT EXISTS messages_sent (message TEXT PRIMARY KEY, conversation TEXT NOT NULL,
+        sent_by TEXT NOT NULL, sent_at INTEGER NOT NULL)`);
+    },
+  },
 ];
 /** A store's records as the nightly backup keeps them: each table's rows, and the schema version they are at. */
 export interface StoreBackup {
@@ -1475,6 +1483,8 @@ interface InboxMessage {
   /** Empty for a photo, a sticker or anything else with no text. */
   text: string;
   at: string;
+  /** The user who sent a reply of the brand's from its inbox in CMOKit; absent for any other message. */
+  by?: string;
 }
 /** One of the brand's Instagram conversations as the messages card shows it (ADR-0062). */
 interface InboxThread {
@@ -5377,7 +5387,7 @@ export class Customer {
    * answered, or when Instagram's 24 hours have passed, nothing is sent.
    */
   async messageSend(
-    _person: string,
+    person: string,
     input: { conversation?: unknown; text?: unknown; answers?: unknown },
   ): Promise<{ sent: { to: string }; inbox: Inbox }> {
     const { instagram, page, account, handle } = await this.#messaging();
@@ -5403,6 +5413,13 @@ export class Customer {
       );
     }
     const id = await instagram.reply(page, thread.with.id, text).catch(messagesRefused);
+    this.#sql.all(
+      'INSERT OR REPLACE INTO messages_sent (message, conversation, sent_by, sent_at) VALUES (?, ?, ?, ?)',
+      id,
+      conversation,
+      person,
+      this.#now(),
+    );
     this.#sql.all('DELETE FROM message_drafts WHERE conversation = ?', conversation);
     // Meta may list the conversation before it shows the reply, so the answer shows it already.
     const threads = await instagram.threads(page, account).catch(messagesRefused);
@@ -5449,12 +5466,17 @@ export class Customer {
     };
   }
 
-  /** The inbox as the messages card shows it, from Meta's conversations and the drafts kept. */
+  /** The inbox as the messages card shows it, from Meta's conversations, the drafts kept and who sent each reply. */
   #inbox(handle: string, account: string, threads: DirectThread[]): Inbox {
     const drafts = new Map(
       this.#sql
         .all('SELECT conversation, answers, text, saved_at FROM message_drafts')
         .map((row) => [row.conversation as string, row]),
+    );
+    const senders = new Map(
+      this.#sql
+        .all('SELECT message, sent_by FROM messages_sent')
+        .map((row) => [String(row.message), String(row.sent_by)]),
     );
     const now = this.#now();
     return {
@@ -5480,11 +5502,15 @@ export class Customer {
             messages: t.messages
               .slice()
               .reverse()
-              .map((m) => ({
-                from: m.from === account ? ('brand' as const) : ('them' as const),
-                text: m.text,
-                at: m.at,
-              })),
+              .map((m) => {
+                const by = m.from === account ? senders.get(m.id) : undefined;
+                return {
+                  from: m.from === account ? ('brand' as const) : ('them' as const),
+                  text: m.text,
+                  at: m.at,
+                  ...(by === undefined ? {} : { by }),
+                };
+              }),
             draft: kept
               ? {
                   text: kept.text as string,

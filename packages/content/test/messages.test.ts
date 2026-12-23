@@ -199,8 +199,43 @@ test('Send sends the reply to them through the Page, forgets the draft, and show
     from: 'brand',
     text: 'Yes, next door.',
     at: new Date(T0).toISOString(),
+    by: 'ada',
   });
   assert.equal(ada.draft, null);
+});
+
+test('each reply sent from the inbox names the user who sent it, and no other message names anyone', async () => {
+  const { customer, replace, later } = await brand();
+  await customer.messageSend('bob', { conversation: 'c-ada', text: 'Yes.', answers: 'm-ada-2' });
+  // Meta now lists the reply, under the ID it gave when it was sent.
+  const [ada, ...rest] = conversations();
+  replace([
+    {
+      ...ada!,
+      messages: [
+        { id: 'sent-1', from: ACCOUNT, text: 'Yes.', at: new Date(T0).toISOString() },
+        ...ada!.messages,
+      ],
+    },
+    ...rest,
+  ]);
+  later(60_000);
+  const inbox = await customer.messagesRead();
+  const by = (who: string) =>
+    inbox.threads.find((t) => t.with === who)!.messages.map((m) => [m.from, m.by]);
+  assert.deepEqual(by('ada'), [
+    ['them', undefined],
+    ['them', undefined],
+    ['brand', 'bob'],
+  ]);
+  assert.deepEqual(
+    by('bob'),
+    [
+      ['them', undefined],
+      ['brand', undefined],
+    ],
+    'a reply sent in Instagram itself names no one',
+  );
 });
 
 test("nothing is sent once the brand answered, or once Instagram's 24 hours have passed", async () => {
