@@ -8,7 +8,7 @@ import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { keptCode } from '../src/auth.ts';
-import { sha256 } from '../src/index.ts';
+import { SENDS_PER_ADDRESS, SENDS_PER_NETWORK, sha256 } from '../src/index.ts';
 
 // The Worker imports the Workers runtime's entrypoint class; on Node it is a stand-in.
 registerHooks({
@@ -566,8 +566,9 @@ test('codes sent from one network, and to one address, are limited', async () =>
   const { worker } = setup();
   const net = outside();
   try {
+    // One more than a network may send: that one is refused, and every one before it is sent.
     let limited = false;
-    for (let i = 0; i < 21; i++) {
+    for (let i = 0; i <= SENDS_PER_NETWORK; i++) {
       const { html: signIn, go } = await open(worker);
       const html = await (
         await go('/sign-in', {
@@ -580,12 +581,12 @@ test('codes sent from one network, and to one address, are limited', async () =>
       ).text();
       if (/Too many codes/.test(html)) limited = true;
     }
-    assert.equal(net.mail.length, 20);
+    assert.equal(net.mail.length, SENDS_PER_NETWORK);
     assert.ok(limited);
 
     const other = setup();
     const sent: string[] = [];
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i <= SENDS_PER_ADDRESS; i++) {
       const { html: signIn, go } = await open(other.worker);
       const html = await (
         await go('/sign-in', {
@@ -598,7 +599,7 @@ test('codes sent from one network, and to one address, are limited', async () =>
       ).text();
       sent.push(/Too many codes/.test(html) ? 'limited' : 'sent');
     }
-    assert.deepEqual(sent, ['sent', 'sent', 'sent', 'sent', 'sent', 'limited']);
+    assert.deepEqual(sent, [...Array<string>(SENDS_PER_ADDRESS).fill('sent'), 'limited']);
   } finally {
     net.restore();
   }

@@ -1117,3 +1117,16 @@ test('the upload probe counts what a card sends and keeps nothing', async () => 
   });
   assert.equal((await handle(new Request(`${ORIGIN}/probe/upload`))).status, 405);
 });
+
+test('a person removed from a brand can no longer reach it, and its other users still can', async () => {
+  const { rpc, call, acme } = await server();
+  await acme.customer.addUser('bob');
+  assert.equal((await call('acme', 'bob-token', 'brand_read')).isError, undefined);
+  assert.equal(await acme.customer.userRemove('ada', 'bob'), true);
+  for (const method of ['tools/list', 'tools/call']) {
+    const refused = await rpc('acme', 'bob-token', method, { name: 'brand_read', arguments: {} });
+    assert.equal(refused.status, 403, method);
+    assert.equal(await refused.text(), 'This account is not a user of this customer.');
+  }
+  assert.equal((await call('acme', 'ada-token', 'brand_read')).isError, undefined);
+});
