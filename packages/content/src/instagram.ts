@@ -6,6 +6,7 @@
 // configuration, in meta.ts (ADR-0054). The brand's direct messages are read and answered through the
 // Facebook Page its account is linked to, with that Page's token (ADR-0062). It uses fetch alone.
 
+import { instagramOf } from '@cmokit/issuer';
 import { MetaError, metaGraph, type MetaAppOptions } from './meta.ts';
 
 /** The most recent Reels whose comments are read, which keeps a count within a Worker's subrequests. */
@@ -72,13 +73,16 @@ export interface InstagramApp {
   /** Meta's login page for the brand, which comes back to the redirect address with `state`. */
   loginUrl(state: string): string;
   /**
-   * Trades the code Meta sent back for the portfolio's token, the brand's Instagram account, and the Page
-   * it is linked to with that Page's token; page is null when the portfolio shared no such Page.
+   * Trades the code Meta sent back for a long-lived user token, and the brand's Instagram account with
+   * the Page it is linked to and that Page's token (ADR-0090). Meta's Instagram API reaches an account
+   * only through its Page, so page is never null here; the type keeps null for a connection made before.
    */
   connect(
     code: string,
   ): Promise<{ token: string; id: string; username: string; page: InstagramPage | null }>;
-  /** Revokes the portfolio's token at Meta. */
+  /** Trades a long-lived user token for a new one, about 60 days from now (ADR-0090). */
+  renew?(token: string): Promise<string>;
+  /** Revokes the token at Meta. */
   revoke?(token: string): Promise<void>;
   /** The comments on the account's most recent Reels, the first page of each. */
   reelComments(token: string, account: string): Promise<{ reels: number; comments: ReelComment[] }>;
@@ -172,7 +176,7 @@ function threadOf(raw: Record<string, any>, account: string): DirectThread {
 const THREAD_FIELDS = `id,participants,messages.limit(${MESSAGES_READ}){id,created_time,from,message}`;
 
 export function instagramApp(options: InstagramOptions): InstagramApp {
-  const { graph, send, login, exchange, revoke } = metaGraph(options);
+  const { graph, send, login, exchange, longLived, revoke } = metaGraph(options);
 
   /** The account's most recent posts, newest first, as Meta lists them. */
   async function recent(token: string, account: string): Promise<InstagramMedia[]> {
@@ -203,38 +207,29 @@ export function instagramApp(options: InstagramOptions): InstagramApp {
     revoke,
 
     async connect(code) {
-      const token = await exchange(code);
-      const accounts = await graph('/me/assigned_instagram_accounts', {
-        fields: 'id,username',
-        access_token: token,
-      });
-      const account = ((accounts.data ?? []) as { id?: string; username?: string }[])[0];
-      if (!account?.id || typeof account.username !== 'string')
-        throw new MetaError('No Instagram account was shared');
-      const id = String(account.id);
-      // The Page the account is linked to, with its token, where the portfolio shared it and allowed messaging.
-      const pages = await graph('/me/accounts', {
-        fields: 'id,name,access_token,instagram_business_account{id}',
-        limit: '100',
-        access_token: token,
-      }).catch((error) => {
-        if (error instanceof MetaError) return { data: [] };
-        throw error;
-      });
-      const linked = ((pages.data ?? []) as Record<string, any>[]).find(
-        (p) =>
-          String(p.instagram_business_account?.id ?? '') === id &&
-          typeof p.access_token === 'string',
+      const token = await longLived(await exchange(code));
+      // The Pages the person shared, each with its own token and the Instagram account linked to it.
+      const linked = instagramOf(
+        await graph('/me/accounts', {
+          fields: 'id,name,access_token,instagram_business_account{id,username}',
+          limit: '100',
+          access_token: token,
+        }),
       );
-      const page = linked
-        ? {
-            id: String(linked.id),
-            name: String(linked.name ?? ''),
-            token: linked.access_token as string,
-          }
-        : null;
-      return { token, id, username: account.username.toLowerCase(), page };
+      if (!linked)
+        throw new MetaError(
+          'No Instagram professional account linked to a Facebook Page was shared',
+        );
+      if (!linked.page.token) throw new MetaError('Meta gave no token for the linked Page');
+      return {
+        token,
+        id: linked.id,
+        username: linked.handle,
+        page: { id: linked.page.id, name: linked.page.name, token: linked.page.token },
+      };
     },
+
+    renew: longLived,
 
     async reelComments(token, account) {
       const media = await graph(`/${account}/media`, {

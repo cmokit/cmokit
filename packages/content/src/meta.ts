@@ -112,6 +112,21 @@ export function metaGraph(options: MetaAppOptions) {
   };
 
   /**
+   * Trades a user access token for a long-lived one, about 60 days from now, with the app's secret, as
+   * Meta's guide to long-lived tokens says. A valid long-lived token traded again starts a new period.
+   */
+  const longLived = async (token: string): Promise<string> => {
+    const granted = await graph('/oauth/access_token', {
+      grant_type: 'fb_exchange_token',
+      client_id: options.appId,
+      client_secret: options.appSecret,
+      fb_exchange_token: token,
+    });
+    if (typeof granted.access_token !== 'string') throw new MetaError('Meta gave no token');
+    return granted.access_token;
+  };
+
+  /**
    * Revokes a token CMOKit holds, through Meta's oauth/revoke, which takes the token both as the one
    * revoked and as the caller's, with the app's ID and secret. Used when a brand disconnects or is
    * erased, so the token stops working at Meta too.
@@ -125,7 +140,7 @@ export function metaGraph(options: MetaAppOptions) {
     });
   };
 
-  return { graph, send, login, exchange, revoke };
+  return { graph, send, login, exchange, longLived, revoke };
 }
 
 /** What Meta's account_status numbers mean, in the words the setup shows. */

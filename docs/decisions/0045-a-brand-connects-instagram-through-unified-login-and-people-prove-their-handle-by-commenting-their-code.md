@@ -20,9 +20,9 @@ type another person's handle.
 Meta offers two ways to reach the Instagram API. Instagram Login is not offered to new Meta apps:
 CMOKit's app, made on November 11, 2026, says "API setup with Instagram login is not available for
 newer apps. Your app uses API setup with Unified login instead." Unified Login is built on Facebook
-Login for Business: the person logging in picks a business portfolio, and the token is the
-portfolio's, which does not expire. Every person on a waitlist would need a business portfolio of
-their own to log in that way. The brand's own token can read the comments on its Reels, with each
+Login for Business, which asks for a Facebook login and the Instagram accounts and Pages to share
+(ADR-0090). Every person on a waitlist would need a Facebook login and a Page linked to their
+account to log in that way. The brand's own token can read the comments on its Reels, with each
 commenter's username and the comment's text.
 
 ## Decision Drivers
@@ -47,18 +47,18 @@ commenter's username and the comment's text.
 
 Chosen option: "The brand connects through Unified Login, and a person proves their handle by
 commenting their referral code", because it is the only option that proves whose handle is whose
-without asking each person for a business portfolio.
+without asking each person for a Facebook login.
 
 > The content server has one Meta app, with a Facebook Login for Business configuration made under
 > API setup with Unified login, whose redirect address is the account page's `/instagram/callback`.
 > A user of the brand connects the brand's account from the account page. Starting the connection
 > leaves a cookie in that browser, and only a browser holding it finishes the connection, so a consent
 > link someone else started can't put another person's account in their brand. CMOKit keeps the first
-> Instagram account the portfolio shares, by its ID and username, with the portfolio's token sealed
-> with the brand's other credentials. Where the portfolio also shares the Facebook Page that account is
-> linked to, CMOKit keeps that Page, by its ID and name, with the Page's token sealed, for the account's
-> direct messages (ADR-0062); a sign-in that shares no such Page forgets any kept before, and
-> disconnecting Instagram revokes the portfolio's token at Meta, through Meta's `oauth/revoke`, then
+> Instagram account linked to a Facebook Page the person shares, by its ID and username, with the
+> person's long-lived token sealed with the brand's other credentials (ADR-0090), and that Page, by its
+> ID and name, with the Page's token sealed, for the account's direct messages (ADR-0062). A login that
+> shares no such Page connects nothing, and
+> disconnecting Instagram revokes the brand's token at Meta, through Meta's `oauth/revoke`, then
 > forgets both. A token the brand's Meta ads connection shares is not revoked until both are gone, and
 > Meta refusing the revoke never stops the disconnect. The connection is that brand's alone: each brand connects its own
 > account, and a brand with none still has its brand context, content and landing page. It lets
@@ -105,7 +105,7 @@ the Page linked to the account, and forgets it when a sign-in shares none or Ins
 ### Everyone connects through Unified Login
 
 - Good, because a login proves an account directly.
-- Bad, because each person would need a business portfolio and a professional account, which the
+- Bad, because each person would need a Facebook login, a Page and a professional account, which the
   second driver rules out.
 
 ### Everyone connects through Instagram Login

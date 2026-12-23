@@ -311,23 +311,19 @@ test('connecting Instagram again without the Page, or disconnecting it, forgets 
 test('the Instagram client reads the Page linked to the account, its conversations, and replies through it', async () => {
   const asked: { url: URL; body?: string | undefined }[] = [];
   const answers: Record<string, unknown> = {
-    'https://graph.facebook.com/v27.0/oauth/access_token': { access_token: 'portfolio' },
-    'https://graph.facebook.com/v27.0/me/assigned_instagram_accounts': {
-      data: [{ id: '17841', username: 'AcmeBrand' }],
-    },
+    'https://graph.facebook.com/v27.0/oauth/access_token': { access_token: 'user-token' },
     'https://graph.facebook.com/v27.0/me/accounts': {
       data: [
         {
           id: 'p-other',
           name: 'Other',
           access_token: 'other-token',
-          instagram_business_account: { id: '999' },
         },
         {
           id: 'p-acme',
           name: 'Acme',
           access_token: 'page-token',
-          instagram_business_account: { id: '17841' },
+          instagram_business_account: { id: '17841', username: 'AcmeBrand' },
         },
       ],
     },
@@ -393,28 +389,6 @@ test('the Instagram client reads the Page linked to the account, its conversatio
   assert.deepEqual(JSON.parse(body.get('message')!), { text: 'Hello' });
   assert.equal(body.get('messaging_type'), 'RESPONSE');
   assert.equal(body.get('access_token'), 'page-token');
-});
-
-test('without a Page shared, the connection still comes back, with no Page', async () => {
-  const app = instagramApp({
-    appId: 'app',
-    appSecret: 'secret',
-    configId: 'cfg',
-    redirectUri: 'https://app.example/instagram/callback',
-    fetch: (async (input: string) => {
-      const path = new URL(input).pathname;
-      if (path.endsWith('/access_token')) return Response.json({ access_token: 'portfolio' });
-      if (path.endsWith('/assigned_instagram_accounts'))
-        return Response.json({ data: [{ id: '17841', username: 'acmebrand' }] });
-      return Response.json({ error: { message: 'Missing permission' } }, { status: 403 });
-    }) as typeof fetch,
-  });
-  assert.deepEqual(await app.connect('code'), {
-    token: 'portfolio',
-    id: '17841',
-    username: 'acmebrand',
-    page: null,
-  });
 });
 
 test('the card lists the replies ready for review, the new ones still to draft, and the time left', async () => {

@@ -160,17 +160,19 @@ code on one of your Reels. Each of your recent Reels their handle comments on mo
 1. At [developers.facebook.com/apps](https://developers.facebook.com/apps), choose **Create app**,
    with the use case **Manage messaging and content on Instagram**, and connect it to your business
    portfolio.
-2. Under **Use cases > Customize > API setup with Unified login**, choose **Create new
-   configuration**, then **Create from template**. Under **Redirect URL**, register this address and
-   choose **Save**:
+2. Under **Facebook Login for Business > Configurations**, choose **Create configuration**. Name it
+   (for example "Connect Instagram"), keep the **General** login variation, and choose a **User access
+   token**, since a system-user token does not work on a phone (ADR-0090). Under **Facebook Login for
+   Business > Settings**, add this address to **Valid OAuth Redirect URIs** and choose **Save Changes**:
 
    ```
    https://app.cmokit.ai/instagram/callback
    ```
 
-3. In that configuration's permissions, add `instagram_content_publish` and `pages_read_engagement`, so
-   Post to Instagram on the make card can post a Reel CMOKit made (ADR-0028), beside the messages
-   permissions (ADR-0062), and save it. A brand connected before a permission was added connects again
+3. In that configuration's permissions, choose `instagram_basic`, `instagram_manage_comments`,
+   `instagram_content_publish`, `instagram_manage_messages`, `pages_show_list`,
+   `pages_read_engagement`, `pages_manage_metadata` and `business_management`, so CMOKit can count comments, post a Reel it made
+   (ADR-0028) and answer messages (ADR-0062), and save it. A brand connected before a permission was added connects again
    (**Disconnect Instagram**, then **Connect Instagram**) to grant it.
    Save the **Configuration ID** shown there as the variable `INSTAGRAM_CONFIG_ID`. Under **App settings > Basic**,
    save the **App ID** as the variable `INSTAGRAM_APP_ID`, and show the **App secret** and save it as
@@ -179,7 +181,7 @@ code on one of your Reels. Each of your recent Reels their handle comments on mo
    accept the invite in Instagram under **Settings > Website permissions > Apps and websites >
    Tester invites**.
 5. Deploy again. On your account page, under Waitlist, choose **Connect Instagram**, log in, and pick
-   the portfolio with your brand's account. The Waitlist tab then shows the account as connected.
+   your brand's Instagram account and the Facebook Page it is linked to. The Waitlist tab then shows the account as connected.
    Choose **Count comments on your Reels** whenever you want the list updated, and **Disconnect
    Instagram** to revoke the token at Meta and forget the account and its token; handles people
    already proved stay theirs.
@@ -190,12 +192,12 @@ Meta verifies your business portfolio and grants Advanced Access through App Rev
 ### Sign in with Instagram
 
 Creators sign in with their Instagram account, through the same Meta app (ADR-0048). A creator's
-account must be a business or creator account in a business portfolio, as your brand's is.
+account must be a business or creator account linked to a Facebook Page, as your brand's is.
 
 1. Under **Facebook Login for Business > Configurations**, choose **Create configuration**. Name it
-   (for example "Sign in to CMOKit"), keep the **General** login variation, choose a **System-user
-   access token** that expires in 60 days, require **Instagram accounts** as the asset, and choose
-   only the permission `instagram_basic`. A configuration has no redirect address of its own.
+   (for example "Sign in to CMOKit"), keep the **General** login variation, choose a **User access
+   token** (ADR-0090), and choose only the permissions `instagram_basic`, `pages_show_list` and
+   `business_management`. A configuration has no redirect address of its own.
 2. Under **Facebook Login for Business > Settings**, add this to **Valid OAuth Redirect URIs**, beside
    the account page's, and choose **Save Changes**, since Meta allows redirects for the whole app:
 

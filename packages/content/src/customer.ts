@@ -794,6 +794,18 @@ const DAY = 86_400_000;
 const INSTAGRAM_START_MS = 60 * 60_000;
 /** The vendor a brand's own Instagram account is kept under with its other connections. */
 const INSTAGRAM = 'instagram';
+/** When the brand's Instagram user token was last traded for a long-lived one (ADR-0090). */
+const INSTAGRAM_RENEWED = 'instagram_renewed';
+/** How old a long-lived Instagram token, good for about 60 days, is when its next use trades it for a new one. */
+export const INSTAGRAM_RENEW_MS = 30 * 24 * 60 * 60_000;
+
+/**
+ * Whether a token last traded at `renewed` is traded again at `now`: once it is INSTAGRAM_RENEW_MS old.
+ * A connection with no time kept, made with a token that does not expire, never is.
+ */
+export function instagramRenewDue(renewed: number | undefined, now: number): boolean {
+  return renewed !== undefined && now - renewed >= INSTAGRAM_RENEW_MS;
+}
 /** The vendor a brand's Meta ad accounts are kept under, for paid promotion (ADR-0054). */
 const META = 'meta';
 /**
@@ -3197,7 +3209,7 @@ export class Customer {
         );
       const caption = piece.handoff?.caption?.trim();
       if (!caption || !asked.video) throw new Refusal('There is no caption or video to post.');
-      const token = await this.#deps.vault.open(row.sealed as string);
+      const token = await this.#instagramToken(row.sealed as string);
       const account = row.identifier as string;
       const upload = await reelUpload(
         instagram,
@@ -4353,8 +4365,9 @@ export class Customer {
   }
 
   /**
-   * Keeps the brand's own Instagram account, by its ID, with the portfolio's token sealed, and the Page
-   * it is linked to with that Page's token sealed, for its messages (ADR-0062). Without a Page, any kept
+   * Keeps the brand's own Instagram account, by its ID, with its long-lived token sealed and the time it
+   * was made (ADR-0090), and the Page it is linked to with that Page's token sealed, for its messages
+   * (ADR-0062). Without a Page, any kept
    * before is forgotten, as this sign-in did not share it.
    */
   async instagramSave(
@@ -4376,6 +4389,7 @@ export class Customer {
       person,
       this.#now(),
     );
+    this.#set(INSTAGRAM_RENEWED, String(this.#now()));
     if (page)
       this.#sql.all(
         keep,
@@ -4391,13 +4405,48 @@ export class Customer {
 
   /**
    * Forgets the brand's Instagram account, its Page and their tokens, and any replies drafted, after
-   * revoking the portfolio's token at Meta. Handles people already proved stay theirs.
+   * revoking the brand's token at Meta. Handles people already proved stay theirs.
    */
   async instagramDisconnect(): Promise<void> {
     await this.#revokeAtMeta([INSTAGRAM]);
     this.#sql.all('DELETE FROM connections WHERE vendor IN (?, ?)', INSTAGRAM, MESSAGES);
     this.#sql.all('DELETE FROM message_drafts');
-    this.#sql.all('DELETE FROM settings WHERE name = ?', 'instagram_counted');
+    this.#sql.all(
+      'DELETE FROM settings WHERE name IN (?, ?)',
+      'instagram_counted',
+      INSTAGRAM_RENEWED,
+    );
+  }
+
+  /**
+   * The brand's Instagram token, opened from `sealed`. Once it is due (instagramRenewDue), it is traded
+   * for a new long-lived one first, and the new one kept (ADR-0090). Meta refusing the trade leaves the
+   * token as it was, still good until it expires; it is tried again at the next use.
+   */
+  async #instagramToken(sealed: string): Promise<string> {
+    const token = await this.#deps.vault.open(sealed);
+    const renewed = this.#setting(INSTAGRAM_RENEWED);
+    const now = this.#now();
+    const instagram = this.#deps.instagram;
+    if (
+      !instagram?.renew ||
+      !instagramRenewDue(renewed === undefined ? undefined : Number(renewed), now)
+    )
+      return token;
+    try {
+      const fresh = await instagram.renew(token);
+      this.#sql.all(
+        'UPDATE connections SET sealed = ? WHERE vendor = ?',
+        await this.#deps.vault.seal(fresh),
+        INSTAGRAM,
+      );
+      this.#set(INSTAGRAM_RENEWED, String(now));
+      return fresh;
+    } catch (error) {
+      if (!(error instanceof MetaError)) throw error;
+      console.error("Renewing the brand's Instagram token at Meta failed:", error);
+      return token;
+    }
   }
 
   // Meta ad accounts (ADR-0054), connected on the account page with the same Meta app and its ads
@@ -5218,7 +5267,7 @@ export class Customer {
         captionKey(p.handoff?.caption ?? ''),
     );
     const media = await instagram
-      .recent(await this.#deps.vault.open(row.sealed as string), row.identifier as string)
+      .recent(await this.#instagramToken(row.sealed as string), row.identifier as string)
       .catch(meta);
     const answer: PostsFound = {
       account: (row.name as string).replace(/^@/, ''),
@@ -5294,11 +5343,7 @@ export class Customer {
       );
     if (!post.trim()) throw new Refusal('Give the post to boost: its Instagram link.');
     const found = await instagram
-      .post(
-        await this.#deps.vault.open(row.sealed as string),
-        row.identifier as string,
-        post.trim(),
-      )
+      .post(await this.#instagramToken(row.sealed as string), row.identifier as string, post.trim())
       .catch(meta);
     if (!found)
       throw new Refusal(
@@ -5348,7 +5393,7 @@ export class Customer {
   }
 
   /**
-   * Revokes at Meta the portfolio tokens of the connections named, so a disconnected or erased brand's
+   * Revokes at Meta the tokens of the connections named, each by itself (never the person's whole grant), so a disconnected or erased brand's
    * tokens stop working there too. A token two connections share is revoked only when both go. Meta's
    * refusal, or Meta being out of reach, never stops the disconnect: it is logged, and the token is
    * forgotten here all the same.
@@ -5606,7 +5651,7 @@ export class Customer {
       INSTAGRAM,
     )[0];
     if (!instagram || !row) throw new Refusal("Connect the brand's Instagram account first.");
-    const token = await this.#deps.vault.open(row.sealed as string);
+    const token = await this.#instagramToken(row.sealed as string);
     const { reels, comments } = await instagram
       .reelComments(token, row.identifier as string)
       .catch((error) => {

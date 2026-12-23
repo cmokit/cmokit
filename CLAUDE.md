@@ -189,6 +189,9 @@ The cmokit plugin's manifest pins no version. (ADR-0022)
   a platform's published API, with the brand's token. A step with no API is done in the browser of the
   agent the person runs CMOKit in, from the paid skill's guides, and confirmed by an API read. CMOKit
   runs no browser automation of its own, and no tool takes a card detail. (ADR-0054)
+- **A person's Instagram logins use a user access token.** Signing in with Instagram and connecting a
+  brand's Instagram use a user access token, which works on a phone; only Meta ads uses a system
+  user's token. (ADR-0090)
 - **Name things for the job, not the vendor.** A bought tool sits behind an interface named for what
   it does: experiments, analytics, messaging, payments. No handler names a tool; only the adapters and
   the Worker that wires them do. (`NFR-03`, ADR-0010, ADR-0012)
