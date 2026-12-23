@@ -16,6 +16,6 @@ test('a person picks a clip on the card and sees all of it arrive', async ({ pag
     .setInputFiles({ name: 'beat-1.mov', mimeType: 'video/quicktime', buffer: clip });
   await expect(card.getByText('beat-1.mov')).toBeVisible();
   await card.getByRole('button', { name: 'Upload it' }).click();
-  await expect(card.getByText('It worked: CMOKit got all 12.0 MB')).toBeVisible();
+  await expect(card.getByText('It worked: CMOKit got all 12 MB')).toBeVisible();
   await settle(page);
 });

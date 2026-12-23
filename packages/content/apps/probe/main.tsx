@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { Button } from '../ui/button.tsx';
 import { type Result } from '../ui/call.ts';
+import { fileSize } from '../../src/size.ts';
 
 type Arrived = { bytes: number; type: string; head: string };
 type State =
@@ -17,11 +18,6 @@ type State =
   | { at: 'sending'; file: File; sent: number }
   | { at: 'done'; file: File; arrived: Arrived; seconds: number }
   | { at: 'failed'; file?: File; why: string };
-
-const size = (bytes: number) =>
-  bytes >= 1024 * 1024
-    ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
-    : `${Math.round(bytes / 1024)} KB`;
 
 function send(to: string, file: File, onSent: (sent: number) => void): Promise<Arrived> {
   return new Promise((resolve, reject) => {
@@ -137,7 +133,7 @@ function Root() {
             <dt className="text-muted">Picked</dt>
             <dd className="break-all">{file.name || '(no name)'}</dd>
             <dt className="text-muted">Size</dt>
-            <dd>{size(file.size)}</dd>
+            <dd>{fileSize(file.size)}</dd>
             <dt className="text-muted">Type</dt>
             <dd>{file.type || '(none given)'}</dd>
           </dl>
@@ -159,7 +155,7 @@ function Root() {
               />
             </div>
             <span className="text-muted">
-              Sending {size(state.sent)} of {size(state.file.size)}
+              Sending {fileSize(state.sent)} of {fileSize(state.file.size)}
             </span>
           </div>
         )}
@@ -168,8 +164,8 @@ function Root() {
             className={`text-sm font-medium ${state.arrived.bytes === state.file.size ? 'text-accent' : 'text-problem'}`}
           >
             {state.arrived.bytes === state.file.size
-              ? `It worked: CMOKit got all ${size(state.arrived.bytes)} in ${state.seconds}s.`
-              : `CMOKit got ${size(state.arrived.bytes)}, not ${size(state.file.size)}.`}
+              ? `It worked: CMOKit got all ${fileSize(state.arrived.bytes)} in ${state.seconds}s.`
+              : `CMOKit got ${fileSize(state.arrived.bytes)}, not ${fileSize(state.file.size)}.`}
           </p>
         )}
         {state.at === 'failed' && (

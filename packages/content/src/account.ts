@@ -17,6 +17,7 @@
 // into the brand's media (ADR-0059).
 
 import { undeletable } from './brand-deletion.ts';
+import { fileSize } from './size.ts';
 import { Refusal, SECTIONS } from './customer.ts';
 import type { InstagramApp } from './instagram.ts';
 import type { Uploads } from './make.ts';
@@ -1298,7 +1299,7 @@ async function uploadCall(
     if (!Number.isInteger(size) || size < 1) return problem('That file is empty.');
     if (size > max)
       return problem(
-        `That file is over ${max / 1024 / 1024 / 1024 >= 1 ? `${max / 1024 / 1024 / 1024} GB` : `${max / 1024 / 1024} MB`}. Trim it on your phone and upload it again.`,
+        `That file is over ${fileSize(max)}. Trim it on your phone and upload it again.`,
       );
     const key = uploadKey(slug, id, file);
     const started = await media.createMultipartUpload(key, {
