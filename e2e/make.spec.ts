@@ -23,25 +23,20 @@ test('a creator makes and posts an approved Reel, step by step', async ({ page, 
     return card;
   });
 
-  await test.step("Get each beat's clip", async () => {
+  await test.step("Get each beat's clip, one beat at a time", async () => {
     const clips = card.getByRole('list', { name: 'Clips' });
-    await expect(clips.getByRole('listitem')).toHaveCount(2);
-    await expect(clips.getByRole('listitem', { name: 'Beat 1' })).toContainText(
-      'Film it on your phone',
-    );
-    await expect(clips.getByRole('listitem', { name: 'Beat 2' })).toContainText(
-      'Use yours, from your camera roll.',
-    );
-    await clips
-      .getByRole('listitem', { name: 'Beat 1' })
-      .getByRole('button', { name: 'Got it' })
-      .click();
-    await expect(clips.getByRole('listitem', { name: 'Beat 1' }).getByText('Ready')).toBeVisible();
+    await expect(clips.getByRole('button')).toHaveCount(2);
+    await expect(card.getByText('Beat 1 of 2')).toBeVisible();
+    const beat = (n: number) => card.getByRole('region', { name: `Beat ${n}` });
+    await expect(beat(1)).toContainText('Film it on your phone');
+    await expect(beat(1).getByText('SHOW THIS')).toBeVisible();
+    await beat(1).getByRole('button', { name: 'Got it' }).click();
+    // Got it goes on to the next beat still to get, and the strip shows the first one ready.
+    await expect(card.getByText('Beat 2 of 2')).toBeVisible();
+    await expect(clips.getByRole('button', { name: 'Beat 1, ready' })).toBeVisible();
+    await expect(beat(2)).toContainText('Use yours, from your camera roll.');
     await settle(page);
-    await clips
-      .getByRole('listitem', { name: 'Beat 2' })
-      .getByRole('button', { name: 'Got it' })
-      .click();
+    await beat(2).getByRole('button', { name: 'Got it' }).click();
     // With every clip ready, the next step opens on its own, and the clips step's line counts them all ready.
     await expect(card.getByRole('region', { name: 'Put it together in Edits' })).toBeVisible();
     await expect(

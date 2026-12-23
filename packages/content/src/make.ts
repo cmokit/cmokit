@@ -281,7 +281,7 @@ const TO_UPLOAD: Record<CaptureHow, string> = {
   uploaded: 'Uploaded.',
   card: 'A text card. CMOKit makes it.',
   waiting: 'CMOKit records this. Or screen record it and upload it.',
-  screen: 'Screen record it on your phone, then upload it.',
+  screen: "Record it with your iPhone's screen recorder first.",
   film: 'Film it on your phone, held upright, then upload it.',
   stock: 'Save the stock clip to your phone, then upload it.',
   own: 'Upload it from your camera roll.',
@@ -699,13 +699,15 @@ export interface Uploads {
   piece: { id: string; kind: Piece['kind']; title: string; status: Piece['status'] };
   /**
    * Each beat but a text card's, with what it shows, its on-screen text, the one instruction for getting
-   * its clip, whether that is a screen recording, and the clip it has, if any.
+   * its clip, whether that is a screen recording, and the clip it has, if any. A screen recording's
+   * instruction is only what to do while it records, null when the piece gives none, as the upload page
+   * starts and stops the recording around it.
    */
   beats: {
     beat: number;
     need: string;
     text: string | null;
-    does: string;
+    does: string | null;
     screen: boolean;
     how: CaptureHow | null;
     open: string | null;
@@ -783,6 +785,13 @@ export function spokenBeats(
   return paced;
 }
 
+/**
+ * A beat's instruction on the upload page when the piece gives none: how its clip is got, or none for a
+ * screen recording, which the page starts and stops around what the beat shows.
+ */
+const fallback = (how: CaptureHow | undefined, screen: boolean): string | null =>
+  screen ? null : TO_UPLOAD[how ?? 'own'];
+
 /** The upload page's view of a piece. */
 export function uploads(piece: Piece): Uploads {
   const beats: Uploads['beats'] = [];
@@ -796,7 +805,7 @@ export function uploads(piece: Piece): Uploads {
       beat: b.beat,
       need: b.need ?? b.text ?? (pick && !isLink(pick.media) ? pick.media : `Beat ${b.beat}`),
       text: b.text,
-      does: b.shot ?? TO_UPLOAD[how?.how ?? 'own'],
+      does: b.shot ?? fallback(how?.how, screen),
       screen,
       how: has?.how ?? null,
       open: has?.open ?? null,

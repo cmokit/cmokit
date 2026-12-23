@@ -149,7 +149,7 @@ test("an uploaded clip is the beat's pick, ready on the make card, and a new one
         beat: 3,
         need: 'the plan card',
         text: null,
-        does: 'Screen record it on your phone, then upload it.',
+        does: null,
         screen: true,
         how: null,
         open: null,

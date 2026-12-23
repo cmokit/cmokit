@@ -1,7 +1,8 @@
 // The make card (ADR-0049, CNT-17): the piece by its title, with a badge for where it stands, every step
 // in order with its mark, and the open step under its own line in the list, with what to do and the values
-// to copy or the page to open, and Done. The clips step lists each beat with how its clip is got and
-// whether it is ready, and Got it on each beat still to get. Done and Got it are the person's taps: only
+// to copy or the page to open, and Done. The clips step shows one beat at a time (ADR-0078): what it
+// shows in large type, how its clip is got and whether it is ready, and Got it or Upload it on a beat
+// still to get, with arrows and a strip of every beat to go between them. Done and Got it are the person's taps: only
 // this card calls the tool that marks them, and Done on the post step finds the post on the brand's
 // Instagram and records it. The post found shows with its cover and a link to it, and Propose a boost,
 // which opens the boost form (boost-form.tsx) and then the boost card, where only Approve spends.
@@ -21,6 +22,8 @@ import { CopyBlock } from '../ui/copy-block.tsx';
 import { Label, Textarea } from '../ui/input.tsx';
 import { Notice } from '../ui/notice.tsx';
 import { Player, PlaysContext } from '../ui/player.tsx';
+import { BeatNav, Frame, Strip, Tag } from '../ui/beat-row.tsx';
+import { firstToGet, nextToGet, stripOf } from '../ui/beats.ts';
 import { BoostForm } from './boost-form.tsx';
 import {
   about,
@@ -112,8 +115,10 @@ export function MakeCard({
 
   const gotIt = async (beat: number) => {
     setBusy(true);
-    setNotice(await done(step, beat));
+    const outcome = await done(step, beat);
     setBusy(false);
+    setNotice(outcome);
+    return !outcome;
   };
 
   const go = (to: number) => {
@@ -272,18 +277,14 @@ export function MakeCard({
                   ))}
                 {s.again && !here && <Again open={() => opens(s.again ?? '')} />}
                 {s.beats && (
-                  <ul aria-label="Clips" className="m-0 flex list-none flex-col gap-2 p-0">
-                    {s.beats.map((beat) => (
-                      <Clip
-                        key={beat.beat}
-                        beat={beat}
-                        busy={busy}
-                        got={() => gotIt(beat.beat)}
-                        open={opens}
-                        upload={making.upload ? `${making.upload}&beat=${beat.beat}` : undefined}
-                      />
-                    ))}
-                  </ul>
+                  <Clips
+                    key={making.piece.id}
+                    beats={s.beats}
+                    busy={busy}
+                    got={gotIt}
+                    open={opens}
+                    upload={making.upload}
+                  />
                 )}
                 {s.render && !here && (
                   <Render
@@ -444,59 +445,75 @@ function Mark({ mark }: { mark: 'done' | 'next' | 'todo' }) {
   );
 }
 
-/** One beat on the clips step: what it shows, how its clip is got, Open where there is one, and Ready or Got it. */
-function Clip({
-  beat,
+/**
+ * The clips step, one beat at a time: arrows and the strip go between beats, the tag says how its clip is
+ * got or that it is ready, the frame shows what it shows in large type, or plays its clip where CMOKit
+ * keeps one, and one button gets it: Upload it, or Got it, which goes on to the next beat still to get.
+ */
+function Clips({
+  beats,
   busy,
   got,
   open,
   upload,
 }: {
-  beat: MakeBeat;
+  beats: MakeBeat[];
   busy: boolean;
-  got(): void;
+  /** Marks a beat's clip got, and answers whether it was. */
+  got: (beat: number) => Promise<boolean>;
   open(url: string): void;
   upload?: string | undefined;
 }) {
+  const ready = beats.map((b) => b.ready);
+  const [at, setAt] = useState(() => firstToGet(ready));
   // A clip CMOKit keeps plays here, and its Open saves it to the phone.
   const kept = useContext(PlaysContext);
-  const plays = !!beat.open && !!kept[beat.open];
+  const shown = Math.min(at, beats.length - 1);
+  const beat = beats[shown];
+  if (!beat) return null;
+  const link = beat.open;
+  const change = beat.change;
+  const plays = !!link && !!kept[link];
+  const gotIt = async () => {
+    if (await got(beat.beat)) setAt(nextToGet(ready.with(shown, true), shown));
+  };
   return (
-    <li
+    <section
       aria-label={`Beat ${beat.beat}`}
-      className="flex flex-col gap-1.5 rounded-md border border-line px-3 py-2"
+      className="flex flex-col gap-3 rounded-md border border-line p-3"
     >
-      <div className="flex items-center gap-2">
-        <p className="m-0 min-w-0 flex-1 text-xs font-medium text-muted">Beat {beat.beat}</p>
-        {beat.ready ? <Badge variant="accent">Ready</Badge> : <Badge>To get</Badge>}
-      </div>
-      {plays ? (
-        <Player link={beat.open!} label={beat.need} open={open} />
-      ) : (
-        <p className="m-0 text-sm [overflow-wrap:anywhere]">{beat.need}</p>
-      )}
-      <p className="m-0 text-xs text-muted">{beat.does}</p>
-      {(beat.open || !beat.ready || beat.change) && (
-        <div className="flex flex-wrap gap-2">
-          {beat.open && (
-            <Button onClick={() => open(beat.open!)}>{plays ? 'Save video' : 'Open'}</Button>
-          )}
-          {beat.ready && beat.change && (
-            <Button onClick={() => open(beat.change ?? '')}>Upload a new one</Button>
-          )}
-          {beat.upload && upload && (
-            <Button variant="primary" onClick={() => open(upload)}>
-              Upload it
-            </Button>
-          )}
-          {!beat.ready && !beat.upload && (
-            <Button variant="primary" disabled={busy} onClick={got}>
-              Got it
-            </Button>
-          )}
+      <BeatNav at={shown} count={beats.length} go={setAt} />
+      <Strip thumbs={stripOf(ready, shown)} go={setAt} />
+      {beat.ready ? <Tag kind="ready" /> : beat.how === 'screen' && <Tag kind="screen" />}
+      {plays && link ? (
+        <div className="self-center">
+          <Player link={link} label={beat.need} open={open} big />
         </div>
+      ) : (
+        <Frame need={beat.need} />
       )}
-    </li>
+      {beat.upload && upload && !beat.ready && (
+        <Button variant="primary" size="md" onClick={() => open(`${upload}&beat=${beat.beat}`)}>
+          Upload it
+        </Button>
+      )}
+      {!beat.ready && !beat.upload && (
+        <Button variant="primary" size="md" disabled={busy} onClick={() => void gotIt()}>
+          Got it
+        </Button>
+      )}
+      {link && (
+        <Button size="md" onClick={() => open(link)}>
+          {plays ? 'Save video' : 'Open'}
+        </Button>
+      )}
+      {beat.ready && change && (
+        <Button size="md" onClick={() => open(change)}>
+          Upload a new one
+        </Button>
+      )}
+      <p className="m-0 text-center text-sm text-muted">{beat.does}</p>
+    </section>
   );
 }
 

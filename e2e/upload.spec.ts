@@ -1,7 +1,7 @@
 // A piece's upload page (ADR-0059): opened from the make card's clips step, it shows one card for each
-// beat and one for the voiceover (read whole, or practiced and recorded on its teleprompter with a stand-in microphone), stepped through with Next and Back or a tap on the progress bar, and
+// beat and one for the voiceover (read whole, or practiced and recorded on its teleprompter with a stand-in microphone), stepped through with the arrows, Next beat or a tap on the strip, and
 // kept in the page's link. It takes each beat's clip from the phone and the Reel's voiceover, and the
-// make card then shows those beats uploaded and ready. Edit the text changes a beat's on-screen text
+// make card then shows those beats uploaded and ready. Edit text changes a beat's on-screen text
 // or the script, approved by that save. Ask Claude keeps the person's question on the piece, with a
 // link back to the card they asked it from.
 
@@ -32,7 +32,8 @@ test("a creator uploads a Reel's clips and voiceover from their phone", async ({
     return open;
   });
 
-  const steps = page.getByRole('list', { name: 'Steps' });
+  const steps = page.getByRole('list', { name: 'Clips' });
+  const card = (name: string) => page.getByRole('region', { name });
   await test.step('Sign in and open the upload page on the first beat', async () => {
     await signIn(page, brand);
     await page.goto(link);
@@ -41,19 +42,25 @@ test("a creator uploads a Reel's clips and voiceover from their phone", async ({
     ).toBeVisible();
     await expect(page.getByText('Beat 1 of 2')).toBeVisible();
     await expect(steps.getByRole('button')).toHaveCount(3);
+    await expect(card('Beat 1').getByText('SHOW THIS')).toBeVisible();
+    // The cards out of view stay in their row: the page is no wider than the phone, so it never zooms out.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      page.viewportSize()!.width,
+    );
     await expect(page).toHaveURL(/[?&]beat=1(&|$)/);
     await settle(page);
   });
 
-  const card = (name: string) => page.getByRole('region', { name });
-  await test.step("Upload each beat's clip, stepping on with Next", async () => {
+  await test.step("Upload each beat's clip, stepping on with Next beat", async () => {
     await card('Beat 1')
       .locator('input[type=file]')
       .setInputFiles(file('clay.mov', 'video/quicktime'));
     await expect(steps.getByRole('button', { name: 'Beat 1, ready' })).toBeVisible();
-    await expect(card('Beat 1').getByText('Upload a new one')).toBeVisible();
+    await expect(card('Beat 1').getByText('Uploaded', { exact: true })).toBeVisible();
+    await expect(card('Beat 1').getByText('Looks right? On to beat 2.')).toBeVisible();
+    await expect(card('Beat 1').getByText('Record it again')).toBeVisible();
     await settle(page);
-    await page.getByRole('button', { name: 'Next' }).click();
+    await card('Beat 1').getByRole('button', { name: 'Next beat' }).click();
     await expect(page.getByText('Beat 2 of 2')).toBeVisible();
     await expect(page).toHaveURL(/[?&]beat=2(&|$)/);
     await card('Beat 2').locator('input[type=file]').setInputFiles(file('bowl.mp4', 'video/mp4'));
@@ -61,17 +68,18 @@ test("a creator uploads a Reel's clips and voiceover from their phone", async ({
     await settle(page);
   });
 
-  await test.step('A reload comes back to the same beat, and Back steps back', async () => {
+  await test.step('A reload comes back to the same beat, its clip in the frame, and the arrow steps back', async () => {
     await page.reload();
     await expect(page.getByText('Beat 2 of 2')).toBeVisible();
-    await expect(card('Beat 2').getByRole('link', { name: 'Download the clip' })).toBeVisible();
-    await page.getByRole('button', { name: 'Back' }).click();
+    await expect(card('Beat 2').getByLabel(/^Your clip of /)).toHaveAttribute('src', /[?&]play=1$/);
+    await expect(card('Beat 2').getByText('Looks right? On to the voiceover.')).toBeVisible();
+    await page.getByRole('button', { name: 'Previous beat' }).click();
     await expect(page.getByText('Beat 1 of 2')).toBeVisible();
     await settle(page);
   });
 
   await test.step("Edit a beat's on-screen text, and the save keeps the piece approved", async () => {
-    await card('Beat 1').getByRole('button', { name: 'Edit the text' }).click();
+    await card('Beat 1').getByRole('button', { name: 'Edit text' }).click();
     await card('Beat 1').getByLabel('Text on screen').fill('First bowls wobble');
     await card('Beat 1').getByRole('button', { name: 'Save', exact: true }).click();
     await expect(card('Beat 1').getByText('Saved.', { exact: true })).toBeVisible();
