@@ -59,8 +59,8 @@ CMOKit's own billing through it is the most direct test of it there is.
 > credits, and nothing is metered.
 >
 > A person can also be activated without a checkout, as in a closed beta. Hosted CMOKit's operator
-> lists the email addresses activated, or activates people on the waitlist of CMOKit's own site
-> (ADR-0014), which the content server asks the lifecycle about over its service binding. A
+> lists the email addresses activated, or activates people on the waitlist of CMOKit's own brand,
+> which the content server keeps (ADR-0043). A
 > signed-in person whose proven address is listed or activated becomes CMOKit's customer at their
 > first call: CMOKit makes their first brand, a customer with them as its first user and no billing
 > (`CUS-03`, ADR-0042). It makes that brand once: a person another user removes from it is not made

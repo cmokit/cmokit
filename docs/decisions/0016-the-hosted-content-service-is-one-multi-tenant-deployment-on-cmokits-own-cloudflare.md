@@ -72,13 +72,13 @@ flowchart LR
   subgraph cf["CMOKit's Cloudflare account, one multi-tenant deployment, no model"]
     issuer["Issuer Worker<br/>Better Auth<br/>ADR-0018"]
     kv[("D1<br/>people, ways in, brands,<br/>hashed tokens<br/>ADR-0035")]
-    server["Content server Worker<br/>remote MCP, /customers/slug/mcp<br/>8 tools, key-entry pages<br/>ADR-0019, ADR-0029"]
+    server["Content server Worker<br/>remote MCP, /customers/slug/mcp<br/>the brand tools, key-entry pages<br/>ADR-0019, ADR-0029"]
     custdo[("Customer Durable Object<br/>brand versions, pieces, users,<br/>encrypted connections, access<br/>ADR-0023, ADR-0030")]
     lifecycle["CMOKit lifecycle<br/>hosted CMOKit as a product<br/>ADR-0017"]
   end
 
-  idp["Google, GitHub, Meta sign-in"]
-  sendgrid["SendGrid<br/>email sign-in codes"]
+  idp["Instagram, Google, GitHub, Meta sign-in"]
+  email["Cloudflare Email Sending<br/>email sign-in codes, ADR-0080"]
   stripe["Stripe Checkout and portal"]
   luma["Luma API<br/>events, guests<br/>ADR-0032"]
   posthog["Site's own PostHog<br/>query:read<br/>ADR-0036"]
@@ -97,7 +97,7 @@ flowchart LR
   skill -- "OAuth, PKCE" --> issuer
   issuer --> kv
   issuer --> idp
-  issuer --> sendgrid
+  issuer --> email
   server -- "checks tokens, service binding" --> issuer
   server --> custdo
   server -- "pull, when results are read" --> luma

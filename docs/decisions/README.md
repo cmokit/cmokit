@@ -87,6 +87,7 @@ from [adr-template.md](adr-template.md).
 | [0080](0080-sign-in-codes-are-sent-through-cloudflare-email-sending-from-the-issuers-own-binding.md) | Sign-in codes are sent through Cloudflare Email Sending, from the issuer's own binding | Proposed |
 | [0081](0081-a-card-tap-carries-one-key-and-the-content-server-applies-it-once.md) | A card's tap carries one key, and the content server applies it once | Proposed |
 | [0082](0082-an-account-has-no-email-address-or-several-each-proven-and-one-of-them-primary.md) | An account has no email address or several, each proven, and one of them primary | Proposed |
+| [0083](0083-the-hosted-deploy-checks-first-deploys-the-issuer-then-marks-restore-points-before-the-content-server.md) | The hosted deploy checks first, deploys the issuer, then marks every brand's restore point before the content server | Proposed |
 
 ## Status of this corpus
 

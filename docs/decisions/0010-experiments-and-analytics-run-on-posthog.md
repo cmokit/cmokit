@@ -67,7 +67,11 @@ judges them and holds the funnel they are judged by, over an API the edge calls 
 ### Confirmation
 
 A check fails the build if the edge handler names a bought tool; only its adapters and the Worker
-that wires them do. Tests of the edge and the integration use stand-ins for the interfaces.
+that wires them do. The check looks for the tool's name, not for its own event and property names,
+and the edge handler writes PostHog's today: it reaches PostHog only through the analytics interface,
+but names the events and properties it sends there as PostHog does (`$feature_flag_called`,
+`$feature_flag`, `$current_url`, `$process_person_profile` and others). Tests of the edge and the
+integration use stand-ins for the interfaces.
 
 ## Pros and Cons of the Options
 

@@ -40,9 +40,12 @@ Auth's adapter", because it is the store Better Auth supports on Workers, it is 
 it scales to zero.
 
 > The issuer keeps people, their ways in, sign-in sessions, OAuth clients, consents, authorization
-> codes and tokens in one D1 database, through Better Auth. Tokens and one-time values are kept only
-> as SHA-256 hashes, a sign-in code as an HMAC keyed with the issuer's secret, since its million
-> values make a plain hash no cover, and no provider's token is kept. Beside Better Auth's tables the database holds
+> codes and tokens in one D1 database, through Better Auth. Access and refresh tokens, authorization
+> codes and the links that add a way in are kept only as SHA-256 hashes, and a sign-in code as an
+> HMAC keyed with the issuer's secret, since its million values make a plain hash no cover. A sign-in
+> session's token, and a provider sign-in's state for its ten minutes, are kept as Better Auth keeps
+> them, unhashed; a client's secret, where one has one, is kept encrypted with the issuer's secret.
+> No provider's token is kept. Beside Better Auth's tables the database holds
 > CMOKit's own: each person's brands, the Instagram account each Meta login last shared, the sign-in
 > codes sent in the last hour, each by a hash of its address or network and kept only for the hourly
 > limits, and the hashed links that add a way in. Every customer's own records stay

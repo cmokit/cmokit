@@ -73,10 +73,12 @@ through one interface that names no vendor.
 
 ### Confirmation
 
-Tests replay a usage event twice and assert one debit under one key; drive a balance low, exhausted
-and restored and assert one message, one blocking call and one restoring call. They run against
-stand-ins for the product, the payment processor and analytics, with no account at any bought tool
-(`NFR-04`).
+Nothing confirms this decision today, because nothing of it is built: the lifecycle has no route
+that takes usage events and no ledger to debit them from, and hosted CMOKit meters nothing
+(ADR-0017). The tests that confirm it replay a usage event twice and assert one debit under one key;
+drive a balance low, exhausted and restored and assert one message, one blocking call and one
+restoring call. They run against stand-ins for the product, the payment processor and analytics, with
+no account at any bought tool (`NFR-04`).
 
 ## Pros and Cons of the Options
 
