@@ -38,21 +38,23 @@ check that can stop the deploy runs before the step it protects.
 
 > The `deploy-hosted` workflow runs these steps in this order, and stops at the first that fails:
 >
-> 1. **Checks, with no credentials:** that `main` is still at the commit being deployed, or the deploy
+> 1. **Checks, with no credentials:** that no later commit's deploy will ship this one, or the deploy
 >    is skipped (ADR-0066); the content server's configuration keeps the `Customer` class,
 >    its storage and its Worker's name (`scripts/customers-snapshot.ts before`), and every required
 >    variable and secret is set.
-> 2. **The issuer,** since the content server's ISSUER binding names it.
-> 3. **The buckets,** each made only if missing: the locked backup bucket, with its lock and expiry,
+> 2. **The watch,** with its locked logs bucket, since both Workers name it as their tail consumer
+>    (ADR-0084).
+> 3. **The issuer,** since the content server's ISSUER binding names it.
+> 4. **The buckets,** each made only if missing: the locked backup bucket, with its lock and expiry,
 >    and the media bucket.
-> 4. **A restore point for every brand,** through the content server's operator path, so whatever the
+> 5. **A restore point for every brand,** through the content server's operator path, so whatever the
 >    content server's deploy does to records can be undone (`docs/how-to/restore-a-brand.md`). A
 >    failure to mark stops the deploy.
-> 5. **The content server,** with a snapshot of its `Customer` objects saved before and checked after.
+> 6. **The content server,** with a snapshot of its `Customer` objects saved before and checked after.
 >    Its LIFECYCLE binding is left out only when Cloudflare answers that the lifecycle Worker does not
 >    exist; any other failure to ask stops the deploy. Running the workflow again once the lifecycle
 >    exists adds the binding.
-> 6. **The cleanup** of what no Worker binds any longer: the issuer's old grants' namespace, from
+> 7. **The cleanup** of what no Worker binds any longer: the issuer's old grants' namespace, from
 >    before Better Auth (ADR-0035), deleted if it is still there.
 >
 > Each step that makes something makes it only when it is missing, so a first deploy and every later
