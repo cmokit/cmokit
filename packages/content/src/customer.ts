@@ -69,7 +69,7 @@ import {
   type Read,
   type WinBar,
 } from './experiments.ts';
-import { briefFromMarkdown6, fillSheet6, fromWritten7 } from './frozen.ts';
+import { briefFromMarkdown6, fillSheet6, fromWritten7, waitlistColumns2 } from './frozen.ts';
 import { workStatus, type SetupRead, type WorkStatus } from './status.ts';
 import { applyMigration, migrate, schemaVersion, type Migration } from './migrations.ts';
 import type { Row, Sql } from './sql.ts';
@@ -853,23 +853,9 @@ export const MIGRATIONS: readonly Migration[] = [
   {
     version: 2,
     name: 'waitlist columns added after it was made',
-    up(sql) {
-      for (const column of [
-        'instagram TEXT',
-        'source TEXT',
-        'instagram_id TEXT',
-        'engaged INTEGER',
-        'instagram_user TEXT',
-        'declined_at INTEGER',
-        'page TEXT',
-      ]) {
-        try {
-          sql.all(`ALTER TABLE waitlist ADD COLUMN ${column}`);
-        } catch {
-          // Already there: the store was made before migrations were recorded.
-        }
-      }
-    },
+    // A column already there, in a store made before migrations were recorded, is passed over; any
+    // other error fails the migration (#265).
+    up: (sql) => waitlistColumns2(sql),
   },
   {
     version: 3,

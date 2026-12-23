@@ -202,3 +202,34 @@ export function fromWritten7(
     tiebreakers: written.tiebreakers.map(metricOf).filter((m): m is Metric7 => m !== null),
   };
 }
+
+/** The statements migration 2 runs, as a store's SQL answers them. */
+interface Statements2 {
+  all(query: string): unknown;
+}
+
+/** The waitlist columns migration 2 adds to a store made before they were. */
+const WAITLIST_COLUMNS_2 = [
+  'instagram TEXT',
+  'source TEXT',
+  'instagram_id TEXT',
+  'engaged INTEGER',
+  'instagram_user TEXT',
+  'declined_at INTEGER',
+  'page TEXT',
+] as const;
+
+/**
+ * Migration 2: adds each waitlist column the store lacks. A column it already has, as in a store made
+ * before migrations were recorded, is the one error it passes over; any other fails the migration.
+ */
+export function waitlistColumns2(sql: Statements2): void {
+  for (const column of WAITLIST_COLUMNS_2) {
+    try {
+      sql.all(`ALTER TABLE waitlist ADD COLUMN ${column}`);
+    } catch (error) {
+      if (!/duplicate column name/i.test(error instanceof Error ? error.message : String(error)))
+        throw error;
+    }
+  }
+}
