@@ -22,6 +22,8 @@ permissions:
 jobs:
   record:
     runs-on: ubuntu-latest
+    # Well past its longest run, so nothing it waits on can hold CI or the production queue for hours.
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
@@ -40,10 +42,14 @@ jobs:
           CMOKIT_COVERAGE: '1'
       - run: npx playwright install --with-deps chromium
       # The recorder films the reel project's moments with ffmpeg as they play.
+      # A stalled mirror fails the step in minutes, not the job's hours: apt retries each download
+      # three times and gives up on a connection silent for 30 seconds.
       - name: Install ffmpeg
+        timeout-minutes: 5
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg
+          apt=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
+          sudo apt-get "${apt[@]}" update -qq
+          sudo apt-get "${apt[@]}" install -y -qq ffmpeg
       - name: Run the flows, paced
         env:
           E2E_PACE: 1200
