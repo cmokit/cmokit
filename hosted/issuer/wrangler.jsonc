@@ -31,5 +31,7 @@
     { "tag": "v1", "new_sqlite_classes": ["Identity", "Person"] },
     { "tag": "v2", "deleted_classes": ["Identity", "Person"] }
   ],
+  // Every event goes to the watch, which keeps a year of logs and alerts on failures (ADR-0084).
+  "tail_consumers": [{ "service": "cmokit-watch" }],
   "observability": { "enabled": true }
 }

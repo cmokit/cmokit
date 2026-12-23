@@ -1,0 +1,17 @@
+// Hosted CMOKit's watch (ADR-0084): the tail consumer of the issuer and the content server. It runs only
+// when they do, so it has no route, no schedule and no URL of its own.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "cmokit-watch",
+  "main": "worker.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "ALERT_FROM": "alerts@cmokit.ai" },
+  // The locked bucket of log lines, kept a year (ADR-0084). The deploy workflow makes it, with its lock
+  // and expiry on logs/, before deploying.
+  "r2_buckets": [{ "binding": "LOGS", "bucket_name": "cmokit-logs" }],
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["alerts@cmokit.ai"] }],
+  "observability": { "enabled": true }
+}

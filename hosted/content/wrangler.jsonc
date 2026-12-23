@@ -50,5 +50,7 @@
   "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "cmokit-backups" }, { "binding": "MEDIA", "bucket_name": "cmokit-media" }],
   // The nightly backup, at 07:00 UTC.
   "triggers": { "crons": ["0 7 * * *"] },
+  // Every event goes to the watch, which keeps a year of logs and alerts on failures (ADR-0084).
+  "tail_consumers": [{ "service": "cmokit-watch" }],
   "observability": { "enabled": true }
 }

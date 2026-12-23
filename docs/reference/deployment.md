@@ -106,7 +106,9 @@ id, which is not a secret. The `cmokit waitlist` command reads the lifecycle's `
 ## The hosted deploy
 
 The `deploy-hosted` workflow in this repository deploys hosted CMOKit's issuer and content server
-from `hosted/` once CI passes on a push to `main`, or when a maintainer runs it. Each Worker version is
+from `hosted/` once CI passes on a push to `main`, or when a maintainer runs it. It deploys the watch
+first, the tail Worker both send their events to, which keeps a year of logs in the locked bucket
+`cmokit-logs` (ADR-0084). Each Worker version is
 tagged with the commit it was built from. Each Worker has a custom
 domain, `auth.cmokit.ai` and `mcp.cmokit.ai`, and the content server also serves the account page at
 `app.cmokit.ai`, so the first deploy creates their DNS records. It
@@ -120,6 +122,7 @@ up hosted CMOKit](../how-to/set-up-hosted-cmokit.md) says how to get each one.
 | `CREDENTIAL_KEY` | Secret | Yes | Deployed as the content server's and the issuer's secret of the same name. |
 | `ACTIVATED_EMAILS` | Variable | For the closed beta | Deployed as the content server's variable of the same name. |
 | `WAITLIST_CUSTOMER` | Variable | For the closed beta | Deployed as the content server's variable of the same name. |
+| `ALERT_EMAIL` | Variable | To be emailed on failures | Deployed as the watch's `ALERT_TO`: the address emailed when a hosted Worker fails, at most once in 15 minutes (ADR-0084). Without it, logs are still kept. |
 | `INSTAGRAM_APP_ID`, `INSTAGRAM_CONFIG_ID`, `INSTAGRAM_APP_SECRET` | Variables, secret | For Connect Instagram | Deployed as the content server's of the same names; the app ID and secret also as the issuer's. |
 | `INSTAGRAM_SIGN_IN_CONFIG_ID` | Variable | For Sign in with Instagram | Deployed as the issuer's `INSTAGRAM_CONFIG_ID`. |
 | `SENDGRID_API_KEY` | Secret | For email codes | Deployed as the issuer's secret of the same name. |
