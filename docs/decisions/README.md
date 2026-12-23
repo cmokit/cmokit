@@ -86,6 +86,7 @@ from [adr-template.md](adr-template.md).
 | [0079](0079-the-backlog-is-github-issues-of-four-kinds-ordered-by-priority-labels-the-maintainer-sets.md) | The backlog is GitHub issues of four kinds, ordered by priority labels the maintainer sets | Proposed |
 | [0080](0080-sign-in-codes-are-sent-through-cloudflare-email-sending-from-the-issuers-own-binding.md) | Sign-in codes are sent through Cloudflare Email Sending, from the issuer's own binding | Proposed |
 | [0081](0081-a-card-tap-carries-one-key-and-the-content-server-applies-it-once.md) | A card's tap carries one key, and the content server applies it once | Proposed |
+| [0082](0082-an-account-has-no-email-address-or-several-each-proven-and-one-of-them-primary.md) | An account has no email address or several, each proven, and one of them primary | Proposed |
 
 ## Status of this corpus
 

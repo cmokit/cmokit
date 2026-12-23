@@ -93,9 +93,10 @@ no password, and leaves accounts, ways in, codes, sessions and the protocol to a
 >   not the address has an account.
 >
 > CMOKit keeps no password. An account is a person, found by the sign-in identity they used: a
-> provider and its stable subject id, or an email address proven by code. An account has at most one
-> email address. Signing in with Google or GitHub at an address the provider says is verified reaches
-> the account that already proved that address, and adds the provider to it; Facebook's and
+> provider and its stable subject id, or an email address proven by code. An account has no email
+> address or several, each proven, and one of them primary (ADR-0082). Signing in with Google or
+> GitHub at an address the provider says is verified reaches the account that already proved that
+> address, and adds the provider to it; Facebook's and
 > Instagram's addresses are never taken as verified, so they join no account by themselves. Otherwise
 > a signed-in person adds another way in themselves, on the account page, and from then on it signs
 > them in to that same account. Adding a way in finishes only in the browser that asked: the account
@@ -106,13 +107,12 @@ no password, and leaves accounts, ways in, codes, sessions and the protocol to a
 > else, whether they are new to CMOKit; one who already uses it signs in the way they did before, and
 > the new account joins that one. A person whose new sign-in made an account nobody activated can also
 > join it, from that account's page, to the account they already use, by signing in with one of its ways in.
-> Either way, of the two accounts, the one with no brands gives up its ways in to the other, with its
-> address when the other has none, and is deleted; a person who joined at sign-in or from the new
-> account's page goes on signed in to the account they already use. Two accounts that both have brands, or a second
-> address, are not joined. A proven email address lets them back in
-> when a provider fails them. The first sign-in creates the account, which becomes
+> Either way, of the two accounts, the one with no brands gives up its ways in and its addresses to
+> the other, and is deleted; a person who joined at sign-in or from the new account's page goes on
+> signed in to the account they already use. Two accounts that both have brands are not joined. A
+> proven email address lets them back in when a provider fails them. The first sign-in creates the account, which becomes
 > a user of a customer at that customer's first checkout (ADR-0017), by invitation, or, for a person
-> activated without a checkout, at their first call (ADR-0017). Activation is decided by the email
+> activated without a checkout, at their first call (ADR-0017). Activation is decided by an email
 > address the person proved; a provider's address counts only when the provider says it is verified.
 >
 > The issuer registers Claude by its Client ID Metadata Document. A client that cannot register that
@@ -179,9 +179,9 @@ sequenceDiagram
 Tests sign in through stand-ins for each provider and for the messaging interface, and assert: the
 scopes asked for are exactly those above; a code expires, locks after five attempts, and is limited
 per address and network, and is sent outside every unsubscribe group; the page answers alike for
-known and unknown addresses; Google at an address a code proved reaches the same account; a second
-address is not added to an account; a new sign-in joined to an account with brands moves to it and
-goes on as that account, and two accounts with brands are not joined; and a client naming any other
+known and unknown addresses; Google at an address a code proved reaches the same account; joining
+two accounts keeps the addresses of both (ADR-0082); a new sign-in joined to an account with brands
+moves to it and goes on as that account, and two accounts with brands are not joined; and a client naming any other
 redirect is refused.
 
 ## Pros and Cons of the Options
