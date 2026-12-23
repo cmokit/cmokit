@@ -80,8 +80,12 @@ clips and videos in the bucket ADR-0058 and ADR-0059 already use.
 > `<brand>/<piece>/render-<hook>-<name>.mp4` and served like the clips, and the videos before it are
 > deleted only once the new ones are kept. The render keeps a fingerprint of what it was made from, so a
 > change to the brief or a clip shows the video as out of date and Make it again. A render still running
-> after twenty minutes is run again, and one that fails says why, while what the renderer said is kept
-> for Claude. Approving the brief turns the brief card into the make card (ADR-0049), so the person sees
+> after twenty minutes is run again, and one that fails says why in plain words, with what to do: a
+> clip, by its beat, or the voiceover that could not be read, with Upload a new one or Record again to
+> that clip's or the voiceover's own card on the upload page; the video maker not answering; running too
+> long; or, for anything else, to ask Claude, as what the renderer said is kept for Claude and never
+> shown on the card. A clip on CMOKit and a recorded voiceover can each be redone from their steps the
+> same way. Approving the brief turns the brief card into the make card (ADR-0049), so the person sees
 > the video being made there: while it is queued or rendering, the card's badge says so, the render step
 > says it shows on the card when ready and that the person can leave, and lists what comes next; the card
 > reads the piece again every few seconds while it is made, and whenever it is shown again. Once made, the
