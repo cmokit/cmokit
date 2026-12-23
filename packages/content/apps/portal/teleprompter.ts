@@ -69,11 +69,8 @@ export const pace = (script: string, speed: number, distance: number): number =>
 export const advance = (at: number, perSecond: number, elapsed: number, distance: number): number =>
   Math.min(Math.max(0, distance), Math.max(0, at + perSecond * Math.max(0, elapsed)));
 
-/** A recording's length as the person reads it: 0:14, 1:05. */
-export const clock = (seconds: number): string => {
-  const whole = Math.max(0, Math.floor(seconds));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
-};
+/** A recording's length as the person reads it, with the clock every card uses: 0:14, 1:05. */
+export { clock } from '../ui/clock.ts';
 
 /** A beat's spoken line and where the Reel's plan puts it, in seconds from the start. */
 export interface Paced {
