@@ -54,7 +54,7 @@ import {
   type AccountView,
   type Portal,
 } from './pages.ts';
-import { accepted, type Billing, type CustomerPages, type Terms, type Tokens } from './index.ts';
+import { accepted, type Billing, type CustomerPages, type Terms, type Tokens } from './access.ts';
 import type { CustomerCalls } from './tools.ts';
 
 export interface AccountOptions {

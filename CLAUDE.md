@@ -126,6 +126,8 @@ The cmokit plugin's manifest pins no version. (ADR-0022)
 
 - **CMOKit is a dependency, never a site.** No adopter's content, copy or design lives here; the
   starter is the one example site, and it holds only placeholder content. (ADR-0002)
+- **No import cycles.** No package's modules import each other in a cycle by imports that run; what
+  two need goes in a module both import. (ADR-0086)
 - **Handlers use the web-standard `Request` and `Response` only.** No Cloudflare- or host-specific API
   inside a handler; those belong in the adapters. Handlers are tested with Node's test runner, adapters
   under Wrangler. An edge handler never imports lifecycle code. (ADR-0003)

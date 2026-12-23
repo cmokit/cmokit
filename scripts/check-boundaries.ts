@@ -10,12 +10,13 @@
 // chat, and pins no version, so every install follows the commits. And ADR-0066's: every workflow that
 // runs in the production environment waits its turn in the one production-data queue, so no two change
 // live data at once. And ADR-0030's: what the shipped migrations call, in the content server's
-// frozen.ts, imports nothing. Imports are read by parsing each source file, in every folder under a
+// frozen.ts, imports nothing. No package's modules import each other in a cycle by the imports that run.
+// Imports are read by parsing each source file, in every folder under a
 // package's src, so no quote style, subfolder, re-export or dynamic import() slips past. Run with
 // `npm run check:boundaries`.
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, posix } from 'node:path';
 import { init, parse } from 'es-module-lexer';
 
 await init();
@@ -149,6 +150,82 @@ function pluginProblems(tree: Tree): string[] {
   return problems;
 }
 
+/** The modules of the same package a file imports by an import that runs, by their path in src. */
+function runtimeImports(from: string, text: string, files: Map<string, string>): string[] {
+  let found: ReturnType<typeof parse>[0];
+  try {
+    found = parse(text, from)[0];
+  } catch {
+    return [];
+  }
+  const kept = found.filter(
+    (entry) =>
+      entry.type !== 'import-meta' &&
+      entry.specifier?.startsWith('.') &&
+      !('typeOnly' in entry && entry.typeOnly),
+  );
+  return kept
+    .map((entry) => posix.normalize(posix.join(posix.dirname(from), entry.specifier ?? '')))
+    .filter((path) => files.has(path));
+}
+
+/**
+ * The cycles among a package's modules, by the imports that run: a type-only import is erased when the
+ * code runs, so it makes no cycle. Each cycle is reported once, from the module it is first met at.
+ */
+function cycleProblems(tree: Tree, pkg: string): string[] {
+  const files = new Map(sources(tree, pkg));
+  const runs = (from: string) => runtimeImports(from, files.get(from) ?? '', files);
+  const problems: string[] = [];
+  const done = new Set<string>();
+  const visit = (file: string, path: string[]) => {
+    if (done.has(file)) return;
+    const at = path.indexOf(file);
+    if (at >= 0) {
+      const cycle = [...path.slice(at), file].join(' → ');
+      problems.push(`packages/${pkg}/src has an import cycle: ${cycle}`);
+      return;
+    }
+    for (const next of runs(file)) visit(next, [...path, file]);
+    done.add(file);
+  };
+  for (const file of files.keys()) visit(file, []);
+  return problems;
+}
+
+/**
+ * The edge imports `@cmokit/cli` only by its main entry, which imports nothing local, and what the
+ * shipped migrations call imports nothing (ADR-0030).
+ */
+function importProblems(tree: Tree): string[] {
+  const problems: string[] = [];
+  for (const [file, text] of sources(tree, 'edge')) {
+    const path = `packages/edge/src/${file}`;
+    const imports = readImports(path, text);
+    if (typeof imports === 'string') {
+      problems.push(imports);
+      continue;
+    }
+    for (const specifier of imports) {
+      if (specifier === null)
+        problems.push(`${path} imports a module named at run time, which the check can't follow`);
+      else if (specifier.startsWith('@cmokit/cli/')) problems.push(`${path} imports ${specifier}`);
+    }
+  }
+  // What the shipped migrations call is frozen, so it reaches nothing that can still change (ADR-0030).
+  const frozen = 'packages/content/src/frozen.ts';
+  const frozenImports = readImports(frozen, tree.read(frozen) ?? '');
+  if (typeof frozenImports === 'string') problems.push(frozenImports);
+  else if (frozenImports.length > 0)
+    problems.push(`${frozen} imports a module, which shipped migrations would then change with`);
+  const entry = 'packages/cli/src/index.ts';
+  const entryImports = readImports(entry, tree.read(entry) ?? '');
+  if (typeof entryImports === 'string') problems.push(entryImports);
+  else if (entryImports.some((specifier) => specifier === null || specifier.startsWith('.')))
+    problems.push(`${entry} imports a module of its own, which the edge would bundle`);
+  return problems;
+}
+
 /** Every broken boundary, in the words the check prints. */
 /** The production-data queue every workflow in the production environment waits in (ADR-0066). */
 const QUEUE = ['group: production-data', 'queue: max'];
@@ -184,31 +261,9 @@ export function boundaryProblems(tree: Tree): string[] {
     }
   }
   for (const dir of packages) problems.push(...namespaceProblems(tree, dir));
-  // The edge imports `@cmokit/cli` only by its main entry, and that entry imports nothing local.
-  for (const [file, text] of sources(tree, 'edge')) {
-    const path = `packages/edge/src/${file}`;
-    const imports = readImports(path, text);
-    if (typeof imports === 'string') {
-      problems.push(imports);
-      continue;
-    }
-    for (const specifier of imports) {
-      if (specifier === null)
-        problems.push(`${path} imports a module named at run time, which the check can't follow`);
-      else if (specifier.startsWith('@cmokit/cli/')) problems.push(`${path} imports ${specifier}`);
-    }
-  }
-  // What the shipped migrations call is frozen, so it reaches nothing that can still change (ADR-0030).
-  const frozen = 'packages/content/src/frozen.ts';
-  const frozenImports = readImports(frozen, tree.read(frozen) ?? '');
-  if (typeof frozenImports === 'string') problems.push(frozenImports);
-  else if (frozenImports.length > 0)
-    problems.push(`${frozen} imports a module, which shipped migrations would then change with`);
-  const entry = 'packages/cli/src/index.ts';
-  const entryImports = readImports(entry, tree.read(entry) ?? '');
-  if (typeof entryImports === 'string') problems.push(entryImports);
-  else if (entryImports.some((specifier) => specifier === null || specifier.startsWith('.')))
-    problems.push(`${entry} imports a module of its own, which the edge would bundle`);
+  // No package's modules import each other in a cycle, so a change to one ripples only one way.
+  for (const dir of packages) problems.push(...cycleProblems(tree, dir));
+  problems.push(...importProblems(tree));
   return [...problems, ...pluginProblems(tree), ...workflowProblems(tree)];
 }
 
