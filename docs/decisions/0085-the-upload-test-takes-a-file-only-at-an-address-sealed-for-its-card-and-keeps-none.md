@@ -5,7 +5,7 @@ date: 2026-12-23
 decision-makers: [maintainer]
 ---
 
-# ADR-0084: The upload test takes a file only at an address sealed for its card, and keeps none of it
+# ADR-0085: The upload test takes a file only at an address sealed for its card, and keeps none of it
 
 ## Context and Problem Statement
 
