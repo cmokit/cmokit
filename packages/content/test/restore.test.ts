@@ -372,12 +372,19 @@ test("the drill restores to a point, undoes it and rebuilds the nightly copy, th
   assert.deepEqual(revoked, [], "the brand's Instagram and Meta tokens keep working");
   assert.deepEqual(sql.all('SELECT vendor FROM connections'), []);
 
-  // The result is kept as evidence, by when the drill started, whole.
+  // The result is kept as evidence, by when the drill started, whole, as JSON.
   const evidence = bucket();
+  const types: (string | undefined)[] = [];
+  const put = evidence.put;
+  evidence.put = async (key, value, options) => {
+    types.push(options?.httpMetadata?.contentType);
+    return put(key, value, options);
+  };
   await keepDrill(evidence, result);
   assert.deepEqual([...evidence.kept.keys()], [`drills/${result.at}.json`]);
   assert.equal(drillKey(result), 'drills/2026-12-04T10:00:00.000Z.json');
   assert.deepEqual(JSON.parse(evidence.kept.get(drillKey(result))!), result);
+  assert.deepEqual(types, ['application/json']);
   await keepDrill(undefined, result);
 });
 
