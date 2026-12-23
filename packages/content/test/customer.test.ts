@@ -652,6 +652,7 @@ test('results count nothing as 0 that was never read or reported', async () => {
 
   const results = await customer.resultsRead({ from: '2026-11-09', to: '2026-11-15' });
   assert.equal(results.event_platform, 'not connected');
+  assert.equal(results.unattributed, null, 'nothing was read, so nothing is unattributed');
   assert.deepEqual(results.by_kind, {
     reel: {
       pieces: 1,

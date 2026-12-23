@@ -3706,7 +3706,8 @@ export class Customer {
       by_audience: group(rows, 'audience'),
       by_kind: group(rows, 'kind'),
       by_offer: group(rows, 'offer'),
-      unattributed,
+      // What the event platform counted that no piece brought; unknown, not 0, where none is connected.
+      unattributed: key ? unattributed : null,
       // Running experiments whose read date has come, each with its goal's result per piece (ADR-0056).
       experiments_due: await this.#due(),
     };
