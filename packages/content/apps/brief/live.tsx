@@ -16,7 +16,7 @@ import { callTool } from '../ui/call.ts';
 import { openCard, openHost, NOT_YET, textOf } from '../ui/host.ts';
 import { trace } from '../ui/trace.ts';
 import { PlaysContext, keepPlays, usePlays } from '../ui/player.tsx';
-import { MakeLive } from '../make/live.tsx';
+import { useOpened } from '../ui/opened.tsx';
 import { makingOf, type Making } from '../make/view.ts';
 import { BriefCard, type After, type Outcome } from './card.tsx';
 import { nextOf, stepsOf, type Next } from './summary.ts';
@@ -29,6 +29,7 @@ export function BriefLive({
   app: App | null | undefined;
   initial: BriefShown | null;
 }) {
+  const cards = useOpened();
   const [shown, setShown] = useState<BriefShown | null>(initial);
   useEffect(() => {
     if (initial) setShown(initial);
@@ -136,7 +137,7 @@ export function BriefLive({
     return shown ? make(shown) : null;
   };
 
-  if (making) return <MakeLive app={app} initial={making} />;
+  if (making) return cards.make(app, making);
   return (
     <PlaysContext.Provider value={plays}>
       <BriefCard

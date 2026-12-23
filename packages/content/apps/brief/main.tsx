@@ -6,6 +6,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../theme.css';
 import { replaced } from '../ui/fresh.ts';
+import { Cards } from '../ui/cards.tsx';
 import { Badge } from '../ui/badge.tsx';
 import { Replaced } from '../ui/replaced.tsx';
 import { keepBrand } from '../ui/brand.ts';
@@ -65,6 +66,8 @@ function Root() {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Root />
+    <Cards>
+      <Root />
+    </Cards>
   </StrictMode>,
 );

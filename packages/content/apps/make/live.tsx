@@ -20,7 +20,7 @@ import { trace } from '../ui/trace.ts';
 import { BoostLive } from '../boost/live.tsx';
 import { shownOf, type Shown } from '../boost/view.ts';
 import { PlaysContext, keepPlays, usePlays } from '../ui/player.tsx';
-import { BriefLive } from '../brief/live.tsx';
+import { useOpened } from '../ui/opened.tsx';
 import { briefOf, type BriefShown } from '../brief/view.ts';
 import { MakeCard, type Outcome } from './card.tsx';
 import { Paused } from './paused.tsx';
@@ -44,6 +44,7 @@ export function MakeLive({
   app: App | null | undefined;
   initial: Making | null;
 }) {
+  const cards = useOpened();
   const [making, setMaking] = useState<Making | null>(initial);
   useEffect(() => {
     if (initial) setMaking(initial);
@@ -185,7 +186,7 @@ export function MakeLive({
     return null;
   };
 
-  if (brief) return <BriefLive app={app} initial={brief} />;
+  if (brief) return cards.brief(app, brief);
   if (boosted) return <BoostLive app={app} initial={boosted} />;
   if (making?.paused) return <Paused making={making} openBrief={openBrief} />;
   return (
