@@ -269,7 +269,12 @@ export function mediaStore() {
   });
   const store: MediaStore = {
     put: async (key, value, options) => {
-      kept.set(key, new Uint8Array(value));
+      kept.set(
+        key,
+        new Uint8Array(
+          value instanceof ArrayBuffer ? value : await new Response(value).arrayBuffer(),
+        ),
+      );
       if (options?.httpMetadata?.contentType) types.set(key, options.httpMetadata.contentType);
       else types.delete(key);
     },

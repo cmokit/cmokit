@@ -36,7 +36,7 @@ import { activatedEmails, activation, isSlug, newBrand } from './brands.ts';
 import { deleteAccount } from './account-deletion.ts';
 import { operatorPath, type OperatorDeps } from './operator-path.ts';
 import { Customer as CustomerLogic, Refusal } from './customer.ts';
-import { eraseClips, type MediaStore } from './media.ts';
+import { copyUploads, eraseClips, type FileBucket, type MediaStore } from './media.ts';
 import {
   createContentServer,
   type AccountOptions,
@@ -95,7 +95,7 @@ export interface ContentEnv {
   /** The same app's Facebook Login for Business configuration for ads (ADR-0054). A variable. */
   META_ADS_CONFIG_ID?: string;
   /** The R2 bucket, locked, that the nightly backup writes every brand's records and the issuer's to (NFR-07). */
-  BACKUPS?: RestoreBucket;
+  BACKUPS?: RestoreBucket & FileBucket;
   /** The private R2 bucket that keeps brands' marketing clips, served on the account page to their users (ADR-0058). */
   MEDIA?: MediaStore;
   /** The R2 bucket, locked for 13 months, that keeps each restore drill's result as evidence it ran (NFR-07). */
@@ -695,6 +695,7 @@ export function createContentWorker(options: {
       bucket: env.BACKUPS,
       evidence: env.EVIDENCE,
       media: env.MEDIA,
+      copies: env.BACKUPS,
       appUrl: env.APP_URL,
       owner: env.WAITLIST_CUSTOMER?.trim() || undefined,
       store: (slug) => storeFor(env, slug),
@@ -742,7 +743,7 @@ export function createContentWorker(options: {
      * days ago, then backs up (NFR-07). A failed cleanup is logged and never stops the backup.
      */
     async scheduled(controller: { scheduledTime: number }, env: ContentEnv): Promise<void> {
-      const { BACKUPS: bucket, ISSUER: issuer } = env;
+      const { BACKUPS: bucket, ISSUER: issuer, MEDIA: media } = env;
       await issuer
         ?.pruneSessions?.()
         .catch((error) => console.error('Deleting old sign-in sessions failed:', error));
@@ -755,6 +756,7 @@ export function createContentWorker(options: {
         mark: (slug) => markPoint(deps, slug, 'nightly', at),
         issuer: () => issuer.backup!(),
         brand: (slug) => customerFor(env, slug).backup(),
+        ...(media ? { uploads: (slug: string) => copyUploads(media, bucket, slug) } : {}),
         also: env.WAITLIST_CUSTOMER ? [env.WAITLIST_CUSTOMER] : [],
         at,
       });

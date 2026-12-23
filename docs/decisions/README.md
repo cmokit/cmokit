@@ -91,6 +91,7 @@ from [adr-template.md](adr-template.md).
 | [0084](0084-hosted-cmokits-workers-send-every-event-to-a-tail-worker-that-keeps-a-year-of-logs-and-emails-on-failures.md) | Hosted CMOKit's Workers send every event to a tail Worker that keeps a year of logs and emails on failures | Proposed |
 | [0085](0085-the-upload-test-takes-a-file-only-at-an-address-sealed-for-its-card-and-keeps-none.md) | The upload test takes a file only at an address sealed for its card, and keeps none of it | Proposed |
 | [0086](0086-no-package-s-modules-import-each-other-in-a-cycle-by-the-imports-that-run.md) | No package's modules import each other in a cycle, by the imports that run | Proposed |
+| [0087](0087-the-nightly-backup-copies-each-uploaded-clip-and-voiceover-once-and-an-operator-action-puts-lost-ones-back.md) | The nightly backup copies each uploaded clip and voiceover once, and an operator action puts lost ones back | Proposed |
 
 ## Status of this corpus
 

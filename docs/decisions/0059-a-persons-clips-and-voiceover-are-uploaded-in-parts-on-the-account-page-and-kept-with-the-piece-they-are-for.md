@@ -116,8 +116,8 @@ request's size limit.
   10 MiB a part, a 1 GB clip is about a hundred requests.
 * Bad, because the page can't resume an upload after it is closed or reloaded: the person chooses the
   file again.
-* Neutral, because uploads are not in the nightly copy (`NFR-07`), like ADR-0058's clips, and deleting
-  a brand deletes them with its clips (ADR-0053).
+* Neutral, because each upload is copied once to the nightly backup's bucket (`NFR-07`, ADR-0087),
+  unlike ADR-0058's clips, and deleting a brand deletes them with its clips (ADR-0053).
 
 ### Confirmation
 

@@ -13,6 +13,7 @@ when, and the run keeps its result.
 | A brand's records went wrong in the last 30 days | `restore` | its slug | a restore point `points` listed, as `2026-12-04T07:00:00.000Z` |
 | The restore was wrong | `undo` | its slug | the `undo` bookmark the restore returned |
 | Older than 30 days, or the brand's object is lost | `rebuild` | its slug | the night, as `2026-12-04` |
+| A brand's uploaded clips or voiceover are lost | `uploads` | its slug | |
 | The sign-in records went wrong | see below | | |
 | Proving the ways back work | `drill` | | |
 | Taking a restore point of every brand now | `mark` | | |
@@ -35,6 +36,14 @@ was removed from the brand, or invited to it, after that point is back as they w
 days are gone. Before it replaces anything, it marks a restore point named `before rebuild from` the
 night, and its result's `undo` is that point's bookmark: run `undo` with it to put the brand back as
 it was. A copy the brand can't hold changes nothing, and the run fails with what was wrong.
+
+`uploads` puts back each of a brand's uploaded clips and voiceovers that the media bucket no longer
+holds, from `uploads/<slug>/` in `cmokit-backups`, where the nightly backup copies each upload once
+(ADR-0087). It puts back only uploads of pieces the brand has now, so run it after a `restore` or a
+`rebuild` that brings back a piece, and an account deleted since never gets its clips back. Its result
+says how many came back (`putBack`) and how many were of pieces the brand no longer has (`left`). A
+copy is kept 90 days: an upload lost longer ago than that, with no newer copy, can't come back.
+Recorded clips and rendered Reels aren't copied, since recording or rendering again makes them.
 
 ## Put back the sign-in records
 
