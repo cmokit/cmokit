@@ -10,10 +10,15 @@
 // chat, and pins no version, so every install follows the commits. And ADR-0066's: every workflow that
 // runs in the production environment waits its turn in the one production-data queue, so no two change
 // live data at once. And ADR-0030's: what the shipped migrations call, in the content server's
-// frozen.ts, imports nothing. Run with `npm run check:boundaries`.
+// frozen.ts, imports nothing. Imports are read by parsing each source file, in every folder under a
+// package's src, so no quote style, subfolder, re-export or dynamic import() slips past. Run with
+// `npm run check:boundaries`.
 
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { init, parse } from 'es-module-lexer';
+
+await init();
 
 const FORBIDDEN_FOR_EDGE = [
   '@cmokit/lifecycle',
@@ -36,7 +41,7 @@ const WIRING = [
 ];
 const TOOLS = /posthog|growthbook|statsig|cloudflare|sendgrid|stripe|twilio|customer\.io|luma/i;
 
-/** The repository as the check sees it: a file's text, or undefined where there is none, and a folder's entries. */
+/** The repository as the check sees it: a file's text, or undefined where there is none, and a folder's entries (none for a file). */
 export interface Tree {
   read(path: string): string | undefined;
   list(dir: string): string[];
@@ -79,12 +84,38 @@ function edgeProblems(tree: Tree): string[] {
   return problems;
 }
 
-/** The TypeScript files of a package's src folder, with their text. */
+/** The paths under a folder, relative to it, of every file in it and in its folders. */
+function filesUnder(tree: Tree, dir: string): string[] {
+  return tree.list(dir).flatMap((entry) => {
+    const inner = filesUnder(tree, `${dir}/${entry}`);
+    return inner.length > 0 ? inner.map((path) => `${entry}/${path}`) : [entry];
+  });
+}
+
+/** The TypeScript files of a package's src folder and its subfolders, by their path in src, with their text. */
 const sources = (tree: Tree, pkg: string): [string, string][] =>
-  tree
-    .list(`packages/${pkg}/src`)
+  filesUnder(tree, `packages/${pkg}/src`)
     .filter((file) => file.endsWith('.ts'))
     .map((file) => [file, tree.read(`packages/${pkg}/src/${file}`) ?? '']);
+
+/**
+ * What a file imports: the specifier of each import, re-export and import() it makes, or null for an
+ * import() whose specifier is worked out at run time, which no check can follow.
+ */
+function importsOf(text: string): (string | null)[] {
+  return parse(text, 'source.ts')[0]
+    .filter((entry) => entry.type !== 'import-meta')
+    .map((entry) => entry.specifier ?? null);
+}
+
+/** A file's imports, or the problem that it can't be parsed. */
+function readImports(path: string, text: string): (string | null)[] | string {
+  try {
+    return importsOf(text);
+  } catch {
+    return `${path} can't be parsed, so its imports can't be checked`;
+  }
+}
 
 /** Only the issuer names a KV namespace, the old OAuth library's; only its Worker lists and deletes its grants (ADR-0035). */
 function namespaceProblems(tree: Tree, dir: string): string[] {
@@ -156,27 +187,36 @@ export function boundaryProblems(tree: Tree): string[] {
   }
   for (const pkg of ['edge', 'lifecycle', 'content', 'issuer']) {
     for (const [file, text] of sources(tree, pkg)) {
-      if (!WIRING.includes(file) && TOOLS.test(text))
+      if (!WIRING.includes(basename(file)) && TOOLS.test(text))
         problems.push(`packages/${pkg}/src/${file} names a bought tool`);
     }
   }
   for (const dir of packages) problems.push(...namespaceProblems(tree, dir));
   // The edge imports `@cmokit/cli` only by its main entry, and that entry imports nothing local.
   for (const [file, text] of sources(tree, 'edge')) {
-    for (const [, specifier] of text.matchAll(/from '(@cmokit\/cli[^']*)'/g)) {
-      if (specifier !== '@cmokit/cli')
-        problems.push(`packages/edge/src/${file} imports ${specifier}`);
+    const path = `packages/edge/src/${file}`;
+    const imports = readImports(path, text);
+    if (typeof imports === 'string') {
+      problems.push(imports);
+      continue;
+    }
+    for (const specifier of imports) {
+      if (specifier === null)
+        problems.push(`${path} imports a module named at run time, which the check can't follow`);
+      else if (specifier.startsWith('@cmokit/cli/')) problems.push(`${path} imports ${specifier}`);
     }
   }
   // What the shipped migrations call is frozen, so it reaches nothing that can still change (ADR-0030).
-  if (/^\s*import\b/m.test(tree.read('packages/content/src/frozen.ts') ?? ''))
-    problems.push(
-      'packages/content/src/frozen.ts imports a module, which shipped migrations would then change with',
-    );
-  if (/from '\.\//.test(tree.read('packages/cli/src/index.ts') ?? ''))
-    problems.push(
-      'packages/cli/src/index.ts imports a module of its own, which the edge would bundle',
-    );
+  const frozen = 'packages/content/src/frozen.ts';
+  const frozenImports = readImports(frozen, tree.read(frozen) ?? '');
+  if (typeof frozenImports === 'string') problems.push(frozenImports);
+  else if (frozenImports.length > 0)
+    problems.push(`${frozen} imports a module, which shipped migrations would then change with`);
+  const entry = 'packages/cli/src/index.ts';
+  const entryImports = readImports(entry, tree.read(entry) ?? '');
+  if (typeof entryImports === 'string') problems.push(entryImports);
+  else if (entryImports.some((specifier) => specifier === null || specifier.startsWith('.')))
+    problems.push(`${entry} imports a module of its own, which the edge would bundle`);
   return [...problems, ...pluginProblems(tree), ...workflowProblems(tree)];
 }
 
@@ -185,7 +225,10 @@ if (import.meta.main) {
   const problems = boundaryProblems({
     read: (path) =>
       existsSync(join(root, path)) ? readFileSync(join(root, path), 'utf8') : undefined,
-    list: (dir) => (existsSync(join(root, dir)) ? readdirSync(join(root, dir)) : []),
+    list: (dir) =>
+      existsSync(join(root, dir)) && statSync(join(root, dir)).isDirectory()
+        ? readdirSync(join(root, dir))
+        : [],
   });
   if (problems.length > 0) {
     console.error(problems.join('\n'));
