@@ -605,6 +605,13 @@ export function createContentServer(options: ContentServerOptions) {
             ...connect,
             ...upload,
             ...who,
+            // The upload test's address, sealed for this person and brand, so only the card it opens sends there.
+            ...(tapSecret
+              ? {
+                  probe: async () =>
+                    `${url.origin}${PROBE_PATH}/${await tapToken({ brand: chosen, person: checked.person, card: 'probe', use: 'probe' }, tapSecret)}`,
+                }
+              : {}),
           },
           manage,
           unaccepted,
@@ -699,7 +706,8 @@ export function createContentServer(options: ContentServerOptions) {
     if (url.pathname === HOSTED_METADATA)
       return metadata(request, `${url.origin}${HOSTED}`, options.issuer);
 
-    if (url.pathname === PROBE_PATH) return probe(request);
+    if ((match = url.pathname.match(PROBE)))
+      return probe(request, match[1] ?? '', options.tapSecret);
     if ((match = url.pathname.match(CONNECT)))
       return connectPage(request, url, options.customer(match[1] ?? ''));
     if ((match = url.pathname.match(TERMS_PAGE))) {
@@ -1501,11 +1509,20 @@ async function cardTraced(
   return new Response(null, { status: 204, headers: cors });
 }
 
+/** Where the upload test's card sends a picked file, with its sealed token. */
+const PROBE = new RegExp(`^${PROBE_PATH}/([A-Za-z0-9_-]{40,600})$`);
+
 /**
  * The upload probe's end: reads a file a card sends, counts its bytes, and keeps none of it, so a
- * test of picking and uploading on a card shows what arrived. Open to any origin, as it keeps nothing.
+ * test of picking and uploading on a card shows what arrived. It reads a file only at an address
+ * sealed for the upload test (its token's use is `probe`), which only the card upload_probe opens
+ * holds, and that has not lapsed; it answers any origin, as a card's taps do.
  */
-async function probe(request: Request): Promise<Response> {
+async function probe(
+  request: Request,
+  token: string,
+  secret: string | undefined,
+): Promise<Response> {
   const cors = {
     'access-control-allow-origin': '*',
     'access-control-allow-methods': 'POST, OPTIONS',
@@ -1514,6 +1531,11 @@ async function probe(request: Request): Promise<Response> {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (request.method !== 'POST' || !request.body)
     return new Response(null, { status: 405, headers: { ...cors, allow: 'POST, OPTIONS' } });
+  if (!secret || !(await tapOf(token, secret, Date.now(), { use: 'probe' })))
+    return Response.json(
+      { error: 'This upload link has lapsed. Open the upload test again.' },
+      { status: 401, headers: cors },
+    );
   const reader = request.body.getReader();
   let bytes = 0;
   let head = '';

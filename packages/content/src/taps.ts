@@ -19,10 +19,11 @@ export const TAP = /^\/tap\/([A-Za-z0-9_-]{40,600})$/;
 export const TAP_META = 'cmokit/tap';
 
 /**
- * What a token is for: a card's taps, or its reports to the trace, which act on nothing. Each is sealed
- * with its use, so a trace address, which a card's page carries, never works as a tap's (ADR-0049).
+ * What a token is for: a card's taps, its reports to the trace, which act on nothing, or the upload
+ * test's file, which is counted and kept nowhere. Each is sealed with its use, so a trace or upload
+ * test address never works as a tap's, nor the other way round (ADR-0049).
  */
-export type TokenUse = 'tap' | 'trace';
+export type TokenUse = 'tap' | 'trace' | 'probe';
 
 /** Who a tap acts as, on which brand, from which card, for which use, until when (seconds since 1970). */
 export interface Tap {

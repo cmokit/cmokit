@@ -135,6 +135,8 @@ export interface Context {
   media?: { brand: string; origin: string; play?(link: string): Promise<Play | undefined> };
   /** A person's email, so a card can name who approved or started something, when this server keeps accounts. */
   who?(person: string): Promise<string | null>;
+  /** The upload test's address, sealed for this person and brand, when this server seals its cards' addresses. */
+  probe?: () => Promise<string>;
 }
 
 /**
@@ -1583,7 +1585,10 @@ export const TOOLS: Tool[] = [
     inputSchema: object({}),
     annotations: readOnly('Test uploading a clip from the card'),
     card: 'probe',
-    call: async (_args, { base }) => ({ probe: `${new URL(base).origin}${PROBE_PATH}` }),
+    call: async (_args, { probe }) => {
+      if (!probe) throw new Refusal('This server takes no uploads from a card.');
+      return { probe: await probe() };
+    },
   },
   {
     name: 'media_play',

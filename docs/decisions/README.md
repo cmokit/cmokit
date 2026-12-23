@@ -89,6 +89,7 @@ from [adr-template.md](adr-template.md).
 | [0082](0082-an-account-has-no-email-address-or-several-each-proven-and-one-of-them-primary.md) | An account has no email address or several, each proven, and one of them primary | Proposed |
 | [0083](0083-the-hosted-deploy-checks-first-deploys-the-issuer-then-marks-restore-points-before-the-content-server.md) | The hosted deploy checks first, deploys the issuer, then marks every brand's restore point before the content server | Proposed |
 | [0084](0084-hosted-cmokits-workers-send-every-event-to-a-tail-worker-that-keeps-a-year-of-logs-and-emails-on-failures.md) | Hosted CMOKit's Workers send every event to a tail Worker that keeps a year of logs and emails on failures | Proposed |
+| [0085](0085-the-upload-test-takes-a-file-only-at-an-address-sealed-for-its-card-and-keeps-none.md) | The upload test takes a file only at an address sealed for its card, and keeps none of it | Proposed |
 
 ## Status of this corpus
 
