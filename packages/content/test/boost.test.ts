@@ -14,12 +14,30 @@ import {
   type MetaAssets,
   type MetaBoostChange,
   type MetaBoostPlan,
+  type MetaTestPlan,
 } from '../src/index.ts';
-import { changes, numbers, terms } from '../apps/boost/view.ts';
-import { boostArgs, boostFormOf, goalName } from '../apps/make/view.ts';
+import type { Boost } from '../src/customer.ts';
+import {
+  changes,
+  counted,
+  numbers,
+  shownOf,
+  terms,
+  testTerms,
+  variants,
+} from '../apps/boost/view.ts';
+import { boostArgs, boostFormOf, goalName, testMost, testSaid } from '../apps/make/view.ts';
+import { testOf } from '../src/make.ts';
+import { TOOLS } from '../src/tools.ts';
 import { brandSave, eventsStandIn, KEY, NO_POSTING, sqlite, T0 } from './fixtures.ts';
 
 const POST = 'https://www.instagram.com/reel/ABC123/';
+
+/** The one boost an approval answers, where it is no paid test's. */
+const one = (answer: { boost: Boost } | { test: unknown }): Boost => {
+  assert.ok('boost' in answer, 'one boost, not a test');
+  return answer.boost;
+};
 const DAY = 86_400_000;
 const later = (days: number) => new Date(T0 + days * DAY).toISOString();
 
@@ -41,7 +59,11 @@ const account = (change: Partial<MetaAdAccount> = {}): MetaAdAccount => ({
 
 /** A customer with Meta ads and Instagram connected, whose Meta answers as `meta` says, and what it was asked. */
 async function setup(
-  meta: { assets?: MetaAssets; eligible?: boolean; refuse?: 'ad set' | 'change' } = {},
+  meta: {
+    assets?: MetaAssets;
+    eligible?: boolean;
+    refuse?: 'ad set' | 'change' | 'test' | 'start' | 'crash';
+  } = {},
 ) {
   let now = T0;
   // A call to Meta named here waits until the test lets it go, so a second request can run meanwhile.
@@ -68,8 +90,9 @@ async function setup(
     caps: [] as number[],
     plans: [] as MetaBoostPlan[],
     results: [] as string[],
-    changes: [] as (MetaBoostChange & { made: object })[],
+    changes: [] as (MetaBoostChange & { made: { campaign: string; ad_set: string } })[],
     lookups: [] as string[],
+    tests: [] as { business: string; plan: MetaTestPlan }[],
   };
   const assets = meta.assets ?? {
     pages: [{ id: 'page-1', name: 'Acme', instagram: { id: 'ig-1', username: 'acmebrand' } }],
@@ -89,7 +112,15 @@ async function setup(
     post: async (token, ig, post) =>
       token === 'portfolio-token' && ig === 'ig-1' && (post === POST || post === 'm-1')
         ? { id: 'm-1', link: POST, caption: 'Supper night is back', kind: 'Reel' }
-        : null,
+        : // Each of a paid test's Reels is a post of its own.
+          token === 'portfolio-token' && ig === 'ig-1' && /\/reel\/T\d\/$/.test(post)
+          ? {
+              id: `m-${post.slice(-3, -1)}`,
+              link: post,
+              caption: `Hook ${post.slice(-2, -1)}`,
+              kind: 'Reel',
+            }
+          : null,
   };
   const ads: MetaAdsApp = {
     loginUrl: () => '',
@@ -137,7 +168,8 @@ async function setup(
         held.boost.reached();
         await held.boost.opened;
       }
-      made({ campaign: 'c-1' });
+      // A test's boosts are held paused, each its own campaign.
+      made({ campaign: plan.hold ? `c-${plan.media}` : 'c-1' });
       if (meta.refuse === 'ad set')
         throw new MetaError('The daily budget is below the minimum.', 100);
       made({ ad_set: 's-1', creative: 'cr-1', ad: 'ad-1' });
@@ -158,8 +190,22 @@ async function setup(
         conversations: 2,
       };
     },
+    async test(token, business, plan) {
+      assert.equal(token, 'system-token');
+      asked.tests.push({ business, plan });
+      if (meta.refuse === 'test') throw new MetaError('Ad study cells overlap.', 100);
+      if (meta.refuse === 'crash') throw new TypeError('fetch failed');
+      return 'study-1';
+    },
     async change(token, made, change) {
       assert.equal(token, 'system-token');
+      // Meta refuses to start the second of a test's campaigns.
+      if (
+        meta.refuse === 'start' &&
+        change.status === 'ACTIVE' &&
+        asked.changes.filter((c) => c.status === 'ACTIVE').length === 1
+      )
+        throw new MetaError('The campaign could not be started.', 100);
       if (meta.refuse === 'change')
         throw new MetaError('The budget is below the amount already spent.', 100, {
           subcode: 1885650,
@@ -220,7 +266,14 @@ test('a proposal says exactly what runs and the most it can cost, and nothing is
     "the account's own limit, read in cents",
   );
   assert.equal(boost.expires_at, new Date(T0 + 3_600_000).toISOString());
-  assert.deepEqual(asked, { caps: [], plans: [], results: [], changes: [], lookups: [] });
+  assert.deepEqual(asked, {
+    caps: [],
+    plans: [],
+    results: [],
+    changes: [],
+    lookups: [],
+    tests: [],
+  });
   assert.equal(boost.partnership, null);
   assert.deepEqual(
     terms(boost).map((l) => l.label),
@@ -288,7 +341,7 @@ test("a proposal is refused for bad terms, a setup gap, a post Meta can't boost,
 test('approving sets the spend limit where it changes, then runs the plan as proposed', async () => {
   const { customer, asked } = await setup();
   const { boost } = await customer.boostPropose('ada', { ...INPUT, spend_limit: 60 });
-  const approved = (await customer.boostApprove('ada', boost.id)).boost;
+  const approved = one(await customer.boostApprove('ada', boost.id));
   assert.equal(approved.status, 'running');
   assert.deepEqual(asked.caps, [60], 'written in dollars, as Meta takes it');
   assert.deepEqual(asked.plans, [
@@ -327,12 +380,12 @@ test('a proposal expires after an hour, and a refusal partway leaves the campaig
   assert.deepEqual(stale.asked.plans, []);
 
   const refused = await setup({ refuse: 'ad set' });
-  const failed = (
+  const failed = one(
     await refused.customer.boostApprove(
       'ada',
       (await refused.customer.boostPropose('ada', INPUT)).boost.id,
-    )
-  ).boost;
+    ),
+  );
   assert.equal(failed.status, 'failed');
   assert.equal(
     failed.failure,
@@ -851,7 +904,7 @@ test('a restart, a higher budget or a later end waits for approval on the card, 
     },
     { label: 'At most', value: '$80.00, was $35.00' },
   ]);
-  const approved = (await customer.boostApprove('ada', id)).boost;
+  const approved = one(await customer.boostApprove('ada', id));
   assert.deepEqual(
     [approved.budget.amount, approved.end, approved.most, approved.change],
     [8, later(10), 80, undefined],
@@ -874,7 +927,7 @@ test('a restart, a higher budget or a later end waits for approval on the card, 
   wait(3_600_000);
   await assert.rejects(customer.boostApprove('ada', id), /change expired/);
   await customer.boostChange('ada', id, { action: 'restart' });
-  assert.equal((await customer.boostApprove('ada', id)).boost.status, 'running');
+  assert.equal(one(await customer.boostApprove('ada', id)).status, 'running');
   assert.deepEqual(asked.changes.at(-1), {
     made: { campaign: 'c-1', ad_set: 's-1' },
     status: 'ACTIVE',
@@ -1342,7 +1395,7 @@ test('a boost approved twice at once is made once at Meta, and a pause during a 
   await making.reached;
   await assert.rejects(customer.boostApprove('ada', boost.id), /being changed at Meta right now/);
   making.open();
-  assert.equal((await first).boost.status, 'running');
+  assert.equal(one(await first).status, 'running');
   assert.equal(asked.plans.length, 1, 'one campaign, not two');
 
   const reading = hold('results');
@@ -1488,11 +1541,601 @@ test('a boost reads as it stands now by its id, so its card seen again shows it 
     'before approval, the proposal as proposed',
   );
   const approved = await customer.boostApprove('ada', boost.id);
-  assert.notEqual(approved.boost.status, boost.status, 'approval moved it on');
+  assert.notEqual(one(approved).status, boost.status, 'approval moved it on');
   assert.deepEqual(
     await customer.boostShow(boost.id),
     approved,
     'after, the boost as approval left it',
   );
   await assert.rejects(customer.boostShow('nope'), /There is no boost nope/);
+});
+
+const branded = new WeakSet<object>();
+
+/** A paid test of `count` pieces, each planned for it, with the first `posted` of them posted on Instagram. */
+async function paidTest(
+  customer: Awaited<ReturnType<typeof setup>>['customer'],
+  count: number,
+  posted: number,
+) {
+  if (!branded.has(customer))
+    await brandSave(customer, 'ada', {
+      base_version: 0,
+      reason: 'The supper is promoted',
+      offers: [{ id: 'supper', name: 'Supper', pattern: 'series' }],
+      targeting: { primary: { countries: ['US'] } },
+    });
+  branded.add(customer);
+  const { id } = await customer.experimentSave('ada', {
+    step: 'proposed',
+    hypothesis: 'Because founders reply to the tension, we believe a tension hook wins.',
+    why: 'Replies quote it.',
+  });
+  await customer.experimentSave('ada', {
+    id,
+    step: 'designed',
+    design: {
+      variable: 'the hook',
+      held: 'length, music and caption',
+      metric: { count: 'follows', per: 'dollar' },
+      prediction: '1.5 times the offer hook',
+      vehicle: 'paid',
+      detects: 'only a large difference at this budget',
+      win_bar: { at_least: 3, times: 1.5 },
+      tiebreakers: [{ count: 'hook_rate', per: 'piece' }],
+      certainty: 'directional',
+    },
+  });
+  const pieces: string[] = [];
+  for (let n = 1; n <= count; n++) {
+    const piece = await customer.pieceSave('ada', {
+      signal: 'planned',
+      week: '2026-W46',
+      offer: 'supper',
+      format: 'teaser',
+      kind: 'reel',
+      audience: 'primary',
+      destination: 'https://supper.example/',
+      experiment: id,
+    });
+    pieces.push(piece.id);
+    if (n > posted) continue;
+    await customer.pieceSave('ada', {
+      id: piece.id,
+      signal: 'drafted',
+      brief: { title: `Hook ${n}`, beats: [{ beat: 1, text: 'Sit with us' }] },
+    });
+    await customer.pieceApprove(
+      'ada',
+      piece.id,
+      (await customer.pieceShow(piece.id)).piece.updated_at,
+    );
+    await customer.pieceSave('ada', {
+      id: piece.id,
+      signal: 'posted',
+      url: `https://www.instagram.com/reel/T${n}/`,
+    });
+  }
+  return { experiment: id, pieces };
+}
+
+const TEST_INPUT = {
+  platform: 'meta',
+  budget: 10,
+  per: 'day' as const,
+  end: later(8),
+  countries: ['us'],
+};
+
+test("a paid test's pieces are boosted together once all are posted, never one alone", async () => {
+  const { customer } = await setup();
+  const { experiment, pieces } = await paidTest(customer, 3, 2);
+  await assert.rejects(
+    customer.boostPropose('ada', { ...TEST_INPUT, piece: pieces[0]! }),
+    new RegExp(`${experiment} is a paid test of 3 pieces.*\\(2 of 3 are\\)`),
+  );
+  await assert.rejects(
+    customer.boostProposeTest('ada', { ...TEST_INPUT, experiment }),
+    new RegExp(`boosted together once all are posted, and ${pieces[2]} isn't yet`),
+  );
+  await assert.rejects(
+    customer.boostProposeTest('ada', { ...TEST_INPUT, experiment, piece: pieces[0]! }),
+    /give experiment .* alone/,
+  );
+  assert.deepEqual(
+    await customer.boostOptions(pieces[0]!),
+    {
+      piece: pieces[0],
+      ready: false,
+      chat: `boost ${experiment} once all 3 of its pieces are posted`,
+    },
+    'the make card offers no boost of one of its pieces',
+  );
+  const making = await customer.pieceMake(pieces[1]!);
+  assert.deepEqual(making.test, { experiment, posted: 2, of: 3, next: `Reel ${pieces[2]}` });
+});
+
+test("a paid test's boosts are proposed alike, with the most they spend together", async () => {
+  const { customer, asked } = await setup();
+  const { experiment, pieces } = await paidTest(customer, 3, 3);
+  const { test: proposed } = await customer.boostProposeTest('ada', {
+    ...TEST_INPUT,
+    experiment,
+  });
+  assert.equal(proposed.boosts.length, 3);
+  assert.deepEqual(
+    proposed.boosts.map((b) => b.piece),
+    pieces,
+  );
+  // Each runs 8 days at $10 a day, so $80 each and $240 in all.
+  assert.deepEqual(
+    proposed.boosts.map((b) => b.most),
+    [80, 80, 80],
+  );
+  assert.equal(proposed.most, 240);
+  const [first] = proposed.boosts;
+  for (const boost of proposed.boosts) {
+    assert.equal(boost.status, 'proposed');
+    assert.equal(boost.start, first!.start, 'one start for all');
+    assert.equal(boost.end, first!.end);
+    assert.deepEqual(boost.audience, first!.audience);
+    assert.equal(boost.experiment?.id, experiment);
+    assert.deepEqual(boost.test, { id: proposed.id, boosts: proposed.boosts.map((b) => b.id) });
+  }
+  assert.equal(asked.plans.length, 0, 'proposing changes nothing at Meta');
+  assert.deepEqual(await customer.boostShow(proposed.id), { test: proposed });
+  const options = await customer.boostOptions(pieces[2]!);
+  assert.ok(options.ready);
+  assert.deepEqual(options.test, { experiment, of: 3 });
+});
+
+test('approving a paid test makes its campaigns paused, puts them in one A/B test, then starts them', async () => {
+  const { customer, asked } = await setup();
+  const { experiment, pieces } = await paidTest(customer, 3, 3);
+  const { test: proposed } = await customer.boostProposeTest('ada', { ...TEST_INPUT, experiment });
+  const answer = await customer.boostApprove('ada', proposed.boosts[1]!.id);
+  assert.ok('test' in answer, 'any of its boosts approves the whole test');
+  assert.deepEqual(
+    asked.plans.map((p) => p.hold),
+    [true, true, true],
+    'each campaign is made paused',
+  );
+  const campaigns = asked.plans.map((p) => `c-${p.media}`);
+  assert.deepEqual(asked.tests, [
+    {
+      business: 'biz-1',
+      plan: {
+        name: `CMOKit test ${proposed.id} (${experiment})`,
+        start: proposed.boosts[0]!.start,
+        end: proposed.boosts[0]!.end,
+        cells: pieces.map((piece, i) => ({ name: piece, campaign: campaigns[i]!, share: 33 })),
+      },
+    },
+  ]);
+  assert.deepEqual(
+    asked.changes.map((c) => [c.status, c.made.campaign]),
+    campaigns.map((c) => ['ACTIVE', c]),
+    'started only once the A/B test holds all of them',
+  );
+  for (const boost of answer.test.boosts) {
+    assert.equal(boost.status, 'running');
+    assert.equal(boost.test?.study, 'study-1');
+  }
+  await assert.rejects(
+    customer.boostApprove('ada', proposed.id),
+    /That test's boosts are running, not waiting for approval/,
+  );
+  const [member] = answer.test.boosts;
+  await assert.rejects(
+    customer.boostChange('ada', member!.id, { budget: 20 }),
+    new RegExp(`one of the paid test ${proposed.id}'s boosts, which run alike`),
+  );
+  assert.equal(
+    one(await customer.boostChange('ada', member!.id, { action: 'pause' })).status,
+    'paused',
+    'one can be paused on its own',
+  );
+  await assert.rejects(
+    customer.boostChange('ada', member!.id, { action: 'restart' }),
+    /which run alike\. Pause or stop it, or propose the test again/,
+  );
+  assert.deepEqual(
+    asked.plans.map((p) => p.name),
+    proposed.boosts.map((b) => `CMOKit boost ${b.id} (${b.piece})`),
+  );
+  assert.ok(
+    asked.plans.every((p) => !('link' in p)),
+    'a boost for engagement sends no one to its link',
+  );
+});
+
+test("a paid test that fails for any other reason than Meta's says so", async () => {
+  const { customer } = await setup({ refuse: 'crash' });
+  const { experiment } = await paidTest(customer, 2, 2);
+  const { test: proposed } = await customer.boostProposeTest('ada', { ...TEST_INPUT, experiment });
+  await assert.rejects(customer.boostApprove('ada', proposed.id), /fetch failed/);
+});
+
+test('a paid test Meta refuses spends nothing: whatever started is paused again', async () => {
+  for (const refuse of ['test', 'start'] as const) {
+    const { customer, asked } = await setup({ refuse });
+    const { experiment } = await paidTest(customer, 2, 2);
+    const { test: proposed } = await customer.boostProposeTest('ada', {
+      ...TEST_INPUT,
+      experiment,
+    });
+    const answer = await customer.boostApprove('ada', proposed.id);
+    assert.ok('test' in answer);
+    for (const boost of answer.test.boosts) {
+      assert.equal(boost.status, 'failed', refuse);
+      assert.match(boost.failure!, /paused, so nothing spends/);
+    }
+    const active = asked.changes.filter((c) => c.status === 'ACTIVE').length;
+    const paused = asked.changes.filter((c) => c.status === 'PAUSED').length;
+    assert.equal(active, refuse === 'test' ? 0 : 1, refuse);
+    assert.equal(paused, active, `${refuse}: each that started is paused again`);
+  }
+});
+
+test("a paid test needs a paid test's experiment of 2 or more pieces, and an ad account in a portfolio", async () => {
+  const { customer } = await setup();
+  const { experiment } = await paidTest(customer, 1, 1);
+  await assert.rejects(
+    customer.boostProposeTest('ada', { ...TEST_INPUT, experiment }),
+    /has one piece, so there is nothing to test it against/,
+  );
+  const plain = await customer.experimentSave('ada', {
+    step: 'proposed',
+    hypothesis: 'Because people share supper photos, we believe a photo post wins.',
+    why: 'They share them.',
+  });
+  await assert.rejects(
+    customer.boostProposeTest('ada', { ...TEST_INPUT, experiment: plain.id }),
+    /isn't a paid test/,
+  );
+  // An experiment not designed yet tests nothing to boost.
+  await assert.rejects(
+    customer.boostPropose('ada', { ...TEST_INPUT, post: POST, experiment: plain.id }),
+    /EXP-002 has no design yet/,
+  );
+  const lone = await setup({
+    assets: {
+      pages: [{ id: 'page-1', name: 'Acme', instagram: { id: 'ig-1', username: 'acmebrand' } }],
+      adAccounts: [account({ business: null })],
+    },
+  });
+  const two = await paidTest(lone.customer, 2, 2);
+  await assert.rejects(
+    lone.customer.boostProposeTest('ada', { ...TEST_INPUT, experiment: two.experiment }),
+    /belongs to no business portfolio, which Meta's A\/B test needs/,
+  );
+  await assert.rejects(customer.boostShow('tnone'), /There is no paid test tnone/);
+});
+
+test("the make card says a paid test's piece waits for the rest, then proposes the test whole", async () => {
+  assert.deepEqual(testSaid({ experiment: 'EXP-002', posted: 1, of: 3, next: 'Hook 2' }, 'reel'), {
+    title: 'Part of the paid test EXP-002',
+    text: 'Its 3 Reels are boosted together, with the same budget and dates, once all 3 are posted. 1 of 3 is posted.',
+    next: 'Next: post Hook 2.',
+    ready: false,
+  });
+  assert.match(
+    testSaid({ experiment: 'EXP-002', posted: 2, of: 3, next: null }, 'carousel').text,
+    /Its 3 posts .* 2 of 3 are posted\./,
+  );
+  assert.deepEqual(testSaid({ experiment: 'EXP-002', posted: 3, of: 3, next: null }, 'reel'), {
+    title: 'All 3 Reels in EXP-002 are posted',
+    text: 'Boost them together as one test. Each gets the budget and dates you set, and Meta shows each person only one of them.',
+    next: null,
+    ready: true,
+  });
+
+  const { customer } = await setup();
+  const { experiment, pieces } = await paidTest(customer, 3, 3);
+  const options = await customer.boostOptions(pieces[2]!);
+  assert.ok(options.ready);
+  const today = new Date(T0);
+  const form = { ...boostFormOf(options), budget: '10', end: later(8).slice(0, 10) };
+  const checked = boostArgs(options, form, today);
+  assert.ok('args' in checked);
+  assert.equal(checked.args.experiment, experiment);
+  assert.equal('piece' in checked.args || 'post' in checked.args, false, 'the test, not one post');
+  // $10 a day to the end, 8 days from today, for each of 3: $240.
+  assert.equal(testMost(options, form, today), 240);
+  assert.equal(testMost(options, { ...form, per: 'total' }, today), 30);
+  assert.equal(testMost(options, { ...form, budget: '' }, today), null);
+  assert.equal(testMost(options, { ...form, end: later(0).slice(0, 10) }, today), null);
+  const single = { ...options };
+  delete single.test;
+  assert.equal(testMost(single, form, today), null, 'no test, no total');
+
+  const { test: proposed } = await customer.boostProposeTest('ada', {
+    ...TEST_INPUT,
+    experiment: checked.args.experiment,
+  });
+  assert.deepEqual(shownOf({ test: proposed }), { test: proposed });
+  assert.equal(counted(proposed), '3 Reels');
+  assert.deepEqual(
+    variants(proposed).map((v) => [v.post, v.budget]),
+    [
+      ['Hook 1', '$10.00 a day'],
+      ['Hook 2', '$10.00 a day'],
+      ['Hook 3', '$10.00 a day'],
+    ],
+  );
+  const lines = testTerms(proposed);
+  assert.deepEqual(
+    lines.map((l) => l.label),
+    [
+      'Goal',
+      'Dates',
+      'Audience',
+      'Split',
+      'Most it can spend',
+      'Spend limit',
+      'Testing',
+      'Judged by',
+      'Read',
+    ],
+  );
+  assert.equal(
+    lines.find((l) => l.label === 'Split')?.value,
+    'Each person sees one of them, 33% of the audience each',
+  );
+  assert.equal(lines.find((l) => l.label === 'Most it can spend')?.value, '$240.00 in all');
+  assert.deepEqual(testTerms({ ...proposed, boosts: [] }), []);
+  assert.equal(
+    counted({
+      ...proposed,
+      boosts: proposed.boosts.map((b) => ({ ...b, post: { ...b.post, kind: 'Carousel' } })),
+    }),
+    '3 posts',
+  );
+});
+
+test('a piece is part of a paid test only where its experiment is one, of two pieces or more', async () => {
+  const { customer } = await setup();
+  const three = await paidTest(customer, 3, 1);
+  const lone = await paidTest(customer, 1, 0);
+  const all = await customer.piecesList();
+  const [a] = all.filter((p) => p.id === three.pieces[0]);
+  const [b] = all.filter((p) => p.id === three.pieces[1]);
+  const [other] = all.filter((p) => p.id === lone.pieces[0]);
+  assert.ok(a && b && other);
+  assert.deepEqual(testOf(a, all, 'paid'), {
+    experiment: three.experiment,
+    posted: 1,
+    of: 3,
+    next: `Reel ${three.pieces[1]}`,
+  });
+  assert.equal(testOf(a, all, 'trial_reels'), undefined, 'a test of another vehicle');
+  assert.equal(testOf({ ...a, experiment: null }, all, 'paid'), undefined, 'no experiment');
+  assert.equal(testOf(other, all, 'paid'), undefined, 'one piece is nothing to test against');
+  assert.equal(testOf(a, [a, other], 'paid'), undefined, 'a test the list holds one piece of');
+  assert.equal(
+    testOf(
+      a,
+      all.filter((p) => p.id !== a.id),
+      'paid',
+    ),
+    undefined,
+    'a piece its test does not hold',
+  );
+  const done = all.map((p) =>
+    p.id === b.id || p.experiment === three.experiment ? { ...p, posts: a.posts } : p,
+  );
+  assert.equal(testOf(a, done, 'paid')?.next, null, 'nothing left to post');
+});
+
+test('a paid test refuses no pieces, more than ten, and names each piece still to post', async () => {
+  const { customer } = await setup();
+  const none = await paidTest(customer, 0, 0);
+  await assert.rejects(
+    customer.boostProposeTest('ada', { ...TEST_INPUT, experiment: none.experiment }),
+    new RegExp(`${none.experiment} has no piece, so there is nothing to test it against`),
+  );
+  // A piece of no experiment, which no test counts.
+  await customer.pieceSave('ada', {
+    signal: 'planned',
+    week: '2026-W46',
+    offer: 'supper',
+    format: 'teaser',
+    kind: 'reel',
+    audience: 'primary',
+    destination: 'https://supper.example/',
+  });
+  const two = await paidTest(customer, 3, 1);
+  await assert.rejects(
+    customer.boostPropose('ada', { ...TEST_INPUT, piece: two.pieces[0]! }),
+    new RegExp(`${two.experiment} is a paid test of 3 pieces.*\\(1 of 3 are\\)`),
+  );
+  await assert.rejects(
+    customer.boostProposeTest('ada', { ...TEST_INPUT, experiment: two.experiment }),
+    new RegExp(`and ${two.pieces[1]}, ${two.pieces[2]} aren't yet`),
+  );
+  const many = await paidTest(customer, 11, 0);
+  await assert.rejects(
+    customer.boostProposeTest('ada', { ...TEST_INPUT, experiment: many.experiment }),
+    new RegExp(`${many.experiment} has 11 pieces, and a paid test runs at most 10`),
+  );
+});
+
+test('a paid test starts all its boosts on the day asked, and each test shows only its own', async () => {
+  const { customer } = await setup();
+  const first = await paidTest(customer, 2, 2);
+  const start = later(3).slice(0, 10);
+  const { test: earlier } = await customer.boostProposeTest('ada', {
+    ...TEST_INPUT,
+    experiment: first.experiment,
+    start,
+  });
+  assert.match(earlier.id, /^t[a-z0-9]{1,9}$/);
+  assert.deepEqual(
+    earlier.boosts.map((b) => b.start.slice(0, 10)),
+    [start, start],
+  );
+  const second = await paidTest(customer, 3, 3);
+  const { test: two } = await customer.boostProposeTest('ada', {
+    ...TEST_INPUT,
+    experiment: second.experiment,
+  });
+  assert.notEqual(two.id, earlier.id);
+  const shown = await customer.boostShow(two.id);
+  assert.ok('test' in shown);
+  assert.deepEqual(
+    shown.test.boosts.map((b) => b.piece),
+    second.pieces,
+    'its own boosts, in the order of its pieces',
+  );
+  assert.deepEqual(
+    shown.test.boosts.map((b) => b.id),
+    two.boosts.map((b) => b.id),
+  );
+  const making = await customer.pieceMake(first.pieces[0]!);
+  assert.equal(making.test?.experiment, first.experiment);
+});
+
+test("a paid test's approval sets the spend limit once, and checks the setup and the hour again", async () => {
+  const assets: MetaAssets = {
+    pages: [{ id: 'page-1', name: 'Acme', instagram: { id: 'ig-1', username: 'acmebrand' } }],
+    adAccounts: [account({ spendCap: '0' })],
+  };
+  const { customer, asked, wait } = await setup({ assets });
+  const { experiment } = await paidTest(customer, 2, 2);
+  const proposed = async () =>
+    (await customer.boostProposeTest('ada', { ...TEST_INPUT, experiment, spend_limit: 300 })).test;
+  const ran = await proposed();
+  const answer = await customer.boostApprove('ada', ran.id);
+  assert.ok('test' in answer);
+  assert.deepEqual(asked.caps, [300], 'one spend limit for the whole test');
+  assert.deepEqual(
+    asked.changes.map((c) => c.made),
+    asked.plans.map((p) => ({ campaign: `c-${p.media}`, ad_set: 's-1' })),
+    'each campaign started by its own ids',
+  );
+
+  const stale = await proposed();
+  wait(3_600_000);
+  await assert.rejects(customer.boostApprove('ada', stale.id), /That proposal expired/);
+  const expired = await customer.boostShow(stale.id);
+  assert.ok('test' in expired);
+  assert.deepEqual(
+    expired.test.boosts.map((b) => b.status),
+    ['expired', 'expired'],
+  );
+
+  const moved = await proposed();
+  assets.adAccounts[0] = account({ spendCap: '0', business: null });
+  await assert.rejects(
+    customer.boostApprove('ada', moved.id),
+    /The setup changed since the test was proposed\. Run setup_check/,
+  );
+  assets.adAccounts[0] = account({ spendCap: '0', funded: false });
+  await assert.rejects(
+    customer.boostApprove('ada', moved.id),
+    /The setup changed since the test was proposed: .+\. Run setup_check/,
+  );
+});
+
+/** A tool's description, as Claude reads it. */
+const said = (name: string) => TOOLS.find((t) => t.name === name)!.description;
+
+test('boost_propose proposes a paid test whole when it names only the experiment', async () => {
+  const tool = TOOLS.find((t) => t.name === 'boost_propose')!;
+  const { customer } = await setup();
+  const { experiment } = await paidTest(customer, 2, 2);
+  const context = { person: 'ada', base: '', customer, meta: 'https://app.example/meta' };
+  const whole = await tool.call({ ...TEST_INPUT, experiment }, context);
+  assert.ok(whole && typeof whole === 'object' && 'test' in whole, 'the test, proposed whole');
+  for (const single of [
+    { post: 'https://www.instagram.com/reel/T1/' },
+    { piece: 'p1' },
+    { ad_code: 'C' },
+  ])
+    await assert.rejects(
+      tool.call({ ...TEST_INPUT, experiment, ...single }, context),
+      (error: Error) => !/alone, with no post, piece or ad code/.test(error.message),
+      `${Object.keys(single)[0]} names one post, as boostPropose takes it`,
+    );
+  assert.match(said('boost_propose'), /A paid test's pieces are boosted together/);
+  assert.match(said('boost_propose'), /refuses a single post of a paid test/);
+  assert.match(said('boost_approve'), /a paid test's boosts all at once, as one A\/B test/);
+  assert.match(said('boost_show'), /One boost, or a paid test's boosts/);
+});
+
+test("the Graph client holds a test's campaign paused, and makes the A/B test of its campaigns", async () => {
+  const calls: { path: string; params: Record<string, string> }[] = [];
+  const ids: Record<string, string> = {
+    '/act_1/campaigns': 'c-1',
+    '/act_1/adsets': 's-1',
+    '/act_1/adcreatives': 'cr-1',
+    '/act_1/ads': 'ad-1',
+    '/biz-1/ad_studies': '9001',
+  };
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const path = new URL(input instanceof Request ? input.url : input).pathname.replace(
+      /^\/v[\d.]+/,
+      '',
+    );
+    const body = init?.body instanceof URLSearchParams ? init.body : new URLSearchParams();
+    calls.push({ path, params: Object.fromEntries(body) });
+    return Response.json(ids[path] ? { id: ids[path] } : { success: true });
+  };
+  const ads = metaAdsApp({
+    appId: 'app',
+    appSecret: 'shh',
+    configId: 'ads',
+    redirectUri: 'https://app.example/cb',
+    fetch,
+  });
+  await ads.boost(
+    't',
+    {
+      account: 'act_1',
+      page: 'page-1',
+      instagram: 'ig-1',
+      media: 'm-1',
+      name: 'CMOKit boost b1',
+      budget: 500,
+      per: 'day',
+      start: later(0),
+      end: later(7),
+      audience: { countries: ['US'], place: null, age_min: 18, age_max: 65, locales: [] },
+      special_ad_categories: [],
+      hold: true,
+    },
+    () => undefined,
+  );
+  assert.deepEqual(
+    calls.map((c) => c.path),
+    ['/act_1/campaigns', '/act_1/adsets', '/act_1/adcreatives', '/act_1/ads'],
+    'nothing starts the held campaign',
+  );
+  calls.length = 0;
+  const study = await ads.test('t', 'biz-1', {
+    name: 'CMOKit test t1 (EXP-1)',
+    start: later(1),
+    end: later(8),
+    cells: [
+      { name: 'p1', campaign: 'c-1', share: 50 },
+      { name: 'p2', campaign: 'c-2', share: 50 },
+    ],
+  });
+  assert.equal(study, '9001');
+  assert.deepEqual(calls, [
+    {
+      path: '/biz-1/ad_studies',
+      params: {
+        name: 'CMOKit test t1 (EXP-1)',
+        type: 'SPLIT_TEST',
+        start_time: String((T0 + DAY) / 1000),
+        end_time: String((T0 + 8 * DAY) / 1000),
+        cells: JSON.stringify([
+          { name: 'p1', treatment_percentage: 50, campaigns: ['c-1'] },
+          { name: 'p2', treatment_percentage: 50, campaigns: ['c-2'] },
+        ]),
+        access_token: 't',
+      },
+    },
+  ]);
 });

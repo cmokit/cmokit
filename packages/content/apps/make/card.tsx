@@ -27,6 +27,7 @@ import { firstToGet, nextToGet, stripOf } from '../ui/beats.ts';
 import { BoostForm } from './boost-form.tsx';
 import {
   about,
+  testSaid,
   badgeOf,
   CAPTION_MAX,
   captionArgs,
@@ -314,20 +315,29 @@ export function MakeCard({
                 )}
                 {s.step === 'post' && s.done && making.piece.post && (
                   <Posted post={making.piece.post} at={making.piece.posted} open={opens}>
-                    {making.piece.kind !== 'story' && boosting === null && (
-                      <>
-                        <div>
-                          <Button disabled={busy} onClick={offerBoost}>
-                            {busy ? 'Checking…' : 'Propose a boost'}
-                          </Button>
-                        </div>
-                        {boostSaid && (
-                          <Notice tone={boostSaid.tone} onDismiss={() => setBoostSaid(null)}>
-                            {boostSaid.text}
-                          </Notice>
-                        )}
-                      </>
+                    {making.test && boosting === null && (
+                      <TestNote test={making.test} kind={making.piece.kind} />
                     )}
+                    {making.piece.kind !== 'story' &&
+                      boosting === null &&
+                      (!making.test || making.test.posted >= making.test.of) && (
+                        <>
+                          <div>
+                            <Button disabled={busy} onClick={offerBoost}>
+                              {busy
+                                ? 'Checking…'
+                                : making.test
+                                  ? 'Propose the test'
+                                  : 'Propose a boost'}
+                            </Button>
+                          </div>
+                          {boostSaid && (
+                            <Notice tone={boostSaid.tone} onDismiss={() => setBoostSaid(null)}>
+                              {boostSaid.text}
+                            </Notice>
+                          )}
+                        </>
+                      )}
                     {boosting && !boosting.ready && (
                       <AskInChat to={boosting.chat} className="text-xs" />
                     )}
@@ -387,6 +397,24 @@ export function MakeCard({
 
 const day = (at: string) =>
   new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric' });
+
+/** A paid test's piece, on its post step: its posts are boosted together, once all are posted (ADR-0090). */
+function TestNote({
+  test,
+  kind,
+}: {
+  test: NonNullable<Making['test']>;
+  kind: Making['piece']['kind'];
+}) {
+  const said = testSaid(test, kind);
+  return (
+    <div className="flex flex-col gap-1 rounded-md bg-sunk p-2.5 text-sm">
+      <strong className="font-semibold">{said.title}</strong>
+      <p className="m-0">{said.text}</p>
+      {said.next && <p className="m-0 text-xs text-muted">{said.next}</p>}
+    </div>
+  );
+}
 
 /** The post CMOKit found on the brand's Instagram: its cover, when it went up, a link to it, and the boost. */
 function Posted({

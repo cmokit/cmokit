@@ -162,13 +162,20 @@ export function eventsStandIn(now: number, copied?: { calendar: string }): Event
  * login page shows. The login page is on the account page's own origin, because the account page's
  * forms may post only to itself and to Facebook, and a stand-in can't be Facebook.
  */
-export function instagramStandIn(copied?: {
-  handle: string;
-  posts(): InstagramMedia[];
-}): InstagramApp {
+export function instagramStandIn(
+  copied?: {
+    handle: string;
+    posts(): InstagramMedia[];
+  },
+  extra: (now: number) => InstagramMedia[] = () => [],
+): InstagramApp {
   // A Reel posted here goes up at once, newest first among the account's posts.
   const published: InstagramMedia[] = [];
-  const posts = () => [...published, ...(copied ? copied.posts() : POSTS(Date.now()))];
+  const posts = () => [
+    ...published,
+    ...extra(Date.now()),
+    ...(copied ? copied.posts() : POSTS(Date.now())),
+  ];
   const uploads = new Map<string, string>();
   const start = Date.now();
   const sent = new Map<string, DirectMessage[]>();
@@ -293,9 +300,12 @@ export function metaStandIn(copied?: {
     partnership: async () => null,
     boostable: async () => ({ eligible: true, reasons: [] }),
     spendCap: async () => {},
-    boost: async (_token, _plan, made) => {
-      made({ campaign: 'c-1', ad_set: 's-1', creative: 'cr-1', ad: 'ad-1' });
+    boost: async (_token, plan, made) => {
+      // Each of a paid test's boosts makes its own campaign, named after the boost.
+      const n = /boost (b\w+)/.exec(plan.name)?.[1] ?? '1';
+      made({ campaign: `c-${n}`, ad_set: `s-${n}`, creative: `cr-${n}`, ad: `ad-${n}` });
     },
+    test: async () => 'study-1',
     results: async () => ({
       delivery: 'IN_PROCESS',
       spend: 0,
@@ -332,7 +342,7 @@ function rendererStandIn(): Renderer {
 
 export async function demoBrand(
   person: string,
-  options: { meta?: boolean; render?: { slug: string; media: MediaStore } } = {},
+  options: { meta?: boolean; render?: { slug: string; media: MediaStore }; test?: boolean } = {},
 ): Promise<{ customer: Customer; seeded: Seeded }> {
   const now = Date.now();
   const { render } = options;
@@ -349,7 +359,7 @@ export async function demoBrand(
   const customer: Customer = new Customer(sqlite(), {
     vault: aesGcmVault(KEY),
     events: eventsStandIn(now),
-    instagram: instagramStandIn(),
+    instagram: instagramStandIn(undefined, options.test ? TEST_POSTS : undefined),
     meta: metaStandIn(),
     ...rendering,
   });
@@ -546,8 +556,83 @@ export async function demoBrand(
   const { code } = await customer.waitlistJoin('mara@example.com');
   await customer.waitlistJoin('sam@example.com', { ref: code });
 
+  const test = options.test ? await paidTest(customer, person, reel) : undefined;
   return {
     customer,
-    seeded: { posted: posted.id, approved: approved.id, drafted: drafted.id, version },
+    seeded: {
+      posted: posted.id,
+      approved: approved.id,
+      drafted: drafted.id,
+      version,
+      ...(test ? { test } : {}),
+    },
   };
+}
+
+/** The two Reels of the demo's paid test, on the brand's Instagram (ADR-0090). */
+const TEST_HOOKS = ['Phones in the basket', 'Two hands, one bowl'] as const;
+const TEST_POSTS = (now: number): InstagramMedia[] =>
+  TEST_HOOKS.map((hook, i) => ({
+    id: `m-test-${i + 1}`,
+    link: `https://www.instagram.com/reel/BWTEST${i + 1}/`,
+    caption: `${hook}. Thursday wheel night.`,
+    kind: 'Reel',
+    at: new Date(now).toISOString(),
+    cover: `${MCP_ORIGIN}/stand-in/cover.svg`,
+  }));
+
+/**
+ * A paid test of two hooks, each Reel approved and the first posted. The second is up on the brand's
+ * Instagram too, for Done on its make card's post step to find.
+ */
+async function paidTest(
+  customer: Customer,
+  person: string,
+  reel: { offer: string; kind: 'reel'; format: 'teaser' },
+): Promise<{ experiment: string; pieces: string[] }> {
+  const { id: experiment } = await customer.experimentSave(person, {
+    step: 'proposed',
+    offer: 'wheel-night',
+    hypothesis: 'A hook about phones brings more sign-ups per dollar than one about hands',
+    why: 'Guests talk about the phone basket',
+  });
+  await customer.experimentSave(person, {
+    id: experiment,
+    step: 'designed',
+    design: {
+      variable: 'the hook',
+      held: 'length, music and cover',
+      metric: { count: 'goal', per: 'dollar' },
+      prediction: 'more sign-ups per dollar with the phones hook',
+      vehicle: 'paid',
+      detects: 'only a large difference at this budget',
+      win_bar: { at_least: 3, times: 1.5 },
+      tiebreakers: [{ count: 'hook_rate', per: 'piece' }],
+      certainty: 'directional',
+    },
+  });
+  const pieces: string[] = [];
+  for (const [i, hook] of TEST_HOOKS.entries()) {
+    const piece = await customer.pieceSave(person, {
+      ...reel,
+      signal: 'planned',
+      week: 'this',
+      experiment,
+    });
+    await customer.pieceSave(person, {
+      id: piece.id,
+      signal: 'drafted',
+      brief: { title: hook },
+      handoff: { hooks: [{ text: hook }], caption: `${hook}. Thursday wheel night.` },
+    });
+    await approvePiece(customer, person, piece.id);
+    if (i === 0)
+      await customer.pieceSave(person, {
+        id: piece.id,
+        signal: 'posted',
+        url: `https://www.instagram.com/reel/BWTEST${i + 1}/`,
+      });
+    pieces.push(piece.id);
+  }
+  return { experiment, pieces };
 }

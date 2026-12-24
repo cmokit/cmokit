@@ -94,6 +94,7 @@ from [adr-template.md](adr-template.md).
 | [0087](0087-the-nightly-backup-copies-each-uploaded-clip-and-voiceover-once-and-an-operator-action-puts-lost-ones-back.md) | The nightly backup copies each uploaded clip and voiceover once, and an operator action puts lost ones back | Proposed |
 | [0088](0088-a-sites-configuration-and-what-the-parts-share-are-a-package-of-their-own-with-no-dependencies.md) | A site's configuration and what the parts share are a package of their own, with no dependencies | Proposed |
 | [0089](0089-a-card-tap-address-works-once-for-an-hour-and-each-tap-is-an-audit-log-line.md) | A card's tap address works once, for an hour, and each tap is an audit log line | Proposed |
+| [0090](0090-a-paid-tests-pieces-are-boosted-together-as-one-meta-ab-test.md) | A paid test's pieces are boosted together, as one Meta A/B test | Proposed |
 
 ## Status of this corpus
 

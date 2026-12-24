@@ -64,6 +64,7 @@ async function setup(assets: MetaAssets | Error, connect = { meta: true, instagr
     boostable: async () => ({ eligible: true, reasons: [] }),
     spendCap: async () => {},
     boost: async () => {},
+    test: async () => 'study-1',
     results: async () => ({
       delivery: 'ACTIVE',
       spend: 0,

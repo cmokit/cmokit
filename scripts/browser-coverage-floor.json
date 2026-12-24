@@ -2,13 +2,13 @@
   "areas": {
     "card components": {
       "lines": 85,
-      "branches": 65,
+      "branches": 66,
       "functions": 73
     },
     "flow helpers": {
       "lines": 89,
-      "branches": 60,
-      "functions": 75
+      "branches": 61,
+      "functions": 77
     }
   },
   "untested": []
