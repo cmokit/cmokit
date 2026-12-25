@@ -1684,3 +1684,126 @@ test('a replaced video is kept until every link given out to it has lapsed, then
   ]);
   assert.deepEqual(sweepReplaced([], [], now, 6 * hour), { kept: [], gone: [] });
 });
+
+/** An approved Reel CMOKit makes, whose beats' picks are `picks`, each a beat's option as the upload page or Claude saved it. */
+async function reelOf(picks: { media: string; source: string }[]) {
+  const media = mediaStore();
+  const made = await readyCustomer({}, { renderer: standIn().renderer, media: media.store });
+  const { customer } = made;
+  await customer.pieceSave('ada', {
+    signal: 'planned',
+    week: '2026-W46',
+    offer: 'supper',
+    format: 'teaser',
+    kind: 'reel',
+    destination: 'https://supper.example/',
+  });
+  await customer.pieceSave('ada', {
+    id: 'p1',
+    signal: 'media',
+    beats: picks.map((pick, i) => ({
+      beat: i + 1,
+      need: `beat ${i + 1}`,
+      options: [
+        option(pick.media, { source: pick.source, state: 'picked', why: 'The real thing' }),
+      ],
+    })),
+  });
+  await customer.pieceSave('ada', {
+    id: 'p1',
+    signal: 'drafted',
+    brief: {
+      title: 'Show the mess',
+      seconds: picks.length * 3,
+      beats: picks.map((_, i) => ({ beat: i + 1, text: `Beat ${i + 1}` })),
+    },
+    handoff: {
+      hooks: [{ text: 'Your notes are lying to you' }],
+      caption: 'A caption',
+      script: 'Your notes are a mess.',
+    },
+  });
+  await approvePiece(customer, 'ada', 'p1');
+  return { ...made, media, scheduled: () => 0 };
+}
+
+// Beats whose clips are on CMOKit already: one it recorded for another piece, one uploaded for another
+// piece, and a text card. A filmed beat waits for its upload.
+const FILM = { media: 'film the notes app', source: 'film' };
+const CARD = { media: 'Text card: One place', source: 'card' };
+const RECORDED = { media: `${ORIGIN}/media/acme/p0/2-results.mp4`, source: 'screen' };
+const UPLOADED = { media: `${ORIGIN}/media/acme/p0/up-6-aaaaaaaa.mp4`, source: 'own' };
+
+test("the approved brief card's next step is the make card's: the clips still missing, then the voiceover, then the video", async () => {
+  const picks = [FILM, RECORDED, UPLOADED, CARD];
+  const made = await reelOf(picks);
+  const { customer } = made;
+  const ready = picks.flatMap((p, i) => (p === FILM ? [] : [i + 1]));
+  const missing = picks.flatMap((p, i) => (p === FILM ? [i + 1] : []));
+  assert.deepEqual(
+    [missing, ready],
+    [[1], [2, 3, 4]],
+    'clips from other pieces and a card are ready',
+  );
+
+  const waiting = await customer.pieceMake('p1');
+  assert.equal(waiting.next, 'clips');
+  // On the server, the make card's read carries the piece's upload page, and each beat's own card on it.
+  const page = await customer.pieceMake('p1', `${ORIGIN}/upload?p=p1`);
+  const opened = nextOf(page);
+  assert.ok(opened.act === 'clips');
+  assert.equal(opened.open, page.change!.beats.find((b) => b.beat === 1)!.change);
+  assert.match(String(opened.open), /beat=1$/, "it opens beat 1's own card, the first missing");
+  assert.deepEqual(nextOf(waiting), {
+    act: 'clips',
+    label: 'Upload your clips',
+    note: 'Next: upload the clip for beat 1. Beats 2 to 4 are ready.',
+    open: waiting.change!.beats.find((b) => b.beat === 1)!.change,
+  });
+  const clips = waiting.steps.find((s) => s.step === 'clips')!;
+  assert.deepEqual(
+    stepsOf(waiting).find((s) => s.title.startsWith(clips.title)),
+    { title: `${clips.title} · ${ready.length} of ${picks.length} ready`, done: false },
+    'the clips row counts the beats ready, as the make card does',
+  );
+  assert.equal(
+    stepsOf(waiting).findIndex((s) => s.title === 'Record the voiceover') >
+      stepsOf(waiting).findIndex((s) => s.title.startsWith(clips.title)),
+    true,
+    'the voiceover is listed after the clips',
+  );
+
+  await upload(made, 1, 'bbbbbbbb');
+  const voiced = await customer.pieceMake('p1');
+  assert.equal(voiced.next, 'voice');
+  const next = nextOf(voiced);
+  assert.equal(next.act, 'voice', 'with every clip in, the voiceover comes next');
+  assert.equal(next.label, 'Record the voiceover');
+  assert.deepEqual(
+    stepsOf(voiced).find((s) => s.title === clips.title),
+    { title: clips.title, done: true },
+    'all ready, the row is the step alone, done',
+  );
+});
+
+test('the clips line names each beat still missing and each one ready, or asks for every clip when none is in', async () => {
+  const several = await reelOf([FILM, CARD, FILM, CARD, CARD]);
+  assert.equal(
+    nextOf(await several.customer.pieceMake('p1')).note,
+    'Next: upload the clips for beats 1 and 3. Beats 2, 4, and 5 are ready.',
+  );
+  const one = await reelOf([CARD, FILM]);
+  assert.equal(
+    nextOf(await one.customer.pieceMake('p1')).note,
+    'Next: upload the clip for beat 2. Beat 1 is ready.',
+  );
+  const none = await reelOf([FILM, FILM]);
+  const making = await none.customer.pieceMake('p1');
+  assert.deepEqual(nextOf(making), {
+    act: 'clips',
+    label: 'Upload your clips',
+    note: 'Next: upload a clip for each beat.',
+    open: making.change!.beats[0]!.change,
+  });
+  assert.deepEqual(stepsOf(making)[1], { title: 'Upload your clips · 0 of 2 ready', done: false });
+});
