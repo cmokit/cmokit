@@ -268,6 +268,62 @@ test("a beat's recording steps are saved with its media, keep the approval, and 
   );
 });
 
+test('a file another piece still links is kept when one piece replaces it, and goes once none does', async () => {
+  const { customer } = await reel();
+  const shared = `${ORIGIN}/media/acme/p1/up-1-aaaaaaaa.mp4`;
+  await customer.pieceUpload('ada', 'p1', 1, shared);
+  // A second piece takes the first's clip for its beat 1, as an experiment's Reels share theirs.
+  await customer.pieceSave('ada', {
+    signal: 'planned',
+    week: '2026-W46',
+    offer: 'supper',
+    format: 'teaser',
+    kind: 'reel',
+    destination: 'https://supper.example/',
+  });
+  const [, second] = await customer.piecesList();
+  await customer.pieceSave('ada', {
+    id: second!.id,
+    signal: 'media',
+    beats: [
+      {
+        beat: 1,
+        need: 'the messy notes app',
+        options: [option(shared, { state: 'picked', why: 'The same clip' })],
+      },
+    ],
+  });
+
+  const own = `${ORIGIN}/media/acme/p1/up-1-bbbbbbbb.mp4`;
+  assert.equal(
+    (await customer.pieceUpload('ada', 'p1', 1, own)).replaced,
+    null,
+    'the first piece replaces the clip, but the second still links it, so it stays',
+  );
+  const theirs = `${ORIGIN}/media/acme/${second!.id}/up-1-cccccccc.mp4`;
+  assert.equal(
+    (await customer.pieceUpload('ada', second!.id, 1, theirs)).replaced,
+    shared,
+    'once the second piece replaces it too, no piece links it, so it goes',
+  );
+
+  // A voiceover's file is kept the same way while another piece has it as its own voiceover.
+  const voice = `${ORIGIN}/media/acme/p1/voice-aaaaaaaa.m4a`;
+  await customer.pieceVoice('ada', 'p1', voice);
+  await customer.pieceVoice('ada', second!.id, voice);
+  assert.equal(
+    (await customer.pieceVoice('ada', 'p1', `${ORIGIN}/media/acme/p1/voice-bbbbbbbb.m4a`)).replaced,
+    null,
+    "a voiceover that is another piece's voiceover stays",
+  );
+  assert.equal(
+    (await customer.pieceVoice('ada', second!.id, `${ORIGIN}/media/acme/p1/voice-cccccccc.m4a`))
+      .replaced,
+    voice,
+    'once neither has it, it goes',
+  );
+});
+
 test('a Reel keeps a voiceover from the upload page, and the voice step opens it', async () => {
   const { customer } = await reel();
   const link = `${ORIGIN}/media/acme/p1/voice-aaaaaaaa.m4a`;
