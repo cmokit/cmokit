@@ -45,6 +45,8 @@ export interface Ask {
   by: string;
   server: string;
   app: string;
+  /** The only beats to record, when the run names some; every beat that asks for a clip otherwise. */
+  beats?: number[];
 }
 
 /** What the recorder does outside itself, so a test can stand in for it. */
@@ -74,10 +76,25 @@ export function askProblem(
   return undefined;
 }
 
+/**
+ * The beats a run names, such as "1" or "1, 3": undefined when it names none, so every beat is recorded,
+ * or what is wrong with them.
+ */
+export function beatsFrom(text: string | undefined): number[] | undefined | { problem: string } {
+  const parts = (text ?? '').split(/[\s,]+/).filter(Boolean);
+  if (parts.length === 0) return undefined;
+  const beats = parts.map(Number);
+  if (beats.some((b, i) => !/^[0-9]+$/.test(parts[i] ?? '') || b < 1 || b > 999))
+    return { problem: `${text?.trim()} is not a list of beat numbers, such as 1 or 1, 3.` };
+  return [...new Set(beats)].toSorted((a, b) => a - b);
+}
+
 /** What the recorder is asked, from its arguments and environment, or what is wrong with them. */
 export function askFrom(argv: string[], env: NodeJS.ProcessEnv): Ask | string {
   const [piece = '', brand] = argv;
   const token = env.OPERATOR_TOKEN ?? '';
+  const beats = beatsFrom(env.RECORD_BEATS);
+  if (beats && 'problem' in beats) return beats.problem;
   return (
     askProblem(piece, brand, token) ?? {
       piece,
@@ -86,8 +103,30 @@ export function askFrom(argv: string[], env: NodeJS.ProcessEnv): Ask | string {
       by: env.RECORDER ?? 'a local run',
       server: env.RECORD_SERVER ?? 'https://mcp.cmokit.ai',
       app: env.RECORD_APP ?? 'https://app.cmokit.ai',
+      ...(beats ? { beats } : {}),
     }
   );
+}
+
+/**
+ * The clips asked for and the problems met, narrowed to the beats a run names, with a line for each named
+ * beat that asks for no clip; all of them when it names none. A beat left out keeps its clip as it is.
+ */
+export function chosen(
+  requests: { asked: ClipRequest[]; problems: string[] },
+  beats: number[] | undefined,
+): { asked: ClipRequest[]; problems: string[] } {
+  if (!beats) return requests;
+  const named = (line: string) => beats.some((b) => line.startsWith(`Beat ${b}:`));
+  const asked = requests.asked.filter((r) => beats.includes(r.beat));
+  const problems = requests.problems.filter(named);
+  for (const beat of beats) {
+    if (!asked.some((r) => r.beat === beat) && !problems.some((p) => p.startsWith(`Beat ${beat}:`)))
+      problems.push(
+        `Beat ${beat}: it has no screen option that asks for a moment or holds a clip of this piece.`,
+      );
+  }
+  return { asked, problems };
 }
 
 const nameOf = (moment: string) => moment.split(' ')[0] as MomentName;
@@ -175,9 +214,13 @@ export async function recordPiece(ask: Ask, outside: Outside): Promise<boolean> 
   if (!row) throw new Error(`The brand has no piece ${ask.piece}.`);
   const record = JSON.parse(row.record as string) as Piece;
 
-  const { asked, problems } = clipRequests(record, ask.piece, ask.app);
+  const { asked, problems } = chosen(clipRequests(record, ask.piece, ask.app), ask.beats);
   // The run's summary is public, so it names the piece by its id, never by its title.
   say(`### Clips for piece ${ask.piece}`);
+  if (ask.beats)
+    say(
+      `- Only beat${ask.beats.length > 1 ? 's' : ''} ${ask.beats.join(', ')}; every other beat keeps its clip.`,
+    );
   for (const problem of problems) say(`- ${problem}`);
   if (asked.length === 0) {
     say(problems.length > 0 ? '' : '- No beat has a screen option that asks for a moment.');

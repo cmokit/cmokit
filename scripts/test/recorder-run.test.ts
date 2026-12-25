@@ -15,6 +15,8 @@ import { readyCustomer } from '../../packages/content/test/fixtures.ts';
 import {
   askFrom,
   askProblem,
+  beatsFrom,
+  chosen,
   clipRequests,
   here,
   isCut,
@@ -269,6 +271,37 @@ test('every moment is played or cut, then kept, and the stack never sees the tok
   }
 });
 
+test('a run that names beats plays and keeps only theirs, and says the rest keep their clips', async () => {
+  const { copy } = await brand(PLAYABLE);
+  const work = mkdtempSync(join(tmpdir(), 'recorder-'));
+  try {
+    const { fake, said, ran, kept } = outside(copy, work);
+    assert.equal(await recordPiece({ ...ASK, beats: [1, 6] }, fake), true);
+    const browser = ran.find((r) => r.command === 'npx');
+    const played: { beat: number }[] = JSON.parse(browser?.env?.RECORD_MOMENTS ?? '[]');
+    assert.deepEqual(
+      played.map((r) => r.beat),
+      [1, 6],
+    );
+    assert.deepEqual(kept.toSorted(), ['brief p1', 'status']);
+    assert.deepEqual(said.slice(0, 2), [
+      '### Clips for piece p1',
+      '- Only beats 1, 6; every other beat keeps its clip.',
+    ]);
+    assert.ok(!existsSync(join(work, 'stock-3')));
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+  const one = mkdtempSync(join(tmpdir(), 'recorder-'));
+  try {
+    const { fake, said } = outside(copy, one);
+    assert.equal(await recordPiece({ ...ASK, beats: [1] }, fake), true);
+    assert.equal(said[1], '- Only beat 1; every other beat keeps its clip.');
+  } finally {
+    rmSync(one, { recursive: true, force: true });
+  }
+});
+
 test('a beat whose clip did not play, fill the frame, get cut or get kept fails the run, naming it', async () => {
   const { copy } = await brand(BEATS);
   const cases: [Stand, string][] = [
@@ -342,6 +375,51 @@ async function run(command: string, args: string[], env: NodeJS.ProcessEnv) {
   const status = await new Promise<number | null>((resolve) => child.on('close', resolve));
   return { status, stdout, stderr };
 }
+
+test('a run names the beats to record as numbers, in any order, or none for every beat', () => {
+  assert.equal(beatsFrom(undefined), undefined);
+  assert.equal(beatsFrom(' '), undefined);
+  assert.deepEqual(beatsFrom('1'), [1]);
+  assert.deepEqual(beatsFrom('3, 1 3'), [1, 3]);
+  assert.deepEqual(beatsFrom('999'), [999]);
+  for (const text of ['0', '1000', 'one', '1.5', '-2', '2a'])
+    assert.deepEqual(
+      beatsFrom(text),
+      { problem: `${text} is not a list of beat numbers, such as 1 or 1, 3.` },
+      text,
+    );
+  assert.equal(
+    askFrom(['p1'], { OPERATOR_TOKEN: 't', RECORD_BEATS: 'first' }),
+    'first is not a list of beat numbers, such as 1 or 1, 3.',
+  );
+  assert.deepEqual(askFrom(['p1'], { OPERATOR_TOKEN: 't', RECORD_BEATS: '1' }), {
+    piece: 'p1',
+    brand: undefined,
+    token: 't',
+    by: 'a local run',
+    server: 'https://mcp.cmokit.ai',
+    app: 'https://app.cmokit.ai',
+    beats: [1],
+  });
+});
+
+test('naming beats keeps only their clips and problems, and says which named beat asks for none', async () => {
+  const { piece } = await brand(BEATS);
+  const all = clipRequests(piece, 'p1', APP);
+  assert.equal(chosen(all, undefined), all);
+  // Beat 6 holds a clip of this piece and would be recorded again; naming 1 and 2 leaves it alone.
+  const some = chosen(all, [1, 2, 5, 7]);
+  assert.deepEqual(
+    some.asked.map((r) => r.beat),
+    [1],
+  );
+  assert.deepEqual(some.problems, [
+    "Beat 2: question replays the beat's chat, and the beat keeps none.",
+    'Beat 5: it has no screen option that asks for a moment or holds a clip of this piece.',
+    'Beat 7: it has no screen option that asks for a moment or holds a clip of this piece.',
+  ]);
+  assert.ok(all.asked.some((r) => r.beat === 6));
+});
 
 test('the arguments and environment name the piece, brand, servers and who runs it', () => {
   assert.equal(askFrom([], {}), 'Name the piece, as its id.');
