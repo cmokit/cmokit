@@ -585,6 +585,12 @@ export interface Beat {
   options: MediaOption[];
 }
 
+/** Every file a piece links: each beat's media and its voiceover, as kept. */
+const mediaLinks = (piece: Pick<Piece, 'beats' | 'voice'>): string[] => [
+  ...piece.beats.flatMap((b) => b.options.map((o) => o.media)),
+  ...(piece.voice ? [piece.voice.link] : []),
+];
+
 /** What a beat's recording shows in place of the brand's own records: its boosts, as the boosts moment shows them. */
 export interface Example {
   boosts: ExampleBoost[];
@@ -3422,7 +3428,7 @@ export class Customer {
       signal: 'media',
       beats: [{ beat, options }],
     });
-    return { uploads: uploads(saved), replaced: replaced === link ? null : replaced };
+    return { uploads: uploads(saved), replaced: this.#unused(replaced) };
   }
 
   /** Keeps a Reel's voiceover a user recorded or uploaded on the upload page (ADR-0059), and answers the link it replaced. */
@@ -3456,7 +3462,16 @@ export class Customer {
       person,
       JSON.stringify({ voice: link }),
     );
-    return { uploads: uploads(piece), replaced };
+    return { uploads: uploads(piece), replaced: this.#unused(replaced) };
+  }
+
+  /**
+   * A file a save replaced, once no piece of the brand uses it any more, so it can go; null while a
+   * beat or a voiceover of any piece still links it, as the Reels of an experiment share their clips.
+   */
+  #unused(link: string | null): string | null {
+    if (!link) return null;
+    return this.#allPieces().some((p) => mediaLinks(p).includes(link)) ? null : link;
   }
 
   #uploadable(id: string): Piece {
