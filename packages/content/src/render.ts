@@ -10,9 +10,12 @@
 import type { Piece } from './customer.ts';
 import { chosen, type RenderCause } from './make.ts';
 import { keyOfLink } from './media.ts';
+import { parts as voiceParts, type Part as VoicePart } from './voice.ts';
 import {
+  CROSSFADE,
   CUT,
   beatLengths,
+  joined,
   kept,
   pauses,
   readLength,
@@ -23,6 +26,9 @@ import {
   trimmed,
   zoomOf,
   type Cut,
+  type Measure,
+  type Run,
+  type Slice,
   type Span,
 } from './pace.ts';
 
@@ -47,10 +53,15 @@ export interface RenderFile {
   open(): Promise<ReadableStream<Uint8Array>>;
 }
 
-/** What a renderer measured of a job's files: each file's length in seconds, where it could tell, and what FFmpeg's silencedetect said of the voice. */
+/**
+ * What a renderer measured of a job's files: each file's length in seconds, where it could tell, and
+ * what FFmpeg's silencedetect said of the voice; and of each take of a voiceover joined from takes,
+ * what silencedetect said of it, its speech's loudness in LUFS and its noise floor in dB, where it could tell.
+ */
 export interface Probe {
   lengths: Record<string, number | null>;
   silence: string;
+  voices?: Record<string, { silence: string; loudness: number | null; floor: number | null }>;
 }
 
 /**
@@ -64,6 +75,7 @@ export interface Renderer {
     files: RenderFile[];
     lengths: string[];
     voice: string | null;
+    voices?: string[];
   }): Promise<Probe>;
   render(job: {
     id: string;
@@ -83,11 +95,11 @@ export interface BeatSpec {
   speed?: number;
 }
 
-/** The voice as the arguments take it: its file, and the parts of it kept, or all of it when left out. */
-export interface VoiceSpec {
-  file: string;
-  keep?: Span[];
-}
+/**
+ * The voice as the arguments take it: its file, or the takes it is joined from, each cut, matched and
+ * crossfaded into the next (pace.ts); and the parts of it kept, or all of it when left out.
+ */
+export type VoiceSpec = ({ file: string } | { parts: Slice[] }) & { keep?: Span[] };
 
 /** A job worked out from a piece, for one hook: the files to send from the media store, the text files, and the arguments. */
 export interface RenderJob {
@@ -99,8 +111,18 @@ export interface RenderJob {
   /** The arguments as planned, before the files are measured. */
   args: string[];
   seconds: number;
-  /** The beats, voice and cut the arguments are worked out from, for paced to work them out again once measured. */
-  plan: { beats: BeatSpec[]; voice: string | null; cut: Cut; starts: number[] | null };
+  /**
+   * The beats, voice and cut the arguments are worked out from, for paced to work them out again once
+   * measured: the voice's file and where each beat's line came to the band in it, or, for a voiceover
+   * put together from takes, each take's run of beats.
+   */
+  plan: {
+    beats: BeatSpec[];
+    voice: string | null;
+    cut: Cut;
+    starts: number[] | null;
+    runs?: Run[];
+  };
 }
 
 /** Text as lines of at most LINE letters, breaking between words where it can. */
@@ -283,16 +305,9 @@ export function ffmpegArgs(
   }
   const total = round(beats.reduce((sum, b) => sum + round(b.seconds), 0));
   filters.push(`${beats.map((_, i) => `[v${i}]`).join('')}concat=n=${beats.length}:v=1:a=0[v]`);
-  const spoken = typeof voice === 'string' ? { file: voice } : voice;
-  if (spoken) {
-    inputs.push('-i', spoken.file);
-    filters.push(
-      `[${index}:a]${spoken.keep?.length ? picked(spoken.keep) : ''}aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration=${total}[a]`,
-    );
-  } else {
-    inputs.push('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo');
-    filters.push(`[${index}:a]atrim=duration=${total}[a]`);
-  }
+  const audio = voiceInputs(typeof voice === 'string' ? { file: voice } : voice, index, total);
+  inputs.push(...audio.inputs);
+  filters.push(...audio.filters);
   return [
     ...inputs,
     '-filter_complex',
@@ -326,6 +341,44 @@ export function ffmpegArgs(
 }
 
 /**
+ * The voice's inputs and filters, from input index on: its file, or each take it is joined from cut,
+ * matched and resampled, then crossfaded into the next in the pause it was cut in; its kept parts,
+ * padded or cut to the Reel's total seconds; or silence.
+ */
+function voiceInputs(
+  said: VoiceSpec | null,
+  index: number,
+  total: number,
+): { inputs: string[]; filters: string[] } {
+  const keep = said?.keep?.length ? picked(said.keep) : '';
+  if (said && 'file' in said)
+    return {
+      inputs: ['-i', said.file],
+      filters: [
+        `[${index}:a]${keep}aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration=${total}[a]`,
+      ],
+    };
+  if (!said?.parts.length)
+    return {
+      inputs: ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'],
+      filters: [`[${index}:a]atrim=duration=${total}[a]`],
+    };
+  const inputs = said.parts.flatMap((part) => ['-i', part.file]);
+  const filters = said.parts.map((part, k) => {
+    const trim = `atrim=start=${part.from}${part.to === null ? '' : `:end=${part.to}`}`;
+    const clean = part.clean === null ? '' : `,highpass=f=90,afftdn=nr=20:nf=${part.clean}`;
+    return `[${index + k}:a]${trim},asetpts=N/SR/TB,volume=${part.gain}dB${clean},aresample=48000,aformat=channel_layouts=stereo[p${k}]`;
+  });
+  let last = 'p0';
+  for (let k = 1; k < said.parts.length; k++) {
+    filters.push(`[${last}][p${k}]acrossfade=d=${CROSSFADE}:c1=qsin:c2=qsin[j${k}]`);
+    last = `j${k}`;
+  }
+  filters.push(`[${last}]${keep}apad,atrim=duration=${total}[a]`);
+  return { inputs, filters };
+}
+
+/**
  * A job's arguments once its files are measured: the voice's long pauses cut (kept, for a natural cut),
  * each beat cut to the voice where the take says its line was read, or else where the plan puts it (pace.ts), and each clip sped up or slowed to fill its beat. Without a voice the planned
  * seconds stand; a file the renderer could not measure plays as it is.
@@ -334,13 +387,26 @@ export function paced(
   job: Pick<RenderJob, 'plan'>,
   probe: Probe,
 ): { args: string[]; seconds: number } {
-  const { beats, voice, cut, starts } = job.plan;
+  const { beats, voice, cut, starts, runs } = job.plan;
   let keep: Span[] | undefined;
   let lengths = beats.map((b) => b.seconds);
-  if (voice) {
+  let spec: VoiceSpec | null = voice ? { file: voice } : null;
+  let heard: { length: number | null; silent: Span[]; starts: number[] | null } | null = null;
+  if (runs?.length) {
+    const join = joined(runs, measuresOf(runs, probe));
+    spec = { parts: join.parts };
+    heard = {
+      length: join.length,
+      silent: join.silence,
+      starts: join.starts.length === beats.length ? join.starts : null,
+    };
+  } else if (voice) {
     const length = probe.lengths[voice] ?? readLength(probe.silence);
+    heard = { length, silent: length ? silences(probe.silence, length) : [], starts };
+  }
+  if (heard) {
+    const { length, silent } = heard;
     if (length) {
-      const silent = silences(probe.silence, length);
       const spans = kept(silent, length, cut);
       const said = spoken(spans);
       if (said > 0) {
@@ -349,7 +415,7 @@ export function paced(
           lengths,
           said,
           pauses(silent, spans),
-          starts ? starts.map((s) => trimmed(s, spans)) : null,
+          heard.starts ? heard.starts.map((s) => trimmed(s, spans)) : null,
         );
       }
     }
@@ -360,7 +426,7 @@ export function paced(
     speed: b.clip ? speedOf(probe.lengths[b.clip] ?? null, lengths[i]!) : 1,
   }));
   return {
-    args: ffmpegArgs(specs, voice ? { file: voice, ...(keep ? { keep } : {}) } : null, cut),
+    args: ffmpegArgs(specs, spec ? { ...spec, ...(keep ? { keep } : {}) } : null, cut),
     seconds: round(lengths.reduce((a, b) => a + b, 0)),
   };
 }
@@ -369,14 +435,32 @@ const ending = (key: string) => key.slice(key.lastIndexOf('.') + 1);
 
 /** A beat's clip by its name in a job's folder, as it ends in the media store. */
 const clipFile = (beat: number, key: string) => `b${beat}.${ending(key)}`;
-/** The voiceover by its name in a job's folder. */
-const voiceFile = (key: string) => `voice.${ending(key)}`;
+/** The voiceover by its name in a job's folder, or one of the takes it is joined from, by its place. */
+const voiceFile = (key: string, take?: number) =>
+  `voice${take === undefined ? '' : `-${take}`}.${ending(key)}`;
 
-/** What a file in a job's folder is: a beat's clip, by its number, or the voiceover; null for any other file. */
+/** What a file in a job's folder is: a beat's clip, by its number, or the voiceover or one of its takes; null for any other file. */
 export function fileOf(name: string): { beat: number } | 'voice' | null {
   const beat = /^b(\d+)\.[a-z0-9]+$/i.exec(name);
   if (beat) return { beat: Number(beat[1]) };
-  return /^voice\.[a-z0-9]+$/i.test(name) ? 'voice' : null;
+  return /^voice(-\d+)?\.[a-z0-9]+$/i.test(name) ? 'voice' : null;
+}
+
+/** Each take's measures, from what the renderer said of it; a take it said nothing of has none. */
+function measuresOf(runs: Run[], probe: Probe): Record<string, Measure> {
+  const found: Record<string, Measure> = {};
+  for (const { file } of runs) {
+    const said = probe.voices?.[file];
+    const length = probe.lengths[file] ?? (said ? readLength(said.silence) : null);
+    if (!said || !length) continue;
+    found[file] = {
+      length,
+      silence: silences(said.silence, length),
+      loudness: said.loudness,
+      floor: said.floor,
+    };
+  }
+  return found;
 }
 
 /**
@@ -425,13 +509,15 @@ export function renderJobs(piece: Piece): RenderJob[] | { problem: string } {
     return {
       problem: `Piece ${piece.id} runs ${seconds} seconds; CMOKit renders Reels of up to ${MOST_REEL}.`,
     };
-  const voiceKey = piece.voice ? keyOfLink(piece.voice.link) : undefined;
-  const voice = voiceKey ? voiceFile(voiceKey) : null;
-  if (voiceKey) inputs.push({ name: voice!, key: voiceKey });
+  const heard = voiceOf(
+    piece,
+    specs.map((s) => s.beat),
+  );
+  if ('problem' in heard) return heard;
+  const { voice, starts, runs } = heard;
+  inputs.push(...heard.inputs);
   const hooks = piece.handoff?.hooks.length ? piece.handoff.hooks.map((h) => h.text) : [null];
   const cut = piece.brief?.cut ?? CUT;
-  // Where each beat's line came to the teleprompter in the take, kept only while it has one a beat.
-  const starts = voice && piece.voice?.starts?.length === specs.length ? piece.voice.starts : null;
   return hooks.map((hook, h) => {
     const texts: RenderJob['texts'] = [];
     const beatSpecs: BeatSpec[] = specs.map((s, i) => {
@@ -451,12 +537,82 @@ export function renderJobs(piece: Piece): RenderJob[] | { problem: string } {
       hook: h + 1,
       inputs,
       texts,
-      args: ffmpegArgs(beatSpecs, voice, cut),
+      args: ffmpegArgs(beatSpecs, runs ? { parts: planned(runs) } : voice, cut),
       seconds,
-      plan: { beats: beatSpecs, voice, cut, starts },
+      plan: { beats: beatSpecs, voice, cut, starts, ...(runs ? { runs } : {}) },
     };
   });
 }
+
+/**
+ * A Reel's voiceover as a render takes it (ADR-0091): none; one take of all its beats, as its file and
+ * where each beat's line came to the band in it, kept only while it has one a beat; or the takes it is
+ * put together from, each a run of beats. A beat with a spoken line that no take gives can't be rendered.
+ */
+function voiceOf(
+  piece: Piece,
+  beats: number[],
+):
+  | {
+      voice: string | null;
+      starts: number[] | null;
+      runs: Run[] | null;
+      inputs: RenderJob['inputs'];
+    }
+  | { problem: string } {
+  const parts = voiceParts(piece.voice, beats);
+  const none = { voice: null, starts: null, runs: null, inputs: [] };
+  const [only, ...more] = parts;
+  if (!only) return none;
+  const one = !more.length && !only.take.from ? only.take : null;
+  if (one) {
+    const key = keyOfLink(one.link);
+    if (!key) return none;
+    const voice = voiceFile(key);
+    const starts = one.starts?.length === beats.length ? one.starts : null;
+    return { voice, starts, runs: null, inputs: [{ name: voice, key }] };
+  }
+  const takes = piece.voice?.takes ?? [];
+  const silent = beats.filter(
+    (b) =>
+      piece.beats.find((x) => x.beat === b)?.line?.trim() &&
+      !takes.some((t) => t.beats.includes(b)),
+  );
+  if (silent.length)
+    return {
+      problem: `${silent.length === 1 ? `Beat ${silent[0]} has` : `Beats ${silent.join(', ')} have`} no voiceover yet. Record ${silent.length === 1 ? 'it' : 'them'} on the upload page first.`,
+    };
+  const inputs: RenderJob['inputs'] = [];
+  const runs: Run[] = [];
+  for (const [k, part] of parts.entries()) {
+    const key = keyOfLink(part.take.link);
+    if (!key) return none;
+    const file = voiceFile(key, k + 1);
+    inputs.push({ name: file, key });
+    runs.push(runOf(part, file));
+  }
+  return { voice: null, starts: null, runs, inputs };
+}
+
+/**
+ * A part of a voiceover as a render joins it: its file, where each of its beats' lines came to the
+ * band in its take, where the beat after its last did, and whether its take begins with it.
+ */
+function runOf(part: VoicePart, file: string): Run {
+  const at = part.beats.map((b) => part.take.beats.indexOf(b)).filter((i) => i >= 0);
+  const marks = part.take.starts ?? [];
+  const last = at.at(-1) ?? 0;
+  return {
+    file,
+    starts: at.flatMap((i) => (marks[i] === undefined ? [] : [marks[i]])),
+    end: part.take.ends?.[last] ?? marks[last + 1] ?? null,
+    first: !part.take.from && at[0] === 0,
+  };
+}
+
+/** A joined voiceover's parts before its takes are measured: each played whole, as it is. */
+const planned = (runs: Run[]): Slice[] =>
+  runs.map((r) => ({ file: r.file, from: 0, to: null, gain: 0, clean: null }));
 
 /**
  * Which of count renderers a job goes to: always the same one for the same job, since its files and its
@@ -564,12 +720,12 @@ export function httpRenderer(
     }
   };
   return {
-    async probe({ id, files, lengths, voice }) {
+    async probe({ id, files, lengths, voice, voices }) {
       await put(id, files);
       const response = await answered(id, `/jobs/${id}/probe`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ lengths, voice }),
+        body: JSON.stringify({ lengths, voice, ...(voices ? { voices } : {}) }),
       });
       if (!response.ok) throw await failed('The renderer did not measure it', response);
       return (await response.json()) as Probe;

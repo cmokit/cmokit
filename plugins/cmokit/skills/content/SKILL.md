@@ -351,6 +351,12 @@ taps on each; a clip CMOKit recorded, or one the person uploaded, is ready alrea
 opens the piece's upload page, one card for each beat and one for the voiceover, which the person
 swipes or steps through in any order: each beat's card has its recording steps and one upload button,
 and the voiceover's has the script to record while reading it; each lands on the piece as it is sent.
+Where CMOKit makes a Reel, its voiceover is put together beat by beat: the person records a beat
+alone, and a beat whose spoken line another Reel of the same experiment recorded takes that
+recording. So when an experiment's Reels share their lines, write each shared line word for word the
+same in every Reel, and tell the person only the beats that differ need recording, naming them as the
+make card's voice step does ("Record beat 1 with the teleprompter. Beats 2 to 6 use your recording
+for ..."). A changed line asks for that beat alone.
 Each beat's Upload it on the make card opens the page at that beat. Don't repeat a beat's recording
 steps in chat; the page has them. Every card has Ask Claude, which keeps the person's question on the
 piece as `left` and sends them back here: when `piece_make`, `pieces_list` or `work_status` shows one,

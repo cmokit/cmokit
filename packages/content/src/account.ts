@@ -248,6 +248,7 @@ const PATHS = new Set([
   '/upload/view',
   '/upload/ask',
   '/upload/text',
+  '/upload/use',
 ]);
 /** The upload page's calls from its own script, each answered in JSON (ADR-0059). */
 const UPLOADS = [
@@ -258,6 +259,7 @@ const UPLOADS = [
   'GET /upload/view',
   'POST /upload/ask',
   'POST /upload/text',
+  'POST /upload/use',
 ];
 const PIECE = /^[a-z0-9]{1,40}$/;
 /** The most parts an upload takes: its largest file, in parts. */
@@ -1253,6 +1255,19 @@ async function uploadCall(
     return Response.json({ uploads: saved }, { headers: { 'cache-control': 'no-store' } });
   }
 
+  // The person takes another Reel's newer recording of the lines this one shares with it (ADR-0091).
+  if (route === 'POST /upload/use') {
+    const input: unknown = await request.json().catch(() => null);
+    const slug = textOf(input, 'b');
+    const id = textOf(input, 'p');
+    if (!SLUG.test(slug) || !PIECE.test(id) || !(await context.customer(slug).isUser(person)))
+      return problem("That piece is not one of your brand's.", 403);
+    const saved = await context.customer(slug).pieceVoiceUse(person, id).catch(refused);
+    if (saved instanceof Response) return saved;
+    await dropUnused(saved.replaced, origin, slug, media);
+    return Response.json({ uploads: saved.uploads }, { headers: { 'cache-control': 'no-store' } });
+  }
+
   if (route === 'POST /upload/start') {
     const input = (await request.json().catch(() => ({}))) as {
       b?: unknown;
@@ -1357,11 +1372,13 @@ async function uploadCall(
   const [slug, id] = key.split('/') as [string, string];
   const link = clipLink(origin, key);
   const customer = context.customer(slug);
-  // A take read to the beats on the teleprompter says when each beat's line came to the band.
-  const starts = 'voice' in target ? (named as { starts?: unknown }).starts : undefined;
+  // A take read to the beats on the teleprompter says when each beat's line came to the band, and a
+  // take of some beats which they are (ADR-0091).
+  const { starts, beats } =
+    'voice' in target ? (named as { starts?: unknown; beats?: unknown }) : {};
   const saved = await (
     'voice' in target
-      ? customer.pieceVoice(person, id, link, starts)
+      ? customer.pieceVoice(person, id, link, starts, beats)
       : customer.pieceUpload(person, id, target.beat, link)
   ).catch(async (error) => {
     // A file no beat or voiceover takes is not kept.
@@ -1369,13 +1386,39 @@ async function uploadCall(
     return refused(error);
   });
   if (saved instanceof Response) return saved;
-  // The upload it replaced goes; a clip CMOKit recorded stays, kept for a re-run.
-  const before = saved.replaced?.startsWith(`${origin}/media/`)
-    ? clipPath(saved.replaced.slice(origin.length))
-    : undefined;
-  if (before && before.key !== key && before.brand === slug && uploadOf(before.key.split('/')[2]!))
-    await media.delete(before.key);
+  const replaced = Array.isArray(saved.replaced) ? saved.replaced : [saved.replaced];
+  await dropUnused(
+    replaced.filter((l): l is string => !!l && l !== link),
+    origin,
+    slug,
+    media,
+  );
   return Response.json({ uploads: saved.uploads }, { headers: { 'cache-control': 'no-store' } });
+}
+
+/** A field of a call's body that is text, or empty where it is anything else. */
+function textOf(body: unknown, name: string): string {
+  const value: unknown = body && typeof body === 'object' ? Reflect.get(body, name) : undefined;
+  return typeof value === 'string' ? value : '';
+}
+
+/**
+ * Deletes the files a save left no piece using: each an upload of the brand's own; a clip CMOKit
+ * recorded stays, kept for a re-run.
+ */
+async function dropUnused(
+  links: string[],
+  origin: string,
+  slug: string,
+  media: MediaStore,
+): Promise<void> {
+  for (const link of links) {
+    const before = link.startsWith(`${origin}/media/`)
+      ? clipPath(link.slice(origin.length))
+      : undefined;
+    if (before && before.brand === slug && uploadOf(before.key.split('/')[2]!))
+      await media.delete(before.key);
+  }
 }
 
 /** An answer to the upload page's script that something was refused, for it to show. */

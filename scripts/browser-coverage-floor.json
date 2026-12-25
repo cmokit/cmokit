@@ -1,8 +1,8 @@
 {
   "areas": {
     "card components": {
-      "lines": 85,
-      "branches": 66,
+      "lines": 86,
+      "branches": 68,
       "functions": 73
     },
     "flow helpers": {

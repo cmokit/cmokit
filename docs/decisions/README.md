@@ -95,6 +95,7 @@ from [adr-template.md](adr-template.md).
 | [0088](0088-a-sites-configuration-and-what-the-parts-share-are-a-package-of-their-own-with-no-dependencies.md) | A site's configuration and what the parts share are a package of their own, with no dependencies | Proposed |
 | [0089](0089-a-card-tap-address-works-once-for-an-hour-and-each-tap-is-an-audit-log-line.md) | A card's tap address works once, for an hour, and each tap is an audit log line | Proposed |
 | [0090](0090-a-paid-tests-pieces-are-boosted-together-as-one-meta-ab-test.md) | A paid test's pieces are boosted together, as one Meta A/B test | Proposed |
+| [0091](0091-a-reels-voiceover-is-put-together-beat-by-beat-and-a-line-another-reel-recorded-is-not-recorded-again.md) | A Reel's voiceover is put together beat by beat, and a line another Reel recorded is not recorded again | Proposed |
 
 ## Status of this corpus
 

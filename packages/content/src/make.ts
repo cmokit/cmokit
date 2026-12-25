@@ -11,6 +11,7 @@ import { beatsNamed } from './changes.ts';
 import type { Piece } from './customer.ts';
 import { isUploadLink } from './media.ts';
 import type { RenderState } from './render.ts';
+import { beatByBeat, heard, newest, type ByBeat, type HeardBeat, type Source } from './voice.ts';
 
 /** Each step a piece can have, in the order they come: the clips first, the optional track under the voice. */
 export const MAKE_STEPS = [
@@ -136,6 +137,12 @@ export interface MakeStep {
   render?: MakeRender;
   /** On the voiceover step, the beats whose spoken lines changed since it was recorded, to record again. */
   reread?: number[];
+  /**
+   * On the voiceover step of a Reel whose voiceover is put together beat by beat (ADR-0091), the beats
+   * to record now, the beats another Reel's recording gives and that Reel's title, and whether this
+   * Reel has a recording of its own already, so the beats are what changed.
+   */
+  record?: { beats: number[]; uses: { title: string; beats: number[] } | null; again: boolean };
   /** On the voiceover step once it is recorded, the upload page's card where Record again records it anew. */
   again?: string;
   /** A step the person may skip, which Skip finishes as Done does. */
@@ -426,6 +433,7 @@ export function makeSteps(
   upload?: string,
   maker: Maker = 'edits',
   print: string | null = null,
+  sources: Source[] = [],
 ): MakeStep[] {
   const handoff = piece.handoff;
   const reel = piece.kind === 'reel';
@@ -477,34 +485,42 @@ export function makeSteps(
   }
 
   if (cmokit && handoff?.script) {
-    const again = reread(piece);
+    const plan = byBeat(piece, sources);
+    const record = plan?.record.length ? plan.record : [];
+    const uses = plan?.uses ?? null;
+    const again = plan ? [] : reread(piece);
+    const last = !again.length && !record.length ? newest(piece.voice) : null;
+    const own = !!piece.voice?.takes.some((t) => !t.from);
     steps.push({
       step: 'voice',
-      title: 'Record the voiceover',
-      does: again.length
-        ? `${beatsNamed(again)} ${again.length === 1 ? 'says' : 'say'} something new, so record the voiceover again with the teleprompter.`
-        : piece.voice
-          ? 'Your recording is in. CMOKit puts it under the clips.'
-          : `Record it${upload ? ' on the upload page' : ''} while you read the script. Or tap Done to make it without a voiceover.`,
+      title: record.length ? `Record ${beatsLower(record)}` : 'Record the voiceover',
+      does: record.length
+        ? recordNow(record, uses, own)
+        : again.length
+          ? `${beatsNamed(again)} ${again.length === 1 ? 'says' : 'say'} something new, so record the voiceover again with the teleprompter.`
+          : last
+            ? 'Your recording is in. CMOKit puts it under the clips.'
+            : `Record it${upload ? ' on the upload page' : ''} while you read the script. Or tap Done to make it without a voiceover.`,
       ...(again.length ? { reread: again } : {}),
-      ...(piece.voice && !again.length && change?.voice?.change
-        ? { again: change.voice.change }
-        : {}),
+      ...(record.length ? { record: { beats: record, uses, again: own } } : {}),
+      ...(last && change?.voice?.change ? { again: change.voice.change } : {}),
       items: [
         { label: 'Script', copy: handoff.script },
-        ...(piece.voice && !again.length
+        ...(last
           ? [
               {
                 label: 'Your recording',
                 text: 'Recorded on the upload page',
-                open: piece.voice.link,
+                open: last.link,
               },
             ]
           : upload
             ? [
                 {
                   label: 'Upload page',
-                  text: 'Record it while you read the script',
+                  text: record.length
+                    ? `Record ${beatsLower(record)} while you read it`
+                    : 'Record it while you read the script',
                   open: cardLink(upload, 'voice'),
                 },
               ]
@@ -512,20 +528,21 @@ export function makeSteps(
       ],
     });
   } else if (reel && handoff?.script) {
+    const last = newest(piece.voice);
     steps.push({
       step: 'voice',
       title: 'Record the voiceover',
-      does: piece.voice
+      does: last
         ? 'Open your recording and save it to your phone, then in Edits add it under the clips as the voiceover.'
         : `In Edits, open the teleprompter, paste the script and record the voiceover over the clips.${upload ? ' Or record it on the upload page.' : ''}`,
       items: [
         { label: 'Script', copy: handoff.script },
-        ...(piece.voice
+        ...(last
           ? [
               {
                 label: 'Your recording',
                 text: 'Recorded on the upload page',
-                open: piece.voice.link,
+                open: last.link,
               },
             ]
           : upload
@@ -544,7 +561,7 @@ export function makeSteps(
   const versions = Math.max(handoff?.hooks.length ?? 0, 1);
   if (cmokit) {
     // Made once every clip is in and the voiceover is recorded, or done without one.
-    const voiced = !handoff?.script || !!stepDone(piece, 'voice', true);
+    const voiced = !handoff?.script || !!stepDone(piece, 'voice', true, sources);
     const view = renderView(piece, clips.every((b) => b.ready) && voiced, print, change);
     steps.push({
       step: 'render',
@@ -653,7 +670,7 @@ export function makeSteps(
       ? clipsDone(piece, s.beats)
       : s.render
         ? renderDone(piece, s.render)
-        : stepDone(piece, s.step, cmokit),
+        : stepDone(piece, s.step, cmokit, sources),
   }));
 }
 
@@ -661,9 +678,16 @@ export function makeSteps(
  * When a step was marked done; CMOKit's way, the voiceover is done once it is recorded for the spoken
  * lines as they stand.
  */
-function stepDone(piece: Piece, step: MakeStepId, cmokit: boolean): string | null {
-  if (cmokit && step === 'voice')
-    return piece.made.voice ?? (piece.voice && !reread(piece).length ? piece.voice.at : null);
+function stepDone(
+  piece: Piece,
+  step: MakeStepId,
+  cmokit: boolean,
+  sources: Source[],
+): string | null {
+  if (cmokit && step === 'voice') {
+    const left = byBeat(piece, sources)?.record ?? reread(piece);
+    return piece.made.voice ?? (left.length ? null : (newest(piece.voice)?.at ?? null));
+  }
   return piece.made[step] ?? null;
 }
 
@@ -672,11 +696,33 @@ function stepDone(piece: Piece, step: MakeStepId, cmokit: boolean): string | nul
  * none before it is recorded, or for a recording that kept no script.
  */
 export function reread(piece: Pick<Piece, 'voice' | 'beats'>): number[] {
-  const heard = piece.voice?.script;
-  if (heard === undefined) return [];
+  if (!piece.voice?.takes.length) return [];
   return piece.beats
-    .filter((b) => b.line?.trim() && !heard.includes(b.line.trim()))
+    .filter((b) => !heard(piece.voice, { beat: b.beat, line: b.line }))
     .map((b) => b.beat);
+}
+
+/** The voice step's line for beats to record: the first beats of a Reel that takes the rest from another's recording, or what changed. */
+function recordNow(
+  beats: number[],
+  uses: { title: string; beats: number[] } | null,
+  own: boolean,
+): string {
+  if (uses && !own)
+    return `Record ${beatsLower(beats)} with the teleprompter. ${beatsNamed(uses.beats)} ${uses.beats.length === 1 ? 'uses' : 'use'} your recording for ${uses.title}.`;
+  return `${beatsNamed(beats)} ${beats.length === 1 ? 'says' : 'say'} something new. Record just ${beatsLower(beats)} with the teleprompter.`;
+}
+
+/** Beats as named in the middle of a sentence, as "beat 1". */
+const beatsLower = (numbers: number[]) => beatsNamed(numbers).replace(/^B/, 'b');
+
+/**
+ * A Reel's voiceover beat by beat (ADR-0091), where every beat has a spoken line and seconds: as
+ * voice.ts works it out from the Reel's paced beats; null where they aren't all paced.
+ */
+export function byBeat(piece: Pick<Piece, 'voice' | 'beats'>, sources: Source[]): ByBeat | null {
+  const spoken = spokenBeats(piece);
+  return spoken ? beatByBeat(piece.voice, spoken, sources) : null;
 }
 
 /** The render step is done once its videos are made from the clips, text and voice as they are. */
@@ -719,14 +765,21 @@ export interface Uploads {
     open: string | null;
   }[];
   /**
-   * A Reel's voiceover: its script, the recording kept, if any, and, where every beat has a spoken line
-   * and seconds, each beat's line and seconds, for the teleprompter to keep to; null for any other kind.
+   * A Reel's voiceover: its script, the newest recording kept, if any, and, where every beat has a
+   * spoken line and seconds, each beat's number, line and seconds, for the teleprompter to keep to;
+   * null for any other kind. Where it is put together beat by beat (ADR-0091), each beat as it stands,
+   * the beats to record now, and the beats another Reel has since recorded again, with its title.
    */
   voice: {
     script: string | null;
     link: string | null;
     at: string | null;
-    beats: { line: string; from: number; to: number }[] | null;
+    beats: PacedBeat[] | null;
+    byBeat?: {
+      heard: HeardBeat[];
+      record: number[];
+      newer: { title: string; beats: number[] } | null;
+    };
   } | null;
   /** The question left for Claude from this page, still to answer: the card and what was asked. */
   left: { step: number | 'voice'; text: string; at: string } | null;
@@ -789,8 +842,24 @@ function changeOf(piece: Piece, upload?: string): MakeChange {
   return {
     beats,
     voice: piece.handoff?.script
-      ? { link: piece.voice?.link ?? null, change: upload ? cardLink(upload, 'voice') : null }
+      ? {
+          link: newest(piece.voice)?.link ?? null,
+          change: upload ? cardLink(upload, 'voice') : null,
+        }
       : null,
+  };
+}
+
+/** The upload page's voiceover card: what it reads, the newest recording, and, where CMOKit joins takes, each beat as it stands. */
+function voiceView(piece: Piece, sources: Source[] | null): NonNullable<Uploads['voice']> {
+  const last = newest(piece.voice);
+  const plan = sources ? byBeat(piece, sources) : null;
+  return {
+    script: piece.handoff?.script ?? null,
+    link: last?.link ?? null,
+    at: last?.at ?? null,
+    beats: spokenBeats(piece),
+    ...(plan ? { byBeat: { heard: plan.heard, record: plan.record, newer: plan.newer } } : {}),
   };
 }
 
@@ -798,17 +867,23 @@ function changeOf(piece: Piece, upload?: string): MakeChange {
 const cardLink = (upload: string, step: number | 'voice') =>
   `${upload}&${step === 'voice' ? 'step=voice' : `beat=${step}`}`;
 
+/** A beat as the teleprompter keeps to it: its number, its spoken line and its seconds. */
+export interface PacedBeat {
+  beat: number;
+  line: string;
+  from: number;
+  to: number;
+}
+
 /** Each beat's spoken line and seconds, in order, or null unless every beat has both. */
-export function spokenBeats(
-  piece: Pick<Piece, 'beats'>,
-): { line: string; from: number; to: number }[] | null {
+export function spokenBeats(piece: Pick<Piece, 'beats'>): PacedBeat[] | null {
   const beats = [...piece.beats].sort((a, b) => a.beat - b.beat);
   if (!beats.length) return null;
-  const paced: { line: string; from: number; to: number }[] = [];
+  const paced: PacedBeat[] = [];
   for (const b of beats) {
     const line = b.line?.trim();
     if (!line || !b.seconds || !(b.seconds.to > b.seconds.from)) return null;
-    paced.push({ line, from: b.seconds.from, to: b.seconds.to });
+    paced.push({ beat: b.beat, line, from: b.seconds.from, to: b.seconds.to });
   }
   return paced;
 }
@@ -820,8 +895,21 @@ export function spokenBeats(
 const fallback = (how: CaptureHow | undefined, screen: boolean): string | null =>
   screen ? null : TO_UPLOAD[how ?? 'own'];
 
-/** The upload page's view of a piece. */
-export function uploads(piece: Piece): Uploads {
+/**
+ * The upload page's view of a piece. sources are the other Reels of its experiment whose recordings its
+ * voiceover can take, given where CMOKit puts its voiceover together beat by beat; none where it doesn't.
+ */
+export function uploads(piece: Piece, sources: Source[] | null = null): Uploads {
+  return {
+    piece: { id: piece.id, kind: piece.kind, title: titleOf(piece), status: piece.status },
+    beats: uploadBeats(piece),
+    voice: piece.kind === 'reel' ? voiceView(piece, sources) : null,
+    left: piece.left ? { step: piece.left.step, text: piece.left.text, at: piece.left.at } : null,
+  };
+}
+
+/** The upload page's beats: each but a text card's, with what it shows and the clip it has. */
+function uploadBeats(piece: Piece): Uploads['beats'] {
   const beats: Uploads['beats'] = [];
   for (const b of piece.beats) {
     const pick = chosen(b);
@@ -839,34 +927,23 @@ export function uploads(piece: Piece): Uploads {
       open: has?.open ?? null,
     });
   }
-  return {
-    piece: { id: piece.id, kind: piece.kind, title: titleOf(piece), status: piece.status },
-    beats,
-    voice:
-      piece.kind === 'reel'
-        ? {
-            script: piece.handoff?.script ?? null,
-            link: piece.voice?.link ?? null,
-            at: piece.voice?.at ?? null,
-            beats: spokenBeats(piece),
-          }
-        : null,
-    left: piece.left ? { step: piece.left.step, text: piece.left.text, at: piece.left.at } : null,
-  };
+  return beats;
 }
 
 /**
  * The make card's view of a piece, with the piece's upload page when there is one. maker is who makes
  * a Reel CMOKit can render, which the card can switch; none for any other piece. print is what its
- * render would be made from now.
+ * render would be made from now; sources, the other Reels of its experiment whose recordings its
+ * voiceover can take (ADR-0091).
  */
 export function making(
   piece: Piece,
   upload?: string,
   maker?: Maker,
   print: string | null = null,
+  sources: Source[] = [],
 ): Making {
-  const steps = makeSteps(piece, upload, maker, print);
+  const steps = makeSteps(piece, upload, maker, print, sources);
   const found = piece.posts.findLast((p) => p.platform === 'instagram' && p.url);
   return {
     piece: {

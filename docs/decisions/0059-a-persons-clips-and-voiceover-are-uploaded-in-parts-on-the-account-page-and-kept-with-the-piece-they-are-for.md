@@ -104,7 +104,9 @@ request's size limit.
 > approval and history and the make card shows the beat uploaded and ready; the pick before stays an
 > option, an earlier upload is replaced and its file deleted once no piece of the brand links it, as
 > the Reels of an experiment share the clips they have in common. A voiceover is kept on the piece as
-> `voice`, with who recorded it and when, as a `media` signal, and its file the same way. Files are served as ADR-0058's clips are:
+> `voice`, its takes, each with who recorded it and when, as a `media` signal, and its file the same
+> way; where it is put together beat by beat, the card records a beat at a time and takes another
+> Reel's recording of the same lines (ADR-0091). Files are served as ADR-0058's clips are:
 > only to a signed-in user of the brand, as downloads, with the type they were kept as. A rejected
 > piece takes no uploads.
 

@@ -19,10 +19,13 @@ import {
   pauses,
   PUNCH,
   shotSpans,
+  MOST_GAIN,
+  ROOM,
   silences,
   speedOf,
   spoken,
   TAIL,
+  words,
 } from '../src/pace.ts';
 import {
   causeOf,
@@ -938,7 +941,7 @@ test(
     const server = remote
       ? null
       : await startRenderer(0, { root: join(root, 'jobs'), font: font! });
-    const base = remote ?? `http://127.0.0.1:${(server!.address() as { port: number }).port}`;
+    const base = remote ?? `http://127.0.0.1:${portOf(server!)}`;
     try {
       const renderer = httpRenderer((_job, path, init) => fetch(`${base}${path}`, init));
       const bytes = async (args: string[]) =>
@@ -1195,7 +1198,7 @@ test(
     const server = remote
       ? null
       : await startRenderer(0, { root: join(root, 'jobs'), font: font! });
-    const base = remote ?? `http://127.0.0.1:${(server!.address() as { port: number }).port}`;
+    const base = remote ?? `http://127.0.0.1:${portOf(server!)}`;
     try {
       const renderer = httpRenderer((_job, path, init) => fetch(`${base}${path}`, init));
       const clip = new Uint8Array(
@@ -1407,7 +1410,7 @@ test(
     const server = remote
       ? null
       : await startRenderer(0, { root: join(root, 'jobs'), font: font! });
-    const base = remote ?? `http://127.0.0.1:${(server!.address() as { port: number }).port}`;
+    const base = remote ?? `http://127.0.0.1:${portOf(server!)}`;
     try {
       const renderer = httpRenderer((_job, path, init) => fetch(`${base}${path}`, init));
       const make = async (args: string[]) =>
@@ -1645,7 +1648,7 @@ test('a changed spoken line pauses the make card until approved, then asks for t
   const lineOf = (n: number) => beats[n - 1]!.line!;
   assert.deepEqual(
     reread({
-      voice: { ...take, script: `${lineOf(1)} ${lineOf(3)}` },
+      voice: { takes: [{ ...take, beats: [], script: `${lineOf(1)} ${lineOf(3)}` }] },
       beats: [
         { ...beats[0]!, line: `  ${lineOf(1)}  ` },
         beats[1]!,
@@ -1657,7 +1660,7 @@ test('a changed spoken line pauses the make card until approved, then asks for t
     'only a line the recording does not say, however it is spaced, and never a blank one',
   );
   assert.deepEqual(
-    reread({ voice: take, beats }),
+    reread({ voice: { takes: [{ ...take, beats: [] }] }, beats }),
     [],
     'a recording that kept no script asks for nothing again',
   );
@@ -1807,3 +1810,246 @@ test('the clips line names each beat still missing and each one ready, or asks f
   });
   assert.deepEqual(stepsOf(making)[1], { title: 'Upload your clips · 0 of 2 ready', done: false });
 });
+
+/** A stretch of speech less a tenth of a second either side, where its level is steady. */
+const inner = (span: { from: number; to: number }) => [span.from + 0.1, span.to - 0.1] as const;
+
+/** The port a local server listens on. */
+function portOf(server: { address(): unknown }): number {
+  const address = server.address();
+  return address && typeof address === 'object' && 'port' in address ? Number(address.port) : 0;
+}
+
+/** The loudness FFmpeg's EBU R128 meter gives a file, or a stretch of it, in LUFS. */
+function loudness(file: string, from?: number, to?: number): number {
+  const said = spawnSync(
+    'ffmpeg',
+    [
+      '-hide_banner',
+      '-nostats',
+      ...(from === undefined ? [] : ['-ss', String(from)]),
+      ...(to === undefined ? [] : ['-to', String(to)]),
+      '-i',
+      file,
+      '-vn',
+      '-af',
+      'ebur128=framelog=quiet',
+      '-f',
+      'null',
+      '-',
+    ],
+    { encoding: 'utf8' },
+  ).stderr;
+  return Number([...said.matchAll(/I:\s+(-?[\d.]+) LUFS/g)].at(-1)![1]);
+}
+
+/** The level of a stretch of a file, in dB of its RMS, as astats measures it. */
+function levelOf(file: string, from: number, to: number): number {
+  const said = spawnSync(
+    'ffmpeg',
+    [
+      '-hide_banner',
+      '-nostats',
+      '-ss',
+      String(from),
+      '-to',
+      String(to),
+      '-i',
+      file,
+      '-vn',
+      '-af',
+      'astats=measure_perchannel=none:measure_overall=RMS_level',
+      '-f',
+      'null',
+      '-',
+    ],
+    { encoding: 'utf8' },
+  ).stderr;
+  return Number([...said.matchAll(/RMS level dB:\s+(-?[\d.]+)/g)].at(-1)![1]);
+}
+
+test(
+  "a Reel whose first beat was recorded alone joins it to another Reel's take: as loud as the rest, its room no louder",
+  { skip: !remote && !(ffmpeg && font) && 'no FFmpeg and font here, and no RENDERER_URL' },
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'renderer-'));
+    const server = remote
+      ? null
+      : await startRenderer(0, { root: join(root, 'jobs'), font: font! });
+    const base = remote ?? `http://127.0.0.1:${portOf(server!)}`;
+    try {
+      const renderer = httpRenderer((_job, path, init) => fetch(`${base}${path}`, init));
+      const bytes = async (args: string[]) =>
+        new Uint8Array(
+          await new Response(await renderer.render({ id: jobId(), files: [], args })).arrayBuffer(),
+        );
+      // Speech stands in as a tone whose level rises and falls through each phrase, over the room's
+      // noise: phrases at their own levels, each beat's line at the band 0.2 seconds before it is said.
+      const take = async (
+        phrases: { from: number; to: number; level: number }[],
+        length: number,
+        room: number,
+      ) => {
+        const said = phrases
+          .map((p) => `between(t,${p.from},${p.to})*${p.level}*(0.6+0.4*sin(2*PI*3*t))`)
+          .join('+');
+        return bytes([
+          '-f',
+          'lavfi',
+          '-i',
+          `aevalsrc=exprs='(${said})*sin(2*PI*220*t)+${room}*(2*random(0)-1)':s=48000:d=${length}`,
+          '-c:a',
+          'aac',
+          '-b:a',
+          '192k',
+          '-t',
+          String(length),
+          'out.mp4',
+        ]);
+      };
+      // The first Reel's take: three beats, loud, in a quiet room.
+      const whole = [
+        { from: 0.5, to: 2.5, level: 0.5 },
+        { from: 3.4, to: 5.4, level: 0.3 },
+        { from: 6.1, to: 8.1, level: 0.45 },
+      ];
+      // The second Reel's first beat, recorded alone: some 10 dB quieter, in a room 6 dB noisier.
+      const alone = [{ from: 0.6, to: 2.8, level: 0.15 }];
+      const first = await take(whole, 8.7, 0.0008);
+      const retake = await take(alone, 3.4, 0.0016);
+
+      const media = mediaStore();
+      const made = await readyCustomer({}, { renderer, media: media.store });
+      const { customer } = made;
+      const { id: experiment } = await customer.experimentSave('ada', {
+        step: 'proposed',
+        hypothesis: 'Because the hook is what people stop for, we believe a question hook wins.',
+        why: 'Replies quote the hook.',
+      });
+      const reelFor = async (hook: string) => {
+        const { id } = await customer.pieceSave('ada', {
+          signal: 'planned',
+          week: '2026-W46',
+          offer: 'supper',
+          format: 'teaser',
+          kind: 'reel',
+          destination: 'https://supper.example/',
+          experiment,
+        });
+        const lines = [hook, 'One place for every plan.', 'Find it in a tap.'];
+        await customer.pieceSave('ada', {
+          id,
+          signal: 'media',
+          beats: lines.map((_, i) => ({
+            beat: i + 1,
+            need: `Card ${i + 1}`,
+            options: [
+              option(`Text card: Card ${i + 1}`, { source: 'card', state: 'picked', why: 'Plain' }),
+            ],
+          })),
+        });
+        await customer.pieceSave('ada', {
+          id,
+          signal: 'drafted',
+          brief: {
+            title: hook,
+            seconds: 9,
+            beats: lines.map((line, i) => ({ beat: i + 1, from: i * 3, to: i * 3 + 3, line })),
+          },
+          handoff: { hooks: [], caption: 'A caption', script: lines.join(' ') },
+        });
+        await approvePiece(customer, 'ada', id);
+        return id;
+      };
+      const one = await reelFor('Your notes are a mess.');
+      const two = await reelFor('Where did that plan go?');
+      const keyOne = `acme/${one}/voice-aaaaaaaa.m4a`;
+      const keyTwo = `acme/${two}/voice-bbbbbbbb.m4a`;
+      await media.store.put(keyOne, first.buffer);
+      await media.store.put(keyTwo, retake.buffer);
+      await customer.pieceVoice(
+        'ada',
+        one,
+        `${ORIGIN}/media/${keyOne}`,
+        whole.map((p) => p.from - 0.2),
+      );
+      await customer.pieceVoice(
+        'ada',
+        two,
+        `${ORIGIN}/media/${keyTwo}`,
+        [alone[0]!.from - 0.2],
+        [1],
+      );
+      await customer.pieceRender('ada', two, WHERE);
+      await customer.renderRun();
+      const piece = (await customer.piecesList()).find((p) => p.id === two)!;
+      assert.equal(piece.render!.status, 'ready', piece.render!.error ?? '');
+
+      if (!ffmpeg) return;
+      const file = join(root, 'joined.mp4');
+      await writeFile(
+        file,
+        media.kept.get(piece.render!.videos[0]!.link.slice(`${ORIGIN}/media/`.length))!,
+      );
+      const inputs = { first: join(root, 'first.m4a'), retake: join(root, 'retake.m4a') };
+      await writeFile(inputs.first, first);
+      await writeFile(inputs.retake, retake);
+      // Where the joined voice is spoken and where it is quiet, as the renderer's silencedetect finds it.
+      const length = Number(
+        JSON.parse(
+          execFileSync('ffprobe', ['-v', 'error', '-show_format', '-of', 'json', file]).toString(),
+        ).format.duration,
+      );
+      const quiet = silences(
+        spawnSync(
+          'ffmpeg',
+          [
+            '-hide_banner',
+            '-nostats',
+            '-i',
+            file,
+            '-vn',
+            '-af',
+            'silencedetect=noise=-35dB:d=0.15',
+            '-f',
+            'null',
+            '-',
+          ],
+          { encoding: 'utf8' },
+        ).stderr,
+        length,
+      );
+      const said = words(quiet, length);
+      assert.equal(
+        said.length,
+        whole.length,
+        'each beat is heard, its own stretch, the join in a pause',
+      );
+      // The retake is raised by what it lacked of the first take's loudness, as far as a part is raised.
+      const gain = Math.min(MOST_GAIN, loudness(inputs.first) - loudness(inputs.retake));
+      // What the render itself does to the level, as the first take's beat 2, left as it was, shows.
+      const shift = levelOf(file, ...inner(said[1]!)) - levelOf(inputs.first, ...inner(whole[1]!));
+      const beat1 = levelOf(file, ...inner(said[0]!));
+      const before = levelOf(inputs.retake, ...inner(alone[0]!));
+      assert.ok(
+        Math.abs(beat1 - (before + gain + shift)) < 1.5,
+        `beat 1 at ${beat1} dB, from ${before} dB raised ${gain}, made ${shift}`,
+      );
+      // Its room, raised as much, is cleaned to near the first take's room.
+      const atJoin = quiet.find((q) => q.from >= said[0]!.to - 0.01)!;
+      const room = levelOf(file, atJoin.from + 0.02, atJoin.to - 0.02);
+      const rooms = {
+        first: levelOf(inputs.first, whole[0]!.to + 0.1, whole[1]!.from - 0.1),
+        retake: levelOf(inputs.retake, alone[0]!.to + 0.1, 3.35),
+      };
+      assert.ok(room < rooms.retake + gain + shift - 10, `the join's room at ${room} dB, cleaned`);
+      assert.ok(
+        room < rooms.first + shift + ROOM,
+        `the join's room at ${room} dB, near ${rooms.first + shift}`,
+      );
+    } finally {
+      server?.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
