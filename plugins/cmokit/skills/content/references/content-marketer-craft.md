@@ -73,6 +73,33 @@ This file collects the working procedures that respected practitioners describe 
 
 * Document real work [S16]; let the maker's own excitement pick ideas [S5][S6]; keep the voice by writing to one reader and reading aloud [S21]; build from customers' exact words rather than marketing words [S11]. The skill's voice pairs, approved hooks and AI tells list already guard voice; Homework for Life and "document, don't create" supply real material so volume does not mean invention (ours).
 
+### Profile and sequences
+
+Added 2026-12-25. Practitioner and vendor advice throughout: no 2026 study was found that measures
+how much a profile set up this way lifts follows or sign-ups.
+
+* Pin three posts, each with its own job: a promise (what this is and who it helps), proof, and the
+  person; pick from the posts that brought the most follows, since follows show what wins strangers
+  [S25] (moderate, vendor). Instagram allows up to 3 pinned posts [S26] (strong, primary).
+  Rotating one pin with what's on now is ours.
+* Design each post for the feed first and the grid second, since most people meet it alone; put the
+  strongest work first; puzzle grids are "spectacular for a moment, exhausting as a permanent
+  strategy" [S27] (weak, vendor). Reordering the grid changes only how it looks, not feed, Explore or
+  hashtag ranking [S28] (weak, practitioner).
+* The name field holds 30 characters and is read by Instagram's search; the bio holds 150 [S29]
+  (moderate, vendor).
+* Highlights: names of one or two short words, since longer ones are cut off; a Story added to one
+  moves it to the front, and they can't be dragged into order [S30] (moderate, vendor). Its five to
+  eight is for an established business; two or three to start is ours.
+* A show: plan six episodes before launching; if six won't come, "the format is too narrow" [S31]
+  (moderate, vendor).
+* A Story set: a three to five frame mini-story of hook, substance and payoff; a link "after two or
+  three frames of context converts; a bare link frame gets skipped"; Stories are "follower-facing"
+  [S32] (moderate, vendor). "A viewer may leave after any frame", so each should make sense on its
+  own [S33] (weak, agency).
+* No API sets pins, grid order or Highlights: Meta's publishing docs cover posts, carousels, Reels
+  and Stories only [S34] (strong, primary).
+
 ## Where sources disagree
 
 * **Length.** Hoyos aims for about 34 seconds, her best length [S6]; Galloway's 2023 Shorts study found longer Shorts did better on average [S20]; reels.md cites a 2026 study favoring 45 to 60 second brand Reels. These are different platforms, years and creator types; Hoyos says her benchmarks may not transfer [S6]. Keep the skill's starting points and let the review decide.
@@ -89,6 +116,9 @@ This file collects the working procedures that respected practitioners describe 
 * Brendan Kane (Hook Point), Jay Clouse's own writing, Ali Abdaal's packaging process and Joe Pulizzi's "sweet spot" were not verified beyond snippets; Pulizzi's tilt is from podcast show notes only [S14].
 * No peer-reviewed study was found on hook writing or story structure for short-form social; the evidence is practitioner experience.
 * Galloway's Shorts data is from April 2023 and YouTube, not Instagram.
+* Profile and sequences: where a new post lands on a grid that was reordered, how many pins Instagram
+  Plus allows, and whether Highlights sit in a row or a tab were not confirmed. A 2023 figure of 75%
+  still watching at seven Story frames was found only second hand and is not used.
 
 ## Sources
 
@@ -118,12 +148,22 @@ This file collects the working procedures that respected practitioners describe 
 | S22 | The GaryVee content strategy | Gary Vaynerchuk | https://garyvaynerchuk.com/THE-GARYVEE-CONTENT-STRATEGY-HOW-TO-GROW-AND-DISTRIBUTE-YOUR-BRANDS-SOCIAL-MEDIA-CONTENT/ | practitioner | circa 2019 | 2026-11-28 |
 | S23 | Kallaway post on hook alignment | X | https://x.com/kanekallaway/status/1912316912198943206 | practitioner | 2025 | unfetchable |
 | S24 | Tubefilter on the MrBeast guide | Tubefilter | https://www.tubefilter.com/2024/09/17/mrbeast-internal-production-guide-leaked-key-points/ | news | 2024-09-17 | 2026-11-28 |
+| S25 | Instagram pinned posts | PostOwl | https://postowl.io/blog/instagram-pinned-posts | vendor | 2026-12-11 | 2026-12-25 |
+| S26 | Pin a post to the top of your profile | Instagram Help Center | https://help.instagram.com/318456537074409 | primary | undated | 2026-12-25 |
+| S27 | Instagram grid ideas | LikeWave | https://www.likewave.io/blog/instagram-grid-ideas | vendor | 2026-09-18 (updated) | 2026-12-25 |
+| S28 | Instagram grid reorder is here | Haus of Dawn | https://www.hausofdawn.com/post/instagram-grid-reorder-is-here-what-it-is-how-to-use-it-and-why-it-changes-your-profile-strategy | practitioner | 2026-06-09 | 2026-12-25 |
+| S29 | Instagram profile optimization | CreatorFlow | https://creatorflow.so/blog/instagram-profile-optimization/ | vendor | 2026-11-19 (updated) | 2026-12-25 |
+| S30 | Instagram Highlights | PostPlanify | https://postplanify.com/blog/instagram-highlights | vendor | 2026-11-17 | 2026-12-25 |
+| S31 | How to build a signature content series | Later | https://later.com/blog/how-to-build-a-signature-content-series/ | vendor | 2026-04-16 | 2026-12-25 |
+| S32 | Instagram Stories guide | SocialKit | https://socialk.it/en/blog/instagram-stories-guide | vendor | 2026-03-24 | 2026-12-25 |
+| S33 | Instagram Story template | Aslan Agency | https://blog.aslanagency.com/instagram-story-template/ | agency | 2026-09-28 | 2026-12-25 |
+| S34 | Content publishing | Meta for Developers | https://developers.facebook.com/documentation/instagram-platform/content-publishing | primary | undated | 2026-12-25 |
 
 ## Synthesized procedure (matches and extends the skill's steps 0 to 7)
 
 Each step says what the skill already does (have) and what this research adds (add, ours unless cited).
 
-0. **Onboarding.** Have: customer words, voice pairs, six approved hooks. Add: sort customer words into the six Copyhackers buckets with counts [S11]; ask "what would they do instead" first, as Dunford orders it [S12]; note the brand's tilt in one line [S14].
+0. **Onboarding.** Have: customer words, voice pairs, six approved hooks, the brand's origin story in positioning, and the profile checklist in reels.md once there are posts to pin [S25][S26]. Add: sort customer words into the six Copyhackers buckets with counts [S11]; ask "what would they do instead" first, as Dunford orders it [S12]; note the brand's tilt in one line [S14].
 1. **Bank, filter and plan.**
    * Have: plan from the calendar by pattern; about one piece in five tries something new (matches Galloway's 80/20 [S2]).
    * Add, capture: keep an idea bank in the brand context; prompt the person weekly for their "story-worthy moments" log [S8] and for real work they could document [S16]; add outliers they saw in or outside their niche [S4].
