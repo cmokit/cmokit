@@ -104,8 +104,11 @@ const RENDERED = /^render-([1-9][0-9]?)-([a-z0-9]{8})\.mp4$/;
 const ASKED = /^moment: ([a-z]+)(?: ([a-z0-9][a-z0-9-]{0,39}))?$/;
 /** A moment as the recorder and the clip action name it: the same, without `moment: `. */
 const MOMENT = /^([a-z]+)(?: ([a-z0-9][a-z0-9-]{0,39}))?$/;
-/** A clip's file: its beat, then its moment, with an underscore before the record. */
-const FILE = /^([1-9][0-9]{0,2})-([a-z]+)(?:_([a-z0-9][a-z0-9-]{0,39}))?\.mp4$/;
+/**
+ * A clip's file: its beat, then its moment, with an underscore before the record, then the recording's own
+ * name after a dot, so each recording is a file of its own. A file kept before recordings had names has none.
+ */
+const FILE = /^([1-9][0-9]{0,2})-([a-z]+)(?:_([a-z0-9][a-z0-9-]{0,39}))?(?:\.([a-z0-9]{8}))?\.mp4$/;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const PIECE = /^[a-z0-9]{1,40}$/;
 /** A clip's address on the account page. */
@@ -122,12 +125,17 @@ export function isMoment(moment: string): boolean {
   return MOMENT.test(moment);
 }
 
-/** The file a beat's clip of a moment is kept as, such as `3-brief_pd7w0pgrci.mp4`. */
-export function clipFile(beat: number, moment: string): string {
+/**
+ * The file one recording of a beat's moment is kept as, such as `3-brief_pd7w0pgrci.k2f9x0aa.mp4`, with
+ * the recording's own name, eight letters and digits; without one, such as `3-brief_pd7w0pgrci.mp4`, it
+ * names the beat and moment only, as a run names its clip before the server keeps it.
+ */
+export function clipFile(beat: number, moment: string, name?: string): string {
   const match = moment.match(MOMENT);
   if (!match || !Number.isInteger(beat) || beat < 1 || beat > 999)
     throw new Error(`No clip file for beat ${beat} and moment ${moment}.`);
-  return `${beat}-${match[1]}${match[2] ? `_${match[2]}` : ''}.mp4`;
+  if (name !== undefined && !NAME.test(name)) throw new Error(`${name} is not a recording's name.`);
+  return `${beat}-${match[1]}${match[2] ? `_${match[2]}` : ''}${name ? `.${name}` : ''}.mp4`;
 }
 
 /** The beat and moment a clip's file was made for, or undefined for a file that is not a clip's. */

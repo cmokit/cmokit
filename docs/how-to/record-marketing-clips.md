@@ -77,7 +77,9 @@ says so and the beat keeps its options as they were.
 
 Each kept clip replaces its option's `media` with the clip's link, as a change by the run in the
 piece's history. Run it again after a card changes, or the brand does, and every beat that already
-holds a clip is recorded again, at the same link. A dropped option is never recorded.
+holds a clip is recorded again, each as a new file. Only this piece's beat moves to the new clip:
+another piece that links the earlier one keeps it, and the earlier one goes once no piece links it.
+A dropped option is never recorded.
 
 ## Use the clip
 
