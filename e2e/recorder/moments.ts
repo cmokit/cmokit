@@ -6,6 +6,7 @@ import {
   expect,
   test,
   type APIRequestContext,
+  type Frame,
   type FrameLocator,
   type Locator,
   type Page,
@@ -39,10 +40,11 @@ export interface Played {
 }
 
 /** The demo's piece for each moment that shows one. */
-export const DEMO: Partial<Record<MomentName, 'drafted' | 'approved' | 'posted'>> = {
-  brief: 'drafted',
-  make: 'approved',
-  boost: 'posted',
+/** The demo's pieces for each moment that shows one: the moment plays once on each. */
+export const DEMO: Partial<Record<MomentName, readonly ('drafted' | 'approved' | 'posted')[]>> = {
+  brief: ['drafted', 'approved'],
+  make: ['approved'],
+  boost: ['posted'],
 };
 
 /** How long the recorder's fixed moves take: a reader's pause at the run's pace, and a quick scroll. */
@@ -136,8 +138,24 @@ async function glide(page: Page, target: Locator, ms = PACED.glide): Promise<voi
   if (!box) return;
   const by = box.y + box.height / 2 - page.viewportSize()!.height / 2;
   if (Math.abs(by) < 8) return;
-  await page.evaluate((top) => window.scrollBy({ top, behavior: 'smooth' }), by);
+  await (
+    await scroller(page, target)
+  ).evaluate((top) => window.scrollBy({ top, behavior: 'smooth' }), by);
   await page.waitForTimeout(ms);
+}
+
+/**
+ * What scrolls to bring `target` into view: the card's own page when the host shows the card full
+ * screen and the card scrolls inside its frame, or the host's page when the frame is as tall as the card.
+ */
+async function scroller(page: Page, target: Locator): Promise<Page | Frame> {
+  const frame = await (await target.elementHandle())?.ownerFrame();
+  if (!frame) return page;
+  const scrolls = await frame.evaluate(() => {
+    const top = document.scrollingElement;
+    return top !== null && top.scrollHeight > top.clientHeight + 1;
+  });
+  return scrolls ? frame : page;
 }
 
 /** How far the page scrolls to put `target` in the middle of the screen, in CSS pixels. */
@@ -150,7 +168,9 @@ async function distance(page: Page, target: Locator): Promise<number> {
 async function pan(page: Page, target: Locator, ms: number): Promise<void> {
   const by = await distance(page, target);
   if (Math.abs(by) < 8) return;
-  await page.evaluate(
+  await (
+    await scroller(page, target)
+  ).evaluate(
     ([by, ms]) =>
       new Promise<void>((done) => {
         const top = window.scrollY;
@@ -371,8 +391,15 @@ export const MOMENTS: Record<PlayedName, { title: string; play(played: Played): 
       await framed(card);
       const beats = card.getByRole('heading', { name: 'Beats' });
       const approve = card.getByRole('button', { name: 'Approve' });
-      const last = card.getByRole('button', { name: /^Open beat \d+$/ }).last();
       const drafted = (await approve.isVisible()) && (await approve.isEnabled());
+      // Approved, the card shows its next step; Open shows the whole storyboard, which the clip pans
+      // down to its last beat. The clip begins on the storyboard, so it never shows the next step.
+      if (!drafted) {
+        await card.getByRole('button', { name: 'Open', exact: true }).click();
+        await expect(card.getByRole('region', { name: 'Storyboard' })).toBeVisible();
+        await framed(card);
+      }
+      const last = card.getByRole('region', { name: 'Storyboard' }).locator(':scope > *').last();
       const panning = !drafted && (await last.isVisible());
       const moves = briefMoves(
         {
