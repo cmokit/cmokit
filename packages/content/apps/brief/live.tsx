@@ -4,10 +4,11 @@
 // showed it, or of the changes since the last approval the person approved one at a time, and answers
 // the brief as it now stands; the model never calls it. Open asks the host for full screen, and shows the
 // whole storyboard in place where the host has none. Once the brief is approved, with no change left
-// waiting, the card reads piece_make and turns to the next step: Record the voiceover opens the upload
-// page's teleprompter, and the video's step turns it into the make card in this frame, so the person
-// sees the video being made and what comes next on the same card (ADR-0060). Change saves the person's own edit of the
-// brief's words by piece_edit, another tool only the card calls; a bigger change is asked of Claude in
+// waiting, the card reads piece_make and turns to the next step the make card names: Upload your clips
+// opens the upload page at the first missing clip, Record the voiceover opens its teleprompter, and the
+// video's step turns it into the make card in this frame, so the person sees the video being made and
+// what comes next on the same card (ADR-0060). Change saves the person's own edit of the brief's words
+// by piece_edit, another tool only the card calls; a bigger change is asked of Claude in
 // the chat, as the card says. A tap that saved nothing says why on the card, and the trace keeps it.
 import { type App } from '@modelcontextprotocol/ext-apps';
 import { useEffect, useState } from 'react';
@@ -130,7 +131,7 @@ export function BriefLive({
   // The next step once approved: the upload page's teleprompter, or the make card in this frame.
   const onNext = async (next: Next): Promise<Outcome | null> => {
     trace('click', { button: next.act, connected: Boolean(app) });
-    if (next.act === 'voice')
+    if (next.act === 'voice' || next.act === 'clips')
       return next.open
         ? open(next.open)
         : { tone: 'error', text: "The upload page isn't available here." };

@@ -351,3 +351,68 @@ test('a tap on Approve saves even when the host answers the card without asking 
     await settle(page);
   });
 });
+
+test('approved with a clip still to upload, the card says which beat needs one and opens it', async ({
+  page,
+  request,
+}) => {
+  const brand = await seed(request, 'brief', { render: true });
+  const id = brand.seeded.drafted;
+  const card =
+    await test.step('Beat 1 is to be filmed and beat 2 is a text card, so only beat 1 waits', async () => {
+      await call(request, brand, 'piece_save', {
+        id,
+        signal: 'media',
+        beats: [
+          {
+            beat: 1,
+            options: [
+              {
+                media: 'film the wheel starting',
+                source: 'film',
+                state: 'picked',
+                why: 'Real hands',
+              },
+            ],
+          },
+          {
+            beat: 2,
+            options: [
+              {
+                media: 'Text card: Phones in the basket',
+                source: 'card',
+                state: 'picked',
+                why: 'Says it plainly',
+              },
+            ],
+          },
+        ],
+      });
+      const shown = await showCard(page, brand, 'piece_show', {
+        args: { id },
+        say: 'Show me the brief for the calm one.',
+      });
+      await expect(shown.getByRole('heading', { name: 'Clay under the nails' })).toBeVisible();
+      await settle(page);
+      return shown;
+    });
+
+  await test.step('Approve, and the card leads to the missing clip, not the voiceover', async () => {
+    await card.getByRole('button', { name: 'Approve', exact: true }).click();
+    await approved(card);
+    const steps = card.getByRole('list', { name: 'Steps' });
+    await expect(steps.getByText('Upload your clips · 1 of 2 ready')).toBeVisible();
+    await expect(
+      card.getByText('Next: upload the clip for beat 1. Beat 2 is ready.'),
+    ).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Record the voiceover' })).toHaveCount(0);
+    await settle(page);
+    await card.getByRole('button', { name: 'Upload your clips' }).click();
+    await expect.poll(async () => (await seen(page)).opened).toHaveLength(1);
+    const [opened] = (await seen(page)).opened;
+    expect(new URL(opened ?? '').searchParams.get('beat'), 'it opens beat 1, the missing one').toBe(
+      '1',
+    );
+    await settle(page);
+  });
+});

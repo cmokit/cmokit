@@ -181,24 +181,74 @@ export function reopening(
   };
 }
 
-/** The steps of an approved piece, as the approved card lists them: the brief, then each step not optional. */
+/**
+ * The steps of an approved piece, as the approved card lists them: the brief, then each step not
+ * optional, and on clips still to get, how many beats are ready, as the make card counts them.
+ */
 export function stepsOf(making: Making): { title: string; done: boolean }[] {
   return [
     { title: 'Brief approved', done: true },
-    ...making.steps.filter((s) => !s.optional).map((s) => ({ title: s.title, done: !!s.done })),
+    ...making.steps
+      .filter((s) => !s.optional)
+      .map((s) => ({
+        title:
+          s.beats && !s.done
+            ? `${s.title} · ${s.beats.filter((b) => b.ready).length} of ${s.beats.length} ready`
+            : s.title,
+        done: !!s.done,
+      })),
   ];
 }
 
 /** What the approved card's button does next, its words, and the line above it. */
 export type Next =
-  | { act: 'voice'; label: string; note: string; open: string | null }
+  | { act: 'voice' | 'clips'; label: string; note: string; open: string | null }
   | { act: 'make'; label: string; note: string };
 
+/** Beats as the clips line names them: one run as "Beats 2 to 6", else each number, as "Beats 2, 4, 5, and 6". */
+function clipsNamed(numbers: number[]): string {
+  const run =
+    numbers.length >= 3 && numbers.every((n, i) => i === 0 || n === (numbers[i - 1] ?? 0) + 1);
+  if (run) return `Beats ${numbers[0]} to ${numbers.at(-1)}`;
+  return `${numbers.length === 1 ? 'Beat' : 'Beats'} ${listed(numbers.map(String))}`;
+}
+
 /**
- * The next step once the brief is approved: recording the voiceover where it is due, else the video,
- * to make, to see while it is made or once it is ready, or the post once it is up.
+ * The clips still to upload, where they come first (CNT-39): which beats are missing and which are
+ * ready, and the upload page at the first missing one.
+ */
+function clipsNext(making: Making): Next | null {
+  const clips = making.steps.find((s) => s.step === 'clips');
+  if (making.next !== 'clips' || making.maker !== 'cmokit' || !clips?.beats) return null;
+  const missing = clips.beats.filter((b) => !b.ready).map((b) => b.beat);
+  const ready = clips.beats.filter((b) => b.ready).map((b) => b.beat);
+  const [first] = missing;
+  const one = missing.length === 1;
+  return {
+    act: 'clips',
+    label: 'Upload your clips',
+    note: ready.length
+      ? `Next: upload the ${one ? 'clip' : 'clips'} for ${beatsLower(missing)}. ${clipsNamed(ready)} ${ready.length === 1 ? 'is' : 'are'} ready.`
+      : 'Next: upload a clip for each beat.',
+    open:
+      making.change?.beats.find((b) => b.beat === first)?.change ??
+      clips.items.find((i) => i.label === 'Upload page')?.open ??
+      making.upload ??
+      null,
+  };
+}
+
+/** Beats as the clips line names them in the middle of a sentence, as "beat 1". */
+const beatsLower = (numbers: number[]): string => clipsNamed(numbers).replace(/^B/, 'b');
+
+/**
+ * The next step once the brief is approved, as the make card works it out (`next`): the clips still
+ * to upload, recording the voiceover where it is due, else the video, to make, to see while it is made
+ * or once it is ready, or the post once it is up.
  */
 export function nextOf(making: Making): Next {
+  const clips = clipsNext(making);
+  if (clips) return clips;
   const voice = making.steps.find((s) => s.step === 'voice');
   if (voice && !voice.done) {
     const again = voice.reread ?? [];
