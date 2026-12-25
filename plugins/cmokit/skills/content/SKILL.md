@@ -102,13 +102,17 @@ Pick one path by what the person already has, say which and why, and let them ch
 
 * **A brand book.** They upload guidelines, a deck or a style guide with the site and logo. Draft
   positioning, values, audiences and voice from it, and ask only about what it leaves out. Have
-  Claude Design build the design system from the same files.
+  Claude Design build the design system from the same files. If the material doesn't say how the
+  brand came to be, ask: the moment it started and why, in their words. Save it as **Our story** in
+  positioning, never written for them.
 * **The Brand Sprint and a backwards press release.** For a new brand, a rebrand, or a brand in the
   founder's head: run the `brand-sprint` skill, which saves what it finds; then come back here for
   the closing steps.
 * **A light start.** They paste the site, two or three posts they like and a few real comments.
   Save a partial context, leave the rest empty, ask about gaps as they come up, and offer a full path
-  once the first pieces are out.
+  once the first pieces are out. If the material doesn't say how the brand came to be, ask: the
+  moment it started and why, in their words. Save it as **Our story** in positioning, never written
+  for them.
 
 Every path ends with the same closing steps:
 
@@ -131,6 +135,8 @@ Invent nothing: what neither the material nor the person supplies stays empty. M
 the sections `brand_read` returns (colours and fonts go nowhere, they are the design system's). Show
 the whole context, then propose it with `brand_change` (the version you read as `base_version`):
 the brand card shows it, and the person's Approve there saves it.
+
+Once the brand has posts to pin, work through the profile checklist in `references/reels.md`.
 
 ## 1. Sort the calendar and plan the week (weekly)
 
@@ -266,7 +272,8 @@ Steps for a Reel; a carousel or photo post works the same with slides in place o
    piece's experiment tests the hook, the options differ only in what it varies. Then one story in beats that pays the
    chosen hook off, in one of the story structures in `references/reels.md`; by default before, turn,
    after, with one person, one tension and one turning moment in time order, taken from the week's
-   harvested story where there is one. End on the payoff, with no wind-down. Each beat has its
+   harvested story where there is one. For an episode of a show or a Story set, follow "Shows and
+   stories in parts" in the same file. End on the payoff, with no wind-down. Each beat has its
    seconds, on-screen text and an optional spoken line, one idea a beat. Time each beat by its
    spoken line at about 2.5 words a second, plus a breath; keep its on-screen text to the key phrase,
    a few words; and start the whole Reel at the length `references/reels.md` gives, 20 to 30
@@ -494,8 +501,9 @@ with nothing in it; where nothing needs the person, say so first.
 
 1. **Last week:** what posted, and each read's result, labelled as the read labels it.
 2. **The move:** the one change the results point to, and the decision you propose for each read.
-3. **This month** (the first digest of a month only): what was adopted, what to stop, and the brand
-   context changes you propose, each for the person's Approve on the brand card.
+3. **This month** (the first digest of a month only): what was adopted, what to stop, the brand
+   context changes you propose, each for the person's Approve on the brand card, and whether each
+   pin still does its job, and the one to swap (`references/reels.md`, the profile).
 4. **The waitlist page** (step 8): its weakest stage, and a page change when you propose one.
 5. **Next week:** each experiment, explained as step 1's item 8 says, and each piece with its hook,
    every brief drafted. Show the plan card with `plan_show`: it shows each brief, and Approve the

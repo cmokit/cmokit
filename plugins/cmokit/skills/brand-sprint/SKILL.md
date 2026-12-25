@@ -141,7 +141,8 @@ on; come back to drafts at the end, before saving. They can also skip, go back o
    * How: three high-level qualities that apply to anything it makes, not features or detail.
      (For you, not to say first: Apple's are well designed, easy to use and powerful.)
    * Why: why it exists. Keep asking "why does that matter?" until the answer stops being about the
-     product.
+     product. Then ask how it came to be: the moment it started, and what made them start it. Keep
+     it in their words.
 3. **Three values** (about 30 minutes). Produces three values, each with a line of meaning in the
    person's words and a moment where it showed. Ask openly: what they will not compromise on in the
    work, and what the work gives them. Collect six to ten candidates in their own vocabulary, then
@@ -177,8 +178,8 @@ the difference and ask the person to choose.
 
 Map the result into the sections `brand_read` returns:
 
-* `positioning`: the roadmap; what, how and why; the competitive landscape and the space the brand
-  claims; and the press release with its moment.
+* `positioning`: the roadmap; what, how and why; the story of how it came to be, as **Our story**;
+  the competitive landscape and the space the brand claims; and the press release with its moment.
 * `audiences`: the primary and any secondary, each with what they need to believe.
 * `values`: the three values and their meanings.
 * `voice`: the sliders and the "this means we..." lines they gave. A slider with only a number is

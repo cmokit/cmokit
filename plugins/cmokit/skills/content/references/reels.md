@@ -68,6 +68,27 @@ action.
 Default route: the caption says where to go, the profile link points at the current promotable
 thing's page or the calendar, and a same-day Story's link sticker carries the piece's tracked link.
 
+## The profile (once there are posts to pin, then monthly)
+
+Someone who meets a piece in the feed or an ad decides on the profile whether to follow or tap the
+link. Set it up as a short introduction, from what CMOKit holds. The person makes each change on
+their phone: no API sets pins, order or Highlights (Meta, content publishing docs).
+
+* **Name and bio:** who it's for and the one next step, in the brand's voice. The name (30
+  characters) is searchable; the bio holds 150. The profile link goes where the pins point.
+* **Three pins, each its own job:** what this is; why it exists, the positioning's **Our story**
+  told by the person; and proof or what's next. Keep two, and rotate the third with what's on now.
+  Where results show follows, pin what brought the most.
+* **Below the pins:** best work first, and expired offers moved down. Every post must make sense
+  alone, since most people meet it in the feed. Order changes how the profile looks, not its reach.
+* **Highlights:** two or three to start, a word or two each, such as Start here, What people said
+  and Upcoming. The one added to last comes first.
+* **No puzzle grids:** each new post shifts every tile.
+
+Propose it as one checklist: the bio, a posted piece for each pin, and the Highlights. A pin with no
+posted piece to fill it becomes a piece to plan, never a pin of an unposted one. The evidence is in
+`references/content-marketer-craft.md`, under "Profile and sequences".
+
 ## Story structures (step 2)
 
 A small, fixed set, so results can be compared:
@@ -78,6 +99,19 @@ A small, fixed set, so results can be compared:
 * **Behind the scenes.** Preparing the room, the product, the ritual. Teasers.
 * **What people said.** A guest's or buyer's real words, with consent noted. Recaps and proof.
 * **Countdown or last call.** The date, what you will miss, the link. Short.
+
+### Shows and stories in parts
+
+A **show** is a named format that repeats, each episode one of the structures above. Plan six
+episodes before the first; if six won't come, the idea is too narrow. Give every episode the same
+cover style with its number on it. For a story in parts, number each cover, pin part 1, and open
+each caption with where part 1 is ("Part 2 of 3, part 1 is pinned"), plus a line of recap. Call it
+a show, never a series: a series is a repeating event.
+
+A **Story set** tells one small thing in three to five frames: a hook, the substance, the payoff.
+Each frame makes sense alone, since people leave at any frame. Put the link sticker after two or
+three frames of context, not on the first. Stories reach mostly followers; save the good ones to a
+Highlight so new visitors see them.
 
 Hooks: land it in the first few seconds. Lead with the viewer's benefit, say up front what the clip
 shows, or ask a question that sparks curiosity (Meta, via Social Media Today, Dec 2025). Speech in the

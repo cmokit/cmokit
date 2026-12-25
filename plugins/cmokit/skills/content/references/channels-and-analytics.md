@@ -36,6 +36,15 @@ What each platform's recommendation system rewards now, what changed beyond `ref
 * Trial reels available to everyone (Jun 2025); Meta says 40% of creators who tried them began posting Reels more often [S11] (strong).
 * Links: clickable overlay links on Reels when exporting from Edits, to Instagram profiles or public Reels only, not external sites (Mar 2026) [S21] (moderate, practitioner report). Clickable caption links are in a limited test for some Meta Verified users, up to 10 a month (Mar 2026) [S22] (moderate, news). reels.md's link table ("Caption: no, plain text") stays correct for most accounts; the Story link sticker remains the per-piece tracked link.
 * Hashtags: five per caption for Reels and posts, rolling out from Dec 2025 [S8] (strong).
+* Added 2026-12-25, ahead of this file's monthly review: the profile grid can be reordered from Jun 8,
+  2026 (press and hold a post, Reorder grid, drag); pinned posts stay on top [S52][S53] (moderate:
+  news; Instagram's own post was unfetchable). Up to 3 pinned posts [S58]
+  (strong). Carousels hold up to 20 photos and videos [S51] (strong); a vendor's claim of 30 was not
+  confirmed. Linking Reels into a series was removed from Oct 28, 2026, "to simplify the Reels
+  experience" [S54][S55] (moderate: news, no Instagram page found). Series, episodic Reels with a tab
+  on the profile, is a test with select creators [S56] (moderate, news); a US date of "the end of
+  2026 or early 2027" is a vendor's [S57] (weak). Implication (ours): reels.md links a story's parts
+  by numbered covers, a pinned part 1 and the caption, not by a feature.
 
 **Analytics Instagram exposes**
 * App (Reels): views, retention chart, skip rate (share of views skipped in the first 3 seconds, replacing view rate), share rate, views over time compared with the creator's usual, follower versus non-follower split, and performance tips [S14][S15][S16] (strong to moderate, news reports of platform announcements). The Apr 2026 per-post display excludes collab posts, trial reels, cross-posted and boosted content [S16].
@@ -122,6 +131,8 @@ Ours: always compare rates (per reach or per view), not counts, and compare tria
 * Whether Instagram's API returns follows and profile visits for Reels (the reference lists them for feed and Story only) [S18]; matters for what `results_read` can show.
 * Whether Instagram Story link clicks are exposed per Story in the app and API; reels.md assumes link sticker taps are visible. Not verified in a primary source this pass.
 * The Mosseri Nov 2026 podcast video [S3] was not watched.
+* What happened to Reels already linked in a series on Oct 28, 2026, and where a new post lands on a
+  grid that was reordered [S52][S54].
 * No post-transition TikTok US statement on ranking changes was found; reports of feed resets are user reports.
 
 ## Sources
@@ -179,3 +190,11 @@ Verified "yes" means read on 2026-11-28.
 | S47 | LinkedIn Help: creator analytics; document ... | LinkedIn | https://www.linkedin.com/help/learning/answer/a704175 | primary | n/a | unfetchable |
 | S48 | Instagram Help Center: insights, boosting | Instagram | https://help.instagram.com/iphone-app/788388387972460 | primary | n/a | unfetchable (metadata only) |
 | S50 | Introducing a new way to ... | Instagram | https://about.instagram.com/blog/announcements/reels-algorithm-control | primary | 2025-12 | unfetchable (metadata only) |
+| S51 | Share a post with multiple photos or videos | Instagram Help Center | https://help.instagram.com/269314186824048/ | primary | undated | yes (2026-12-25) |
+| S52 | Instagram now lets users reorder posts on their profile grid | MacRumors | https://macrumors.com/2026/06/09/instagram-now-lets-users-reorder-posts | news | 2026-06-09 | yes (2026-12-25) |
+| S53 | Reorder your grid | Instagram (@creators on Threads) | https://www.threads.com/@creators/post/DZVLfxcgPXu | primary | 2026-06 | unfetchable (robots) |
+| S54 | Meta adds audio links and reference Reels to Edits | Social Media Today | https://socialmediatoday.com/news/meta-adds-audio-links-and-reference-reels-to-edits/833192 | news | 2026-10-15 | yes (2026-12-25) |
+| S55 | Meta adds audio links ... drops series linking | Net Influencer | https://www.netinfluencer.com/meta-adds-audio-links-trending-insights-and-reference-reels-to-edits-drops-series-linking/ | news | 2026-10-19 | yes (2026-12-25) |
+| S56 | Meta tests Series for episodic Reels | TechCrunch | https://techcrunch.com/2026/06/02/meta-tests-series-for-episodic-reels-on-instagram-and-facebook/ | news | 2026-06-02 | yes (2026-12-25) |
+| S57 | Instagram long-form video | Metricool | https://metricool.com/instagram-long-form-video/ | vendor | 2026-12-21 | yes (2026-12-25) |
+| S58 | Pin a post to the top of your profile | Instagram Help Center | https://help.instagram.com/318456537074409 | primary | undated | yes (2026-12-25) |
