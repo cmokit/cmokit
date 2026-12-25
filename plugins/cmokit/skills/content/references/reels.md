@@ -137,6 +137,12 @@ teleprompter until they speed it up. That is its tight cut, the default; a brief
 pauses as recorded and plays each beat as one shot, for a person who asks for a slower, unedited feel
 (ours).
 
+Shared lines: a test holds every beat but the one it tests the same, the voice included. When an
+experiment's Reels differ only in one beat, keep every other spoken line identical, word for word and
+in the same order, so each Reel takes the first one's recording of them and the person records only
+the beat that differs. CMOKit joins the takes in a pause, matched in loudness and room tone; ask the
+person to record the new beat where they recorded the rest, so it sounds the same (ours).
+
 Each layer has a job. On-screen text carries the hook and each beat's key phrase, a few words, one
 idea per screen; it names the point the voice makes, never the whole spoken line, so it is read in a
 glance.

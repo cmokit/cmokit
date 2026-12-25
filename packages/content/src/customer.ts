@@ -31,6 +31,7 @@ import {
   making,
   testOf,
   reasonOf,
+  spokenBeats,
   uploads,
   type Maker,
   type MakeStepId,
@@ -47,7 +48,7 @@ import {
   uploadName,
   type MediaStore,
 } from './media.ts';
-import { changes, type Approved, type Change } from './changes.ts';
+import { beatsNamed, changes, type Approved, type Change } from './changes.ts';
 import {
   causeOf,
   othersFile,
@@ -62,6 +63,16 @@ import {
   type RenderState,
 } from './render.ts';
 import { CUT, CUTS, type Cut } from './pace.ts';
+import {
+  fresher,
+  giverOf,
+  kept as keptTakes,
+  shares as offeredBy,
+  shared,
+  type Source,
+  type Take,
+  type Voice,
+} from './voice.ts';
 import {
   COUNTS,
   PERS,
@@ -476,19 +487,13 @@ export interface Piece {
   made: Partial<Record<MakeStepId, string>>;
   /** When the person tapped Got it on each beat's clip on the make card, by beat number; a media save on a beat clears its own. */
   captured: Record<string, string>;
-  /** A Reel's voiceover, recorded or uploaded by a user on the upload page (ADR-0059): its link, who and when; null until then. */
   /**
-   * Its voiceover, who saved it and when; a take read to the beats on the teleprompter also keeps when each
-   * beat's line came to the band, in seconds from the take's start, which is where the video cuts to it.
+   * A Reel's voiceover, recorded or uploaded by a user on the upload page (ADR-0059), put together beat
+   * by beat from its takes (ADR-0091): each take's file, who saved it and when, the beats it gives, when
+   * each of their lines came to the teleprompter's band, which is where the video cuts to it, and the
+   * lines as read; null until one is saved.
    */
-  voice: {
-    link: string;
-    by: string;
-    at: string;
-    starts?: number[];
-    /** The script as it stood when it was recorded, so a later change to the spoken lines asks for it again. */
-    script?: string;
-  } | null;
+  voice: Voice | null;
   /** Who makes a Reel (CNT-39): CMOKit, or the person in Edits; null for the brand's default. */
   maker: Maker | null;
   /**
@@ -588,7 +593,7 @@ export interface Beat {
 /** Every file a piece links: each beat's media and its voiceover, as kept. */
 const mediaLinks = (piece: Pick<Piece, 'beats' | 'voice'>): string[] => [
   ...piece.beats.flatMap((b) => b.options.map((o) => o.media)),
-  ...(piece.voice ? [piece.voice.link] : []),
+  ...(piece.voice?.takes.map((t) => t.link) ?? []),
 ];
 
 /** What a beat's recording shows in place of the brand's own records: its boosts, as the boosts moment shows them. */
@@ -1231,6 +1236,36 @@ export const MIGRATIONS: readonly Migration[] = [
       sql.all(
         'CREATE TABLE IF NOT EXISTS taps_spent (id TEXT PRIMARY KEY, until INTEGER NOT NULL)',
       );
+    },
+  },
+  {
+    version: 20,
+    name: "a Reel's voiceover is put together beat by beat from its takes",
+    up(sql) {
+      // A voiceover kept before is one take: of every beat when it kept a start for each, else of
+      // the whole script, with its file, who, when, its starts and its script as they were.
+      for (const row of sql.all('SELECT id, record FROM pieces')) {
+        const piece: Omit<Piece, 'voice'> & {
+          voice: (Omit<Take, 'beats'> & { takes?: undefined }) | Voice | null;
+        } = JSON.parse(String(row.record));
+        const was = piece.voice;
+        if (!was || was.takes) continue;
+        const { link, by, at, starts, script } = was as Omit<Take, 'beats'>;
+        const every = piece.beats.map((b) => b.beat);
+        const take: Take = {
+          link,
+          by,
+          at,
+          beats: starts && starts.length === every.length ? every : [],
+          ...(starts ? { starts } : {}),
+          ...(script ? { script } : {}),
+        };
+        sql.all(
+          'UPDATE pieces SET record = ? WHERE id = ?',
+          JSON.stringify({ ...piece, voice: { takes: [take] } }),
+          row.id ?? null,
+        );
+      }
     },
   },
 ];
@@ -2829,7 +2864,13 @@ export class Customer {
   #made(piece: Piece, upload?: string): Making {
     if (piece.kind !== 'reel' || !this.#rendering()) return making(piece, upload);
     const maker = this.#makerOf(piece);
-    const made = making(piece, upload, maker, maker === 'cmokit' ? renderPrint(piece) : null);
+    const made = making(
+      piece,
+      upload,
+      maker,
+      maker === 'cmokit' ? renderPrint(piece) : null,
+      maker === 'cmokit' ? this.#sources(piece) : [],
+    );
     if (maker !== 'cmokit') return made;
     // A Reel CMOKit makes posts to the brand's Instagram on the person's tap, where it is connected.
     const account = this.#instagram
@@ -3074,6 +3115,7 @@ export class Customer {
           files,
           lengths: job.plan.beats.flatMap((b) => (b.clip ? [b.clip] : [])),
           voice: job.plan.voice,
+          ...(job.plan.runs ? { voices: job.plan.runs.map((r) => r.file) } : {}),
         });
         const video = await renderer.render({ id, files: [], args: paced(job, probe).args });
         const key = renderKey(asked.where.brand, piece.id, job.hook, uploadName());
@@ -3315,7 +3357,7 @@ export class Customer {
 
   /** What the upload page shows for a piece (ADR-0059). A rejected piece takes no uploads. */
   async pieceUploads(id: string): Promise<Uploads> {
-    return uploads(this.#uploadable(id));
+    return this.#uploadsOf(this.#uploadable(id));
   }
 
   /**
@@ -3329,7 +3371,7 @@ export class Customer {
     text: string,
   ): Promise<Uploads> {
     const piece = this.#uploadable(id);
-    const shown = uploads(piece);
+    const shown = this.#uploadsOf(piece);
     if (step === 'voice' ? !shown.voice : !shown.beats.some((b) => b.beat === step))
       throw new Refusal("That card is not on this piece's upload page.");
     const asked = text.trim();
@@ -3339,7 +3381,7 @@ export class Customer {
     piece.left = { step, text: asked, by: person, at: iso(now) };
     piece.updated_at = iso(now);
     this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
-    return uploads(piece);
+    return this.#uploadsOf(piece);
   }
 
   /**
@@ -3361,7 +3403,7 @@ export class Customer {
       throw new Refusal(
         `Piece ${piece.id}'s brief isn't approved yet. Approve it on its card, then edit its text here.`,
       );
-    const shown = uploads(piece);
+    const shown = this.#uploadsOf(piece);
     if (step === 'voice' ? !shown.voice : !shown.beats.some((b) => b.beat === step))
       throw new Refusal("That card is not on this piece's upload page.");
     const given = text.trim();
@@ -3392,7 +3434,7 @@ export class Customer {
       ),
     );
     this.#approvePiece(piece, person, now);
-    return uploads(piece);
+    return this.#uploadsOf(piece);
   }
 
   /**
@@ -3428,29 +3470,111 @@ export class Customer {
       signal: 'media',
       beats: [{ beat, options }],
     });
-    return { uploads: uploads(saved), replaced: this.#unused(replaced) };
+    return { uploads: this.#uploadsOf(saved), replaced: this.#unused(replaced) };
   }
 
-  /** Keeps a Reel's voiceover a user recorded or uploaded on the upload page (ADR-0059), and answers the link it replaced. */
+  /**
+   * Keeps a take of a Reel's voiceover a user recorded or uploaded on the upload page (ADR-0059,
+   * ADR-0091): of the beats named, or of every beat when none are, with when each beat's line came to
+   * the teleprompter's band. A take of some beats also takes, for the beats still to record, the
+   * recording another Reel of its experiment made of the same lines. Answers the files no piece uses
+   * any more, which can go.
+   */
   async pieceVoice(
     person: string,
     id: string,
     link: string,
     starts?: unknown,
-  ): Promise<{ uploads: Uploads; replaced: string | null }> {
+    which?: unknown,
+  ): Promise<{ uploads: Uploads; replaced: string[] }> {
     const piece = this.#uploadable(id);
     if (piece.kind !== 'reel')
       throw new Refusal(`Piece ${piece.id} is a ${piece.kind}; only a Reel has a voiceover.`);
+    const spoken = spokenBeats(piece) ?? [];
+    const asked = takeBeats(which, spoken.length ? spoken.map((b) => b.beat) : null);
+    if (asked && !this.#joinsTakes(piece))
+      throw new Refusal(
+        'Record the whole voiceover: this Reel is made in Edits, from one recording.',
+      );
+    const given = asked ?? spoken.map((b) => b.beat);
     const marked = beatStarts(starts);
-    const replaced = piece.voice && piece.voice.link !== link ? piece.voice.link : null;
+    if (asked && marked?.length !== asked.length)
+      throw new Refusal(
+        'Record the beats with the teleprompter, so each one keeps where it starts.',
+      );
+    const lineOf = lineIn(spoken);
     const now = this.#now();
-    const script = piece.handoff?.script;
-    piece.voice = {
+    const take = takeOf(
       link,
-      by: person,
-      at: iso(now),
-      ...(marked ? { starts: marked } : {}),
-      ...(script ? { script } : {}),
+      person,
+      iso(now),
+      given,
+      marked,
+      given.map(lineOf),
+      piece.handoff?.script ?? undefined,
+    );
+    const before = piece.voice?.takes ?? [];
+    // A take of some beats only: the beats it doesn't give take another Reel's recording of the same words.
+    const offered = asked
+      ? offeredBy(
+          piece.voice,
+          spoken.filter((b) => !given.includes(b.beat)),
+          this.#sources(piece),
+        )
+      : [];
+    const takes = [...before, ...shared(offered, lineOf), take];
+    const voice = {
+      takes: keptTakes(
+        { takes },
+        piece.beats.map((b) => b.beat),
+      ),
+    };
+    // A take of some beats leaves none of the others without a recording of its own beats to cut from.
+    const unheard = asked ? spoken.filter((b) => !giverOf(voice, b.beat)).map((b) => b.beat) : [];
+    if (unheard.length)
+      throw new Refusal(
+        `Record the whole voiceover: ${beatsNamed(unheard).replace(/^B/, 'b')} ${unheard.length === 1 ? 'has' : 'have'} no recording to keep.`,
+      );
+    piece.voice = voice;
+    piece.updated_at = iso(now);
+    this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
+    this.#sql.all(
+      'INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)',
+      piece.id,
+      now,
+      'media',
+      person,
+      JSON.stringify({ voice: link, beats: given }),
+    );
+    const left = new Set(voice.takes.map((t) => t.link));
+    const gone = [...new Set(before.map((t) => t.link))].filter((l) => !left.has(l) && l !== link);
+    return {
+      uploads: this.#uploadsOf(piece),
+      replaced: gone.map((l) => this.#unused(l)).filter((l): l is string => !!l),
+    };
+  }
+
+  /**
+   * Takes for a Reel's beats the newer recording of the same lines that another Reel of its experiment
+   * made since, as the person asked on the upload page (ADR-0091). Answers the files no piece uses any more.
+   */
+  async pieceVoiceUse(
+    person: string,
+    id: string,
+  ): Promise<{ uploads: Uploads; replaced: string[] }> {
+    const piece = this.#uploadable(id);
+    const spoken = spokenBeats(piece) ?? [];
+    const newer = fresher(piece.voice, spoken, this.#sources(piece));
+    const [first] = newer;
+    if (!first) throw new Refusal('There is no newer recording of these lines to use.');
+    const before = piece.voice?.takes ?? [];
+    const now = this.#now();
+    const takes = [...before, ...shared(newer, lineIn(spoken))];
+    piece.voice = {
+      takes: keptTakes(
+        { takes },
+        piece.beats.map((b) => b.beat),
+      ),
     };
     piece.updated_at = iso(now);
     this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
@@ -3460,9 +3584,51 @@ export class Customer {
       now,
       'media',
       person,
-      JSON.stringify({ voice: link }),
+      JSON.stringify({
+        voice: first.take.link,
+        beats: newer.map((n) => n.beat),
+        from: first.from,
+      }),
     );
-    return { uploads: uploads(piece), replaced: this.#unused(replaced) };
+    const left = new Set(piece.voice.takes.map((t) => t.link));
+    const gone = [...new Set(before.map((t) => t.link))].filter((l) => !left.has(l));
+    return {
+      uploads: this.#uploadsOf(piece),
+      replaced: gone.map((l) => this.#unused(l)).filter((l): l is string => !!l),
+    };
+  }
+
+  /** The other Reels of a piece's experiment that have a voiceover, whose recordings its beats can take. */
+  #sources(piece: Piece): Source[] {
+    if (!piece.experiment) return [];
+    return this.#allPieces()
+      .filter(
+        (p) =>
+          p.id !== piece.id &&
+          p.experiment === piece.experiment &&
+          p.kind === 'reel' &&
+          p.status !== 'rejected' &&
+          p.voice?.takes.length,
+      )
+      .map((p) => ({
+        id: p.id,
+        title: p.brief?.title ?? p.id,
+        beats: p.beats.map((b) => ({ beat: b.beat, line: b.line })),
+        voice: p.voice,
+      }));
+  }
+
+  /**
+   * The upload page's view of a piece; where CMOKit makes its Reel, and so puts its voiceover together
+   * beat by beat, with the recordings other Reels of its experiment offer it.
+   */
+  #uploadsOf(piece: Piece): Uploads {
+    return uploads(piece, this.#joinsTakes(piece) ? this.#sources(piece) : null);
+  }
+
+  /** Whether CMOKit puts a piece's voiceover together from takes: a Reel it makes (ADR-0091). */
+  #joinsTakes(piece: Piece): boolean {
+    return piece.kind === 'reel' && this.#rendering() && this.#makerOf(piece) === 'cmokit';
   }
 
   /**
@@ -6887,6 +7053,53 @@ export function beatStarts(given: unknown): number[] | null {
     return null;
   return at.map((t) => Math.round(t * 1000) / 1000);
 }
+
+/**
+ * The beats a take of some beats gives, by number, from what the page sent: each a beat with a spoken
+ * line, in order, with none twice; null for a take of every beat, when none were sent.
+ */
+function takeBeats(given: unknown, spoken: number[] | null): number[] | null {
+  if (given === undefined || given === null) return null;
+  if (!spoken)
+    throw new Refusal('Only a Reel whose every beat has a spoken line takes a beat at a time.');
+  if (!Array.isArray(given) || !given.length || given.length > spoken.length)
+    throw new Refusal('Name the beats this recording reads.');
+  const numbers = given.map(Number);
+  const at = numbers.map((b) => spoken.indexOf(b));
+  if (at.some((i, k) => i < 0 || (k > 0 && i !== (at[k - 1] ?? -2) + 1)))
+    throw new Refusal('A recording reads beats one after another, each with a spoken line.');
+  return numbers;
+}
+
+/**
+ * A take as kept: its file, who and when, the beats it gives, and the lines it read; a take of the
+ * whole script, giving no beats, keeps the script as read. Starts are kept one a beat, or, for a take
+ * of the whole script, as they came.
+ */
+function takeOf(
+  link: string,
+  by: string,
+  at: string,
+  beats: number[],
+  starts: number[] | null,
+  lines: string[],
+  script: string | undefined,
+): Take {
+  return {
+    link,
+    by,
+    at,
+    beats,
+    ...(starts && (starts.length === beats.length || !beats.length) ? { starts } : {}),
+    ...(beats.length ? { lines } : script ? { script } : {}),
+  };
+}
+
+/** A beat's spoken line, by its number, among a Reel's paced beats. */
+const lineIn =
+  (spoken: { beat: number; line: string }[]) =>
+  (beat: number): string =>
+    spoken.find((b) => b.beat === beat)?.line ?? '';
 
 /** The most beats a take says the starts of: more than any Reel has. */
 const MAX_BEAT_STARTS = 60;

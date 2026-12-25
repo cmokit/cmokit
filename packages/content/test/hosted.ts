@@ -19,8 +19,8 @@ registerHooks({
 });
 const { createContentWorker } = await import('../src/worker.ts');
 
-/** The Worker with one brand, acme, whose user is ada, and a media bucket. */
-export async function hosted() {
+/** The Worker with one brand, acme, whose user is ada, and a media bucket; with renders, a renderer that makes nothing. */
+export async function hosted(renders = false) {
   const { worker, Customer } = createContentWorker({
     tokens: () => ({
       check: async (token) =>
@@ -41,6 +41,14 @@ export async function hosted() {
     APP_URL: 'https://app.example',
     WAITLIST_CUSTOMER: 'acme',
     MEDIA: media.store,
+    ...(renders
+      ? {
+          RENDERER: {
+            idFromName: (name: string) => name,
+            get: () => ({ fetch: async () => Response.json({ lengths: {}, silence: '' }) }),
+          },
+        }
+      : {}),
     ISSUER: {
       fetch: async () => new Response(null, { status: 404 }),
       validateToken: async () => null,

@@ -93,12 +93,12 @@ test("the voiceover keeps a take's starts, and a recording chosen as a file has 
   });
   const link = 'https://app.example/media/acme/p1/voice-k2f9x0aa.m4a';
   await customer.pieceVoice('ada', 'p1', link, [0, 4.5, 7]);
-  assert.deepEqual((await customer.piecesList())[0]!.voice!.starts, [0, 4.5, 7]);
+  assert.deepEqual((await customer.piecesList())[0]!.voice!.takes.at(-1)!.starts, [0, 4.5, 7]);
   await customer.pieceVoice('ada', 'p1', link);
-  assert.equal((await customer.piecesList())[0]!.voice!.starts, undefined);
+  assert.equal((await customer.piecesList())[0]!.voice!.takes.at(-1)!.starts, undefined);
   await customer.pieceVoice('ada', 'p1', link, [3, 1]);
   assert.equal(
-    (await customer.piecesList())[0]!.voice!.starts,
+    (await customer.piecesList())[0]!.voice!.takes.at(-1)!.starts,
     undefined,
     'starts out of order are not kept',
   );
@@ -120,10 +120,16 @@ test("the video cuts each beat where the take says its line was read, in the tri
       handoff: null,
       brief: { title: 'Cards', seconds: 9 },
       voice: {
-        link: 'https://app.example/media/acme/p1/voice-k2f9x0aa.m4a',
-        by: 'ada',
-        at: '2026-11-10T00:00:00Z',
-        ...(starts ? { starts } : {}),
+        takes: [
+          {
+            link: 'https://app.example/media/acme/p1/voice-k2f9x0aa.m4a',
+            by: 'ada',
+            at: '2026-11-10T00:00:00Z',
+            // A take keeps its beats when it kept a start for each, as one kept before them does.
+            beats: starts?.length === 3 ? [1, 2, 3] : [],
+            ...(starts ? { starts } : {}),
+          },
+        ],
       },
       beats: [card(1, 0, 3), card(2, 3, 6), card(3, 6, 9)],
     }) as never;

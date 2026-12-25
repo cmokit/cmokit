@@ -35,6 +35,7 @@ export async function seed(
     example?: { piece: string | null; example: Example };
     also?: string;
     test?: boolean;
+    retakes?: boolean;
   } = {},
 ): Promise<Brand> {
   const response = await request.post(`${MCP_ORIGIN}/stand-in/brands`, {
@@ -46,6 +47,7 @@ export async function seed(
       ...(options.example ? { example: options.example } : {}),
       ...(options.also ? { also: options.also } : {}),
       ...(options.test ? { test: true } : {}),
+      ...(options.retakes ? { retakes: true } : {}),
     },
   });
   expect(response.ok()).toBe(true);

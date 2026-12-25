@@ -58,7 +58,8 @@ clips and videos in the bucket ADR-0058 and ADR-0059 already use.
 > render itself sent to the same one of five `Renderer` containers (`standard-4`, no internet, asleep after
 > two idle minutes), chosen from the job's id, since each container keeps its own files. The container
 > first measures the job's files (each clip's length, and where the voiceover is silent, by FFmpeg's
-> `silencedetect`), then runs FFmpeg on them and streams back a 1080 by 1920, 30 fps, H.264 and AAC MP4.
+> `silencedetect`, and, for a voiceover joined from takes, each take's loudness and noise floor, as
+> ADR-0091 joins them), then runs FFmpeg on them and streams back a 1080 by 1920, 30 fps, H.264 and AAC MP4.
 > From the measures (`pace.ts`), the voiceover's silence before the first word and after the last is
 > cut to a tenth of a second and any pause longer than 0.4 seconds to a fifth; each cut between beats
 > aims where the take says the next beat's line came to the teleprompter (ADR-0059), in the trimmed
