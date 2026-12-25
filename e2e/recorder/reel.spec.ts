@@ -38,14 +38,21 @@ const asked = process.env.RECORD_MOMENTS
 if (asked && !copy)
   throw new Error('RECORD_MOMENTS needs RECORD_COPY: clips are recorded from a copy of the brand.');
 
-// Stock clips are cut by the run script, not played.
-const requests: ClipRequest[] = (
+/** A clip to play, and for the demo, which of its pieces the moment shows. */
+type Request = ClipRequest & { demo?: 'drafted' | 'approved' | 'posted' };
+
+// The demo plays each moment once on each of its pieces the moment shows, named after the piece
+// after the first. Stock clips are cut by the run script, not played.
+const requests: Request[] = (
   asked ??
-  (Object.keys(CATALOG) as MomentName[]).map((moment, i) => ({
-    beat: i + 1,
-    moment,
-    file: `demo-${moment}`,
-  }))
+  (Object.keys(CATALOG) as MomentName[]).flatMap((moment, i) =>
+    (DEMO[moment] ?? [undefined]).map((demo, j) => ({
+      beat: i + 1,
+      moment,
+      file: j === 0 ? `demo-${moment}` : `demo-${moment}-${demo}`,
+      ...(demo ? { demo } : {}),
+    })),
+  )
 ).filter((r) => !CUT.includes(r.moment.split(' ')[0] as MomentName));
 
 for (const request of requests) {
@@ -63,7 +70,7 @@ for (const request of requests) {
         copy: !!copy,
         ...(example ? { example: { piece: record ?? null, example } } : {}),
       });
-      const demo = DEMO[name];
+      const demo = request.demo;
       const id = record ?? (demo ? brand.seeded[demo] : '');
       await MOMENTS[name].play({
         page,
