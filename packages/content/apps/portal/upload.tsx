@@ -23,7 +23,6 @@ import { cn } from '../ui/cn.ts';
 import {
   SPEED,
   advance,
-  atSpeed,
   beatAt,
   clock,
   filled,
@@ -47,6 +46,19 @@ import {
   tapped,
 } from './teleprompter.ts';
 import { FAILED, outcome, recordingType } from './recording.ts';
+import {
+  beatsLower,
+  firstRun,
+  headOf,
+  beatsFor,
+  playStretch,
+  retakeOf,
+  rowOf,
+  stretchOf,
+  type Heard,
+  type Player,
+  type Stretch,
+} from './retakes.ts';
 import { fileSize } from '../../src/size.ts';
 import { BeatNav, Frame, Strip, Tag } from '../ui/beat-row.tsx';
 import { beatOf, onTo, playable, stepsOf, stripOf, swipedTo } from '../ui/beats.ts';
@@ -97,6 +109,7 @@ async function send(
   file: Blob,
   progress: (sent: number) => void,
   at?: number[],
+  beats?: number[],
 ): Promise<Uploads> {
   const type =
     file.type || BY_ENDING[(file as File).name?.split('.').pop()?.toLowerCase() ?? ''] || '';
@@ -135,7 +148,12 @@ async function send(
     const done = await call<{ uploads: Uploads }>('/upload/done', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ...named, parts, ...(at ? { starts: at } : {}) }),
+      body: JSON.stringify({
+        ...named,
+        parts,
+        ...(at ? { starts: at } : {}),
+        ...(beats ? { beats } : {}),
+      }),
     });
     return done.uploads;
   } catch (error) {
@@ -166,8 +184,11 @@ function useSender(view: UploadView, target: Target, landed: (uploads: Uploads) 
     addEventListener('beforeunload', stay);
     return () => removeEventListener('beforeunload', stay);
   }, [!!sending]);
-  /** Sends a file, with where each beat starts in it for a take read to the beats, and answers whether it landed. */
-  const start = async (file: Blob, at?: number[]): Promise<boolean> => {
+  /**
+   * Sends a file, with where each beat starts in it for a take read to the beats, and, for a take of
+   * some beats, which they are; answers whether it landed.
+   */
+  const start = async (file: Blob, at?: number[], beats?: number[]): Promise<boolean> => {
     setError(null);
     const max = 'voice' in target ? view.maxVoice : view.maxClip;
     const refused =
@@ -182,7 +203,9 @@ function useSender(view: UploadView, target: Target, landed: (uploads: Uploads) 
     }
     setSending({ sent: 0, total: file.size });
     try {
-      landed(await send(view, target, file, (sent) => setSending({ sent, total: file.size }), at));
+      landed(
+        await send(view, target, file, (sent) => setSending({ sent, total: file.size }), at, beats),
+      );
       return true;
     } catch (stopped) {
       setError(
@@ -961,6 +984,17 @@ function Voice({
     starts: number[] | null;
   } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // Where the voiceover is put together beat by beat (ADR-0091): the beats this take records, none for all of it.
+  const by = voice.byBeat;
+  const [only, setOnly] = useState<number[] | null>(null);
+  const retake = retakeOf(by?.heard, voice.beats, only, speedOf(speed) / 100);
+  // One player for the list's beats, the end of the beat before as the person gets ready, and the take
+  // then the beat after it: one element, so a phone lets it play once the person has tapped.
+  const player = useRef<Player | null>(null);
+  useEffect(() => () => player.current?.pause(), []);
+  const [rolling, setRolling] = useState<number | null>(null);
+  const [playingBeat, setPlayingBeat] = useState<number | null>(null);
+  const [using, setUsing] = useState(false);
   const recorder = useRef<MediaRecorder | null>(null);
   // Whether the person stopped the take under way, rather than the microphone stopping it.
   const stopped = useRef(false);
@@ -999,8 +1033,27 @@ function Voice({
     mic.current = null;
   };
 
-  // Practice opens with the teleprompter at the start, still until the person presses Play.
-  const practice = () => {
+  /** Plays a stretch of a recording on the one player, muted until it is to be heard. */
+  const sound = (stretch: Stretch, muted = false) => {
+    player.current = playStretch(player.current, stretch, muted, () => setPlayingBeat(null));
+  };
+  const quiet = () => {
+    player.current?.pause();
+    setPlayingBeat(null);
+  };
+
+  /** A beat on the list, played where the voiceover has it, or stopped. */
+  const listen = (h: Heard) => {
+    const stretch = stretchOf(h.play);
+    if (playingBeat === h.beat || !stretch) return quiet();
+    setPlayingBeat(h.beat);
+    sound(stretch);
+  };
+
+  // Practice opens with the teleprompter at the start, still until the person presses Play: of the beats
+  // to record, or of all of them.
+  const practice = (which: number[] | null = only) => {
+    setOnly(which);
     setRound((r) => r + 1);
     setPhase('practice');
     setPlaying(false);
@@ -1027,6 +1080,10 @@ function Voice({
   /** Asks for the microphone first, so the countdown starts only once the page can record. */
   const record = async () => {
     setProblem(null);
+    // The end of the beat before, started muted inside the tap so a phone lets it play once the countdown starts.
+    const roll = retake?.before ?? null;
+    setRolling(roll?.beat ?? null);
+    if (roll) sound(roll.stretch, true);
     try {
       mic.current = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
@@ -1038,6 +1095,8 @@ function Voice({
     setRound((r) => r + 1);
     setCount(COUNTDOWN);
     setPhase('countdown');
+    // Heard from its start as the countdown starts; it ends before recording does.
+    if (roll) sound(roll.stretch);
   };
 
   useEffect(() => {
@@ -1078,6 +1137,7 @@ function Voice({
     // The take is gathered whole when it stops, with no timeslice: WebKit drops a recording's end when it
     // stops while a timeslice's data is being fetched (https://bugs.webkit.org/show_bug.cgi?id=328266).
     stopped.current = false;
+    player.current?.pause();
     made.start();
     began.current = performance.now();
     marks.current = [];
@@ -1128,8 +1188,9 @@ function Voice({
   const save = async () => {
     setProblem(null);
     // A recording that did not land stays, to save again.
-    if (take && (await start(take.blob, take.starts ?? undefined))) {
+    if (take && (await start(take.blob, take.starts ?? undefined, only ?? undefined))) {
       setTake(null);
+      setOnly(null);
       setPhase('read');
     }
   };
@@ -1137,7 +1198,7 @@ function Voice({
   const prompting = phase !== 'read';
   const taking = phase === 'countdown' || phase === 'recording';
   // Where every beat has a spoken line and seconds, the teleprompter keeps to the beats, at the person's speed.
-  const beats = voice.beats ? atSpeed(voice.beats, speed) : null;
+  const beats = beatsFor(voice.beats, only, speed);
   const turn = (on: boolean) => {
     setPlaying(false);
     setStarting(null);
@@ -1171,6 +1232,24 @@ function Voice({
     (phase === 'recording' && held);
   const counting = phase === 'countdown' ? count : starting;
 
+  /** Takes another Reel's newer recording of the lines this one shares with it. */
+  const takeNewer = async () => {
+    setUsing(true);
+    setProblem(null);
+    try {
+      const done = await call<{ uploads: Uploads }>('/upload/use', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ b: view.brand.slug, p: view.piece.id }),
+      });
+      landed(done.uploads);
+    } catch (failure) {
+      setProblem(failure instanceof Stopped ? failure.message : FAILED);
+    } finally {
+      setUsing(false);
+    }
+  };
+
   // A take the browser can't play back is not kept.
   const broken = () => {
     setTake(null);
@@ -1185,11 +1264,24 @@ function Voice({
           <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">
             Play your recording
           </h2>
-          <audio controls src={take.url} onError={broken} className="mt-3 w-full" />
-          {take.starts && <Starts at={take.starts} length={take.length} />}
+          <audio
+            controls
+            src={take.url}
+            onError={broken}
+            onEnded={() => {
+              if (retake?.after) sound(retake.after.stretch);
+            }}
+            className="mt-3 w-full"
+          />
+          {take.starts && !retake && <Starts at={take.starts} length={take.length} />}
+          {retake?.after && (
+            <p className="mt-2 text-sm text-muted">
+              {`Plays ${retake.named}, then on into beat ${retake.after.beat}${retake.after.from ? ` from ${retake.after.from}` : ''}, as the video will sound.`}
+            </p>
+          )}
           <div className="mt-4 space-y-3">
             <Button variant="primary" size="md" className="w-full" onClick={save}>
-              Save this recording
+              {retake ? `Save ${retake.named}` : 'Save this recording'}
             </Button>
             <Button variant="ghost" size="md" className="w-full" onClick={record}>
               Record again
@@ -1212,6 +1304,87 @@ function Voice({
               Choose a recording
             </Choose>
           </div>
+        </>
+      );
+    }
+    if (phase === 'read' && by && voice.beats) {
+      const head = headOf(by.heard, by.record);
+      const run = firstRun(by.record);
+      const own = by.heard.some((h) => h.state === 'recorded' || h.state === 'shared');
+      return (
+        <>
+          <h2 className="font-display text-lg leading-tight font-semibold tracking-tight">
+            {head.title}
+          </h2>
+          {head.line && <p className="mt-1 text-sm text-muted">{head.line}</p>}
+          <ul className="mt-3 divide-y divide-line rounded-lg border border-line">
+            {by.heard.map((h) => (
+              <li key={h.beat} className="flex min-h-14 items-center gap-3 px-3 py-2">
+                <button
+                  type="button"
+                  aria-label={
+                    playingBeat === h.beat ? `Stop beat ${h.beat}` : `Play beat ${h.beat}`
+                  }
+                  disabled={!h.play}
+                  onClick={() => listen(h)}
+                  className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-sunk disabled:opacity-40"
+                >
+                  {playingBeat === h.beat ? PAUSE : PLAY}
+                </button>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">Beat {h.beat}</span>
+                  <span
+                    className={cn(
+                      'block text-sm',
+                      h.state === 'new' || h.state === 'changed' ? 'text-accent' : 'text-muted',
+                    )}
+                  >
+                    {rowOf(h)}
+                  </span>
+                </span>
+                {own &&
+                  (h.state === 'new' || h.state === 'changed' ? (
+                    <Button variant="primary" size="sm" onClick={() => practice([h.beat])}>
+                      {`Record beat ${h.beat}`}
+                    </Button>
+                  ) : (
+                    <Button variant="ghost" size="sm" onClick={() => practice([h.beat])}>
+                      Redo
+                    </Button>
+                  ))}
+              </li>
+            ))}
+          </ul>
+          {!own && run.length > 0 && (
+            <Button
+              variant="primary"
+              size="md"
+              className="mt-4 w-full"
+              onClick={() => practice(run)}
+            >
+              {`Record ${beatsLower(run)}`}
+            </Button>
+          )}
+          {by.newer && (
+            <Button
+              variant="outline"
+              size="md"
+              className="mt-3 w-full"
+              disabled={using}
+              onClick={() => void takeNewer()}
+            >
+              {`Use the new recording from ${by.newer.title}`}
+            </Button>
+          )}
+          <p className="mt-3 text-center text-sm">
+            <button
+              type="button"
+              className="text-accent underline decoration-1 underline-offset-[.18em]"
+              onClick={() => practice(null)}
+            >
+              Record the whole voiceover
+            </button>
+          </p>
         </>
       );
     }
@@ -1240,7 +1413,12 @@ function Voice({
               ) : null}
             </p>
           )}
-          <Button variant="primary" size="md" className="mt-4 w-full" onClick={practice}>
+          <Button
+            variant="primary"
+            size="md"
+            className="mt-4 w-full"
+            onClick={() => practice(null)}
+          >
             Practice
           </Button>
           <p className="mt-3 text-center text-sm">
@@ -1269,7 +1447,9 @@ function Voice({
                 aria-hidden="true"
               />
               {phase === 'countdown'
-                ? 'Get ready'
+                ? rolling !== null
+                  ? `Playing the end of beat ${rolling}`
+                  : 'Get ready'
                 : `${held ? 'Paused' : 'Recording'} ${clock(seconds)}`}
             </span>
           )}
@@ -1283,6 +1463,7 @@ function Voice({
           <BeatPrompter
             key={`${taking ? 'take' : 'practice'}-${round}`}
             beats={beats}
+            {...(retake ? { place: retake.place } : {})}
             running={running}
             recording={taking}
             count={counting}
@@ -1376,10 +1557,19 @@ function Voice({
           <div className="mt-3 space-y-3">
             {records ? (
               <>
-                <p className="text-center text-sm text-muted">{`Speed ${speed}%. It counts down 3, 2, 1, then ${beats ? 'follows the beats' : 'scrolls'}.`}</p>
+                {retake?.matched && (
+                  <p className="text-center text-sm text-muted">
+                    Record where you recorded the rest, so it sounds the same.
+                  </p>
+                )}
+                <p className="text-center text-sm text-muted">
+                  {retake
+                    ? `It counts down 3, 2, 1, then follows ${retake.named}.`
+                    : `Speed ${speed}%. It counts down 3, 2, 1, then ${beats ? 'follows the beats' : 'scrolls'}.`}
+                </p>
                 <Button variant="primary" size="md" className="w-full" onClick={record}>
                   <span className="h-2.5 w-2.5 rounded-full bg-on-accent" aria-hidden="true" />
-                  Record the voiceover
+                  {retake ? `Record ${retake.named}` : 'Record the voiceover'}
                 </Button>
               </>
             ) : (
@@ -1387,7 +1577,7 @@ function Voice({
                 Choose a recording
               </Choose>
             )}
-            <Button variant="ghost" size="md" className="w-full" onClick={practice}>
+            <Button variant="ghost" size="md" className="w-full" onClick={() => practice()}>
               Practice again
             </Button>
           </div>
@@ -1406,6 +1596,11 @@ function Voice({
               <span className="h-[18px] w-[18px] rounded-[3px] bg-problem-bg" aria-hidden="true" />
             </Control>
           </div>
+        )}
+        {phase === 'countdown' && rolling !== null && (
+          <p className="mt-3 text-center text-sm text-muted">
+            {`You hear the end of beat ${rolling} first, so beat ${rolling + 1} picks up where it left off. Recording starts when it stops.`}
+          </p>
         )}
         {phase === 'countdown' && (
           <Button
@@ -1708,8 +1903,14 @@ export function BeatPrompter({
   onEnd,
   onBeat,
   steer,
+  place = { first: 1, of: beats.length, from: 0 },
 }: {
   beats: Paced[];
+  /**
+   * Where these beats sit in the Reel, for a take of some of them: the first one's number, how many
+   * the Reel has, and when the first starts in it, in seconds.
+   */
+  place?: { first: number; of: number; from: number };
   running: boolean;
   recording: boolean;
   count: number | null;
@@ -1770,10 +1971,10 @@ export function BeatPrompter({
     <>
       <div className="mt-2 flex justify-between text-sm">
         <span className="font-semibold">
-          Beat {i + 1} of {beats.length}
+          Beat {place.first + i} of {place.of}
         </span>
         <span className="text-muted">
-          {clock(beat.from)} to {clock(beat.to)}
+          {clock(place.from + beat.from)} to {clock(place.from + beat.to)}
         </span>
       </div>
       {/*

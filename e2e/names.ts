@@ -21,4 +21,9 @@ export interface Seeded {
   version: number;
   /** With `test`, a paid test's experiment and its two pieces, the first posted on Instagram. */
   test?: { experiment: string; pieces: string[] };
+  /**
+   * With `retakes`, two Reels of one experiment saying the same but their first line, the first with
+   * its voiceover recorded on the teleprompter (ADR-0091).
+   */
+  retakes?: { first: string; second: string };
 }

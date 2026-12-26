@@ -211,7 +211,10 @@ async function seed(request: Request): Promise<Response> {
     example,
     also,
     test,
+    retakes,
   } = (await request.json()) as {
+    /** With two Reels of one experiment sharing their lines after the first, the first recorded (ADR-0091). */
+    retakes?: boolean;
     /** With a paid test of two Reels, the first posted (ADR-0090). */
     test?: boolean;
     /** The name of a second, empty brand the flow's person also uses. */
@@ -235,6 +238,7 @@ async function seed(request: Request): Promise<Response> {
         meta: meta !== false,
         ...(render ? { render: { slug, media } } : {}),
         ...(test ? { test: true } : {}),
+        ...(retakes ? { retakes: true } : {}),
       });
   if (example) {
     // The example's boosts replace the brand's own, on this brand only; the demo's stand in for a copy's piece.

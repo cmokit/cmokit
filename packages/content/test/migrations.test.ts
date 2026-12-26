@@ -374,6 +374,54 @@ test('pieces kept before the upload page took questions for Claude have none wai
   assert.deepEqual(piece, { ...old, left: null });
 });
 
+/** A beat with a spoken line, as kept before the voiceover was put together beat by beat. */
+const lineBeat = (n: number) => ({ beat: n, line: `Line ${n}`, options: [] });
+/** A voiceover as kept then: one file, who and when, the take's starts if any, and the script. */
+const voiceWas = (starts?: number[]) => ({
+  link: 'https://app.example/media/acme/p1/voice-aaaaaaaa.m4a',
+  by: 'ada',
+  at: '2026-12-01T10:00:00.000Z',
+  ...(starts ? { starts } : {}),
+  script: 'Line 1 Line 2 Line 3',
+});
+
+test('a voiceover kept before is one take: of every beat when it kept a start for each, else of the whole script', () => {
+  const at = MIGRATIONS.findIndex((m) => m.name.includes('beat by beat'));
+  assert.ok(at > 0, 'a migration puts the voiceover together beat by beat');
+  const sql = sqlite();
+  migrate(sql, MIGRATIONS.slice(0, at));
+  const pieces = {
+    marked: {
+      id: 'p1',
+      beats: [lineBeat(1), lineBeat(2), lineBeat(3)],
+      voice: voiceWas([0, 4.5, 9]),
+    },
+    short: { id: 'p2', beats: [lineBeat(1), lineBeat(2), lineBeat(3)], voice: voiceWas([0, 4.5]) },
+    plain: { id: 'p3', beats: [lineBeat(1)], voice: voiceWas() },
+    none: { id: 'p4', beats: [], voice: null },
+  };
+  for (const piece of Object.values(pieces))
+    sql.all('INSERT INTO pieces (id, record) VALUES (?, ?)', piece.id, JSON.stringify(piece));
+  migrate(sql, MIGRATIONS.slice(0, at + 1));
+  const after = Object.fromEntries(
+    sql.all('SELECT id, record FROM pieces').map((r) => [r.id, JSON.parse(String(r.record))]),
+  );
+  const { marked, short, plain, none } = pieces;
+  // Nothing is lost: each take keeps the file, who, when, the starts and the script as they were.
+  assert.deepEqual(after.p1.voice, { takes: [{ ...marked.voice, beats: [1, 2, 3] }] });
+  assert.deepEqual(after.p2.voice, { takes: [{ ...short.voice, beats: [] }] });
+  assert.deepEqual(after.p3.voice, { takes: [{ ...plain.voice, beats: [] }] });
+  assert.equal(after.p4.voice, none.voice);
+  for (const id of ['p1', 'p2', 'p3', 'p4'])
+    assert.deepEqual(
+      { ...after[id], voice: undefined },
+      {
+        ...pieces[(['marked', 'short', 'plain', 'none'] as const)[Number(id[1]) - 1]!],
+        voice: undefined,
+      },
+    );
+});
+
 test('a migration that fails is rolled back and the store stays at the last version that finished', () => {
   const sql = sqlite();
   const migrations: Migration[] = [

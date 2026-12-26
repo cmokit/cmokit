@@ -88,7 +88,9 @@ export interface CustomerPages {
     id: string,
     link: string,
     starts?: unknown,
-  ): Promise<{ uploads: Uploads; replaced: string | null }>;
+    beats?: unknown,
+  ): Promise<{ uploads: Uploads; replaced: string[] }>;
+  pieceVoiceUse(person: string, id: string): Promise<{ uploads: Uploads; replaced: string[] }>;
   pieceLeave(person: string, id: string, step: number | 'voice', text: string): Promise<Uploads>;
   pieceText(person: string, id: string, step: number | 'voice', text: string): Promise<Uploads>;
   /** Each connection's page on the account page, and the event platform's connect and disconnect there (ADR-0019). */

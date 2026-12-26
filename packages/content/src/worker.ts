@@ -377,6 +377,7 @@ const CALLS = [
   'pieceUploads',
   'pieceUpload',
   'pieceVoice',
+  'pieceVoiceUse',
   'pieceLeave',
   'pieceText',
 ] as const;

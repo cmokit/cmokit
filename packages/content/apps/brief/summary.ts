@@ -213,6 +213,32 @@ function clipsNamed(numbers: number[]): string {
   return `${numbers.length === 1 ? 'Beat' : 'Beats'} ${listed(numbers.map(String))}`;
 }
 
+/** The upload page the voice step opens, or the piece's. */
+const uploadOf = (voice: Making['steps'][number], making: Making): string | null =>
+  voice.items.find((i) => i.label === 'Upload page')?.open ?? making.upload ?? null;
+
+/**
+ * Recording the voiceover beat by beat (ADR-0091): just the beats to record, and where the rest comes
+ * from, or what changed.
+ */
+function recordNext(
+  record: NonNullable<Making['steps'][number]['record']>,
+  open: string | null,
+): Next {
+  const { beats, uses } = record;
+  const which = beatsIn(beats);
+  const then = "Then CMOKit makes the video and tells you when it's ready.";
+  return {
+    act: 'voice',
+    label: `Record ${which}`,
+    note:
+      uses && !record.again
+        ? `Next: record ${which} with the teleprompter. ${beatsNamed(uses.beats)} ${uses.beats.length === 1 ? 'uses' : 'use'} your recording for ${uses.title}. ${then}`
+        : `Next: ${which} ${beats.length === 1 ? 'says' : 'say'} something new. Record just ${which} with the teleprompter. ${then}`,
+    open,
+  };
+}
+
 /**
  * The clips still to upload, where they come first (CNT-39): which beats are missing and which are
  * ready, and the upload page at the first missing one.
@@ -252,13 +278,14 @@ export function nextOf(making: Making): Next {
   const voice = making.steps.find((s) => s.step === 'voice');
   if (voice && !voice.done) {
     const again = voice.reread ?? [];
+    if (voice.record) return recordNext(voice.record, uploadOf(voice, making));
     return {
       act: 'voice',
       label: 'Record the voiceover',
       note: again.length
         ? `Next: ${beatsIn(again)} ${again.length === 1 ? 'says' : 'say'} something new, so record the voiceover again with the teleprompter. Then CMOKit makes the video and tells you when it's ready.`
         : "Next: record the voiceover with the teleprompter. Then CMOKit makes the video and tells you when it's ready.",
-      open: voice.items.find((i) => i.label === 'Upload page')?.open ?? making.upload ?? null,
+      open: uploadOf(voice, making),
     };
   }
   if (making.piece.status === 'posted')
