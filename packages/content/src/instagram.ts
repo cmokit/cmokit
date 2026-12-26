@@ -376,7 +376,12 @@ export function instagramApp(options: InstagramOptions): InstagramApp {
       });
       if (read) {
         const value = (name: string) => {
-          const row = ((read.data ?? []) as Record<string, any>[]).find((m) => m.name === name);
+          const rows: {
+            name?: string;
+            values?: { value?: unknown }[];
+            total_value?: { value?: unknown };
+          }[] = Array.isArray(read.data) ? read.data : [];
+          const row = rows.find((m) => m.name === name);
           const n = Number(row?.values?.[0]?.value ?? row?.total_value?.value);
           return Number.isFinite(n) ? n : undefined;
         };

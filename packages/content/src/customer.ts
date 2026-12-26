@@ -3274,8 +3274,11 @@ export class Customer {
         `The ${day(boosted.at)} Reel is in a running boost, so it can't be replaced. Stop the boost first, then replace it.`,
       );
     const row = this.#sql.all('SELECT sealed FROM connections WHERE vendor = ?', INSTAGRAM)[0];
-    const token = await this.#deps.vault.open(row!.sealed as string);
-    const granted = await this.#instagram!.scopes(token).catch(meta);
+    const instagram = this.#instagram;
+    const granted =
+      row && instagram
+        ? await instagram.scopes(await this.#deps.vault.open(String(row.sealed))).catch(meta)
+        : [];
     if (!granted.includes(DELETE_PERMISSION))
       throw new Refusal(
         'Connect Instagram again first, so CMOKit can delete the Reel it replaces.',
@@ -3386,13 +3389,10 @@ export class Customer {
         : await instagram.reelPublish(token, account, upload).catch(meta);
       const url = post?.link || null;
       const now = this.#now();
-      const replacing = asked.replaces ?? [];
       save((p) => {
         // The posts it replaces are marked in the same save as the new one, so none is lost if the run
         // stops before deleting them: one not deleted shows as still up on Instagram.
-        for (const old of p.posts)
-          if (old.platform === 'instagram' && replacing.includes(old.at))
-            old.replaced_at = iso(now);
+        markReplaced(p.posts, asked.replaces, iso(now));
         p.posts.push({ platform: 'instagram', at: iso(now), url, ...(post && { media: post.id }) });
         p.status = 'posted';
         p.made.post ??= iso(now);
@@ -3400,8 +3400,7 @@ export class Customer {
         p.posting = null;
       });
       // Deleted only once the new Reel is up and found, so the brand never has neither.
-      if (replacing.length && post?.id)
-        await this.#removeReplaced(piece.id, replacing, instagram, token, account);
+      await this.#removeReplaced(piece.id, asked.replaces, post, { instagram, token, account });
       this.#sql.all(
         'INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)',
         piece.id,
@@ -3438,12 +3437,12 @@ export class Customer {
    */
   async #removeReplaced(
     id: string,
-    ats: string[],
-    instagram: InstagramApp,
-    token: string,
-    account: string,
+    ats: string[] | undefined,
+    up: InstagramPost | null,
+    { instagram, token, account }: { instagram: InstagramApp; token: string; account: string },
   ): Promise<void> {
-    for (const at of ats) {
+    if (!up?.id) return;
+    for (const at of ats ?? []) {
       const old = this.#piece(id).posts.find((p) => p.platform === 'instagram' && p.at === at);
       if (!old || old.removed_at) continue;
       try {
@@ -7261,6 +7260,12 @@ function rate(part: number, whole: number): number | null {
 /** Whether a piece's video is made, from its clips, text and voice as they are now. */
 function madeAsItIs(piece: Piece): boolean {
   return piece.render?.status === 'ready' && piece.render.print === renderPrint(piece);
+}
+
+/** Marks the posts a new one replaces, by when each went up (ADR-0028). */
+function markReplaced(posts: Piece['posts'], ats: string[] | undefined, at: string): void {
+  for (const old of posts)
+    if (old.platform === 'instagram' && ats?.includes(old.at)) old.replaced_at = at;
 }
 
 /** A post's day as the card names it, such as Dec 18. */

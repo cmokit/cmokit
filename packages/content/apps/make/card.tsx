@@ -481,7 +481,7 @@ function StillUp({
   open,
 }: {
   said: NonNullable<ReturnType<typeof stillUpSaid>>;
-  open(url: string): void;
+  open: (url: string) => void;
 }) {
   return (
     <div className="flex flex-col gap-2">
@@ -889,7 +889,6 @@ function PostIt({
 }) {
   const plays = useContext(PlaysContext);
   const [editing, setEditing] = useState<string | null>(null);
-  const [told, setTold] = useState<Outcome | null>(null);
   return (
     <section
       aria-label={replace ? 'Replace on Instagram' : 'Post to Instagram'}
@@ -903,72 +902,14 @@ function PostIt({
       ) : (
         <p className="m-0 text-sm [overflow-wrap:anywhere]">{label}</p>
       )}
-      {editing === null ? (
-        <div className="flex flex-col gap-1">
-          <p className="m-0 text-xs font-medium text-muted">Caption</p>
-          <div className="flex items-start gap-2">
-            <p className="m-0 min-w-0 flex-1 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">
-              {caption ?? ''}
-            </p>
-            {!replace && (
-              <Button
-                disabled={busy}
-                onClick={() => {
-                  setTold(null);
-                  setEditing(caption ?? '');
-                }}
-              >
-                Change
-              </Button>
-            )}
-          </div>
-        </div>
-      ) : (
-        <form
-          aria-label="Change the caption"
-          className="flex flex-col gap-1.5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save(editing).then((failed) => {
-              setTold(failed);
-              if (!failed) setEditing(null);
-            });
-          }}
-        >
-          <Label htmlFor="post-caption" className="text-xs font-medium text-muted">
-            Caption
-          </Label>
-          <Textarea
-            id="post-caption"
-            value={editing}
-            rows={5}
-            maxLength={CAPTION_MAX}
-            disabled={busy}
-            onChange={(event) => setEditing(event.currentTarget.value)}
-          />
-          {told && (
-            <Notice tone={told.tone} onDismiss={() => setTold(null)}>
-              {told.text}
-            </Notice>
-          )}
-          <div className="flex gap-2">
-            <Button type="submit" variant="primary" className="flex-1" disabled={busy}>
-              {busy ? 'Saving…' : 'Save'}
-            </Button>
-            <Button
-              variant="outline"
-              className="flex-1"
-              disabled={busy}
-              onClick={() => {
-                setTold(null);
-                setEditing(null);
-              }}
-            >
-              Cancel
-            </Button>
-          </div>
-        </form>
-      )}
+      <Caption
+        caption={caption}
+        editable={!replace}
+        busy={busy}
+        editing={editing}
+        setEditing={setEditing}
+        save={save}
+      />
       {replace ? (
         <div className="flex flex-col gap-1 rounded-md border border-line p-2.5 text-sm">
           <p className="m-0">{replace.does}</p>
@@ -997,6 +938,93 @@ function PostIt({
         Back
       </Button>
     </section>
+  );
+}
+
+/** The caption Post to Instagram posts with: shown, with Change where it can be changed, or edited in place. */
+function Caption({
+  caption,
+  editable,
+  busy,
+  editing,
+  setEditing,
+  save,
+}: {
+  caption: string | null;
+  /** Whether Change shows: not on a replace, which posts the caption approved. */
+  editable: boolean;
+  busy: boolean;
+  /** The caption as edited, or null while it is shown. */
+  editing: string | null;
+  setEditing: (text: string | null) => void;
+  save: (text: string) => Promise<Outcome | null>;
+}) {
+  const [told, setTold] = useState<Outcome | null>(null);
+  return editing === null ? (
+    <div className="flex flex-col gap-1">
+      <p className="m-0 text-xs font-medium text-muted">Caption</p>
+      <div className="flex items-start gap-2">
+        <p className="m-0 min-w-0 flex-1 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">
+          {caption ?? ''}
+        </p>
+        {editable && (
+          <Button
+            disabled={busy}
+            onClick={() => {
+              setTold(null);
+              setEditing(caption ?? '');
+            }}
+          >
+            Change
+          </Button>
+        )}
+      </div>
+    </div>
+  ) : (
+    <form
+      aria-label="Change the caption"
+      className="flex flex-col gap-1.5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save(editing).then((failed) => {
+          setTold(failed);
+          if (!failed) setEditing(null);
+        });
+      }}
+    >
+      <Label htmlFor="post-caption" className="text-xs font-medium text-muted">
+        Caption
+      </Label>
+      <Textarea
+        id="post-caption"
+        value={editing}
+        rows={5}
+        maxLength={CAPTION_MAX}
+        disabled={busy}
+        onChange={(event) => setEditing(event.currentTarget.value)}
+      />
+      {told && (
+        <Notice tone={told.tone} onDismiss={() => setTold(null)}>
+          {told.text}
+        </Notice>
+      )}
+      <div className="flex gap-2">
+        <Button type="submit" variant="primary" className="flex-1" disabled={busy}>
+          {busy ? 'Saving…' : 'Save'}
+        </Button>
+        <Button
+          variant="outline"
+          className="flex-1"
+          disabled={busy}
+          onClick={() => {
+            setTold(null);
+            setEditing(null);
+          }}
+        >
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 }
 

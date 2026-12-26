@@ -14,7 +14,8 @@ import {
   type ReelUpload,
 } from '../src/instagram.ts';
 import { MetaError } from '../src/meta.ts';
-import { TOOLS } from '../src/tools.ts';
+import type { Piece } from '../src/customer.ts';
+import { TOOLS, type Context, type CustomerCalls } from '../src/tools.ts';
 import type { RenderFile, Renderer } from '../src/render.ts';
 import {
   contextOf,
@@ -45,10 +46,10 @@ const renderer: Renderer = {
     return { lengths: {}, silence: '' };
   },
   async render({ id, files }) {
-    const bytes: Uint8Array[] = [];
+    let text = '';
     for (const file of [...(sent.get(id) ?? []), ...files])
-      bytes.push(new Uint8Array(await new Response(await file.open()).arrayBuffer()));
-    return new Response(new Blob(bytes as BlobPart[])).body!;
+      text += await new Response(await file.open()).text();
+    return new Response(text).body!;
   },
 };
 
@@ -122,15 +123,14 @@ const tool = (name: string) => TOOLS.find((t) => t.name === name)!;
 const PLAY = (link: string) => ({
   play: `${link}?play=signed`,
   watch: `${link}?watch=signed`,
-  expires: '2026-11-09T18:00:00.000Z',
+  expires: Date.parse('2026-11-09T18:00:00.000Z'),
 });
-const context = (customer: unknown) =>
-  ({
-    person: 'ada',
-    base: '',
-    customer,
-    media: { brand: 'acme', origin: ORIGIN, play: async (link: string) => PLAY(link) },
-  }) as never;
+const context = (customer: CustomerCalls): Context => ({
+  person: 'ada',
+  base: '',
+  customer,
+  media: { brand: 'acme', origin: ORIGIN, play: async (link: string) => PLAY(link) },
+});
 
 /**
  * An approved Reel CMOKit made, posted from the card as R1, then its clip for beat 1 uploaded again and
@@ -171,12 +171,12 @@ async function posted(ig = instagram()) {
   await customer.pieceSave('ada', {
     id: 'p1',
     signal: 'drafted',
-    brief: { title: 'Show the mess', seconds: 3, beats: [{ beat: 1, text: 'My week' }] } as never,
+    brief: { title: 'Show the mess', seconds: 3, beats: [{ beat: 1, text: 'My week' }] },
     handoff: {
       hooks: [{ text: 'Your notes are lying' }],
       caption: CAPTION,
       story: 'Join us',
-    } as never,
+    },
   });
   await approvePiece(customer, 'ada', 'p1');
   const upload = async (key: string, clip: string) => {
@@ -197,8 +197,9 @@ async function posted(ig = instagram()) {
   return { ...ready, ig, media };
 }
 
-const reread = async (customer: { piecesList(): Promise<{ posts: unknown[] }[]> }) =>
-  (await customer.piecesList())[0]!;
+/** The piece's first post, as recorded before the replace. */
+const firstPost = async (customer: { piecesList(): Promise<Piece[]> }) =>
+  (await customer.piecesList())[0]!.posts[0]!;
 
 test('a posted Reel with a newer video offers Replace on Instagram, saying what the Reel it replaces loses', async () => {
   const { customer } = await posted();
@@ -236,8 +237,7 @@ test('a posted Reel with a newer video offers Replace on Instagram, saying what 
 test('Replace now posts the new Reel, then deletes the old one with its numbers kept, and the new one is the post', async () => {
   const numbers = { views: 1240, likes: 41, comments: 6, shares: 3, saves: 2 };
   const { customer, ig } = await posted(instagram({ numbers }));
-  const before = await reread(customer);
-  const old = before.posts[0] as { at: string };
+  const old = await firstPost(customer);
   let making = await customer.pieceMake('p1');
   const video = making.steps.find((s) => s.render)!.render!.videos[0]!;
 
@@ -294,7 +294,7 @@ test('Replace now posts the new Reel, then deletes the old one with its numbers 
 
 test('a Reel Instagram will not delete stays up, and the card says so with a way to open it', async () => {
   const { customer, ig } = await posted(instagram({ refuseDelete: true }));
-  const old = (await reread(customer)).posts[0] as { at: string };
+  const old = await firstPost(customer);
   await tool('piece_post').call({ id: 'p1', hook: 1, replace: true }, context(customer));
   await customer.postRun();
   assert.deepEqual(
@@ -315,7 +315,7 @@ test('a Reel Instagram will not delete stays up, and the card says so with a way
 test('a new Reel Instagram refuses deletes nothing, and the Reel up stays the post', async () => {
   const at: { statuses?: ReelUpload[] } = {};
   const { customer, ig } = await posted(instagram(at));
-  const old = (await reread(customer)).posts[0] as { at: string };
+  const old = await firstPost(customer);
   // The first post went through; Instagram refuses the new one.
   at.statuses = [{ status: 'failed', error: 'The video is too long.' }];
   await tool('piece_post').call({ id: 'p1', hook: 1, replace: true }, context(customer));
@@ -325,8 +325,8 @@ test('a new Reel Instagram refuses deletes nothing, and the Reel up stays the po
     false,
     'nothing is deleted',
   );
-  const piece = await reread(customer);
-  assert.equal(piece.posts.length, 1);
+  const [piece] = await customer.piecesList();
+  assert.equal(piece!.posts.length, 1);
   const making = await customer.pieceMake('p1');
   assert.equal(making.posting?.status, 'failed');
   assert.deepEqual(making.piece.post, { link: reelLink('R1'), cover: null });
@@ -350,7 +350,7 @@ test('without the permission to delete, Replace now asks to connect Instagram ag
 
 test('a running boost on the Reel up stops the replace, before anything is posted', async () => {
   const { customer, sql, ig } = await posted();
-  const up = (await reread(customer)).posts[0] as { at: string };
+  const up = await firstPost(customer);
   const boost = {
     id: 'b1',
     status: 'running',
@@ -378,8 +378,8 @@ test('a piece posted twice replaces both Reels, the one known only by its link t
   // A second post of the piece, recorded by its link only, as one found on Instagram after it went up.
   const [piece] = await customer.piecesList();
   const first = piece!.posts[0]!;
-  const second = {
-    platform: 'instagram' as const,
+  const second: Piece['posts'][number] = {
+    platform: 'instagram',
     at: new Date(Date.parse(first.at) + 1000).toISOString(),
     url: reelLink('E1'),
   };
@@ -449,8 +449,8 @@ test("the Graph client reads what a token was granted, a Reel's numbers, and del
     appSecret: 'secret',
     configId: 'cfg',
     redirectUri: 'https://app.example/instagram/callback',
-    fetch: (async (input: string, init?: RequestInit) => {
-      const url = new URL(input);
+    fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input);
       asked.push({ url, method: init?.method ?? 'GET' });
       if (url.pathname.endsWith('/debug_token'))
         return Response.json({ data: { scopes: ['instagram_basic', DELETE_PERMISSION] } });
@@ -472,7 +472,7 @@ test("the Graph client reads what a token was granted, a Reel's numbers, and del
           { status: 400 },
         );
       return Response.json({ like_count: 41, comments_count: 6 });
-    }) as typeof fetch,
+    },
   });
   assert.deepEqual(await app.scopes('tok'), ['instagram_basic', DELETE_PERMISSION]);
   assert.equal(asked[0]!.url.searchParams.get('input_token'), 'tok');

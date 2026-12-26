@@ -124,9 +124,31 @@ export function postOf(piece: Pick<Piece, 'posts'>): PiecePost | undefined {
 export function replaces(piece: Piece): PiecePost[] {
   if (piece.status !== 'posted' || piece.render?.status !== 'ready') return [];
   const live = livePosts(piece);
-  const newest = live.reduce((at, p) => (p.at > at ? p.at : at), '');
+  const latest = live.reduce((at, p) => (p.at > at ? p.at : at), '');
   const finished = piece.render.finished;
-  return live.length && finished && finished > newest ? live : [];
+  return live.length && finished && finished > latest ? live : [];
+}
+
+/**
+ * What the card shows of replacing the piece's Reel on Instagram (ADR-0028): the Reels a video as made
+ * now replaces, those a post replaced and deleted, and those it replaced that are still up.
+ */
+function replacing(
+  piece: Piece,
+  steps: MakeStep[],
+): Pick<Making, 'replace' | 'replaced' | 'still_up'> {
+  const ready = steps.find((s) => s.render)?.render?.status === 'ready';
+  const offered = ready ? replaces(piece) : [];
+  const gone = piece.posts.filter((p) => p.replaced_at);
+  const deleted = gone.filter((p) => p.removed_at);
+  const up = gone.filter((p) => !p.removed_at);
+  return {
+    ...(offered.length
+      ? { replace: { posts: offered.map((p) => ({ at: p.at, link: p.url })), boosted: null } }
+      : {}),
+    ...(deleted.length ? { replaced: deleted.map((p) => p.at) } : {}),
+    ...(up.length ? { still_up: up.map((p) => ({ at: p.at, link: p.url })) } : {}),
+  };
 }
 
 /** What the render step shows (ADR-0060): where the render stands, and each hook's video once made. */
@@ -987,10 +1009,6 @@ export function making(
 ): Making {
   const steps = makeSteps(piece, upload, maker, print, sources);
   const found = postOf(piece);
-  // A Reel CMOKit made whose video is as made now and newer than its post replaces it when posted.
-  const render = steps.find((s) => s.render)?.render;
-  const replacing = render?.status === 'ready' ? replaces(piece) : [];
-  const gone = piece.posts.filter((p) => p.replaced_at);
   return {
     piece: {
       id: piece.id,
@@ -1003,15 +1021,7 @@ export function making(
       title: titleOf(piece),
     },
     ...(maker === 'cmokit' && piece.kind === 'reel' ? { change: changeOf(piece, upload) } : {}),
-    ...(replacing.length
-      ? { replace: { posts: replacing.map((p) => ({ at: p.at, link: p.url })), boosted: null } }
-      : {}),
-    ...(gone.some((p) => p.removed_at)
-      ? { replaced: gone.filter((p) => p.removed_at).map((p) => p.at) }
-      : {}),
-    ...(gone.some((p) => !p.removed_at)
-      ? { still_up: gone.filter((p) => !p.removed_at).map((p) => ({ at: p.at, link: p.url })) }
-      : {}),
+    ...replacing(piece, steps),
     steps,
     next: steps.find((s) => !s.done)?.step ?? null,
     ...(upload ? { upload } : {}),

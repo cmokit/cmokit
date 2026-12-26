@@ -44,6 +44,20 @@ const refused = (message: string, error: Record<string, any>) =>
     ...(typeof error.fbtrace_id === 'string' ? { trace: error.fbtrace_id } : {}),
   });
 
+/** A write's answer, or Meta's refusal of it as a MetaError. */
+const answered = async (response: Response) => {
+  const answer = (await response.json().catch(() => ({}))) as Record<string, any>;
+  if (!response.ok || answer.error || answer.success === false) {
+    const error = answer.error ?? {};
+    // Meta's error_user_msg says what to change, where it gives one.
+    const message = String(
+      error.error_user_msg ?? error.message ?? `Meta answered ${response.status}`,
+    );
+    throw refused(message, error);
+  }
+  return answer;
+};
+
 /** The Meta app every connection logs in through. */
 export interface MetaAppOptions {
   /** The Meta app's ID, from App settings > Basic. */
@@ -76,32 +90,14 @@ export function metaGraph(options: MetaAppOptions) {
     const body = new URLSearchParams();
     for (const [name, value] of Object.entries(params))
       body.set(name, typeof value === 'object' ? JSON.stringify(value) : String(value));
-    const response = await get(`${GRAPH}${path}`, { method: 'POST', body });
-    const answer = (await response.json().catch(() => ({}))) as Record<string, any>;
-    if (!response.ok || answer.error) {
-      const error = answer.error ?? {};
-      // Meta's error_user_msg says what to change, where it gives one.
-      const message = String(
-        error.error_user_msg ?? error.message ?? `Meta answered ${response.status}`,
-      );
-      throw refused(message, error);
-    }
-    return answer;
+    return answered(await get(`${GRAPH}${path}`, { method: 'POST', body }));
   };
 
   /** A Graph delete, such as of a post (ADR-0028); Meta answers success. */
   const remove = async (path: string, params: Record<string, string>) => {
     const url = new URL(`${GRAPH}${path}`);
     for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
-    const response = await get(url.toString(), { method: 'DELETE' });
-    const answer = (await response.json().catch(() => ({}))) as Record<string, any>;
-    if (!response.ok || answer.error || answer.success === false) {
-      const error = answer.error ?? {};
-      throw refused(
-        String(error.error_user_msg ?? error.message ?? `Meta answered ${response.status}`),
-        error,
-      );
-    }
+    await answered(await get(url.toString(), { method: 'DELETE' }));
   };
 
   /** The permissions a token was granted, through Meta's debug_token, read with the app's own token. */

@@ -126,6 +126,19 @@ export function postsHere(making: Making): boolean {
   );
 }
 
+/** Where a posted Reel stands, for Claude: posted, its new video replacing it, or a Reel left up. */
+function postedContext(name: string, making: Making): string {
+  if (posting(making))
+    return `${name}'s new video is being posted to Instagram now, in place of the Reel already up. The make card shows it once it is up.`;
+  if (making.still_up?.length)
+    return `${name}'s new video is posted, but Instagram did not delete the Reel it replaced, so that one is still up. The person can delete it in Instagram.`;
+  if (making.replace)
+    return making.replace.boosted
+      ? `${name} is posted, and its new video can't replace the Reel on Instagram while a boost runs on it. The person stops the boost first.`
+      : `${name} is posted, and its new video is newer than the Reel on Instagram. The person can tap Replace on Instagram on the make card, which posts it and deletes the old Reel.`;
+  return `${name} is posted. The make card shows the post; next is any step after posting.`;
+}
+
 /** A post's day as the card names it, such as Dec 18. */
 export const dayOf = (at: string): string =>
   new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric' });
@@ -151,7 +164,7 @@ export function replaceSaid(
   const reels = `The ${daysOf(ats)} ${one ? 'Reel' : 'Reels'}`;
   const handle = making.instagram ? handleOf(making.instagram) : 'your Instagram';
   return {
-    line: `Posted ${dayOf(ats.at(-1)!)}. This video is newer than the one on Instagram.`,
+    line: `Posted ${dayOf(ats.at(-1) ?? '')}. This video is newer than the one on Instagram.`,
     does: `Posts this video to ${handle} as a new Reel, then deletes the ${one ? 'Reel' : 'Reels'} you posted ${daysOf(ats)}.`,
     loses: [
       `${reels}${one ? "'s" : "'"} views, likes, comments, shares, and saves go with ${one ? 'it' : 'them'}.`,
@@ -216,16 +229,7 @@ export const handleOf = (instagram: string): string => `@${instagram.replace(/^@
 export function contextOf(making: Making): string {
   const name = `"${making.piece.title}"`;
   const render = renderOf(making);
-  if (making.piece.status === 'posted' && posting(making))
-    return `${name}'s new video is being posted to Instagram now, in place of the Reel already up. The make card shows it once it is up.`;
-  if (making.piece.status === 'posted' && making.still_up?.length)
-    return `${name}'s new video is posted, but Instagram did not delete the Reel it replaced, so that one is still up. The person can delete it in Instagram.`;
-  if (making.piece.status === 'posted' && making.replace)
-    return making.replace.boosted
-      ? `${name} is posted, and its new video can't replace the Reel on Instagram while a boost runs on it. The person stops the boost first.`
-      : `${name} is posted, and its new video is newer than the Reel on Instagram. The person can tap Replace on Instagram on the make card, which posts it and deletes the old Reel.`;
-  if (making.piece.status === 'posted')
-    return `${name} is posted. The make card shows the post; next is any step after posting.`;
+  if (making.piece.status === 'posted') return postedContext(name, making);
   if (posting(making))
     return `${name} is being posted to Instagram now. The make card shows it once it is up.`;
   if (making.posting?.status === 'failed') {
