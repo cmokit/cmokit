@@ -1349,9 +1349,6 @@
         },
         "id": {
           "type": "string"
-        },
-        "again": {
-          "type": "boolean"
         }
       },
       "required": [
@@ -1362,7 +1359,7 @@
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": false,
-      "idempotentHint": true,
+      "idempotentHint": false,
       "openWorldHint": false
     }
   },

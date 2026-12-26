@@ -177,12 +177,13 @@ const PLAY = (link: string) => ({
   watch: `${link}?watch=signed`,
   expires: '2026-11-09T18:00:00.000Z',
 });
-const context = (customer: unknown) =>
+const context = (customer: unknown, card = false) =>
   ({
     person: 'ada',
     base: '',
     customer,
     media: { brand: 'acme', origin: ORIGIN, play: async (link: string) => PLAY(link) },
+    card,
   }) as never;
 
 test("Post now posts the hook's video with its caption after the call answers, and the piece is posted", async () => {
@@ -271,7 +272,7 @@ test('a posted Reel whose clip changed is made again from the card, and stays po
   assert.equal(stale.can, true, 'the card offers Make it again');
 
   // The card's Make it again, as the card sends it: the server makes it on the same rule.
-  await tool('piece_render').call({ id: 'p1' }, context(customer));
+  await tool('piece_render').call({ id: 'p1' }, context(customer, true));
   making = await customer.pieceMake('p1');
   assert.equal(making.steps.find((s) => s.render)!.render!.status, 'queued');
   assert.equal(await customer.renderRun(), 1);
@@ -292,13 +293,14 @@ test('a posted Reel whose clip changed is made again from the card, and stays po
   assert.ok(making.steps.find((s) => s.step === 'post')!.done, 'the post step stays done');
   assert.equal(postsHere(making), false, 'posting it in place of the one up is still to come');
 
-  // Asked in the chat to make it again with nothing changed, the tool makes it again; the card's tap, which sends no again, does not.
-  await tool('piece_render').call({ id: 'p1' }, context(customer));
+  // Asked for again in the chat with nothing changed, Claude's call makes it again; the card's own
+  // tap, which can be behind, leaves a video made from the Reel as it is.
+  await tool('piece_render').call({ id: 'p1' }, context(customer, true));
   assert.equal(
     (await customer.pieceMake('p1')).steps.find((s) => s.render)!.render!.status,
     'ready',
   );
-  await tool('piece_render').call({ id: 'p1', again: true }, context(customer));
+  await tool('piece_render').call({ id: 'p1' }, context(customer));
   assert.equal(
     (await customer.pieceMake('p1')).steps.find((s) => s.render)!.render!.status,
     'queued',

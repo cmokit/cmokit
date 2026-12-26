@@ -22,19 +22,19 @@ CMOKit already deploys to.
 
 ## Decision Drivers
 
-* The person goes from uploaded clips to a video they can post with one tap, on their phone.
-* The person who wants to make it in Edits keeps today's steps, and can switch either way on any Reel.
-* No new vendor, secret or account: the render runs where the rest of CMOKit runs.
-* The video is what the brief says: the beats in order, at their lengths, with their text, one version
+- The person goes from uploaded clips to a video they can post with one tap, on their phone.
+- The person who wants to make it in Edits keeps today's steps, and can switch either way on any Reel.
+- No new vendor, secret or account: the render runs where the rest of CMOKit runs.
+- The video is what the brief says: the beats in order, at their lengths, with their text, one version
   for each hook.
-* No data is lost: an earlier video stays until a new one is made.
+- No data is lost: an earlier video stays until a new one is made.
 
 ## Considered Options
 
-* FFmpeg in a Cloudflare Container, run by the brand's Durable Object, the video kept in the media bucket
-* A video API vendor (such as Shotstack or Creatomate) rendering from a JSON timeline
-* FFmpeg compiled to WebAssembly, in the Worker or in the person's browser
-* The person always makes it in Edits, as today
+- FFmpeg in a Cloudflare Container, run by the brand's Durable Object, the video kept in the media bucket
+- A video API vendor (such as Shotstack or Creatomate) rendering from a JSON timeline
+- FFmpeg compiled to WebAssembly, in the Worker or in the person's browser
+- The person always makes it in Edits, as today
 
 ## Decision Outcome
 
@@ -80,7 +80,11 @@ clips and videos in the bucket ADR-0058 and ADR-0059 already use.
 > runs under the whole Reel, or silence; there is no music. Each video is kept in the media bucket at
 > `<brand>/<piece>/render-<hook>-<name>.mp4` and served like the clips, and the videos before it are
 > kept until every link given out to them has lapsed (ADR-0061), then deleted at a later render. A
-> render asked for again with nothing changed since the video was made makes none. The render keeps a fingerprint of what it was made from, so a
+> render the person asks Claude for in the chat is made again even with nothing changed, as after the
+> renderer itself was fixed, while the make card's own Make it, a tap from a card that can be behind
+> what is there now, makes none with nothing changed since the video was made. CMOKit tells the card's
+> calls from Claude's: a tap reaches it at the card's address, and a call the card asks Claude to make
+> carries the card's mark (ADR-0049, ADR-0081). The render keeps a fingerprint of what it was made from, so a
 > change to the brief or a clip shows the video as out of date and Make it again. A render still running
 > after twenty minutes is run again, and one that fails says why in plain words, with what to do: a
 > clip, by its beat, or the voiceover that could not be read, with Upload a new one or Record again to
@@ -99,20 +103,20 @@ clips and videos in the bucket ADR-0058 and ADR-0059 already use.
 
 ### Consequences
 
-* Good, because a person with clips uploaded is one tap from a Reel to post, with a version for each hook.
-* Good, because FFmpeg's filters, which the arguments are written for, run the same in a test on a
+- Good, because a person with clips uploaded is one tap from a Reel to post, with a version for each hook.
+- Good, because FFmpeg's filters, which the arguments are written for, run the same in a test on a
   laptop, in CI's container and in Cloudflare's.
-* Good, because no text is ever written into FFmpeg's arguments; each line is a file it reads.
-* Bad, because Containers need the Workers Paid plan, and the deploy builds the image with Docker.
-* Bad, because the clips' own sound is dropped; only the voiceover is heard.
-* Good, because the Reel runs as long as the voiceover with its pauses cut, and each beat lands on a
+- Good, because no text is ever written into FFmpeg's arguments; each line is a file it reads.
+- Bad, because Containers need the Workers Paid plan, and the deploy builds the image with Docker.
+- Bad, because the clips' own sound is dropped; only the voiceover is heard.
+- Good, because the Reel runs as long as the voiceover with its pauses cut, and each beat lands on a
   pause in the speech, so the cuts follow what is said.
-* Bad, because a beat uses its clip from the start, so the person trims a clip before uploading it if
+- Bad, because a beat uses its clip from the start, so the person trims a clip before uploading it if
   the part they want is later; and HDR clips from an iPhone are not tone mapped, so they may look flat.
-* Bad, because a voiceover with background noise above -35 dB shows no pauses, so it is used whole and
+- Bad, because a voiceover with background noise above -35 dB shows no pauses, so it is used whole and
   the beats keep their planned shares of it.
-* Bad, because every byte of a clip passes from the bucket through the Durable Object to the container.
-* Neutral, because FFmpeg is built with libx264, which is GPL; it runs as a separate program on
+- Bad, because every byte of a clip passes from the bucket through the Durable Object to the container.
+- Neutral, because FFmpeg is built with libx264, which is GPL; it runs as a separate program on
   CMOKit's own servers and is not distributed.
 
 ### Confirmation
@@ -130,7 +134,8 @@ with their shots, speeds and the voice's cuts, the container measuring a job's f
 bad name, a large video
 kept in parts, the brand's default and a Reel's switch, that a server with no renderer makes every
 Reel in Edits, that a render waits for the voiceover, makes one video for each hook from the right
-files, shows out of date after a change, makes no video again when nothing changed, keeps the videos before it until their links lapse and then deletes them, that a failed render says why
+files, shows out of date after a change, makes no video again from the card when nothing changed but makes
+it again when asked for in the chat, keeps the videos before it until their links lapse and then deletes them, that a failed render says why
 and a stuck one runs again, and, where FFmpeg is installed or a renderer is given by `RENDERER_URL`, a
 real render checked by `ffprobe` as 1080 by 1920 H.264 with AAC. CI builds the renderer's image, runs
 it, and runs that test against it. `e2e/render.spec.ts` checks the make card's switch, Make it, the card
@@ -142,27 +147,27 @@ before have neither.
 
 ### FFmpeg in a Cloudflare Container, run by the brand's Durable Object, the video kept in the media bucket
 
-* Good, because it meets every driver.
-* Bad, because Containers are newer than the rest of the stack, and the image is built at deploy.
+- Good, because it meets every driver.
+- Bad, because Containers are newer than the rest of the stack, and the image is built at deploy.
 
 ### A video API vendor (such as Shotstack or Creatomate) rendering from a JSON timeline
 
 Attractive because nothing runs on CMOKit's side.
 
-* Good, because templates, fonts and transitions come ready.
-* Bad, because it is a new vendor, a new secret and a per-minute charge, and the clips must be
+- Good, because templates, fonts and transitions come ready.
+- Bad, because it is a new vendor, a new secret and a per-minute charge, and the clips must be
   reachable from the vendor's servers, which the private bucket does not allow.
 
 ### FFmpeg compiled to WebAssembly, in the Worker or in the person's browser
 
-* Good, because nothing new is deployed.
-* Bad, because a Worker's memory and time can't render a minute of 1080p, and a phone's browser would
+- Good, because nothing new is deployed.
+- Bad, because a Worker's memory and time can't render a minute of 1080p, and a phone's browser would
   have to download every clip and keep the page open while it renders.
 
 ### The person always makes it in Edits, as today
 
-* Good, because nothing is built.
-* Bad, because it keeps the step people stall on; it stays as the choice for those who want it.
+- Good, because nothing is built.
+- Bad, because it keeps the step people stall on; it stays as the choice for those who want it.
 
 ## More Information
 

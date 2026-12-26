@@ -139,6 +139,8 @@ export interface Context {
   who?(person: string): Promise<string | null>;
   /** The upload test's address, sealed for this person and brand, when this server seals its cards' addresses. */
   probe?: () => Promise<string>;
+  /** Whether the call is a card's own, a tap or a call the card asked Claude to make, rather than Claude's for the person's ask in the chat. */
+  card?: boolean;
 }
 
 /**
@@ -1437,29 +1439,18 @@ export const TOOLS: Tool[] = [
       "1920 MP4 for each hook, with the clips cut to their beats, the on-screen text and the voiceover, and no music. Instagram's music " +
       'is added only when finishing in Edits. It runs after this answers, and the make card shows each video when it is ready; call ' +
       'piece_make to see where it stands. Call it when the person asks for the video, or asks to redo it after changing the ' +
-      'brief with their note; a render already running is not asked for again. A video made from the Reel as it is now is ' +
-      'not made again unless again is true: pass it only when the person asks for the video to be made again though nothing ' +
-      'on the Reel changed.',
-    inputSchema: object(
-      {
-        id: string('The piece.'),
-        again: {
-          type: 'boolean',
-          description:
-            'True when the person asked for the video to be made again though nothing on the Reel changed.',
-        },
-      },
-      ['id'],
-    ),
+      'brief with their note, or asks for it again with nothing changed: it is made again, though a render already running ' +
+      'is not asked for again.',
+    inputSchema: object({ id: string('The piece.') }, ['id']),
     annotations: {
       title: "Make a Reel's video",
       readOnlyHint: false,
       destructiveHint: false,
-      idempotentHint: true,
+      idempotentHint: false,
       openWorldHint: false,
     },
     card: 'make',
-    call: (args, { customer, person, upload, media }) => {
+    call: (args, { customer, person, upload, media, card }) => {
       if (typeof args.id !== 'string' || !args.id) throw new Refusal("Give the piece's id.");
       if (!media)
         throw new Refusal("This server does not keep media, so it cannot make a Reel's video.");
@@ -1468,7 +1459,9 @@ export const TOOLS: Tool[] = [
         args.id,
         media,
         uploadPage(upload, args.id),
-        args.again === true,
+        // Asked for in the chat, it is made again; the card's own tap, which can be behind, leaves a
+        // video made from the Reel as it is.
+        card !== true,
       );
     },
   },
