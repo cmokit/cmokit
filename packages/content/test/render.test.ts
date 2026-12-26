@@ -663,6 +663,43 @@ test("CMOKit renders one video for each hook from the clips kept, and keeps it w
   );
 });
 
+test('a beat recorded again leaves the video out of date, and its own clip is what the video is made from', async () => {
+  const { renderer } = standIn();
+  const made = await reel({ renderer });
+  const { customer } = made;
+  await upload(made, 1, 'aaaaaaaa');
+  await customer.pieceSave('ada', {
+    id: 'p1',
+    signal: 'media',
+    beats: [
+      {
+        beat: 3,
+        options: [option('moment: plan', { source: 'screen', state: 'picked', why: 'The plan' })],
+      },
+    ],
+  });
+  const recorded = async (name: string) => {
+    const key = `acme/p1/3-plan.${name}.mp4`;
+    await made.media.store.put(key, new TextEncoder().encode(`take ${name}`).buffer);
+    return customer.pieceClip('recorder', 'p1', 3, 'plan', `${ORIGIN}/media/${key}`);
+  };
+  await recorded('aaaaaaaa');
+  await customer.pieceStep('ada', 'p1', 'voice');
+  await customer.pieceRender('ada', 'p1', WHERE);
+  await customer.renderRun();
+  const status = async () =>
+    (await customer.pieceMake('p1')).steps.find((s) => s.step === 'render')!.render!.status;
+  assert.equal(await status(), 'ready');
+  await recorded('bbbbbbbb');
+  assert.equal(await status(), 'stale', 'a new recording is a new file, so the video is behind');
+  const jobs = renderJobs((await customer.piecesList())[0]!);
+  assert.ok(Array.isArray(jobs));
+  assert.ok(
+    jobs[0]!.inputs.some((i) => i.key === 'acme/p1/3-plan.bbbbbbbb.mp4'),
+    'and it is made again from the new one',
+  );
+});
+
 test('approving a changed brief starts the video once everything it needs is in, with no second tap', async () => {
   const made = await reel();
   const { customer } = made;

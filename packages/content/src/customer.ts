@@ -41,6 +41,8 @@ import {
 import {
   PLAY_SECONDS,
   clipLink,
+  clipOf,
+  clipPath,
   isUploadLink,
   keyOfLink,
   putStream,
@@ -588,6 +590,14 @@ export interface Beat {
    */
   example?: Example;
   options: MediaOption[];
+}
+
+/** Whether a link is a clip the recorder kept for this piece's beat and moment, under any name. */
+function recordingOf(media: string, piece: string, beat: number, moment: string): boolean {
+  const pathname = URL.canParse(media) ? new URL(media).pathname : '';
+  const [, owner, file = ''] = clipPath(pathname)?.key.split('/') ?? [];
+  const clip = clipOf(file);
+  return owner === piece && clip?.beat === beat && clip.moment === moment;
 }
 
 /** Every file a piece links: each beat's media and its voiceover, as kept. */
@@ -6322,9 +6332,11 @@ export class Customer {
   }
 
   /**
-   * Puts a recorded clip on the beat whose screen option asked for its moment (ADR-0058): the option's
-   * media becomes the clip's link, saved as a media signal by the recording run, so the change is in
-   * the piece's history. An option that already holds the link is left as it is.
+   * Puts a recorded clip on the beat whose screen option asked for its moment, or holds this piece's
+   * earlier recording of it (ADR-0058): the option's media becomes the new clip's link, saved as a media
+   * signal by the recording run, so the change is in the piece's history and its video shows as made from
+   * an older clip. Only this piece's option changes; another piece that links the earlier recording keeps
+   * it. Answers the piece, and the earlier recording once no piece links it, so it can go.
    */
   async pieceClip(
     by: string,
@@ -6332,21 +6344,28 @@ export class Customer {
     beat: number,
     moment: string,
     link: string,
-  ): Promise<Piece> {
+  ): Promise<{ piece: Piece; replaced: string | null }> {
     const piece = this.#piece(id);
     const found = piece.beats.find((b) => b.beat === beat);
     const option = found?.options.find(
-      (o) => o.source === 'screen' && (o.media === `moment: ${moment}` || o.media === link),
+      (o) =>
+        o.source === 'screen' &&
+        o.state !== 'dropped' &&
+        (o.media === `moment: ${moment}` ||
+          o.media === link ||
+          recordingOf(o.media, id, beat, moment)),
     );
     if (!found || !option)
       throw new Refusal(
         `Beat ${beat} of piece ${id} has no screen option for the moment ${moment}.`,
       );
-    if (option.media === link) return piece;
+    if (option.media === link) return { piece, replaced: null };
+    const before = option.media.startsWith('moment: ') ? null : option.media;
     const options = found.options.map((o) =>
       o === option ? { ...o, media: link, watched: false } : o,
     );
-    return this.pieceSave(by, { id, signal: 'media', beats: [{ beat, options }] });
+    const saved = await this.pieceSave(by, { id, signal: 'media', beats: [{ beat, options }] });
+    return { piece: saved, replaced: this.#unused(before) };
   }
 
   // Which copy of a card is the newest (ADR-0049): an older copy in the chat says it was replaced.

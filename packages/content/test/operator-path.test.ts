@@ -64,7 +64,10 @@ function media(): MediaStore & { kept: Map<string, { body: ArrayBuffer; type?: s
 }
 
 /** The operator path's world: the buckets, the brands' stores as stand-ins, and what each was asked. */
-function world(more: Partial<OperatorDeps> = {}) {
+function world(
+  more: Partial<OperatorDeps> = {},
+  replacing: (piece: string) => string | null = () => null,
+) {
   const backups = bucket();
   const clips = media();
   const asked: string[] = [];
@@ -99,7 +102,7 @@ function world(more: Partial<OperatorDeps> = {}) {
       pieceClip: async (by, piece, beat, moment, link) => {
         if (piece === 'gone') throw new Refusal('No such piece.');
         asked.push(`${slug} ${piece} beat ${beat} ${moment}: ${link} by ${by}`);
-        return undefined;
+        return { replaced: replacing(piece) };
       },
     }),
     issuer: {
@@ -298,11 +301,58 @@ test("the recorder keeps a clip it recorded and puts its link on the beat's opti
     body: mp4(),
   });
   assert.equal(answer.status, 200);
-  const key = clipKey('acme', 'p1', clipFile(3, 'brief'));
-  const link = clipLink('https://app.example', key);
-  assert.deepEqual(await answer.json(), { link, bytes: mp4().byteLength });
+  const kept: { link: string; bytes: number } = await answer.json();
+  const { link } = kept;
+  assert.equal(kept.bytes, mp4().byteLength);
+  // Each recording is a file of its own: the beat and moment, then the recording's own name.
+  const file = link.split('/').at(-1) ?? '';
+  assert.match(file, /^3-brief\.[a-z0-9]{8}\.mp4$/);
+  const key = clipKey('acme', 'p1', file);
+  assert.equal(link, clipLink('https://app.example', key));
   assert.equal(clips.kept.get(key)?.type, 'video/mp4');
   assert.deepEqual(asked, [`acme p1 beat 3 brief: ${link} by recorder, run 7`]);
+  const again: { link: string } = await (
+    await call(deps, 'clip', { query: '?brand=acme&piece=p1&beat=3&moment=brief', body: mp4() })
+  ).json();
+  assert.notEqual(again.link, link, 'recording it again makes a new file');
+  assert.equal(clips.kept.size, 2, 'and keeps the first, which no piece let go');
+});
+
+test('the recording a clip replaced goes once no piece links it, and only a recording of that brand', async () => {
+  const earlier = clipKey('acme', 'p1', clipFile(3, 'brief', 'aaaaaaaa'));
+  const cases: [string, string | null, boolean][] = [
+    [
+      'a recording of this brand that no piece links',
+      clipLink('https://app.example', earlier),
+      false,
+    ],
+    ['one another piece still links', null, true],
+    [
+      'another brand',
+      clipLink('https://app.example', clipKey('other', 'p1', clipFile(3, 'brief', 'aaaaaaaa'))),
+      true,
+    ],
+    ['an upload', 'https://app.example/media/acme/p1/up-3-aaaaaaaa.mp4', true],
+    ['another site', `https://elsewhere.example/media/${earlier}`, true],
+  ];
+  for (const [what, replaced, stays] of cases) {
+    const { deps, clips } = world({}, () => replaced);
+    const other = clipKey('other', 'p1', clipFile(3, 'brief', 'aaaaaaaa'));
+    const upload = 'acme/p1/up-3-aaaaaaaa.mp4';
+    for (const key of [earlier, other, upload]) await clips.put(key, mp4().buffer);
+    const answer = await call(deps, 'clip', {
+      query: '?brand=acme&piece=p1&beat=3&moment=brief',
+      body: mp4(),
+    });
+    assert.equal(answer.status, 200, what);
+    assert.equal(
+      clips.kept.has(earlier),
+      replaced !== clipLink('https://app.example', earlier),
+      what,
+    );
+    assert.ok(clips.kept.has(other) && clips.kept.has(upload), what);
+    assert.equal(clips.kept.size, stays ? 4 : 3, what);
+  }
 });
 
 test('a recorded clip no option asked for is not kept', async () => {

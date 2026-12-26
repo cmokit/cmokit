@@ -70,8 +70,17 @@ test('a moment is named on a screen option, and its clip has one file, key and a
   assert.equal(askedMoment('moment: brief ../x'), undefined);
   assert.equal(clipFile(3, 'brief pd7w0pgrci'), '3-brief_pd7w0pgrci.mp4');
   assert.equal(clipFile(1, 'status'), '1-status.mp4');
+  assert.equal(clipFile(3, 'brief pd7w0pgrci', 'k2f9x0aa'), '3-brief_pd7w0pgrci.k2f9x0aa.mp4');
+  assert.equal(clipFile(1, 'status', 'k2f9x0aa'), '1-status.k2f9x0aa.mp4');
   assert.throws(() => clipFile(0, 'status'));
+  assert.throws(() => clipFile(1, 'status', 'Short'), /not a recording's name/);
   assert.deepEqual(clipOf('3-brief_pd7w0pgrci.mp4'), { beat: 3, moment: 'brief pd7w0pgrci' });
+  // A recording's own name names neither its beat nor its moment.
+  assert.deepEqual(clipOf('3-brief_pd7w0pgrci.k2f9x0aa.mp4'), {
+    beat: 3,
+    moment: 'brief pd7w0pgrci',
+  });
+  assert.equal(clipOf('3-brief.k2f9.mp4'), undefined);
   assert.equal(clipOf('3-brief.mov'), undefined);
   assert.deepEqual(clipPath('/media/cmokit/p1/2-brief_p1.mp4'), {
     brand: 'cmokit',
@@ -153,7 +162,14 @@ test("a copy loads into another store, as CI's local stack loads it", async () =
 test('a clip replaces the option that asked for it, as a media signal by the run, and only that option', async () => {
   const { customer } = await asked();
   const link = 'https://app.example/media/acme/p1/2-brief_p1.mp4';
-  const saved = await customer.pieceClip('recorder, owner run 7', 'p1', 2, 'brief p1', link);
+  const { piece: saved, replaced } = await customer.pieceClip(
+    'recorder, owner run 7',
+    'p1',
+    2,
+    'brief p1',
+    link,
+  );
+  assert.equal(replaced, null, 'a moment asked for replaces no file');
   assert.deepEqual(
     saved.beats[0]!.options.map((o) => [o.media, o.source, o.state]),
     [
@@ -165,7 +181,7 @@ test('a clip replaces the option that asked for it, as a media signal by the run
   const signals = (await customer.signals('p1')).filter((s) => s.kind === 'media');
   assert.equal(signals.at(-1)!.person, 'recorder, owner run 7');
   const again = await customer.pieceClip('recorder, owner run 8', 'p1', 2, 'brief p1', link);
-  assert.equal(again.beats[0]!.options[0]!.media, link, 'recording it again keeps the same link');
+  assert.equal(again.piece.beats[0]!.options[0]!.media, link, 'the same link is kept as it is');
   assert.equal(
     (await customer.signals('p1')).filter((s) => s.kind === 'media').length,
     signals.length,
@@ -182,6 +198,82 @@ test('a clip replaces the option that asked for it, as a media signal by the run
       2,
       'status',
       'https://app.example/media/acme/p1/2-status.mp4',
+    ),
+    /no screen option/,
+  );
+});
+
+test("recording a beat again points only this piece's beat at the new file, and the earlier one goes once no piece links it", async () => {
+  const { customer } = await asked();
+  const first = 'https://app.example/media/acme/p1/2-brief_p1.aaaaaaaa.mp4';
+  const second = 'https://app.example/media/acme/p1/2-brief_p1.bbbbbbbb.mp4';
+  const third = 'https://app.example/media/acme/p1/2-brief_p1.cccccccc.mp4';
+  await customer.pieceClip('recorder', 'p1', 2, 'brief p1', first);
+  // A second piece shares the first recording, as an experiment's Reels share a beat.
+  await customer.pieceSave('ada', {
+    signal: 'planned',
+    week: '2026-W46',
+    offer: 'supper',
+    format: 'teaser',
+    kind: 'reel',
+    destination: 'https://supper.example/',
+  });
+  const other = (await customer.piecesList()).find((p) => p.id !== 'p1')!.id;
+  await customer.pieceSave('ada', {
+    id: other,
+    signal: 'media',
+    beats: [
+      { beat: 2, options: [{ media: first, source: 'screen', state: 'picked', why: 'Shared' }] },
+    ],
+  });
+  const shared = await customer.pieceClip('recorder', 'p1', 2, 'brief p1', second);
+  assert.equal(shared.piece.beats[0]!.options[0]!.media, second);
+  assert.equal(shared.replaced, null, 'the other piece still links the first recording');
+  const otherNow = (await customer.piecesList()).find((p) => p.id === other)!;
+  assert.equal(otherNow.beats[0]!.options[0]!.media, first, 'and keeps playing it');
+  const alone = await customer.pieceClip('recorder', 'p1', 2, 'brief p1', third);
+  assert.equal(alone.piece.beats[0]!.options[0]!.media, third);
+  assert.equal(alone.replaced, second, 'no piece links the second recording, so it can go');
+  assert.equal(alone.piece.beats[0]!.options[1]!.media, 'film the laptop');
+  // A clip of another piece, beat or moment is not this beat's recording.
+  for (const media of [
+    'https://app.example/media/acme/p9/2-brief_p1.dddddddd.mp4',
+    'https://app.example/media/acme/p1/3-brief_p1.dddddddd.mp4',
+    'https://app.example/media/acme/p1/2-status.dddddddd.mp4',
+    'not a link',
+  ]) {
+    await customer.pieceSave('ada', {
+      id: 'p1',
+      signal: 'media',
+      beats: [{ beat: 2, options: [{ media, source: 'screen', state: 'picked', why: 'Other' }] }],
+    });
+    await assert.rejects(
+      customer.pieceClip('recorder', 'p1', 2, 'brief p1', third),
+      /no screen option/,
+      media,
+    );
+  }
+});
+
+test('a dropped option is never given a clip', async () => {
+  const { customer } = await asked();
+  await customer.pieceSave('ada', {
+    id: 'p1',
+    signal: 'media',
+    beats: [
+      {
+        beat: 2,
+        options: [{ media: 'moment: brief p1', source: 'screen', state: 'dropped', why: 'No' }],
+      },
+    ],
+  });
+  await assert.rejects(
+    customer.pieceClip(
+      'recorder',
+      'p1',
+      2,
+      'brief p1',
+      'https://app.example/media/acme/p1/2-brief_p1.aaaaaaaa.mp4',
     ),
     /no screen option/,
   );
@@ -230,7 +322,11 @@ test('a beat keeps the chat its replay moments play, through media saves and its
     'ask',
     'https://app.example/media/acme/p1/3-ask.mp4',
   );
-  assert.deepEqual(clipped.beats.find((b) => b.beat === 3)!.chat, chat, 'and so does its clip');
+  assert.deepEqual(
+    clipped.piece.beats.find((b) => b.beat === 3)!.chat,
+    chat,
+    'and so does its clip',
+  );
   await assert.rejects(
     customer.pieceSave('ada', {
       id: 'p1',
@@ -298,7 +394,7 @@ test("a beat keeps the example its boosts moment shows, through media saves and 
     'boosts p1',
     'https://app.example/media/acme/p1/3-boosts_p1.mp4',
   );
-  assert.ok(clipped.beats.find((b) => b.beat === 3)!.example, 'and so does its clip');
+  assert.ok(clipped.piece.beats.find((b) => b.beat === 3)!.example, 'and so does its clip');
   const refused = (given: unknown) =>
     customer.pieceSave('ada', {
       id: 'p1',
@@ -405,21 +501,34 @@ test("the recorder's actions answer only a Cloudflare token that can manage the 
     assert.equal((await clip('../x')).status, 400);
     const kept = await clip(`brief ${id}`);
     assert.equal(kept.status, 200);
-    const link = `https://app.example/media/acme/${id}/2-brief_${id}.mp4`;
-    assert.deepEqual(await kept.json(), { link, bytes: MP4.byteLength });
-    assert.deepEqual([...media.kept.keys()], [`acme/${id}/2-brief_${id}.mp4`]);
-    const [piece] = (await call('acme', 'piecesList')) as {
-      beats: { options: { media: string }[] }[];
-    }[];
-    assert.equal(piece!.beats[0]!.options[0]!.media, link);
-    assert.equal(
-      (await clip(`brief ${id}`)).status,
-      200,
-      'recording it again replaces the clip at the same link',
+    const first: { link: string; bytes: number } = await kept.json();
+    const { link } = first;
+    assert.equal(first.bytes, MP4.byteLength);
+    const file = link.split('/').at(-1);
+    assert.match(file ?? '', new RegExp(`^2-brief_${id}\\.[a-z0-9]{8}\\.mp4$`));
+    assert.equal(link, `https://app.example/media/acme/${id}/${file}`);
+    assert.deepEqual([...media.kept.keys()], [`acme/${id}/${file}`]);
+    const picked = async () => {
+      const [piece] = (await call('acme', 'piecesList')) as {
+        beats: { options: { media: string }[] }[];
+      }[];
+      return piece?.beats[0]?.options[0]?.media;
+    };
+    assert.equal(await picked(), link);
+    const again = await clip(`brief ${id}`);
+    assert.equal(again.status, 200);
+    const second: { link: string } = await again.json();
+    const next = second.link;
+    assert.notEqual(next, link, 'recording it again makes a new file');
+    assert.deepEqual(
+      [...media.kept.keys()],
+      [`acme/${id}/${next.split('/').at(-1)}`],
+      'and the one it replaced goes, since no piece links it',
     );
+    assert.equal(await picked(), next);
 
     // The clip read back for the stack's cards to play, and only a clip, upload or render of the brand.
-    const read = await operate(`media?path=${id}/2-brief_${id}.mp4`, good);
+    const read = await operate(`media?path=${id}/${next.split('/').at(-1)}`, good);
     assert.equal(read.status, 200);
     assert.deepEqual(new Uint8Array(await read.arrayBuffer()), MP4);
     assert.equal((await operate(`media?path=${id}/2-brief_${id}.mp4`, 'bad')).status, 404);

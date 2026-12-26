@@ -76,14 +76,18 @@ written in production but the clip and its link.
 > asked moment in Chromium at 360 by 640 CSS pixels drawn three times over, films it at 1080 by
 > 1920 from the page's own screenshots (Playwright's video keeps a page's CSS size, which leaves the
 > screen in a corner of grey), cuts it, and gives each clip to the operator path's `clip`. The server keeps it in the
-> private R2 bucket `cmokit-media` at `<brand>/<piece>/<beat>-<moment>.mp4` and puts its link,
+> private R2 bucket `cmokit-media` at `<brand>/<piece>/<beat>-<moment>.<name>.mp4`, a file of its own for
+> each recording, with eight letters and digits of its own as its name, and puts its link,
 > `https://app.cmokit.ai/media/<brand>/<piece>/<file>`, on the option that asked for it, as a `media`
 > signal by the run, so the change is in the piece's history; a clip no option asked for is not kept.
 > The account page serves a clip only to a signed-in user of its brand, as a download, as it serves
 > the clips a person uploads (ADR-0059). The make card's
 > clips step shows the beat as recorded by CMOKit and ready, with Open, and its put-it-together step
 > opens the same clip; a recorded clip is the one the beat uses until another option is picked. A re-run
-> records every linked option again, at the same link, except a dropped one. A tap like Approve during a moment changes only
+> records every linked option of the piece again, except a dropped one, each as a new file: only the
+> piece's own option moves to it, so another piece that links the earlier recording keeps playing and
+> rendering that one, and the piece's video shows as made from an older clip. The earlier recording goes
+> once no piece links it, as a replaced upload does (ADR-0059). A tap like Approve during a moment changes only
 > the runner's copy. Nothing is uploaded as an artifact; the run's summary says how each beat went.
 
 ### Consequences

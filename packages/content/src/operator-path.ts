@@ -12,9 +12,11 @@ import {
   clipFile,
   clipKey,
   clipLink,
+  clipOf,
   clipPath,
   isMoment,
   putBackUploads,
+  uploadName,
   type FileBucket,
   type MediaStore,
 } from './media.ts';
@@ -64,7 +66,7 @@ export interface OperatorDeps {
       beat: number,
       moment: string,
       link: string,
-    ): Promise<unknown>;
+    ): Promise<{ replaced: string | null }>;
   };
   /** The issuer, where it is bound. */
   issuer?: {
@@ -347,17 +349,41 @@ async function clip(
     return refuse('Give the brand, piece, beat and moment.', 400);
   const body = await request.arrayBuffer();
   if (!isMp4(body)) return refuse('The body is not an MP4.', 400);
-  const key = clipKey(brand, piece, clipFile(beat, moment));
-  const link = clipLink(new URL(deps.appUrl).origin, key);
+  // Each recording is a file of its own, so a piece that links an earlier one keeps playing it.
+  const key = clipKey(brand, piece, clipFile(beat, moment, uploadName()));
+  const origin = new URL(deps.appUrl).origin;
+  const link = clipLink(origin, key);
   await deps.media.put(key, body, { httpMetadata: { contentType: 'video/mp4' } });
+  let replaced: string | null;
   try {
-    await deps
+    ({ replaced } = await deps
       .brand(brand)
-      .pieceClip(`recorder, ${by ?? 'an unnamed run'}`, piece, beat, moment, link);
+      .pieceClip(`recorder, ${by ?? 'an unnamed run'}`, piece, beat, moment, link));
   } catch (error) {
     // A clip no option asked for is not kept.
     await deps.media.delete(key);
     throw error;
   }
+  const gone = replacedRecording(replaced, origin, brand, key);
+  if (gone) await deps.media.delete(gone);
   return { input, result: { link, bytes: body.byteLength } };
+}
+
+/**
+ * The key of the recording a clip replaced, which goes once no piece links it, when it is a recording of
+ * this brand's other than the one just kept; undefined for anything else, such as an upload.
+ */
+function replacedRecording(
+  replaced: string | null,
+  origin: string,
+  brand: string,
+  kept: string,
+): string | undefined {
+  const before = replaced?.startsWith(`${origin}/media/`)
+    ? clipPath(replaced.slice(origin.length))
+    : undefined;
+  const file = before?.key.split('/')[2] ?? '';
+  return before && before.key !== kept && before.brand === brand && clipOf(file)
+    ? before.key
+    : undefined;
 }
