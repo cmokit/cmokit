@@ -33,10 +33,14 @@ export interface RendererOptions {
 /** How quiet, and for how long, the voice is before FFmpeg's silencedetect calls it a silence. */
 const SILENCE = 'silencedetect=noise=-35dB:d=0.15';
 /**
- * A take's silences, its speech's loudness and its noise floor, in one pass, for joining it to others
- * (ADR-0091): silencedetect, then EBU R128 loudness, then astats' noise floor.
+ * A take's speech's loudness and its noise floor, for joining it to others (ADR-0091): EBU R128
+ * loudness, its frames logged only at verbose so its summary is all it says, then astats' noise floor.
+ * Its silences are found by SILENCE in a pass of their own, so a recording this pass can't read still
+ * has them. framelog takes only info or verbose on the FFmpeg the renderer runs, and FFmpeg reads the
+ * filters again for a browser's recording, whose channels it learns only once it decodes it.
  */
-const MEASURE = `${SILENCE},ebur128=framelog=quiet,astats=measure_perchannel=none:measure_overall=Noise_floor`;
+const LEVELS =
+  'ebur128=framelog=verbose,astats=measure_perchannel=none:measure_overall=Noise_floor';
 
 /** Runs a program in a folder and answers what it wrote, or null when it failed or ran too long. */
 function output(
@@ -104,24 +108,43 @@ async function lengthOf(
  * What FFmpeg said of a take as it measured it: silencedetect's lines and the last progress line, the
  * integrated loudness in its summary, and the noise floor; null where it said none.
  */
-function measuredOf(said: string[]): {
+function measuredOf(
+  silent: string[],
+  levels: string[],
+): {
   silence: string;
   loudness: number | null;
   floor: number | null;
 } {
   const last = (pattern: RegExp) => {
-    const found = said.flatMap((line) => [...line.matchAll(pattern)]).at(-1);
+    const found = levels.flatMap((line) => [...line.matchAll(pattern)]).at(-1);
     const value = found ? Number(found[1]) : NaN;
     return Number.isFinite(value) ? value : null;
   };
   return {
-    silence: [
-      ...said.filter((line) => line.includes('silence_')),
-      ...said.filter((line) => line.includes('time=')).slice(-1),
-    ].join('\n'),
+    silence: silenceOf(silent),
     loudness: last(/\bI:\s+(-?[\d.]+) LUFS/g),
     floor: last(/Noise floor dB:\s+(-?[\d.]+)/g),
   };
+}
+
+/** What silencedetect said of a file, and the last progress line, which says how long it read, for the content server to read. */
+const silenceOf = (said: string[]) =>
+  [
+    ...said.filter((line) => line.includes('silence_')),
+    ...said.filter((line) => line.includes('time=')).slice(-1),
+  ].join('\n');
+
+/** Runs FFmpeg over a file with an audio filter and answers what it said, line by line; none where it failed. */
+async function heardOf(options: RendererOptions, file: string, filter: string, folder: string) {
+  return (
+    (await output(
+      options.ffmpeg ?? 'ffmpeg',
+      ['-hide_banner', '-nostdin', '-i', file, '-vn', '-af', filter, '-f', 'null', '-'],
+      folder,
+      'stderr',
+    )) ?? ''
+  ).split(/[\r\n]+/);
 }
 
 const text = (out: ServerResponse, status: number, body: string) => {
@@ -215,36 +238,17 @@ async function handle(
     for (const file of new Set([...(lengths as string[]), ...(voice ? [voice] : []), ...takes]))
       measured[file] = await lengthOf(options, file, folder);
     // What silencedetect says of the voice, and the last progress line, which says how long it read, for the content server to read.
-    const said = voice
-      ? (
-          (await output(
-            options.ffmpeg ?? 'ffmpeg',
-            ['-hide_banner', '-nostdin', '-i', voice, '-vn', '-af', SILENCE, '-f', 'null', '-'],
-            folder,
-            'stderr',
-          )) ?? ''
-        ).split(/[\r\n]+/)
-      : [];
-    const silence = [
-      ...said.filter((line) => line.includes('silence_')),
-      ...said.filter((line) => line.includes('time=')).slice(-1),
-    ].join('\n');
+    const silence = voice ? silenceOf(await heardOf(options, voice, SILENCE, folder)) : '';
     // Each take a voiceover is joined from: its silences, loudness and noise floor, for the content server to match them.
     const heard: Record<
       string,
       { silence: string; loudness: number | null; floor: number | null }
     > = {};
-    for (const take of new Set(takes)) {
-      const read = (
-        (await output(
-          options.ffmpeg ?? 'ffmpeg',
-          ['-hide_banner', '-nostdin', '-i', take, '-vn', '-af', MEASURE, '-f', 'null', '-'],
-          folder,
-          'stderr',
-        )) ?? ''
-      ).split(/[\r\n]+/);
-      heard[take] = measuredOf(read);
-    }
+    for (const take of new Set(takes))
+      heard[take] = measuredOf(
+        await heardOf(options, take, SILENCE, folder),
+        await heardOf(options, take, LEVELS, folder),
+      );
     out
       .writeHead(200, { 'content-type': 'application/json' })
       .end(

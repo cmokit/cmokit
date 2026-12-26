@@ -2090,3 +2090,78 @@ test(
     }
   },
 );
+
+/**
+ * A take as a phone's browser records it on the upload page: AAC in a fragmented MP4 whose moov says
+ * nothing of its length, written in short fragments, its sample entry naming two channels for its one,
+ * as Safari's recorder writes it.
+ */
+function browserTake(mp4: Uint8Array): Uint8Array {
+  const take = mp4.slice();
+  const at = Buffer.from(take).indexOf('mp4a');
+  assert.ok(at > 0, 'the take has an AAC sample entry');
+  // After the entry's type: six reserved bytes, the data reference index and eight more reserved.
+  new DataView(take.buffer).setUint16(at + 4 + 6 + 2 + 8, 2);
+  return take;
+}
+
+test(
+  'a take recorded in a phone browser is measured: its silences, loudness and noise floor',
+  { skip: !remote && !(ffmpeg && font) && 'no FFmpeg and font here, and no RENDERER_URL' },
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'renderer-'));
+    const server = remote
+      ? null
+      : await startRenderer(0, { root: join(root, 'jobs'), font: font! });
+    const base = remote ?? `http://127.0.0.1:${portOf(server!)}`;
+    try {
+      const renderer = httpRenderer((_job, path, init) => fetch(`${base}${path}`, init));
+      // Two phrases with a long pause between them, mono, in fragments of half a second.
+      const made = new Uint8Array(
+        await new Response(
+          await renderer.render({
+            id: jobId(),
+            files: [],
+            args: [
+              '-f',
+              'lavfi',
+              '-i',
+              "aevalsrc=exprs='(between(t,0.5,2)+between(t,4,5.5))*0.4*sin(2*PI*220*t)+0.0005*(2*random(0)-1)':s=48000:d=6",
+              '-c:a',
+              'aac',
+              '-ac',
+              '1',
+              '-movflags',
+              '+frag_keyframe+empty_moov+default_base_moof',
+              '-frag_duration',
+              '500000',
+              'out.mp4',
+            ],
+          }),
+        ).arrayBuffer(),
+      );
+      const take = browserTake(made);
+      const id = jobId();
+      const probe = await renderer.probe({
+        id,
+        files: [{ name: 'voice-1.m4a', open: async () => new Response(take.slice().buffer).body! }],
+        lengths: [],
+        voice: null,
+        voices: ['voice-1.m4a'],
+      });
+      const said = probe.voices?.['voice-1.m4a'];
+      assert.ok(said, 'the renderer answers for the take');
+      const silent = silences(said.silence, 6);
+      // The pause between the phrases, 2 to 4 seconds, is heard as one silence.
+      assert.ok(
+        silent.some((s) => s.from < 2.2 && s.to > 3.8),
+        `the pause is found: ${JSON.stringify(silent)}`,
+      );
+      assert.ok(said.loudness !== null, 'its loudness is measured');
+      assert.ok(said.floor !== null, 'its noise floor is measured');
+    } finally {
+      server?.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
