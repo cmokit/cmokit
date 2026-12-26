@@ -32,6 +32,11 @@ export interface RendererOptions {
 
 /** How quiet, and for how long, the voice is before FFmpeg's silencedetect calls it a silence. */
 const SILENCE = 'silencedetect=noise=-35dB:d=0.15';
+/**
+ * A take's silences, its speech's loudness and its noise floor, in one pass, for joining it to others
+ * (ADR-0091): silencedetect, then EBU R128 loudness, then astats' noise floor.
+ */
+const MEASURE = `${SILENCE},ebur128=framelog=quiet,astats=measure_perchannel=none:measure_overall=Noise_floor`;
 
 /** Runs a program in a folder and answers what it wrote, or null when it failed or ran too long. */
 function output(
@@ -93,6 +98,30 @@ async function lengthOf(
   );
   const time = read ? lastTime(read) : null;
   return time && time > 0 ? time : null;
+}
+
+/**
+ * What FFmpeg said of a take as it measured it: silencedetect's lines and the last progress line, the
+ * integrated loudness in its summary, and the noise floor; null where it said none.
+ */
+function measuredOf(said: string[]): {
+  silence: string;
+  loudness: number | null;
+  floor: number | null;
+} {
+  const last = (pattern: RegExp) => {
+    const found = said.flatMap((line) => [...line.matchAll(pattern)]).at(-1);
+    const value = found ? Number(found[1]) : NaN;
+    return Number.isFinite(value) ? value : null;
+  };
+  return {
+    silence: [
+      ...said.filter((line) => line.includes('silence_')),
+      ...said.filter((line) => line.includes('time=')).slice(-1),
+    ].join('\n'),
+    loudness: last(/\bI:\s+(-?[\d.]+) LUFS/g),
+    floor: last(/Noise floor dB:\s+(-?[\d.]+)/g),
+  };
 }
 
 const text = (out: ServerResponse, status: number, body: string) => {
@@ -164,17 +193,26 @@ async function handle(
   if (request.method === 'POST' && what === 'probe' && !name) {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk as Buffer);
-    const { lengths, voice } = JSON.parse(Buffer.concat(chunks).toString() || '{}') as {
+    const { lengths, voice, voices } = JSON.parse(Buffer.concat(chunks).toString() || '{}') as {
       lengths?: unknown;
       voice?: unknown;
+      voices?: unknown;
     };
     if (!Array.isArray(lengths) || !lengths.every((n) => typeof n === 'string' && FILE.test(n)))
       return text(out, 400, 'Give the files to measure.');
     if (voice !== null && voice !== undefined && (typeof voice !== 'string' || !FILE.test(voice)))
       return text(out, 400, 'Give the voice as a file.');
+    if (
+      voices !== undefined &&
+      (!Array.isArray(voices) || !voices.every((n) => typeof n === 'string' && FILE.test(n)))
+    )
+      return text(out, 400, 'Give the takes as files.');
+    const takes: string[] = Array.isArray(voices)
+      ? voices.filter((n) => typeof n === 'string')
+      : [];
     await mkdir(folder, { recursive: true });
     const measured: Record<string, number | null> = {};
-    for (const file of new Set([...(lengths as string[]), ...(voice ? [voice] : [])]))
+    for (const file of new Set([...(lengths as string[]), ...(voice ? [voice] : []), ...takes]))
       measured[file] = await lengthOf(options, file, folder);
     // What silencedetect says of the voice, and the last progress line, which says how long it read, for the content server to read.
     const said = voice
@@ -191,9 +229,27 @@ async function handle(
       ...said.filter((line) => line.includes('silence_')),
       ...said.filter((line) => line.includes('time=')).slice(-1),
     ].join('\n');
+    // Each take a voiceover is joined from: its silences, loudness and noise floor, for the content server to match them.
+    const heard: Record<
+      string,
+      { silence: string; loudness: number | null; floor: number | null }
+    > = {};
+    for (const take of new Set(takes)) {
+      const read = (
+        (await output(
+          options.ffmpeg ?? 'ffmpeg',
+          ['-hide_banner', '-nostdin', '-i', take, '-vn', '-af', MEASURE, '-f', 'null', '-'],
+          folder,
+          'stderr',
+        )) ?? ''
+      ).split(/[\r\n]+/);
+      heard[take] = measuredOf(read);
+    }
     out
       .writeHead(200, { 'content-type': 'application/json' })
-      .end(JSON.stringify({ lengths: measured, silence }));
+      .end(
+        JSON.stringify({ lengths: measured, silence, ...(takes.length ? { voices: heard } : {}) }),
+      );
     return;
   }
 

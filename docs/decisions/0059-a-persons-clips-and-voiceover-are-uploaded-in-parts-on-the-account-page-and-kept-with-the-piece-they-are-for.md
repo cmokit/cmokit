@@ -102,8 +102,11 @@ request's size limit.
 > `done` completes it and records it; `abort` drops an upload left unfinished. A clip becomes the
 > beat's picked option, `source: own`, as a `media` signal by the person, so the piece keeps its
 > approval and history and the make card shows the beat uploaded and ready; the pick before stays an
-> option, an earlier upload is replaced and its file deleted. A voiceover is kept on the piece as
-> `voice`, with who recorded it and when, as a `media` signal. Files are served as ADR-0058's clips are:
+> option, an earlier upload is replaced and its file deleted once no piece of the brand links it, as
+> the Reels of an experiment share the clips they have in common. A voiceover is kept on the piece as
+> `voice`, its takes, each with who recorded it and when, as a `media` signal, and its file the same
+> way; where it is put together beat by beat, the card records a beat at a time and takes another
+> Reel's recording of the same lines (ADR-0091). Files are served as ADR-0058's clips are:
 > only to a signed-in user of the brand, as downloads, with the type they were kept as. A rejected
 > piece takes no uploads.
 
@@ -126,7 +129,7 @@ steps are saved with its media and keep the approval, that the page opens on the
 that text edited and saved on the page changes the piece and approves it as it then reads, that a
 question left on the page waits on the piece with a link back to its card until answered, that a
 clip becomes its beat's pick and keeps the piece's approval, that a new upload replaces the last and
-deletes its file, that a Reel alone takes a voiceover, that the page and its calls answer only the
+deletes its file once no piece links it, that a Reel alone takes a voiceover, that the page and its calls answer only the
 brand's users from the page's origin, that a clip goes up in parts and comes back with its type, and
 that an unfinished upload is dropped. `packages/content/test/migrations.test.ts` checks that pieces
 kept before have no voiceover and no question waiting. `packages/content/test/teleprompter.test.ts`

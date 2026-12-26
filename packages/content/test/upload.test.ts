@@ -268,11 +268,67 @@ test("a beat's recording steps are saved with its media, keep the approval, and 
   );
 });
 
+test('a file another piece still links is kept when one piece replaces it, and goes once none does', async () => {
+  const { customer } = await reel();
+  const shared = `${ORIGIN}/media/acme/p1/up-1-aaaaaaaa.mp4`;
+  await customer.pieceUpload('ada', 'p1', 1, shared);
+  // A second piece takes the first's clip for its beat 1, as an experiment's Reels share theirs.
+  await customer.pieceSave('ada', {
+    signal: 'planned',
+    week: '2026-W46',
+    offer: 'supper',
+    format: 'teaser',
+    kind: 'reel',
+    destination: 'https://supper.example/',
+  });
+  const [, second] = await customer.piecesList();
+  await customer.pieceSave('ada', {
+    id: second!.id,
+    signal: 'media',
+    beats: [
+      {
+        beat: 1,
+        need: 'the messy notes app',
+        options: [option(shared, { state: 'picked', why: 'The same clip' })],
+      },
+    ],
+  });
+
+  const own = `${ORIGIN}/media/acme/p1/up-1-bbbbbbbb.mp4`;
+  assert.equal(
+    (await customer.pieceUpload('ada', 'p1', 1, own)).replaced,
+    null,
+    'the first piece replaces the clip, but the second still links it, so it stays',
+  );
+  const theirs = `${ORIGIN}/media/acme/${second!.id}/up-1-cccccccc.mp4`;
+  assert.equal(
+    (await customer.pieceUpload('ada', second!.id, 1, theirs)).replaced,
+    shared,
+    'once the second piece replaces it too, no piece links it, so it goes',
+  );
+
+  // A voiceover's file is kept the same way while another piece has it as its own voiceover.
+  const voice = `${ORIGIN}/media/acme/p1/voice-aaaaaaaa.m4a`;
+  await customer.pieceVoice('ada', 'p1', voice);
+  await customer.pieceVoice('ada', second!.id, voice);
+  assert.deepEqual(
+    (await customer.pieceVoice('ada', 'p1', `${ORIGIN}/media/acme/p1/voice-bbbbbbbb.m4a`)).replaced,
+    [],
+    "a voiceover that is another piece's voiceover stays",
+  );
+  assert.deepEqual(
+    (await customer.pieceVoice('ada', second!.id, `${ORIGIN}/media/acme/p1/voice-cccccccc.m4a`))
+      .replaced,
+    [voice],
+    'once neither has it, it goes',
+  );
+});
+
 test('a Reel keeps a voiceover from the upload page, and the voice step opens it', async () => {
   const { customer } = await reel();
   const link = `${ORIGIN}/media/acme/p1/voice-aaaaaaaa.m4a`;
   const saved = await customer.pieceVoice('ada', 'p1', link);
-  assert.equal(saved.replaced, null);
+  assert.deepEqual(saved.replaced, []);
   // Its beats have no spoken lines, so the teleprompter scrolls the script.
   assert.deepEqual(saved.uploads.voice, {
     script: 'Your notes are a mess.',
@@ -287,9 +343,9 @@ test('a Reel keeps a voiceover from the upload page, and the voice step opens it
     open: link,
   });
   assert.match(voice.does, /save it to your phone, then in Edits add it/);
-  assert.equal(
+  assert.deepEqual(
     (await customer.pieceVoice('ada', 'p1', `${ORIGIN}/media/acme/p1/voice-bbbbbbbb.m4a`)).replaced,
-    link,
+    [link],
   );
   const media = (await customer.signals('p1')).filter((s) => s.kind === 'media');
   assert.equal(media.at(-1)!.person, 'ada');
@@ -423,8 +479,8 @@ test('only a Reel takes a voiceover, and a rejected piece takes nothing', async 
 });
 
 /** The hosted Worker with an approved Reel on acme, and the account page's calls as ada makes them from the page. */
-async function page() {
-  const made = await hosted();
+async function page(renders = false) {
+  const made = await hosted(renders);
   const { call } = made;
   const { proposal } = (await call('acme', 'brandChange', 'ada', {
     base_version: 0,
@@ -633,10 +689,10 @@ test('the voiceover goes up the same way, and an upload left unfinished is dropp
   );
   assert.equal(media.types.get(started.key), 'audio/mp4');
   const [piece] = (await call('acme', 'piecesList')) as {
-    voice: { link: string; by: string; starts?: number[] };
+    voice: { takes: { link: string; by: string; starts?: number[] }[] };
   }[];
-  assert.equal(piece!.voice.by, 'ada');
-  assert.deepEqual(piece!.voice.starts, [0, 4.5, 7]);
+  assert.equal(piece!.voice.takes.at(-1)!.by, 'ada');
+  assert.deepEqual(piece!.voice.takes.at(-1)!.starts, [0, 4.5, 7]);
 
   const left = (await (
     await json(ada)('/upload/start', { b: 'acme', p: id, beat: 1, type: 'video/mp4', size: 4 })
@@ -810,9 +866,9 @@ test("the teleprompter keeps to the beats only when every beat has a spoken line
     beat(3, 'Last line', 9, 12),
   ];
   assert.deepEqual(spokenBeats({ beats } as never), [
-    { line: 'First line', from: 0, to: 4 },
-    { line: 'Second line', from: 4, to: 9 },
-    { line: 'Last line', from: 9, to: 12 },
+    { beat: 1, line: 'First line', from: 0, to: 4 },
+    { beat: 2, line: 'Second line', from: 4, to: 9 },
+    { beat: 3, line: 'Last line', from: 9, to: 12 },
   ]);
   for (const [i, broken] of [
     beat(2, undefined, 4, 9),
@@ -827,4 +883,97 @@ test("the teleprompter keeps to the beats only when every beat has a spoken line
     );
   }
   assert.equal(spokenBeats({ beats: [] } as never), null);
+});
+
+/** What an answer holds at a path of fields; undefined where it holds nothing there. */
+const valueAt = (value: unknown, ...path: string[]): unknown =>
+  path.reduce<unknown>(
+    (at, name) => (at && typeof at === 'object' ? Reflect.get(at, name) : undefined),
+    value,
+  );
+/** The text an answer holds at a path of fields. */
+function textAt(value: unknown, ...path: string[]): string {
+  const found = valueAt(value, ...path);
+  if (typeof found !== 'string') throw new Error(`No text at ${path.join('.')}`);
+  return found;
+}
+
+test("the page takes another Reel's newer recording of the shared lines, for the brand's users alone, and the old file goes", async () => {
+  // CMOKit renders the brand's Reels, so it can join takes.
+  const { ada, bob, json, media, call } = await page(true);
+  // Two Reels of one experiment saying the same but their first line, each beat a text card.
+  const trial = textAt(
+    await call('acme', 'experimentSave', 'ada', {
+      step: 'proposed',
+      hypothesis: 'Because the hook is what people stop for, we believe a question hook wins.',
+      why: 'Replies quote the hook.',
+    }),
+    'id',
+  );
+  const shared = ['One place for every plan.', 'Find it in a tap.'];
+  const saying = async (hook: string) => {
+    const id = textAt(
+      await call('acme', 'pieceSave', 'ada', {
+        signal: 'planned',
+        week: '2026-W46',
+        offer: 'supper',
+        format: 'teaser',
+        kind: 'reel',
+        destination: 'https://supper.example/',
+        experiment: trial,
+      }),
+      'id',
+    );
+    const lines = [hook, ...shared];
+    await call('acme', 'pieceSave', 'ada', {
+      id,
+      signal: 'drafted',
+      brief: {
+        title: hook,
+        seconds: 12,
+        beats: lines.map((line, i) => ({ beat: i + 1, from: i * 4, to: i * 4 + 4, line })),
+      },
+      handoff: { hooks: [], caption: 'A caption', script: lines.join(' ') },
+    });
+    const seen = textAt(await call('acme', 'pieceShow', id), 'piece', 'updated_at');
+    await call('acme', 'pieceApprove', 'ada', id, seen);
+    return id;
+  };
+  const one = await saying('Your notes are a mess.');
+  const two = await saying('Where did that plan go?');
+  const file = async (piece: string, name: string) => {
+    const key = `acme/${piece}/voice-${name}.m4a`;
+    await media.store.put(key, new Uint8Array([1]).buffer);
+    return { key, link: `${ORIGIN}/media/${key}` };
+  };
+  // The first Reel is recorded whole; the second takes its shared lines and records beat 1.
+  const old = await file(one, 'aaaaaaaa');
+  await call('acme', 'pieceVoice', 'ada', one, old.link, [0, 4, 8]);
+  const own = await file(two, 'bbbbbbbb');
+  await call('acme', 'pieceVoice', 'ada', two, own.link, [0.1], [1]);
+  // The first records again; its old file stays while the second still takes from it.
+  const again = await file(one, 'cccccccc');
+  await call('acme', 'pieceVoice', 'ada', one, again.link, [0, 4, 8]);
+  assert.ok(await media.store.get(old.key));
+
+  assert.equal((await json(bob)('/upload/use', { b: 'acme', p: two })).status, 403);
+  assert.equal((await json(ada)('/upload/use', { b: 'Acme!', p: two })).status, 403);
+  assert.equal((await json(ada)('/upload/use', { b: 'acme', p: 'not a piece' })).status, 403);
+  const used = await json(ada)('/upload/use', { b: 'acme', p: two });
+  assert.equal(used.status, 200);
+  const body: unknown = await used.json();
+  assert.equal(valueAt(body, 'uploads', 'voice', 'byBeat', 'newer'), null);
+  const heard = valueAt(body, 'uploads', 'voice', 'byBeat', 'heard');
+  assert.ok(Array.isArray(heard));
+  assert.deepEqual(
+    heard.map((h: unknown) => textAt(h, 'play').startsWith(again.link)),
+    [false, true, true],
+    'beats 2 and 3 play the new recording',
+  );
+  // No piece uses the old file now, so it goes; the new one and the second's own stay.
+  assert.equal(await media.store.get(old.key), null);
+  assert.ok(await media.store.get(again.key));
+  assert.ok(await media.store.get(own.key));
+  // Taken already, there is no newer recording to take.
+  assert.equal((await json(ada)('/upload/use', { b: 'acme', p: two })).status, 400);
 });

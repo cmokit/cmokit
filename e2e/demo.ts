@@ -342,7 +342,12 @@ function rendererStandIn(): Renderer {
 
 export async function demoBrand(
   person: string,
-  options: { meta?: boolean; render?: { slug: string; media: MediaStore }; test?: boolean } = {},
+  options: {
+    meta?: boolean;
+    render?: { slug: string; media: MediaStore };
+    test?: boolean;
+    retakes?: boolean;
+  } = {},
 ): Promise<{ customer: Customer; seeded: Seeded }> {
   const now = Date.now();
   const { render } = options;
@@ -557,6 +562,8 @@ export async function demoBrand(
   await customer.waitlistJoin('sam@example.com', { ref: code });
 
   const test = options.test ? await paidTest(customer, person, reel) : undefined;
+  const retakes =
+    options.retakes && render ? await twoHooks(customer, person, reel, render) : undefined;
   return {
     customer,
     seeded: {
@@ -565,8 +572,86 @@ export async function demoBrand(
       drafted: drafted.id,
       version,
       ...(test ? { test } : {}),
+      ...(retakes ? { retakes } : {}),
     },
   };
+}
+
+/** The lines the two Reels of the demo's hook test share after their first. */
+const SHARED_LINES = ['Phones go in the basket at the door.', 'Come make one Thursday at seven.'];
+
+/**
+ * Two Reels of one experiment, the same but their first line, each beat a text card with its spoken
+ * line and seconds; the first's voiceover recorded on the teleprompter, so the second's beats 2 and 3
+ * can take it (ADR-0091).
+ */
+async function twoHooks(
+  customer: Customer,
+  person: string,
+  reel: { offer: string; kind: 'reel'; format: 'teaser' },
+  render: { slug: string; media: MediaStore },
+): Promise<{ first: string; second: string }> {
+  const { id: experiment } = await customer.experimentSave(person, {
+    step: 'proposed',
+    offer: 'wheel-night',
+    hypothesis: 'A hook about the wobble brings more sign-ups than one about friends',
+    why: 'Guests laugh about their first bowls',
+  });
+  const made: string[] = [];
+  for (const [title, hook] of [
+    ['The wobble in the hook', 'Your first bowl will wobble.'],
+    ['A friend in the hook', 'Bring a friend to wheel night.'],
+  ] as const) {
+    const { id } = await customer.pieceSave(person, {
+      ...reel,
+      signal: 'planned',
+      week: 'this',
+      experiment,
+    });
+    const lines = [hook, ...SHARED_LINES];
+    await customer.pieceSave(person, {
+      id,
+      signal: 'media',
+      beats: lines.map((_, i) => ({
+        beat: i + 1,
+        need: `Card ${i + 1}`,
+        options: [
+          { media: `Text card: ${lines[i]}`, source: 'card', state: 'picked', why: 'Says it' },
+        ],
+      })),
+    });
+    await customer.pieceSave(person, {
+      id,
+      signal: 'drafted',
+      brief: {
+        title,
+        seconds: 9,
+        beats: lines.map((line, i) => ({
+          beat: i + 1,
+          from: i * 3,
+          to: i * 3 + 3,
+          text: line,
+          line,
+        })),
+      },
+      handoff: {
+        hooks: [{ text: hook, line: hook }],
+        script: lines.join(' '),
+        caption: `${hook} Thursday wheel night. Link in bio.`,
+      },
+    });
+    await approvePiece(customer, person, id);
+    made.push(id);
+  }
+  const [first, second] = made;
+  if (!first || !second) throw new Error('Both Reels of the hook test were made.');
+  // The first Reel's voiceover, read on the teleprompter, each line at the band 3 seconds apart.
+  const key = `${render.slug}/${first}/voice-demo0001.webm`;
+  await render.media.put(key, new TextEncoder().encode('stand-in voiceover').buffer, {
+    httpMetadata: { contentType: 'audio/webm' },
+  });
+  await customer.pieceVoice(person, first, `${APP_ORIGIN}/media/${key}`, [0.1, 3.1, 6.1]);
+  return { first, second };
 }
 
 /** The two Reels of the demo's paid test, on the brand's Instagram (ADR-0090). */

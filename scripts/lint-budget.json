@@ -55,7 +55,7 @@
     "unicorn(prefer-string-starts-ends-with)": 1
   },
   "content": {
-    "eslint(complexity)": 29,
+    "eslint(complexity)": 27,
     "eslint(max-lines-per-function)": 12,
     "eslint(max-lines)": 4,
     "eslint(no-new)": 3,
@@ -68,10 +68,10 @@
     "typescript(no-explicit-any)": 71,
     "typescript(no-meaningless-void-operator)": 1,
     "typescript(no-misused-spread)": 2,
-    "typescript(no-non-null-assertion)": 132,
+    "typescript(no-non-null-assertion)": 131,
     "typescript(no-unnecessary-type-assertion)": 99,
     "typescript(no-unnecessary-type-conversion)": 10,
-    "typescript(no-unsafe-type-assertion)": 482,
+    "typescript(no-unsafe-type-assertion)": 480,
     "typescript(require-array-sort-compare)": 1,
     "typescript(restrict-template-expressions)": 2,
     "typescript(unbound-method)": 10,
