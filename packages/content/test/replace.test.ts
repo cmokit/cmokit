@@ -63,8 +63,10 @@ function instagram(
   more: {
     granted?: string[];
     numbers?: PostNumbers;
+    unread?: boolean;
     refuseDelete?: boolean;
     statuses?: ReelUpload[];
+    unlisted?: boolean;
   } = {},
 ) {
   const calls: { call: string; args: unknown[] }[] = [];
@@ -97,15 +99,23 @@ function instagram(
       calls.push({ call: 'publish', args });
       const id = `R${++published}`;
       const post = { id, link: reelLink(id), caption: CAPTION, kind: 'Reel' };
-      listed.unshift({ ...post, at: new Date().toISOString(), cover: null });
+      // Listed as gone up long ago, so only a post placed in the list by a test reads as new.
+      if (!more.unlisted) listed.unshift({ ...post, at: new Date(0).toISOString(), cover: null });
       return post;
     },
     async scopes(...args) {
       calls.push({ call: 'scopes', args });
-      return more.granted ?? ['instagram_basic', 'instagram_content_publish', DELETE_PERMISSION];
+      return (
+        more.granted ?? [
+          'instagram_basic',
+          'instagram_content_publish',
+          'instagram_manage_contents',
+        ]
+      );
     },
     async numbers(_token, media) {
       calls.push({ call: 'numbers', args: [media] });
+      if (more.unread) throw new MetaError('Unsupported get request', 100);
       return more.numbers ?? {};
     },
     async remove(_token, media) {
@@ -183,15 +193,20 @@ async function posted(ig = instagram()) {
     await media.store.put(key, new Blob([clip]).stream());
     await customer.pieceUpload('ada', 'p1', 1, `${ORIGIN}/media/${key}`);
   };
+  const offered = async () => (await customer.pieceMake('p1')).replace;
   await upload('acme/p1/up-1-aaaaaaaa.mp4', 'clip 1');
   await customer.renderRun();
   await tool('piece_render').call({ id: 'p1' }, context(customer));
   await customer.renderRun();
+  assert.equal(await offered(), undefined, 'a Reel not posted yet is posted, not replaced');
   await tool('piece_post').call({ id: 'p1', hook: 1 }, context(customer));
   await customer.postRun();
+  assert.equal(await offered(), undefined, 'the video posted is the one on Instagram');
   ready.later(HOUR);
   await upload('acme/p1/up-1-bbbbbbbb.mp4', 'clip 1, filmed again');
+  assert.equal(await offered(), undefined, 'a video out of date replaces nothing');
   await tool('piece_render').call({ id: 'p1' }, context(customer));
+  assert.equal(await offered(), undefined, 'nor one still being made');
   await customer.renderRun();
   ig.calls.length = 0;
   return { ...ready, ig, media };
@@ -247,6 +262,8 @@ test('Replace now posts the new Reel, then deletes the old one with its numbers 
     ['scopes'],
     'nothing is posted or deleted until the post runs',
   );
+  const asked = (await customer.signals('p1')).findLast((x) => x.kind === 'made');
+  assert.deepEqual(asked?.data, { step: 'post', hook: 1, replace: true });
   assert.equal(await customer.postRun(), 1);
   assert.deepEqual(
     ig.calls.map((c) => c.call),
@@ -365,22 +382,30 @@ test('a running boost on the Reel up stops the replace, before anything is poste
     said.boosted,
     `The ${dayOf(up.at)} Reel is in a running boost, so it can't be replaced. Stop the boost first, then replace it.`,
   );
+  const utc = new Date(up.at).toLocaleDateString('en', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
   await assert.rejects(
     tool('piece_post').call({ id: 'p1', hook: 1, replace: true }, context(customer)),
-    /in a running boost, so it can't be replaced/,
+    {
+      message: `The ${utc} Reel is in a running boost, so it can't be replaced. Stop the boost first, then replace it.`,
+    },
   );
   assert.equal(await customer.postRun(), 0);
   assert.equal(ig.calls.length, 0);
 });
 
 test('a piece posted twice replaces both Reels, the one known only by its link too, and keeps every post', async () => {
-  const { customer, sql, ig, later } = await posted();
+  const { customer, sql, ig, later, media } = await posted();
   // A second post of the piece, recorded by its link only, as one found on Instagram after it went up.
   const [piece] = await customer.piecesList();
   const first = piece!.posts[0]!;
+  later(HOUR);
   const second: Piece['posts'][number] = {
     platform: 'instagram',
-    at: new Date(Date.parse(first.at) + 1000).toISOString(),
+    at: new Date(Date.parse(first.at) + 2 * HOUR).toISOString(),
     url: reelLink('E1'),
   };
   ig.listed.unshift({
@@ -391,12 +416,21 @@ test('a piece posted twice replaces both Reels, the one known only by its link t
     at: second.at,
     cover: null,
   });
-  piece!.posts.push(second);
+  piece!.posts.push(second, {
+    platform: 'linkedin',
+    at: second.at,
+    url: 'https://www.linkedin.com/posts/acme-1',
+  });
   sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), 'p1');
+  assert.equal(
+    (await customer.pieceMake('p1')).replace,
+    undefined,
+    'a video made before the newest post replaces nothing',
+  );
   later(HOUR);
-  await tool('piece_render')
-    .call({ id: 'p1' }, context(customer))
-    .catch(() => undefined);
+  await media.store.put('acme/p1/up-1-cccccccc.mp4', new Blob(['clip 1, a third take']).stream());
+  await customer.pieceUpload('ada', 'p1', 1, `${ORIGIN}/media/acme/p1/up-1-cccccccc.mp4`);
+  await tool('piece_render').call({ id: 'p1' }, context(customer));
   await customer.renderRun();
 
   let making = await customer.pieceMake('p1');
@@ -425,13 +459,14 @@ test('a piece posted twice replaces both Reels, the one known only by its link t
     'the one known by its link is found on the account and deleted too',
   );
   const after = (await customer.piecesList())[0]!;
-  assert.equal(after.posts.length, 3, 'no post is lost');
+  assert.equal(after.posts.length, 4, 'no post is lost');
   assert.deepEqual(
-    after.posts.map((p) => [p.url, !!p.removed_at]),
+    after.posts.map((p) => [p.platform, p.url, !!p.removed_at]),
     [
-      [reelLink('R1'), true],
-      [reelLink('E1'), true],
-      [ig.listed[0]!.link, false],
+      ['instagram', reelLink('R1'), true],
+      ['instagram', reelLink('E1'), true],
+      ['linkedin', 'https://www.linkedin.com/posts/acme-1', false],
+      ['instagram', ig.listed[0]!.link, false],
     ],
   );
   making = await customer.pieceMake('p1');
@@ -443,7 +478,8 @@ test('a piece posted twice replaces both Reels, the one known only by its link t
 
 test("the Graph client reads what a token was granted, a Reel's numbers, and deletes it", async () => {
   const asked: { url: URL; method: string }[] = [];
-  let insights = true;
+  let insights: 'read' | 'refused' | 'broken' = 'read';
+  let scopes: unknown = ['instagram_basic', 7, 'instagram_manage_contents'];
   const app = instagramApp({
     appId: 'app',
     appSecret: 'secret',
@@ -452,18 +488,20 @@ test("the Graph client reads what a token was granted, a Reel's numbers, and del
     fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : input);
       asked.push({ url, method: init?.method ?? 'GET' });
-      if (url.pathname.endsWith('/debug_token'))
-        return Response.json({ data: { scopes: ['instagram_basic', DELETE_PERMISSION] } });
-      if (url.pathname.endsWith('/R1/insights'))
-        return insights
+      if (url.pathname.endsWith('/debug_token')) return Response.json({ data: { scopes } });
+      if (url.pathname.endsWith('/R1/insights')) {
+        if (insights === 'broken') throw new TypeError('fetch failed');
+        return insights === 'read'
           ? Response.json({
               data: [
                 { name: 'views', values: [{ value: 1240 }] },
                 { name: 'likes', values: [{ value: 41 }] },
-                { name: 'saved', values: [{ value: 2 }] },
+                { name: 'saved', total_value: { value: 2 } },
+                { name: 'shares', values: [{ value: 'none' }] },
               ],
             })
           : Response.json({ error: { message: 'Missing permission', code: 10 } }, { status: 403 });
+      }
       if (url.pathname.endsWith('/R1') && init?.method === 'DELETE')
         return Response.json({ success: true });
       if (url.pathname.endsWith('/R2') && init?.method === 'DELETE')
@@ -471,23 +509,53 @@ test("the Graph client reads what a token was granted, a Reel's numbers, and del
           { error: { message: 'Media is used in an ad', code: 100 } },
           { status: 400 },
         );
-      return Response.json({ like_count: 41, comments_count: 6 });
+      if (url.pathname.endsWith('/R3') && init?.method === 'DELETE')
+        return Response.json({ success: false });
+      return Response.json({ comments_count: 6 });
     },
   });
-  assert.deepEqual(await app.scopes('tok'), ['instagram_basic', DELETE_PERMISSION]);
+  assert.deepEqual(
+    await app.scopes('tok'),
+    ['instagram_basic', 'instagram_manage_contents'],
+    'only the permissions named',
+  );
+  assert.equal(asked[0]!.url.pathname.endsWith('/debug_token'), true);
   assert.equal(asked[0]!.url.searchParams.get('input_token'), 'tok');
   assert.equal(asked[0]!.url.searchParams.get('access_token'), 'app|secret');
-  assert.deepEqual(await app.numbers('tok', 'R1'), { views: 1240, likes: 41, saves: 2 });
-  insights = false;
+  scopes = 'instagram_basic';
+  assert.deepEqual(await app.scopes('tok'), [], 'none, where Meta lists none');
+  assert.equal(DELETE_PERMISSION, 'instagram_manage_contents');
+
   assert.deepEqual(
     await app.numbers('tok', 'R1'),
-    { likes: 41, comments: 6 },
+    { views: 1240, likes: 41, saves: 2 },
+    'each number Instagram gives, by its name on the card',
+  );
+  assert.equal(
+    asked.at(-1)!.url.searchParams.get('metric'),
+    'views,reach,likes,comments,shares,saved',
+  );
+  assert.equal(asked.at(-1)!.url.searchParams.get('access_token'), 'tok');
+  insights = 'refused';
+  assert.deepEqual(
+    await app.numbers('tok', 'R1'),
+    { comments: 6 },
     "without insights, the post's own counts",
   );
+  assert.equal(asked.at(-1)!.url.searchParams.get('fields'), 'like_count,comments_count');
+  insights = 'broken';
+  await assert.rejects(
+    app.numbers('tok', 'R1'),
+    /fetch failed/,
+    'a failure other than Meta is not hidden',
+  );
+
   await app.remove('tok', 'R1');
   assert.equal(asked.at(-1)!.method, 'DELETE');
+  assert.equal(asked.at(-1)!.url.pathname.endsWith('/R1'), true);
   assert.equal(asked.at(-1)!.url.searchParams.get('access_token'), 'tok');
   await assert.rejects(app.remove('tok', 'R2'), /used in an ad/);
+  await assert.rejects(app.remove('tok', 'R3'), /Meta answered 200/, 'a delete Meta says failed');
 });
 
 test('the days of the Reels a replace names read as a sentence', () => {
@@ -495,4 +563,82 @@ test('the days of the Reels a replace names read as a sentence', () => {
   assert.equal(daysOf(ats.slice(0, 1)), dayOf(ats[0]!));
   assert.equal(daysOf(ats.slice(0, 2)), `${dayOf(ats[0]!)} and ${dayOf(ats[1]!)}`);
   assert.equal(daysOf(ats), `${dayOf(ats[0]!)}, ${dayOf(ats[1]!)}, and ${dayOf(ats[2]!)}`);
+});
+
+test('a boost stopped, or on another Reel, leaves the replace open; one on the Reel, by its ID or its link, stops it', async () => {
+  const { customer, sql } = await posted();
+  const boost = (id: string, status: string, post: { id: string; link: string }) =>
+    sql.all(
+      'INSERT INTO boosts (id, at, record) VALUES (?, ?, ?)',
+      id,
+      Number(id.slice(1)),
+      JSON.stringify({
+        id,
+        status,
+        piece: 'p1',
+        post: { ...post, caption: CAPTION, kind: 'Reel' },
+      }),
+    );
+  const boosted = async () => (await customer.pieceMake('p1')).replace?.boosted;
+  boost('b1', 'stopped', { id: 'R1', link: reelLink('R1') });
+  boost('b2', 'running', { id: 'X1', link: reelLink('X1') });
+  assert.equal(await boosted(), null, "a stopped boost, and one on another Reel, don't stop it");
+  boost('b3', 'paused', { id: 'X2', link: reelLink('R1') });
+  const up = await firstPost(customer);
+  assert.deepEqual(await boosted(), { at: up.at }, 'a paused boost on its link stops it');
+  sql.all('DELETE FROM boosts WHERE id = ?', 'b3');
+  boost('b4', 'running', { id: 'R1', link: reelLink('X3') });
+  assert.deepEqual(await boosted(), { at: up.at }, 'and one on its media ID');
+});
+
+test('a post refused for what the piece is never replaces, and only an approved piece is posted', async () => {
+  const { customer } = await posted();
+  await customer.pieceSave('ada', { id: 'p1', signal: 'rejected', reason: 'off_voice' });
+  await assert.rejects(
+    customer.piecePost('ada', 'p1', 1, 'https://app.example/video.mp4', undefined, true),
+    /is rejected; only an approved piece is posted/,
+  );
+});
+
+test('a new Reel published that Instagram has not listed yet deletes nothing, and the old one shows as still up', async () => {
+  const later: { unlisted?: boolean; statuses?: ReelUpload[] } = {};
+  const { customer, ig } = await posted(instagram(later));
+  later.unlisted = true;
+  later.statuses = [{ status: 'published' }];
+  const old = await firstPost(customer);
+  await tool('piece_post').call({ id: 'p1', hook: 1, replace: true }, context(customer));
+  await customer.postRun();
+  assert.equal(
+    ig.calls.some((c) => c.call === 'remove'),
+    false,
+    'nothing is deleted',
+  );
+  const making = await customer.pieceMake('p1');
+  assert.deepEqual(making.still_up, [{ at: old.at, link: reelLink('R1') }]);
+});
+
+test("a Reel whose numbers can't be read, or that is no longer on the account, stays as it was", async () => {
+  const { customer, ig, sql } = await posted(instagram({ unread: true }));
+  const [piece] = await customer.piecesList();
+  // A second post known by a link the account no longer lists.
+  piece!.posts.push({
+    platform: 'instagram',
+    at: piece!.posts[0]!.at.replace(/Z$/, '1Z'),
+    url: reelLink('Gone'),
+  });
+  sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), 'p1');
+  await tool('piece_post').call({ id: 'p1', hook: 1, replace: true }, context(customer));
+  await customer.postRun();
+  assert.deepEqual(
+    ig.calls
+      .filter((c) => c.call === 'numbers' || c.call === 'remove')
+      .map((c) => [c.call, ...c.args]),
+    [['numbers', 'R1']],
+    "R1's numbers can't be read, so it isn't deleted; the one not listed is never deleted",
+  );
+  const making = await customer.pieceMake('p1');
+  assert.deepEqual(
+    making.still_up?.map((p) => p.link),
+    [reelLink('R1'), reelLink('Gone')],
+  );
 });

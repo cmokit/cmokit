@@ -105,7 +105,7 @@ export function onMakeCard(piece: Pick<Piece, 'status'>): boolean {
 type PiecePost = Piece['posts'][number];
 
 /** The piece's posts on Instagram that it has not replaced: the one up, and any posted beside it. */
-export function livePosts(piece: Pick<Piece, 'posts'>): PiecePost[] {
+function livePosts(piece: Pick<Piece, 'posts'>): PiecePost[] {
   return piece.posts.filter((p) => p.platform === 'instagram' && !p.replaced_at);
 }
 
@@ -118,15 +118,13 @@ export function postOf(piece: Pick<Piece, 'posts'>): PiecePost | undefined {
 }
 
 /**
- * The posts a new video replaces on Instagram (ADR-0028): every post of the piece still up, when the
- * piece is posted and its video was made after the newest of them went up. None otherwise.
+ * The posts a new video replaces on Instagram (ADR-0028): every post of the piece still up, when its
+ * video was made after the newest of them went up. None otherwise, as before any is posted.
  */
-export function replaces(piece: Piece): PiecePost[] {
-  if (piece.status !== 'posted' || piece.render?.status !== 'ready') return [];
+export function replaces(piece: Pick<Piece, 'posts' | 'render'>): PiecePost[] {
   const live = livePosts(piece);
-  const latest = live.reduce((at, p) => (p.at > at ? p.at : at), '');
-  const finished = piece.render.finished;
-  return live.length && finished && finished > latest ? live : [];
+  const finished = piece.render?.finished ?? '';
+  return live.some((p) => p.at >= finished) ? [] : live;
 }
 
 /**
