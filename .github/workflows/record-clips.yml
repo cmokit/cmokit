@@ -18,6 +18,9 @@ on:
       brand:
         description: The brand's slug, when it is not CMOKit's own
         type: string
+      beats:
+        description: Only these beats, such as 1 or 1, 3; every beat that asks for a clip when empty
+        type: string
 
 permissions:
   contents: read
@@ -66,6 +69,7 @@ jobs:
           RECORDER: ${{ github.actor }} run ${{ github.run_id }}
           E2E_PACE: 1200
           PIECE: ${{ inputs.piece }}
+          RECORD_BEATS: ${{ inputs.beats }}
         # The run's log is public, so the brand is read from the event rather than passed in the step's
         # environment, which the log prints, and masked.
         run: |

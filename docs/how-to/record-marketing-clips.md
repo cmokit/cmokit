@@ -72,12 +72,15 @@ says so and the beat keeps its options as they were.
 ## Run the recorder
 
 1. In GitHub, open **Actions**, then **record-clips**, then **Run workflow**. The GitHub app works on a phone.
-2. Fill in `piece` with the piece's id. Leave `brand` empty for CMOKit's own brand.
+2. Fill in `piece` with the piece's id. Leave `brand` empty for CMOKit's own brand. To record only
+   some beats, fill in `beats`, such as `1` or `1, 3`; leave it empty to record every beat.
 3. Run it on `main`, then read the run's summary: each beat says kept, or why it wasn't.
 
 Each kept clip replaces its option's `media` with the clip's link, as a change by the run in the
 piece's history. Run it again after a card changes, or the brand does, and every beat that already
-holds a clip is recorded again, at the same link. A dropped option is never recorded.
+holds a clip is recorded again, at the same link, unless `beats` names only some. A dropped option is
+never recorded. Another piece that links one of this piece's clips plays the new one, so name the beats
+to record when pieces share clips.
 
 ## Use the clip
 
