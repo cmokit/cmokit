@@ -37,6 +37,23 @@ export interface InstagramMedia extends InstagramPost {
   cover: string | null;
 }
 
+/**
+ * A post's numbers as Instagram counts them, read before CMOKit deletes a Reel it replaces (ADR-0028).
+ * Views, reach, shares and saves come from its insights, which need `instagram_manage_insights`; likes
+ * and comments are read with the post itself where its insights can't be.
+ */
+export interface PostNumbers {
+  views?: number;
+  reach?: number;
+  likes?: number;
+  comments?: number;
+  shares?: number;
+  saves?: number;
+}
+
+/** The permission that lets CMOKit delete a post it replaces (ADR-0028). */
+export const DELETE_PERMISSION = 'instagram_manage_contents';
+
 /** The Facebook Page the brand's Instagram account is linked to, through which its messages are read and sent (ADR-0062). */
 export interface InstagramPage {
   id: string;
@@ -105,6 +122,12 @@ export interface InstagramApp {
   reelStatus(token: string, upload: string): Promise<ReelUpload>;
   /** Publishes a Reel Instagram has taken; answers the post as the account shows it. */
   reelPublish(token: string, account: string, upload: string): Promise<InstagramPost>;
+  /** The permissions the token was granted, such as `instagram_manage_contents`. */
+  scopes(token: string): Promise<string[]>;
+  /** A post's numbers as Instagram counts them now. */
+  numbers(token: string, media: string): Promise<PostNumbers>;
+  /** Deletes a post on the account, by its media ID; Meta refuses one an ad uses. */
+  remove(token: string, media: string): Promise<void>;
 }
 
 /**
@@ -172,7 +195,7 @@ function threadOf(raw: Record<string, any>, account: string): DirectThread {
 const THREAD_FIELDS = `id,participants,messages.limit(${MESSAGES_READ}){id,created_time,from,message}`;
 
 export function instagramApp(options: InstagramOptions): InstagramApp {
-  const { graph, send, login, exchange, revoke } = metaGraph(options);
+  const { graph, send, remove, scopes, login, exchange, revoke } = metaGraph(options);
 
   /** The account's most recent posts, newest first, as Meta lists them. */
   async function recent(token: string, account: string): Promise<InstagramMedia[]> {
@@ -338,6 +361,56 @@ export function instagramApp(options: InstagramOptions): InstagramApp {
         caption: String(media.caption ?? ''),
         kind: kindOf(media),
       };
+    },
+
+    scopes,
+
+    // A Reel's insights, where the token may read them, else its like and comment counts.
+    async numbers(token, media) {
+      const read = await graph(`/${media}/insights`, {
+        metric: 'views,reach,likes,comments,shares,saved',
+        access_token: token,
+      }).catch((error) => {
+        if (error instanceof MetaError) return null;
+        throw error;
+      });
+      if (read) {
+        const value = (name: string) => {
+          const rows: {
+            name?: string;
+            values?: { value?: unknown }[];
+            total_value?: { value?: unknown };
+          }[] = Array.isArray(read.data) ? read.data : [];
+          const row = rows.find((m) => m.name === name);
+          const n = Number(row?.values?.[0]?.value ?? row?.total_value?.value);
+          return Number.isFinite(n) ? n : undefined;
+        };
+        const numbers: PostNumbers = {};
+        for (const [name, as] of [
+          ['views', 'views'],
+          ['reach', 'reach'],
+          ['likes', 'likes'],
+          ['comments', 'comments'],
+          ['shares', 'shares'],
+          ['saved', 'saves'],
+        ] as const) {
+          const n = value(name);
+          if (n !== undefined) numbers[as] = n;
+        }
+        return numbers;
+      }
+      const post = await graph(`/${media}`, {
+        fields: 'like_count,comments_count',
+        access_token: token,
+      });
+      const numbers: PostNumbers = {};
+      if (typeof post.like_count === 'number') numbers.likes = post.like_count;
+      if (typeof post.comments_count === 'number') numbers.comments = post.comments_count;
+      return numbers;
+    },
+
+    async remove(token, media) {
+      await remove(`/${media}`, { access_token: token });
     },
   };
 }

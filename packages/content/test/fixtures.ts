@@ -332,4 +332,9 @@ export const NO_POSTING = {
   reelPublish: async (): Promise<never> => {
     throw new Error('No posting here');
   },
+  scopes: async (): Promise<string[]> => [],
+  numbers: async () => ({}),
+  remove: async (): Promise<never> => {
+    throw new Error('No posting here');
+  },
 };

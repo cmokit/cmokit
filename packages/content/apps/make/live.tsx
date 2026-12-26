@@ -118,7 +118,10 @@ export function MakeLive({
         'maker' in action
           ? { name: 'piece_maker', arguments: { id, maker: action.maker } }
           : 'post' in action
-            ? { name: 'piece_post', arguments: { id, hook: action.post } }
+            ? {
+                name: 'piece_post',
+                arguments: { id, hook: action.post, ...(action.replace ? { replace: true } : {}) },
+              }
             : 'caption' in action
               ? { name: 'piece_caption', arguments: { id, caption: action.caption } }
               : { name: 'piece_render', arguments: { id } };

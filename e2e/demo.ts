@@ -227,6 +227,16 @@ export function instagramStandIn(
       published.unshift(post);
       return { id, link: post.link, caption: post.caption, kind: post.kind };
     },
+    scopes: async () => [
+      'instagram_basic',
+      'instagram_content_publish',
+      'instagram_manage_contents',
+    ],
+    numbers: async () => ({ views: 1240, likes: 41, comments: 6 }),
+    async remove(_token, media) {
+      const at = published.findIndex((p) => p.id === media);
+      if (at >= 0) published.splice(at, 1);
+    },
   };
 
   /** The brand's conversations, with the replies sent here since, newest first; none for a copied brand. */

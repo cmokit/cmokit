@@ -8,11 +8,13 @@
 import { cellShares, TEST_MOST, testPieces } from './split.ts';
 import type { EventSummary, Events, Tally } from './events.ts';
 import {
+  DELETE_PERMISSION,
   shortcode,
   type DirectThread,
   type InstagramApp,
   type InstagramPost,
   type InstagramPage,
+  type PostNumbers,
 } from './instagram.ts';
 import {
   MetaError,
@@ -30,6 +32,8 @@ import {
   MAKE_STEPS,
   making,
   onMakeCard,
+  postOf,
+  replaces,
   testOf,
   reasonOf,
   spokenBeats,
@@ -520,6 +524,12 @@ export interface Piece {
     trial?: true;
     media?: string;
     cover?: string;
+    /** When a newer post of the piece replaced it (ADR-0028); it is deleted from Instagram then. */
+    replaced_at?: string;
+    /** When CMOKit deleted it from Instagram, once replaced; absent while it is still up. */
+    removed_at?: string;
+    /** Its numbers as Instagram counted them just before it was deleted. */
+    numbers?: PostNumbers;
   }[];
   reported: Partial<Record<(typeof NUMBERS)[number], number>> & { currency?: string };
   results: {
@@ -862,6 +872,8 @@ interface PostingState {
   video: string | null;
   /** Instagram's ID for the upload once it is started, so a post that stopped goes on with it. */
   upload?: string;
+  /** When each post it replaces went up, on a posted piece: they are deleted once the new one is up. */
+  replaces?: string[];
   error: string | null;
 }
 
@@ -2890,10 +2902,15 @@ export class Customer {
     const posting = piece.posting
       ? { status: piece.posting.status, hook: piece.posting.hook, error: piece.posting.error }
       : null;
+    // A boost still running on a Reel it would replace stops the replace until the boost is stopped.
+    const boosted = made.replace ? this.#boostedOf(replaces(piece)) : undefined;
     return {
       ...made,
       ...(account ? { instagram: (account.name as string).replace(/^@/, '') } : {}),
       ...(posting ? { posting } : {}),
+      ...(made.replace && boosted
+        ? { replace: { ...made.replace, boosted: { at: boosted.at } } }
+        : {}),
     };
   }
 
@@ -3181,7 +3198,9 @@ export class Customer {
    * person's tap of Post now on the make card: the video of the hook given, as it was made from the
    * clips, text and voice as they stand, with the caption approved. video is its signed link, which
    * Instagram fetches. The post is made after this answers; the make card shows it once it is up. A post
-   * already waiting or being made is not asked for again.
+   * already waiting or being made is not asked for again. On a posted Reel whose video is newer than its
+   * post, replace is the person's tap of Replace now: the new Reel is posted, then the Reels it replaces
+   * are deleted, once it is up.
    */
   async piecePost(
     person: string,
@@ -3189,17 +3208,23 @@ export class Customer {
     hook: number,
     video: string,
     upload?: string,
+    replace?: boolean,
   ): Promise<Making> {
     const piece = this.#piece(id);
-    if (piece.status === 'posted') throw new Refusal(`Piece ${piece.id} is already posted.`);
-    if (piece.status !== 'approved')
+    // Only a posted piece replaces its Reels; one rejected since keeps them as they are.
+    const replacing = piece.status === 'posted' ? replaces(piece) : [];
+    if (piece.status === 'posted' && !(replace && replacing.length))
+      throw new Refusal(`Piece ${piece.id} is already posted.`);
+    if (piece.status !== 'approved' && !replacing.length)
       throw new Refusal(`Piece ${piece.id} is ${piece.status}; only an approved piece is posted.`);
     if (piece.kind !== 'reel' || !this.#rendering() || this.#makerOf(piece) !== 'cmokit')
       throw new Refusal('CMOKit posts a Reel it made. Post this one from Edits.');
-    if (
-      !this.#instagram ||
-      !this.#sql.all('SELECT 1 FROM connections WHERE vendor = ?', INSTAGRAM).length
-    ) {
+    const instagram = this.#instagram;
+    const connected = this.#sql.all(
+      'SELECT sealed FROM connections WHERE vendor = ?',
+      INSTAGRAM,
+    )[0];
+    if (!instagram || !connected) {
       throw new Refusal("Connect the brand's Instagram account first, so CMOKit can post to it.");
     }
     const caption = piece.handoff?.caption?.trim();
@@ -3216,6 +3241,7 @@ export class Customer {
       (piece.posting?.status === 'posting' && !this.#postDue(piece))
     )
       return this.#making(piece, upload);
+    if (replacing.length) await this.#replaceable(replacing, instagram, String(connected.sealed));
     const now = this.#now();
     piece.posting = {
       status: 'queued',
@@ -3224,6 +3250,7 @@ export class Customer {
       at: iso(now),
       started: null,
       video,
+      ...(replacing.length ? { replaces: replacing.map((p) => p.at) } : {}),
       error: null,
     };
     this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), piece.id);
@@ -3233,10 +3260,43 @@ export class Customer {
       now,
       'made',
       person,
-      JSON.stringify({ step: 'post', hook }),
+      JSON.stringify({ step: 'post', hook, ...(replacing.length ? { replace: true } : {}) }),
     );
     this.#deps.schedule?.();
     return this.#making(piece, upload);
+  }
+
+  /**
+   * Refuses to replace posts that can't be deleted once the new one is up (ADR-0028): one a running or
+   * paused boost uses, or any, while the brand's Instagram connection lacks the permission to delete.
+   */
+  async #replaceable(
+    posts: Piece['posts'],
+    instagram: InstagramApp,
+    sealed: string,
+  ): Promise<void> {
+    const boosted = this.#boostedOf(posts);
+    if (boosted)
+      throw new Refusal(
+        `The ${day(boosted.at)} Reel is in a running boost, so it can't be replaced. Stop the boost first, then replace it.`,
+      );
+    const granted = await instagram.scopes(await this.#deps.vault.open(sealed)).catch(meta);
+    if (!granted.includes(DELETE_PERMISSION))
+      throw new Refusal(
+        'Connect Instagram again first, so CMOKit can delete the Reel it replaces.',
+      );
+  }
+
+  /** The first of these posts a running or paused boost uses, which Instagram won't let CMOKit delete. */
+  #boostedOf(posts: Piece['posts']): Piece['posts'][number] | undefined {
+    const live = this.#boosts().filter((b) => b.status === 'running' || b.status === 'paused');
+    return posts.find((p) =>
+      live.some(
+        (b) =>
+          (p.media && b.post.id === p.media) ||
+          (p.url && shortcode(b.post.link) !== null && shortcode(b.post.link) === shortcode(p.url)),
+      ),
+    );
   }
 
   /** Whether a piece's post waits to run: asked for, or started so long ago that it has stopped. */
@@ -3332,12 +3392,17 @@ export class Customer {
       const url = post?.link || null;
       const now = this.#now();
       save((p) => {
+        // The posts it replaces are marked in the same save as the new one, so none is lost if the run
+        // stops before deleting them: one not deleted shows as still up on Instagram.
+        markReplaced(p.posts, asked.replaces, iso(now));
         p.posts.push({ platform: 'instagram', at: iso(now), url, ...(post && { media: post.id }) });
         p.status = 'posted';
         p.made.post ??= iso(now);
         p.updated_at = iso(now);
         p.posting = null;
       });
+      // Deleted only once the new Reel is up and found, so the brand never has neither.
+      await this.#removeReplaced(piece.id, post, { instagram, token, account });
       this.#sql.all(
         'INSERT INTO signals (piece, at, kind, person, data) VALUES (?, ?, ?, ?, ?)',
         piece.id,
@@ -3365,6 +3430,38 @@ export class Customer {
             error instanceof Refusal ? error.message : 'Something went wrong while posting it.',
         };
       });
+    }
+  }
+
+  /**
+   * Deletes from Instagram the posts a new one replaced (ADR-0028), each after reading its numbers, which
+   * stay on the piece. One Instagram won't delete stays marked replaced and shows as still up.
+   */
+  async #removeReplaced(
+    id: string,
+    up: InstagramPost | null,
+    { instagram, token, account }: { instagram: InstagramApp; token: string; account: string },
+  ): Promise<void> {
+    if (!up?.id) return;
+    // Every post replaced and not yet deleted: those this post replaces, and any an earlier one left up.
+    for (const old of this.#piece(id).posts.filter((p) => p.replaced_at && !p.removed_at)) {
+      try {
+        const media = old.media ?? (await instagram.post(token, account, old.url ?? ''))?.id;
+        if (!media) continue;
+        // Read before the delete, which takes them: a Reel whose numbers can't be read stays up.
+        const numbers = await instagram.numbers(token, media);
+        await instagram.remove(token, media);
+        const now = iso(this.#now());
+        const piece = this.#piece(id);
+        for (const kept of piece.posts)
+          if (kept.platform === 'instagram' && kept.at === old.at)
+            Object.assign(kept, { media, removed_at: now, numbers });
+        piece.updated_at = now;
+        this.#sql.all('UPDATE pieces SET record = ? WHERE id = ?', JSON.stringify(piece), id);
+      } catch (error) {
+        // Left marked replaced, so the card says it is still up on Instagram.
+        console.error(`Deleting a post of piece ${id} failed:`, error);
+      }
     }
   }
 
@@ -3939,6 +4036,14 @@ export class Customer {
       audience: p.audience,
       experiment: p.experiment ?? null,
       posted: p.posts.map((post) => post.at),
+      // The Reels a newer post replaced, with their numbers as Instagram counted them before deleting them.
+      replaced: p.posts
+        .filter((post) => post.replaced_at)
+        .map((post) => ({
+          posted: post.at,
+          deleted: post.removed_at ?? null,
+          numbers: post.numbers ?? null,
+        })),
       trial: p.posts.some((post) => post.trial === true),
       events: p.results,
       reported: p.reported,
@@ -5030,9 +5135,7 @@ export class Customer {
         );
       post = { id: found.id, link: found.link, caption: found.caption, kind: found.kind };
     } else {
-      post = await this.#post(
-        input.post || piece?.posts.find((p) => p.platform === 'instagram' && p.url)?.url || '',
-      );
+      post = await this.#post(input.post || (piece && postOf(piece)?.url) || '');
       const can = await this.#deps.meta!.boostable(token, post.id).catch(meta);
       if (!can.eligible)
         throw new Refusal(
@@ -5201,7 +5304,7 @@ export class Customer {
         ready: false,
         chat: `boost ${test.experiment} once all ${test.of} of its pieces are posted`,
       };
-    const post = piece.posts.find((p) => p.platform === 'instagram' && p.url)?.url ?? null;
+    const post = postOf(piece)?.url ?? null;
     if (!post) return { piece: piece.id, ready: false, chat: 'record this post on Instagram' };
     const tested = piece.experiment ? this.#experiment(piece.experiment) : null;
     if (
@@ -7155,6 +7258,17 @@ function rate(part: number, whole: number): number | null {
 /** Whether a piece's video is made, from its clips, text and voice as they are now. */
 function madeAsItIs(piece: Piece): boolean {
   return piece.render?.status === 'ready' && piece.render.print === renderPrint(piece);
+}
+
+/** Marks the posts a new one replaces, by when each went up (ADR-0028). */
+function markReplaced(posts: Piece['posts'], ats: string[] | undefined, at: string): void {
+  for (const old of posts)
+    if (old.platform === 'instagram' && ats?.includes(old.at)) old.replaced_at = at;
+}
+
+/** A post's day as the card names it, such as Dec 18. */
+function day(at: string): string {
+  return new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
 function iso(at: number): string {

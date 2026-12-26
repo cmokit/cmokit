@@ -121,7 +121,83 @@ export function thenOf(making: Making): string[] {
  * Finish in Edits, and leaves the steps to paste the caption to Finish in Edits.
  */
 export function postsHere(making: Making): boolean {
-  return renderOf(making)?.status === 'ready' && making.piece.status !== 'posted';
+  return (
+    renderOf(making)?.status === 'ready' && (making.piece.status !== 'posted' || !!making.replace)
+  );
+}
+
+/** Where a posted Reel stands, for Claude: posted, its new video replacing it, or a Reel left up. */
+function postedContext(name: string, making: Making): string {
+  if (posting(making))
+    return `${name}'s new video is being posted to Instagram now, in place of the Reel already up. The make card shows it once it is up.`;
+  if (making.still_up?.length)
+    return `${name}'s new video is posted, but Instagram did not delete the Reel it replaced, so that one is still up. The person can delete it in Instagram.`;
+  if (making.replace)
+    return making.replace.boosted
+      ? `${name} is posted, and its new video can't replace the Reel on Instagram while a boost runs on it. The person stops the boost first.`
+      : `${name} is posted, and its new video is newer than the Reel on Instagram. The person can tap Replace on Instagram on the make card, which posts it and deletes the old Reel.`;
+  return `${name} is posted. The make card shows the post; next is any step after posting.`;
+}
+
+/** A post's day as the card names it, such as Dec 18. */
+export const dayOf = (at: string): string =>
+  new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric' });
+
+/** Days in a sentence: Dec 18, Dec 18 and Dec 23, or Dec 16, Dec 18, and Dec 23. */
+export function daysOf(ats: string[]): string {
+  const days = ats.map(dayOf);
+  if (days.length < 3) return days.join(' and ');
+  return `${days.slice(0, -1).join(', ')}, and ${days.at(-1)}`;
+}
+
+/**
+ * What the card says on a posted Reel whose new video replaces it (ADR-0028): the line on the post step,
+ * what Replace now does and what the Reels it replaces lose, or why a running boost stops it.
+ */
+export function replaceSaid(
+  making: Making,
+): { line: string; does: string; loses: string[]; boosted: string | null } | null {
+  const replace = making.replace;
+  if (!replace) return null;
+  const ats = replace.posts.map((p) => p.at);
+  const one = ats.length === 1;
+  const reels = `The ${daysOf(ats)} ${one ? 'Reel' : 'Reels'}`;
+  const handle = making.instagram ? handleOf(making.instagram) : 'your Instagram';
+  return {
+    line: `Posted ${dayOf(ats.at(-1) ?? '')}. This video is newer than the one on Instagram.`,
+    does: `Posts this video to ${handle} as a new Reel, then deletes the ${one ? 'Reel' : 'Reels'} you posted ${daysOf(ats)}.`,
+    loses: [
+      `${reels}${one ? "'s" : "'"} views, likes, comments, shares, and saves go with ${one ? 'it' : 'them'}.`,
+      `Links to the ${daysOf(ats)} ${one ? 'Reel' : 'Reels'} stop working.`,
+      `CMOKit keeps ${one ? 'its' : 'their'} numbers in this Reel's results, and your tracked link stays the same.`,
+    ],
+    boosted: replace.boosted
+      ? `The ${dayOf(replace.boosted.at)} Reel is in a running boost, so it can't be replaced. Stop the boost first, then replace it.`
+      : null,
+  };
+}
+
+/** The post step's line once a post replaced older Reels: when it went up and which it replaced. */
+export function replacedLine(making: Making): string | null {
+  const replaced = making.replaced;
+  if (!replaced?.length || !making.piece.posted) return null;
+  return `Posted ${dayOf(making.piece.posted)}. It replaced the ${replaced.length === 1 ? 'Reel' : 'Reels'} from ${daysOf(replaced)}.`;
+}
+
+/** What the card says of Reels a post replaced that Instagram did not delete, with a button to each. */
+export function stillUpSaid(
+  making: Making,
+): { text: string; open: { label: string; link: string }[] } | null {
+  const up = making.still_up;
+  if (!up?.length) return null;
+  const one = up.length === 1;
+  const days = daysOf(up.map((p) => p.at));
+  return {
+    text: `The new Reel is up. The ${days} ${one ? "Reel couldn't be deleted, so it's" : "Reels couldn't be deleted, so they're"} still on Instagram. You can delete ${one ? 'it' : 'them'} there.`,
+    open: up.flatMap((p) =>
+      p.link ? [{ label: `Open the ${dayOf(p.at)} Reel`, link: p.link }] : [],
+    ),
+  };
 }
 
 /** The caption the Reel posts with, as the brief has it, or null when it has none. */
@@ -153,8 +229,7 @@ export const handleOf = (instagram: string): string => `@${instagram.replace(/^@
 export function contextOf(making: Making): string {
   const name = `"${making.piece.title}"`;
   const render = renderOf(making);
-  if (making.piece.status === 'posted')
-    return `${name} is posted. The make card shows the post; next is any step after posting.`;
+  if (making.piece.status === 'posted') return postedContext(name, making);
   if (posting(making))
     return `${name} is being posted to Instagram now. The make card shows it once it is up.`;
   if (making.posting?.status === 'failed') {
