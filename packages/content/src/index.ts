@@ -28,8 +28,8 @@ import { accepted, type Billing, type CustomerPages, type Terms, type Tokens } f
 import { MAX_CLIP, playKey, playLinks, type MediaStore, type Play } from './media.ts';
 import { cardCallKey, earlierCall } from './card-calls.ts';
 import {
+  byCard,
   CARD_CALL_KEY,
-  CARD_CALL_META,
   FRESH_META,
   freshOf,
   LATEST_META,
@@ -492,12 +492,14 @@ export function createContentServer(options: ContentServerOptions) {
         const earlier = await earlierCall(customer, checked.person, keyed);
         if (earlier) return Response.json({ jsonrpc: '2.0', id: message.id ?? null, ...earlier });
       }
+      const card = byCard(message.params?.[CALL_META], tapping);
       let answer: unknown;
       try {
         answer = await respond(
           message,
           {
             person: checked.person,
+            card,
             base,
             customer,
             brand: brand!,
@@ -520,8 +522,7 @@ export function createContentServer(options: ContentServerOptions) {
           async (subject) => {
             // A tap, or a call a card asked Claude to make, reads which copy is newest; only Claude
             // showing the card makes a new one.
-            if (tapping !== undefined || message.params?.[CALL_META]?.[CARD_CALL_META] === true)
-              return { latest: await customer.cardLatest(subject) };
+            if (card) return { latest: await customer.cardLatest(subject) };
             const at = await customer.cardShown(subject);
             return { shown: at, latest: at };
           },

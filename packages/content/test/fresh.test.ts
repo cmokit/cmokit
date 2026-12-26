@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createContentServer, type Tokens } from '../src/index.ts';
-import { FRESH_META, freshOf } from '../src/fresh.ts';
+import { byCard, CARD_CALL_META, FRESH_META, freshOf } from '../src/fresh.ts';
 import { TOOLS } from '../src/tools.ts';
 import { App } from '@modelcontextprotocol/ext-apps';
 import { callTool, keepTap, type Result } from '../apps/ui/call.ts';
@@ -422,4 +422,21 @@ test('every copy of the brief card in the chat shows the lines saved now, howeve
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test("a call is a card's own when it came by the card's tap or carries the card's mark, and Claude's otherwise", () => {
+  assert.equal(byCard(undefined, 'make'), true, "a tap at the card's address");
+  assert.equal(
+    byCard({ [CARD_CALL_META]: true }, undefined),
+    true,
+    'a call the card asked Claude to make',
+  );
+  assert.equal(byCard(undefined, undefined), false, "Claude's own call");
+  assert.equal(byCard({}, undefined), false);
+  assert.equal(
+    byCard({ [CARD_CALL_META]: 'yes' }, undefined),
+    false,
+    'only the mark the card sets',
+  );
+  assert.equal(byCard('cmokit/card', undefined), false);
 });

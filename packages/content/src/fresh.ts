@@ -21,6 +21,16 @@ export const CARD_CALL_META = 'cmokit/card';
  */
 export const CARD_CALL_KEY = 'cmokit/key';
 
+/**
+ * Whether a tool call is a card's own: a tap that reached CMOKit at the card's address, or a call the card
+ * asked Claude to make, which it marks in _meta. Any other call is Claude's, made for what the person asked
+ * in the chat.
+ */
+export function byCard(meta: unknown, tapping: string | undefined): boolean {
+  if (tapping !== undefined) return true;
+  return typeof meta === 'object' && meta !== null && Reflect.get(meta, CARD_CALL_META) === true;
+}
+
 /** What a card shows, as one subject for every copy of it: the card and its read. */
 export const subjectOf = (card: string, read: Call): string =>
   `${card} ${read.name} ${JSON.stringify(read.arguments)}`;
