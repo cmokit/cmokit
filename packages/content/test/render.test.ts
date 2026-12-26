@@ -663,6 +663,35 @@ test("CMOKit renders one video for each hook from the clips kept, and keeps it w
   );
 });
 
+test('a video made from the Reel as it is is made again when the person asks for it again, and the same tap from a card is not', async () => {
+  const { renderer } = standIn();
+  const made = await reel({ renderer });
+  const { customer } = made;
+  await upload(made, 1, 'aaaaaaaa');
+  await upload(made, 3, 'cccccccc');
+  await customer.pieceStep('ada', 'p1', 'voice');
+  await customer.pieceRender('ada', 'p1', WHERE);
+  assert.equal(await customer.renderRun(), 1);
+  const first = (await customer.piecesList())[0]!.render!;
+  assert.equal(first.status, 'ready');
+  const asked = made.scheduled();
+  // As from a card that had not caught up: nothing on the Reel changed, so it is not made again.
+  await customer.pieceRender('ada', 'p1', WHERE);
+  assert.equal(made.scheduled(), asked);
+  // Asked for again, as after the renderer itself was fixed: made again from the same Reel.
+  const again = await customer.pieceRender('ada', 'p1', WHERE, undefined, true);
+  assert.equal(made.scheduled(), asked + 1);
+  assert.equal(again.steps.find((s) => s.step === 'render')!.render!.status, 'queued');
+  // Asked twice while it waits, it is still made once.
+  await customer.pieceRender('ada', 'p1', WHERE, undefined, true);
+  assert.equal(made.scheduled(), asked + 1);
+  assert.equal(await customer.renderRun(), 1);
+  const second = (await customer.piecesList())[0]!.render!;
+  assert.equal(second.status, 'ready');
+  assert.equal(second.print, first.print, 'made from the same Reel');
+  assert.notDeepEqual(second.videos, first.videos, 'as new videos');
+});
+
 test('a beat recorded again leaves the video out of date, and its own clip is what the video is made from', async () => {
   const { renderer } = standIn();
   const made = await reel({ renderer });

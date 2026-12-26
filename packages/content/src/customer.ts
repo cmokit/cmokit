@@ -2987,12 +2987,15 @@ export class Customer {
    * clip it needs is kept, on the person's tap of Make it on the make card. where is the brand and the
    * account page's address its videos are kept and linked under. The render runs after this answers;
    * the make card shows it when it is ready. A render already waiting or running is not asked for again.
+   * again is the person asking for the video to be made again though nothing on the Reel changed, as
+   * after the renderer itself was fixed.
    */
   async pieceRender(
     person: string,
     id: string,
     where: { brand: string; origin: string },
     upload?: string,
+    again = false,
   ): Promise<Making> {
     const piece = this.#piece(id);
     // The make card offers Make it again on every piece it shows, a posted one too, so the video is made
@@ -3017,9 +3020,9 @@ export class Customer {
       );
     }
     const running = piece.render?.status === 'rendering' && !this.#renderDue(piece);
-    // A video made from the clips, text and voice as they are now is not made again: a tap on a card
-    // that had not caught up yet would only replace it with the same video.
-    if (piece.render?.status === 'queued' || running || madeAsItIs(piece))
+    // A video made from the clips, text and voice as they are now is not made again, unless the person
+    // asks for it again: a tap on a card that had not caught up yet would only replace it with the same video.
+    if (piece.render?.status === 'queued' || running || madeAlready(piece, again))
       return this.#making(piece, upload);
     const now = this.#now();
     piece.render = {
@@ -7269,6 +7272,11 @@ function markReplaced(posts: Piece['posts'], ats: string[] | undefined, at: stri
 /** A post's day as the card names it, such as Dec 18. */
 function day(at: string): string {
   return new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+/** Whether a render asked for now would only replace the video with the same one: made as it is, and not asked for again. */
+function madeAlready(piece: Piece, again: boolean): boolean {
+  return !again && madeAsItIs(piece);
 }
 
 function iso(at: number): string {

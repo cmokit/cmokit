@@ -1437,8 +1437,20 @@ export const TOOLS: Tool[] = [
       "1920 MP4 for each hook, with the clips cut to their beats, the on-screen text and the voiceover, and no music. Instagram's music " +
       'is added only when finishing in Edits. It runs after this answers, and the make card shows each video when it is ready; call ' +
       'piece_make to see where it stands. Call it when the person asks for the video, or asks to redo it after changing the ' +
-      'brief with their note; a render already running is not asked for again.',
-    inputSchema: object({ id: string('The piece.') }, ['id']),
+      'brief with their note; a render already running is not asked for again. A video made from the Reel as it is now is ' +
+      'not made again unless again is true: pass it only when the person asks for the video to be made again though nothing ' +
+      'on the Reel changed.',
+    inputSchema: object(
+      {
+        id: string('The piece.'),
+        again: {
+          type: 'boolean',
+          description:
+            'True when the person asked for the video to be made again though nothing on the Reel changed.',
+        },
+      },
+      ['id'],
+    ),
     annotations: {
       title: "Make a Reel's video",
       readOnlyHint: false,
@@ -1451,7 +1463,13 @@ export const TOOLS: Tool[] = [
       if (typeof args.id !== 'string' || !args.id) throw new Refusal("Give the piece's id.");
       if (!media)
         throw new Refusal("This server does not keep media, so it cannot make a Reel's video.");
-      return customer.pieceRender(person, args.id, media, uploadPage(upload, args.id));
+      return customer.pieceRender(
+        person,
+        args.id,
+        media,
+        uploadPage(upload, args.id),
+        args.again === true,
+      );
     },
   },
   {
