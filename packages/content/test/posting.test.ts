@@ -291,6 +291,18 @@ test('a posted Reel whose clip changed is made again from the card, and stays po
   assert.deepEqual(piece!.posts, posted!.posts, 'the post on Instagram is the one it had');
   assert.ok(making.steps.find((s) => s.step === 'post')!.done, 'the post step stays done');
   assert.equal(postsHere(making), false, 'posting it in place of the one up is still to come');
+
+  // Asked in the chat to make it again with nothing changed, the tool makes it again; the card's tap, which sends no again, does not.
+  await tool('piece_render').call({ id: 'p1' }, context(customer));
+  assert.equal(
+    (await customer.pieceMake('p1')).steps.find((s) => s.render)!.render!.status,
+    'ready',
+  );
+  await tool('piece_render').call({ id: 'p1', again: true }, context(customer));
+  assert.equal(
+    (await customer.pieceMake('p1')).steps.find((s) => s.render)!.render!.status,
+    'queued',
+  );
 });
 
 test('the video of a piece with no make card is not made', async () => {
