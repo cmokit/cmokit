@@ -169,8 +169,9 @@ code on one of your Reels. Each of your recent Reels their handle comments on mo
    ```
 
 3. In that configuration's permissions, add `instagram_content_publish` and `pages_read_engagement`, so
-   Post to Instagram on the make card can post a Reel CMOKit made (ADR-0028), beside the messages
-   permissions (ADR-0062), and save it. A brand connected before a permission was added connects again
+   Post to Instagram on the make card can post a Reel CMOKit made (ADR-0028), and
+   `instagram_manage_contents` and `instagram_manage_insights`, so Replace on Instagram can delete the
+   Reel it replaces and keep its numbers, beside the messages permissions (ADR-0062), and save it. A brand connected before a permission was added connects again
    (**Disconnect Instagram**, then **Connect Instagram**) to grant it.
    Save the **Configuration ID** shown there as the variable `INSTAGRAM_CONFIG_ID`. Under **App settings > Basic**,
    save the **App ID** as the variable `INSTAGRAM_APP_ID`, and show the **App secret** and save it as

@@ -82,7 +82,17 @@ and lets a Reel CMOKit made go up in one tap with no review for the brand's own 
 > and the caption through its content publishing API, checks until Instagram has taken the video, and
 > publishes it as a Reel, as made and with no track, while the card says it is posting and the person can
 > leave; the post is recorded with its link, as Done records one, and a post Instagram refuses shows why
-> on the card. To add a track or choose labels in Instagram, the person saves the video and posts it there,
+> on the card. Once a posted Reel CMOKit made has a newer video, the card offers Replace on Instagram in
+> place of Post to Instagram, since two versions of one Reel split its views: its screen names what the
+> Reels it replaces lose (their views, likes, comments, shares and saves, and links to them) and that CMOKit
+> keeps their numbers and the tracked link, and only Replace now, the person's tap, replaces them. CMOKit
+> posts the new Reel first and, once it is up, reads each replaced Reel's numbers onto the piece and
+> deletes it from Instagram (`DELETE /<IG_MEDIA_ID>`, which needs `instagram_manage_contents`; its views,
+> reach, shares and saves need `instagram_manage_insights`), so the brand is never left with neither. A
+> new Reel Instagram refuses deletes nothing; a Reel Instagram won't delete stays up, and the card says so
+> with a button to open it there. A Reel a running or paused boost uses, or a connection without the
+> permission to delete, stops the replace before anything is posted. The piece keeps every post, and its
+> newest one not replaced is the one the card opens, the Story step shares and a boost runs. To add a track or choose labels in Instagram, the person saves the video and posts it there,
 > or finishes it in Edits, and Done on the post step finds it the same way. Posting needs
 > `instagram_content_publish` on the brand's Instagram connection. Done on the
 > card's post step finds the post among the recent posts on the brand's Instagram account (ADR-0045) by the
@@ -96,7 +106,8 @@ and lets a Reel CMOKit made go up in one tap with no review for the brand's own 
 > put-it-together steps open, and a recorded clip counts as ready and is used before anything is picked; the person saves
 > it to the phone and puts it together in Edits like any other clip. A person whose Claude already has a scheduling or editing connector of their
 > own may ask Claude to pass the card to it; CMOKit is not part of that. CMOKit posts nothing but a Reel
-> it made, on the person's tap of Post now, schedules nothing, and sends no direct message on its own:
+> it made, on the person's tap of Post now or Replace now, deletes nothing but the Reels a replace takes
+> down, schedules nothing, and sends no direct message on its own:
 > the one it sends is a reply the person taps Send on, on the messages card (ADR-0062).
 
 ### Consequences
@@ -111,6 +122,9 @@ and lets a Reel CMOKit made go up in one tap with no review for the brand's own 
   Advanced Access to `instagram_content_publish` through App Review.
 * Good, because music is added and AI labels chosen in the platform's own tools, which know what
   the account may use, so a track the brief names that the account cannot use is swapped there.
+* Good, because a re-made Reel replaces the one posted, so its views aren't split between two versions.
+* Bad, because a replaced Reel's likes, comments and links are lost on Instagram; the screen before
+  Replace now names them, and CMOKit keeps its numbers.
 * Good, because a post is recorded with its link and its real time, so a boost needs no link from the
   person and results are attributed to the day it went up.
 * Bad, because a post is found only if its caption starts as the one saved on the piece, and a Story

@@ -89,6 +89,31 @@ export function metaGraph(options: MetaAppOptions) {
     return answer;
   };
 
+  /** A Graph delete, such as of a post (ADR-0028); Meta answers success. */
+  const remove = async (path: string, params: Record<string, string>) => {
+    const url = new URL(`${GRAPH}${path}`);
+    for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
+    const response = await get(url.toString(), { method: 'DELETE' });
+    const answer = (await response.json().catch(() => ({}))) as Record<string, any>;
+    if (!response.ok || answer.error || answer.success === false) {
+      const error = answer.error ?? {};
+      throw refused(
+        String(error.error_user_msg ?? error.message ?? `Meta answered ${response.status}`),
+        error,
+      );
+    }
+  };
+
+  /** The permissions a token was granted, through Meta's debug_token, read with the app's own token. */
+  const scopes = async (token: string): Promise<string[]> => {
+    const read = await graph('/debug_token', {
+      input_token: token,
+      access_token: `${options.appId}|${options.appSecret}`,
+    });
+    const granted: unknown = read.data?.scopes;
+    return Array.isArray(granted) ? granted.filter((s): s is string => typeof s === 'string') : [];
+  };
+
   const login = (configId: string, state: string, systemUser = false) => {
     const url = new URL(LOGIN);
     url.searchParams.set('client_id', options.appId);
@@ -125,7 +150,7 @@ export function metaGraph(options: MetaAppOptions) {
     });
   };
 
-  return { graph, send, login, exchange, revoke };
+  return { graph, send, remove, scopes, login, exchange, revoke };
 }
 
 /** What Meta's account_status numbers mean, in the words the setup shows. */

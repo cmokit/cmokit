@@ -102,6 +102,33 @@ export function onMakeCard(piece: Pick<Piece, 'status'>): boolean {
   return piece.status === 'approved' || piece.status === 'posted';
 }
 
+type PiecePost = Piece['posts'][number];
+
+/** The piece's posts on Instagram that it has not replaced: the one up, and any posted beside it. */
+export function livePosts(piece: Pick<Piece, 'posts'>): PiecePost[] {
+  return piece.posts.filter((p) => p.platform === 'instagram' && !p.replaced_at);
+}
+
+/**
+ * The piece's newest post on Instagram it has not replaced, with its link: the one the card opens, the
+ * Story step shares and a boost runs, once a replace leaves only it.
+ */
+export function postOf(piece: Pick<Piece, 'posts'>): PiecePost | undefined {
+  return livePosts(piece).findLast((p) => !!p.url);
+}
+
+/**
+ * The posts a new video replaces on Instagram (ADR-0028): every post of the piece still up, when the
+ * piece is posted and its video was made after the newest of them went up. None otherwise.
+ */
+export function replaces(piece: Piece): PiecePost[] {
+  if (piece.status !== 'posted' || piece.render?.status !== 'ready') return [];
+  const live = livePosts(piece);
+  const newest = live.reduce((at, p) => (p.at > at ? p.at : at), '');
+  const finished = piece.render.finished;
+  return live.length && finished && finished > newest ? live : [];
+}
+
 /** What the render step shows (ADR-0060): where the render stands, and each hook's video once made. */
 export interface MakeRender {
   /**
@@ -198,6 +225,16 @@ export interface Making {
    * its experiment, how many of its pieces are posted, and the title of the next to post, if any.
    */
   test?: { experiment: string; posted: number; of: number; next: string | null };
+  /**
+   * On a posted Reel CMOKit made whose video is newer than its post (ADR-0028): the Reels on Instagram
+   * that posting it replaces, oldest first, by when each went up, and the running boost that stops it,
+   * by when the boosted Reel went up, or null.
+   */
+  replace?: { posts: { at: string; link: string | null }[]; boosted: { at: string } | null };
+  /** When the Reels the post replaced went up, oldest first, once they are deleted. */
+  replaced?: string[];
+  /** The Reels the post replaced that could not be deleted, so are still on Instagram, oldest first. */
+  still_up?: { at: string; link: string | null }[];
   steps: MakeStep[];
   next: MakeStepId | null;
 }
@@ -650,10 +687,7 @@ export function makeSteps(
     if (sticker.length) {
       // Instagram's API can't reshare a post to a Story or add a link sticker (ADR-0028), so a posted
       // Reel opens in Instagram, where Share and the sticker are.
-      const post =
-        piece.kind === 'reel'
-          ? piece.posts.findLast((p) => p.platform === 'instagram' && p.url)?.url
-          : undefined;
+      const post = piece.kind === 'reel' ? postOf(piece)?.url : undefined;
       steps.push(
         post
           ? {
@@ -952,7 +986,11 @@ export function making(
   sources: Source[] = [],
 ): Making {
   const steps = makeSteps(piece, upload, maker, print, sources);
-  const found = piece.posts.findLast((p) => p.platform === 'instagram' && p.url);
+  const found = postOf(piece);
+  // A Reel CMOKit made whose video is as made now and newer than its post replaces it when posted.
+  const render = steps.find((s) => s.render)?.render;
+  const replacing = render?.status === 'ready' ? replaces(piece) : [];
+  const gone = piece.posts.filter((p) => p.replaced_at);
   return {
     piece: {
       id: piece.id,
@@ -965,6 +1003,15 @@ export function making(
       title: titleOf(piece),
     },
     ...(maker === 'cmokit' && piece.kind === 'reel' ? { change: changeOf(piece, upload) } : {}),
+    ...(replacing.length
+      ? { replace: { posts: replacing.map((p) => ({ at: p.at, link: p.url })), boosted: null } }
+      : {}),
+    ...(gone.some((p) => p.removed_at)
+      ? { replaced: gone.filter((p) => p.removed_at).map((p) => p.at) }
+      : {}),
+    ...(gone.some((p) => !p.removed_at)
+      ? { still_up: gone.filter((p) => !p.removed_at).map((p) => ({ at: p.at, link: p.url })) }
+      : {}),
     steps,
     next: steps.find((s) => !s.done)?.step ?? null,
     ...(upload ? { upload } : {}),

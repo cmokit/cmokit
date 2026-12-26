@@ -1460,7 +1460,9 @@ export const TOOLS: Tool[] = [
     description:
       "Posts one video of an approved Reel CMOKit made to the brand's Instagram account, as a Reel with its approved " +
       'caption, where anyone can see it. Only the make card calls it, when the person taps Post now there after seeing the ' +
-      'account, the caption and the video. It runs after this answers, and the make card shows the post once it is up.',
+      'account, the caption and the video. It runs after this answers, and the make card shows the post once it is up. ' +
+      'On a posted Reel whose video is newer than its post, the card calls it with replace when the person taps Replace now ' +
+      'after seeing what the Reels it replaces lose: the new Reel is posted, then those are deleted from Instagram.',
     inputSchema: object(
       {
         id: string('The piece.'),
@@ -1469,13 +1471,18 @@ export const TOOLS: Tool[] = [
           minimum: 1,
           description: 'The hook whose video to post, as piece_make gives it.',
         },
+        replace: {
+          type: 'boolean',
+          description:
+            'True on Replace now: post it in place of the Reels of the piece already on Instagram, and delete them.',
+        },
       },
       ['id', 'hook'],
     ),
     annotations: {
       title: 'Post a Reel to Instagram',
       readOnlyHint: false,
-      destructiveHint: false,
+      destructiveHint: true,
       idempotentHint: true,
       openWorldHint: true,
     },
@@ -1493,7 +1500,14 @@ export const TOOLS: Tool[] = [
       // Instagram fetches the video from a link signed for it, as a card plays it (ADR-0061).
       const play = media?.play ? await media.play(video.link) : undefined;
       if (!play) throw new Refusal('This server cannot give Instagram a link to the video.');
-      return customer.piecePost(person, args.id, args.hook, play.play, uploadPage(upload, args.id));
+      return customer.piecePost(
+        person,
+        args.id,
+        args.hook,
+        play.play,
+        uploadPage(upload, args.id),
+        args.replace === true,
+      );
     },
   },
   {

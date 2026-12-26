@@ -38,6 +38,9 @@ import {
   markOf,
   postsHere,
   readyOf,
+  replacedLine,
+  replaceSaid,
+  stillUpSaid,
   renderOf,
   thenOf,
   WAITING,
@@ -71,7 +74,10 @@ export function MakeCard({
    */
   act(
     action:
-      { maker: 'cmokit' | 'edits' } | { render: true } | { post: number } | { caption: string },
+      | { maker: 'cmokit' | 'edits' }
+      | { render: true }
+      | { post: number; replace?: true }
+      | { caption: string },
   ): Promise<Outcome | null>;
   /** Opens a page outside Claude, which Claude confirms with the person. */
   open(url: string): Promise<Outcome | null>;
@@ -204,6 +210,7 @@ export function MakeCard({
           label={labelOf(render!, video)}
           instagram={making.instagram}
           caption={captionOf(making)}
+          replace={replaceSaid(making)}
           busy={busy}
           said={said}
           save={async (text) => {
@@ -212,7 +219,9 @@ export function MakeCard({
             return run({ caption: sent.args.caption });
           }}
           post={() => {
-            void run({ post: video.hook }).then((failed) => {
+            void run(
+              making.replace ? { post: video.hook, replace: true } : { post: video.hook },
+            ).then((failed) => {
               if (!failed) setView({ kind: 'steps' });
             });
           }}
@@ -230,6 +239,7 @@ export function MakeCard({
   const here =
     (step.step === 'post' && postsHere(making)) ||
     (!!step.render && step.render.status === 'ready');
+  const stillUp = stillUpSaid(making);
   return (
     <div className="flex flex-col gap-3 p-3 sm:p-4">
       {header}
@@ -313,8 +323,14 @@ export function MakeCard({
                     posted={s.step === 'post' ? markDone : undefined}
                   />
                 )}
-                {s.step === 'post' && s.done && making.piece.post && (
-                  <Posted post={making.piece.post} at={making.piece.posted} open={opens}>
+                {s.step === 'post' && stillUp && <StillUp said={stillUp} open={opens} />}
+                {s.step === 'post' && s.done && making.piece.post && !here && (
+                  <Posted
+                    post={making.piece.post}
+                    at={making.piece.posted}
+                    line={replacedLine(making)}
+                    open={opens}
+                  >
                     {making.test && boosting === null && (
                       <TestNote test={making.test} kind={making.piece.kind} />
                     )}
@@ -420,11 +436,14 @@ function TestNote({
 function Posted({
   post,
   at,
+  line,
   open,
   children,
 }: {
   post: { link: string; cover: string | null };
   at: string | null;
+  /** In place of where it was found, once it replaced older Reels: when it went up and which. */
+  line?: string | null;
   open(url: string): void;
   children?: ReactNode;
 }) {
@@ -444,13 +463,39 @@ function Posted({
         />
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <p className="m-0 text-sm">Found on your Instagram{at ? `, posted ${day(at)}` : ''}.</p>
+        <p className="m-0 text-sm">
+          {line ?? `Found on your Instagram${at ? `, posted ${day(at)}` : ''}.`}
+        </p>
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => open(post.link)}>Open</Button>
         </div>
         {children}
       </div>
     </section>
+  );
+}
+
+/** The Reels a post replaced that Instagram did not delete: that they are still up, and a button to each. */
+function StillUp({
+  said,
+  open,
+}: {
+  said: NonNullable<ReturnType<typeof stillUpSaid>>;
+  open(url: string): void;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Notice tone="error">{said.text}</Notice>
+      {said.open.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {said.open.map((o) => (
+            <Button key={o.link} variant="outline" onClick={() => open(o.link)}>
+              {o.label}
+            </Button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -648,13 +693,17 @@ function Videos({
   const [edits, setEdits] = useState(false);
   const plays = useContext(PlaysContext);
   const sending = making.posting?.status === 'queued' || making.posting?.status === 'posting';
+  // On a posted Reel, the new video replaces the one on Instagram, unless a running boost uses it.
+  const replace = replaceSaid(making);
   return (
     <div className="flex flex-col gap-3">
+      {replace?.boosted && <Notice tone="error">{replace.boosted}</Notice>}
       {making.posting?.status === 'failed' && (
         <Notice tone="error">
           {making.posting.error ?? 'Something went wrong while posting it.'}
         </Notice>
       )}
+      {replace && !replace.boosted && <p className="m-0 text-sm text-muted">{replace.line}</p>}
       <ul aria-label="Videos" className="m-0 flex list-none flex-col gap-2 p-0">
         {render.videos.map((video) => {
           const label = labelOf(render, video);
@@ -675,9 +724,9 @@ function Videos({
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
-                {making.instagram && !sending && postsHere(making) && (
+                {making.instagram && !sending && postsHere(making) && !replace?.boosted && (
                   <Button variant="primary" disabled={busy} onClick={() => post(video.hook)}>
-                    Post to Instagram
+                    {replace ? 'Replace on Instagram' : 'Post to Instagram'}
                   </Button>
                 )}
                 <Button onClick={() => open(video.link)}>Save video</Button>
@@ -706,7 +755,7 @@ function Videos({
           {render.items.map((item, i) => (
             <Item key={`${item.label}-${i}`} item={item} open={open} />
           ))}
-          {posted && postsHere(making) && (
+          {posted && postsHere(making) && making.piece.status !== 'posted' && (
             <Button variant="primary" size="md" disabled={busy || sending} onClick={posted}>
               {busy ? 'Saving…' : "Done, it's posted"}
             </Button>
@@ -817,6 +866,7 @@ function PostIt({
   label,
   instagram,
   caption,
+  replace,
   busy,
   said,
   save,
@@ -828,6 +878,8 @@ function PostIt({
   label: string;
   instagram: string;
   caption: string | null;
+  /** On a posted Reel, what Replace now does and what the Reels it replaces lose; null to post it. */
+  replace: ReturnType<typeof replaceSaid>;
   busy: boolean;
   said: ReactNode;
   save(text: string): Promise<Outcome | null>;
@@ -839,8 +891,13 @@ function PostIt({
   const [editing, setEditing] = useState<string | null>(null);
   const [told, setTold] = useState<Outcome | null>(null);
   return (
-    <section aria-label="Post to Instagram" className="flex flex-col gap-3">
-      <h3 className="m-0 text-base font-semibold">Post to Instagram</h3>
+    <section
+      aria-label={replace ? 'Replace on Instagram' : 'Post to Instagram'}
+      className="flex flex-col gap-3"
+    >
+      <h3 className="m-0 text-base font-semibold">
+        {replace ? 'Replace on Instagram' : 'Post to Instagram'}
+      </h3>
       {plays[video.link] ? (
         <Player link={video.link} label={label} open={open} />
       ) : (
@@ -853,15 +910,17 @@ function PostIt({
             <p className="m-0 min-w-0 flex-1 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">
               {caption ?? ''}
             </p>
-            <Button
-              disabled={busy}
-              onClick={() => {
-                setTold(null);
-                setEditing(caption ?? '');
-              }}
-            >
-              Change
-            </Button>
+            {!replace && (
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  setTold(null);
+                  setEditing(caption ?? '');
+                }}
+              >
+                Change
+              </Button>
+            )}
           </div>
         </div>
       ) : (
@@ -910,7 +969,18 @@ function PostIt({
           </div>
         </form>
       )}
-      <p className="m-0 text-sm">Posts to {handleOf(instagram)} now, where anyone can see it.</p>
+      {replace ? (
+        <div className="flex flex-col gap-1 rounded-md border border-line p-2.5 text-sm">
+          <p className="m-0">{replace.does}</p>
+          <ul className="m-0 flex flex-col gap-1 pl-5">
+            {replace.loses.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p className="m-0 text-sm">Posts to {handleOf(instagram)} now, where anyone can see it.</p>
+      )}
       <p className="m-0 text-xs text-muted">
         Posts the video as made. To add Instagram's music, use Finish in Edits.
       </p>
@@ -921,7 +991,7 @@ function PostIt({
         disabled={busy || editing !== null || !caption}
         onClick={post}
       >
-        Post now
+        {replace ? 'Replace now' : 'Post now'}
       </Button>
       <Button variant="outline" size="md" disabled={busy} onClick={back}>
         Back
