@@ -250,6 +250,58 @@ test("Post now posts the hook's video with its caption after the call answers, a
   );
 });
 
+test('a posted Reel whose clip changed is made again from the card, and stays posted as it was', async () => {
+  const setup = await made();
+  const { customer, media } = setup;
+  let making = await customer.pieceMake('p1');
+  const first = making.steps.find((s) => s.render)!.render!.videos[0]!;
+  await customer.piecePost('ada', 'p1', 1, PLAY(first.link).play);
+  await customer.postRun();
+  const [posted] = await customer.piecesList();
+  assert.equal(posted!.status, 'posted');
+
+  // A new clip for beat 1, uploaded after the Reel went up.
+  const clip = 'clip 1, filmed again';
+  const key = 'acme/p1/up-1-bbbbbbbb.mp4';
+  await media.store.put(key, new TextEncoder().encode(clip).buffer as ArrayBuffer);
+  await customer.pieceUpload('ada', 'p1', 1, `${ORIGIN}/media/${key}`);
+  making = await customer.pieceMake('p1');
+  const stale = making.steps.find((s) => s.render)!.render!;
+  assert.equal(stale.status, 'stale', 'the video was made from the clip before');
+  assert.equal(stale.can, true, 'the card offers Make it again');
+
+  // The card's Make it again, as the card sends it: the server makes it on the same rule.
+  making = (await tool('piece_render').call({ id: 'p1' }, context(customer))) as typeof making;
+  assert.equal(making.steps.find((s) => s.render)!.render!.status, 'queued');
+  assert.equal(await customer.renderRun(), 1);
+
+  making = await customer.pieceMake('p1');
+  const remade = making.steps.find((s) => s.render)!.render!;
+  assert.equal(remade.status, 'ready');
+  const video = remade.videos[0]!;
+  assert.notEqual(video.link, first.link, 'a new video, under a new name');
+  const bytes = await media.store.get(new URL(video.link).pathname.replace(/^\/media\//, ''));
+  assert.ok(
+    (await new Response(bytes!.body).text()).includes(clip),
+    'the new video is made from the new clip',
+  );
+  const [piece] = await customer.piecesList();
+  assert.equal(piece!.status, 'posted', 'it stays posted');
+  assert.deepEqual(piece!.posts, posted!.posts, 'the post on Instagram is the one it had');
+  assert.ok(making.steps.find((s) => s.step === 'post')!.done, 'the post step stays done');
+  assert.equal(postsHere(making), false, 'posting it in place of the one up is still to come');
+});
+
+test('the video of a piece with no make card is not made', async () => {
+  const { customer } = await made();
+  await customer.pieceSave('ada', { id: 'p1', signal: 'rejected', reason: 'off_voice' });
+  const [piece] = await customer.piecesList();
+  await assert.rejects(
+    customer.pieceRender('ada', 'p1', { brand: 'acme', origin: ORIGIN }),
+    new RegExp(`is ${piece!.status}; CMOKit makes the video of an approved or posted Reel`),
+  );
+});
+
 /** A Reel on the account with the approved caption, as Instagram lists it, by its ID and when it went up. */
 const listedReel = (id: string, at: number) => ({
   id,

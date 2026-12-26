@@ -94,6 +94,14 @@ export function reasonOf(cause: RenderCause): string {
   }
 }
 
+/**
+ * Whether a piece has a make card (CNT-17): once its brief is approved, and still once it is posted, so
+ * its steps, its video and Make it again stay on the card. The server makes the video on the same rule.
+ */
+export function onMakeCard(piece: Pick<Piece, 'status'>): boolean {
+  return piece.status === 'approved' || piece.status === 'posted';
+}
+
 /** What the render step shows (ADR-0060): where the render stands, and each hook's video once made. */
 export interface MakeRender {
   /**

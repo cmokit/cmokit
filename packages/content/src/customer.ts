@@ -29,6 +29,7 @@ import {
   MAKERS,
   MAKE_STEPS,
   making,
+  onMakeCard,
   testOf,
   reasonOf,
   spokenBeats,
@@ -2799,7 +2800,7 @@ export class Customer {
       const waiting = changed.filter((c) => !accepted.includes(c.id)).length;
       return { ...this.#making(piece, upload), paused: { waiting } };
     }
-    if (piece.status !== 'approved' && piece.status !== 'posted')
+    if (!onMakeCard(piece))
       throw new Refusal(
         `Piece ${piece.id} is ${piece.status}; only an approved piece is made and posted.`,
       );
@@ -2977,9 +2978,11 @@ export class Customer {
     upload?: string,
   ): Promise<Making> {
     const piece = this.#piece(id);
-    if (piece.status !== 'approved')
+    // The make card offers Make it again on every piece it shows, a posted one too, so the video is made
+    // again on the same rule: a posted Reel whose clips, text or voice changed is made again.
+    if (!onMakeCard(piece))
       throw new Refusal(
-        `Piece ${piece.id} is ${piece.status}; CMOKit makes the video of an approved Reel still to post.`,
+        `Piece ${piece.id} is ${piece.status}; CMOKit makes the video of an approved or posted Reel.`,
       );
     if (piece.kind !== 'reel')
       throw new Refusal(`Piece ${piece.id} is a ${piece.kind}; CMOKit makes the video of a Reel.`);
@@ -3718,7 +3721,7 @@ export class Customer {
     const making_ = (p: Piece) => this.#making(p, upload);
     const step_ = oneOf(step, MAKE_STEPS, 'step');
     let piece = this.#piece(id);
-    if (piece.status !== 'approved' && piece.status !== 'posted')
+    if (!onMakeCard(piece))
       throw new Refusal(
         `Piece ${piece.id} is ${piece.status}; only an approved piece is made and posted.`,
       );
