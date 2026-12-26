@@ -263,7 +263,7 @@ test('a posted Reel whose clip changed is made again from the card, and stays po
   // A new clip for beat 1, uploaded after the Reel went up.
   const clip = 'clip 1, filmed again';
   const key = 'acme/p1/up-1-bbbbbbbb.mp4';
-  await media.store.put(key, new TextEncoder().encode(clip).buffer as ArrayBuffer);
+  await media.store.put(key, new Blob([clip]).stream());
   await customer.pieceUpload('ada', 'p1', 1, `${ORIGIN}/media/${key}`);
   making = await customer.pieceMake('p1');
   const stale = making.steps.find((s) => s.render)!.render!;
@@ -271,7 +271,8 @@ test('a posted Reel whose clip changed is made again from the card, and stays po
   assert.equal(stale.can, true, 'the card offers Make it again');
 
   // The card's Make it again, as the card sends it: the server makes it on the same rule.
-  making = (await tool('piece_render').call({ id: 'p1' }, context(customer))) as typeof making;
+  await tool('piece_render').call({ id: 'p1' }, context(customer));
+  making = await customer.pieceMake('p1');
   assert.equal(making.steps.find((s) => s.render)!.render!.status, 'queued');
   assert.equal(await customer.renderRun(), 1);
 
