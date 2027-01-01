@@ -39,27 +39,27 @@
     "release": "changeset version && npm install --package-lock-only --ignore-scripts"
   },
   "devDependencies": {
-    "@anthropic-ai/sdk": "^1.20.0",
+    "@anthropic-ai/sdk": "^1.25.0",
     "@changesets/changelog-git": "1.0.1",
     "@changesets/cli": "3.2.0",
     "@cloudflare/containers": "^0.3.7",
     "@fontsource-variable/instrument-sans": "^5.3.1",
     "@fontsource-variable/schibsted-grotesk": "^5.3.1",
-    "@modelcontextprotocol/ext-apps": "2.1.0",
+    "@modelcontextprotocol/ext-apps": "2.2.0",
     "@playwright/test": "^1.66.0",
-    "@stryker-mutator/core": "10.1.1",
-    "@stryker-mutator/tap-runner": "10.1.1",
+    "@stryker-mutator/core": "10.2.0",
+    "@stryker-mutator/tap-runner": "10.2.0",
     "@types/node": "^24.19.5",
     "es-module-lexer": "3.0.6",
     "esbuild": "0.28.2",
-    "knip": "6.56.0",
-    "monocart-coverage-reports": "3.3.1",
-    "oxlint": "1.98.0",
-    "oxlint-tsgolint": "7.0.2009",
+    "knip": "6.58.0",
+    "monocart-coverage-reports": "3.3.3",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
     "prettier": "3.10.3",
     "publint": "0.3.25",
-    "typescript": "^7.0.2",
-    "wrangler": "^4.152.0"
+    "typescript": "^7.1.2",
+    "wrangler": "^4.177.0"
   },
   "overrides": {
     "svgo": {
